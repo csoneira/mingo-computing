@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test step32 synthetic time series behavior."""
+
 from __future__ import annotations
 
 import sys

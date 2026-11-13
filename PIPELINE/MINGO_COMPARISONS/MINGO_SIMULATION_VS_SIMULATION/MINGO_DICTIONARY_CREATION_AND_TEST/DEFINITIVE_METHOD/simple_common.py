@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Provide shared utilities for the definitive rate-to-flux method."""
+
 from __future__ import annotations
 
 import json

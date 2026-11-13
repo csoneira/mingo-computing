@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Provide shared data-loading and feature calculations for the rate-to-flux study."""
+
 from __future__ import annotations
 
 import json

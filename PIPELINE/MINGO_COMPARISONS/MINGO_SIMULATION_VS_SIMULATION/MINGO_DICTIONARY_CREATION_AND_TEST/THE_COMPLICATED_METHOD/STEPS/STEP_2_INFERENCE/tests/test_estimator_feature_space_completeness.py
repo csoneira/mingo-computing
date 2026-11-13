@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test estimator feature space completeness behavior."""
+
 from __future__ import annotations
 
 import sys

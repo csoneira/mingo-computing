@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Step 0: load and select training and/or real-data inputs."""
+
 from __future__ import annotations
 
 import argparse

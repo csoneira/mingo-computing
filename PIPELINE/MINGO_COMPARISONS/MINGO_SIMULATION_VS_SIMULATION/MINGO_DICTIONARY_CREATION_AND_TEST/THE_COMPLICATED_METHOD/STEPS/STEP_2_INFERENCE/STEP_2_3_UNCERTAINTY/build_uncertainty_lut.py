@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
-"""
-DATAFLOW_v3 Script Header v1
-Script: PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_SIMULATION/MINGO_DICTIONARY_CREATION_AND_TEST/STEPS/STEP_2_INFERENCE/STEP_2_3_UNCERTAINTY/build_uncertainty_lut.py
-Purpose: STEP 2.3 — Build uncertainty LUT and essential diagnostics.
-Owner: DATAFLOW_v3 contributors
-Sign-off: csoneira <csoneira@ucm.es>
-Last Updated: 2026-03-12
-Runtime: python3
-Usage: python3 PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_SIMULATION/MINGO_DICTIONARY_CREATION_AND_TEST/STEPS/STEP_2_INFERENCE/STEP_2_3_UNCERTAINTY/build_uncertainty_lut.py [options]
-"""
+
+"""STEP 2.3 — Build uncertainty LUT and essential diagnostics."""
 
 from __future__ import annotations
 

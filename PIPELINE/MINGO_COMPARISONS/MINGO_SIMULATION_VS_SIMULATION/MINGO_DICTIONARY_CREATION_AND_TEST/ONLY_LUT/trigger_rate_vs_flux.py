@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 
+"""Relate simulated trigger rate to incident particle flux."""
+
 from __future__ import annotations
 
 import argparse

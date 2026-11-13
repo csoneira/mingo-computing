@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Step 1: build one LUT scale-factor column per selected rate."""
+
 from __future__ import annotations
 
 import argparse

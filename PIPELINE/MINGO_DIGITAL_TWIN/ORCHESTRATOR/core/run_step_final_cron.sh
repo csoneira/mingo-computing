@@ -33,5 +33,10 @@ if [[ -f "${RESET_MARKER}" ]]; then
 fi
 
 mkdir -p "$(dirname "${FINAL_LOCK}")"
-exec /usr/bin/flock -n "${FINAL_LOCK}" \
-  /usr/bin/env "${PYTHON_BIN}" "${STEP_FINAL_SCRIPT}" --config "${STEP_FINAL_CONFIG}"
+exec {final_lock_fd}>"${FINAL_LOCK}"
+if ! /usr/bin/flock -n "${final_lock_fd}"; then
+  echo "[STEP_FINAL_CRON] status=skipped reason=lock_busy"
+  exit 0
+fi
+
+/usr/bin/env "${PYTHON_BIN}" "${STEP_FINAL_SCRIPT}" --config "${STEP_FINAL_CONFIG}"

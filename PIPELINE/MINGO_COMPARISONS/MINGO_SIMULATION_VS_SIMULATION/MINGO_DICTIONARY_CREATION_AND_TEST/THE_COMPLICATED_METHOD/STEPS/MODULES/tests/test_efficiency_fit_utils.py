@@ -1,3 +1,5 @@
+"""Test efficiency fit utils behavior."""
+
 from __future__ import annotations
 
 import json

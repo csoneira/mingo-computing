@@ -28,7 +28,7 @@
   Configurable charge spectra for each plane, exact TT, gate and condition;
   reference-charge and chi-square threshold scans; per-TT acceptance; known
   simulation input efficiencies. No automatic cut optimization or parquet mutation.
-- Results: `PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/TT13_STUDIES/DATED_STUDIES/2026-10-30/tt13_real_sim_gate_scan/` and `.../tt13_charge_gate_scan/`.
+- Results: `PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/tt13_real_sim_gate_scan/` and `.../tt13_charge_gate_scan/`.
   First simulation baseline observed/predicted ratio 0.899 +/- 0.062; spatial
   chi2<5: 0.849 +/- 0.058; TimTrack chi2<10: 0.751 +/- 0.052. These are counting-only
   errors for conditional probabilities. The first baseline alone is compatible

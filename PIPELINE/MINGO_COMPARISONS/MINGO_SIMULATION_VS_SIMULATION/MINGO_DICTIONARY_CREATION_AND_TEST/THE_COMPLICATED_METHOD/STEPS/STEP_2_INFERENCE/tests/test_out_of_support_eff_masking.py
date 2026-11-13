@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test out of support eff masking behavior."""
+
 from __future__ import annotations
 
 import sys

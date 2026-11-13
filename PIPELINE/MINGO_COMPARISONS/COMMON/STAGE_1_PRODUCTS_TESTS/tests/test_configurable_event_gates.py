@@ -1,3 +1,5 @@
+"""Test configurable event gates behavior."""
+
 from __future__ import annotations
 
 import sys

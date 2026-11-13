@@ -1,3 +1,5 @@
+"""Calculate simple PID separation variables from the input observables."""
+
 import numpy as np
 import matplotlib.pyplot as plt
 

@@ -1,3 +1,5 @@
+"""Analyze CALMA pressure measurements and their relation to detector operation."""
+
 #%%
 
 import pandas as pd
@@ -115,7 +117,7 @@ else:
     # Define time windows in weeks and corresponding time deltas
     time_deltas = [pd.Timedelta(weeks=w) for w in time_windows]
 
-    # Ensure the merged_df DataFrame is defined
+    # Use the acquisition dates present in the merged measurements.
     unique_dates = merged_df['start_date_time'].dt.date.unique()
 
     if linear_fit_condition:
@@ -751,7 +753,7 @@ def smooth_data_and_extract_beta(X, Y, Z_r_squared, Z_beta, r2_values=[0.9, 0.95
 
         # Iterate over each day in X
         for i, day in enumerate(X[0]):  # X[0] contains the day values
-            # Ensure time_window condition is met
+            # Keep rows whose time-window matches this iteration.
             valid_indices = Y[:, i] >= min_time_window  # Check valid time windows
             if not np.any(valid_indices):
                 continue
@@ -834,7 +836,7 @@ iso_lines = ax1.contour(unique_dates, np.unique(ranges_filtered), Z_beta_clipped
 ax1.clabel(iso_lines, inline=True, fontsize=8)
 
 # Adjust the x-axis ticks for dates
-ax1.set_xticks(unique_dates[::600])  # Adjust the step as needed to avoid overcrowding
+ax1.set_xticks(unique_dates[::600])  # Label every 600th acquisition date to keep the axis readable.
 ax1.set_xticklabels(date_labels[::600], rotation=45, ha='right')
 
 # Clip the data for R² values
@@ -852,7 +854,7 @@ iso_lines = ax2.contour(unique_dates, np.unique(ranges_filtered), Z_r_squared_cl
 ax2.clabel(iso_lines, inline=True, fontsize=8)
 
 # Adjust the x-axis ticks for dates
-ax2.set_xticks(unique_dates[::600])  # Adjust the step as needed to avoid overcrowding
+ax2.set_xticks(unique_dates[::600])  # Label every 600th acquisition date to keep the axis readable.
 ax2.set_xticklabels(date_labels[::600], rotation=45, ha='right')
 
 plt.suptitle("Barometric factor (exp. fit) and R² Contour Plots for the Oulu dataset")
@@ -872,7 +874,7 @@ time_windows_days = np.array([7 * w for w in time_windows])
 
 for i in range(len(time_windows_days) - 1):
     # Create the condition mask
-    cond = (ranges_filtered == time_windows_days[i])  # Adjust as needed
+    cond = (ranges_filtered == time_windows_days[i])  # Select rows for the current time-window length.
 
     # Convert cond and dates_filtered to NumPy arrays
     cond = np.array(cond).astype(bool)
@@ -885,7 +887,7 @@ for i in range(len(time_windows_days) - 1):
     if cond.ndim > 1:
         cond = cond.flatten()
 
-    # Ensure shape compatibility
+    # Align array shapes before combining the fitted curves.
     if len(dates_filtered) != len(cond):
         raise ValueError(f"Shape mismatch: dates_filtered({len(dates_filtered)}) vs cond({len(cond)})")
 
@@ -945,7 +947,7 @@ fig, axes = plt.subplots(n_subplots, 1, figsize=(12, 2 * n_subplots), sharex=Tru
 # Loop through each time window and create scatter plots
 for i in range(n_subplots):
     # Create the condition mask
-    cond = (ranges_filtered == time_windows_days[i])  # Adjust as needed
+    cond = (ranges_filtered == time_windows_days[i])  # Select rows for the current time-window length.
 
     # Convert cond and dates_filtered to NumPy arrays
     cond = np.array(cond).astype(bool)
@@ -956,7 +958,7 @@ for i in range(n_subplots):
     if cond.ndim > 1:
         cond = cond.flatten()
 
-    # Ensure shape compatibility
+    # Align array shapes before combining the fitted curves.
     if len(dates_filtered) != len(cond):
         raise ValueError(f"Shape mismatch: dates_filtered({len(dates_filtered)}) vs cond({len(cond)})")
 

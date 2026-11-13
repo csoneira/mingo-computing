@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test two stage estimation behavior."""
+
 from __future__ import annotations
 
 import json

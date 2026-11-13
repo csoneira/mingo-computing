@@ -1,3 +1,5 @@
+"""Test TT13 gate-scan selections, calculations, and outputs."""
+
 from pathlib import Path
 import importlib.util,unittest
 import pandas as pd

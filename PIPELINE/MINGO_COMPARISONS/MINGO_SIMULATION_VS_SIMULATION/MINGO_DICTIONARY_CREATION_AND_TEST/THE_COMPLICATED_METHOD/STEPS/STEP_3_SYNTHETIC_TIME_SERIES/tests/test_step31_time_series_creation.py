@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test step31 time series creation behavior."""
+
 from __future__ import annotations
 
 import sys

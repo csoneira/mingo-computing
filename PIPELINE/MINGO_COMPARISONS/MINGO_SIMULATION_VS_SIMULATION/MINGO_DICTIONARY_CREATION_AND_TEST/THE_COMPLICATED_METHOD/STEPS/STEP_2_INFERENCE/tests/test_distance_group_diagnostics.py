@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test distance group diagnostics behavior."""
+
 from __future__ import annotations
 
 import json

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Step 2: apply one LUT per selected rate to real data."""
+
 from __future__ import annotations
 
 import argparse

@@ -1,3 +1,5 @@
+"""Test input and output path resolution for comparison studies."""
+
 from pathlib import Path
 
 from comparison_paths import (

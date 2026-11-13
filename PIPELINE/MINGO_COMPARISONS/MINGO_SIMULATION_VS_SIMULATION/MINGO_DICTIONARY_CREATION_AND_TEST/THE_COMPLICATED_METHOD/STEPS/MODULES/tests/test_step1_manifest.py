@@ -1,3 +1,5 @@
+"""Test creation and validation of the Stage 1 input manifest."""
+
 from pathlib import Path
 import sys
 

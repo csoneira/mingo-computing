@@ -1654,9 +1654,9 @@ def main() -> None:
         )
         mesh_mismatch_strategy = "skip"
 
-    # Avoid opening and parsing every stale STEP_10_TO_FINAL directory. The
-    # current mesh is the source of truth for which SIM_RUN lineages STEP_FINAL
-    # may inspect.
+    # Avoid opening and parsing every stale STEP_10_TO_FINAL directory. Run IDs
+    # can be reused after a mesh reset, so IDs alone are not sufficient: match
+    # the input's physical parameters against the current pending mesh row too.
     try:
         _, selection_mesh_path = resolve_param_mesh(
             mesh_dir,
@@ -1673,22 +1673,74 @@ def main() -> None:
                     .astype(int)
                 )
                 selection_mesh = selection_mesh.loc[selection_done != 1]
-            allowed_sim_runs = {
-                "SIM_RUN_"
-                + "_".join(
-                    f"{int(float(row[column])):03d}"
-                    for column in step_id_columns
+            current_lineages: dict[str, list[pd.Series]] = defaultdict(list)
+            for _, row in selection_mesh.iterrows():
+                if not all(pd.notna(row[column]) for column in step_id_columns):
+                    continue
+                sim_run_id = "SIM_RUN_" + "_".join(
+                    f"{int(float(row[column])):03d}" for column in step_id_columns
                 )
-                for _, row in selection_mesh.iterrows()
-                if all(pd.notna(row[column]) for column in step_id_columns)
-            }
+                current_lineages[sim_run_id].append(row)
             selected_before_mesh_filter = len(sim_runs)
-            sim_runs = [sim_run for sim_run in sim_runs if sim_run in allowed_sim_runs]
+            matched_sim_runs: list[str] = []
+            stale_or_unverifiable = 0
+            for sim_run in sim_runs:
+                rows_for_id = current_lineages.get(sim_run, [])
+                if not rows_for_id:
+                    stale_or_unverifiable += 1
+                    continue
+                input_paths_for_run = list_paths(input_dir / sim_run, input_glob)
+                if not input_paths_for_run:
+                    stale_or_unverifiable += 1
+                    continue
+                input_meta = load_input_meta(input_paths_for_run[0])
+                step1_cfg = find_upstream_config(input_meta, "STEP_1") or {}
+                step3_cfg = find_upstream_config(input_meta, "STEP_3") or {}
+                efficiencies = step3_cfg.get("efficiencies")
+                z_positions = find_upstream_value(input_meta, "z_positions_raw_mm")
+                if z_positions is None:
+                    z_positions = find_upstream_value(input_meta, "z_positions_mm")
+                if not isinstance(efficiencies, list) or len(efficiencies) != 4:
+                    stale_or_unverifiable += 1
+                    continue
+                if not isinstance(z_positions, (list, tuple)) or len(z_positions) != 4:
+                    stale_or_unverifiable += 1
+                    continue
+
+                def _same_parameter(actual: object, expected: object) -> bool:
+                    try:
+                        return bool(np.isclose(float(actual), float(expected), rtol=1e-9, atol=1e-12))
+                    except (TypeError, ValueError):
+                        return False
+
+                lineage_matches = False
+                for row in rows_for_id:
+                    parameter_pairs = [
+                        (step1_cfg.get("cos_n"), row.get("cos_n")),
+                        (step1_cfg.get("flux_cm2_min"), row.get("flux_cm2_min")),
+                        *[
+                            (efficiencies[index], row.get(f"eff_p{index + 1}"))
+                            for index in range(4)
+                        ],
+                        *[
+                            (z_positions[index], row.get(f"z_p{index + 1}"))
+                            for index in range(4)
+                        ],
+                    ]
+                    if all(_same_parameter(actual, expected) for actual, expected in parameter_pairs):
+                        lineage_matches = True
+                        break
+                if lineage_matches:
+                    matched_sim_runs.append(sim_run)
+                else:
+                    stale_or_unverifiable += 1
+
+            sim_runs = matched_sim_runs
             _log_info(
-                "Filtered STEP_FINAL inputs by current param_mesh lineage: "
+                "Filtered STEP_FINAL inputs by current param_mesh physical lineage: "
                 f"selected_before={selected_before_mesh_filter}, "
                 f"selected_after={len(sim_runs)}, "
-                f"stale_or_unmatched_skipped={selected_before_mesh_filter - len(sim_runs)}."
+                f"stale_or_unmatched_skipped={stale_or_unverifiable}."
             )
         else:
             _log_warn(

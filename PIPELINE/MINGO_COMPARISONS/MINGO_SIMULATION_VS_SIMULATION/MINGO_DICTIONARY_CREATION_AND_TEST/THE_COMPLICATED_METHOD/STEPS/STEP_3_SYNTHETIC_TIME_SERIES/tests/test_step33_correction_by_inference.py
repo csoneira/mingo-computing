@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test step33 correction by inference behavior."""
+
 from __future__ import annotations
 
 import sys

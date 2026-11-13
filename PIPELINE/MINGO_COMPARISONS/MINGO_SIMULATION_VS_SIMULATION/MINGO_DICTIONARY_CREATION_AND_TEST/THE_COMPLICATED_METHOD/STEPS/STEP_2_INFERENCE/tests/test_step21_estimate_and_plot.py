@@ -1,3 +1,5 @@
+"""Test step21 estimate and plot behavior."""
+
 from __future__ import annotations
 
 import sys

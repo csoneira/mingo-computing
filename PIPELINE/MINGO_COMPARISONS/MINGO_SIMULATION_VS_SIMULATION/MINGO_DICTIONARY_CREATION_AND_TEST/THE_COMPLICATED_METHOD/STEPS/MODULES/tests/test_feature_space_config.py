@@ -1,3 +1,5 @@
+"""Test feature space config behavior."""
+
 from pathlib import Path
 import sys
 

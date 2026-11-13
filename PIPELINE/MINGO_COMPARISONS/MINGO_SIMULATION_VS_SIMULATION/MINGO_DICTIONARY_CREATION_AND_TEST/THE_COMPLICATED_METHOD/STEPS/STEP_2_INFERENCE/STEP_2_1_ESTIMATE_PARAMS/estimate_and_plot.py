@@ -1,17 +1,6 @@
 #!/usr/bin/env python3
-"""
-DATAFLOW_v3 Script Header v1
-Script: PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_SIMULATION/MINGO_DICTIONARY_CREATION_AND_TEST/STEPS/STEP_2_INFERENCE/STEP_2_1_ESTIMATE_PARAMS/estimate_and_plot.py
-Purpose: STEP 2.1 — Inverse problem: estimate physics parameters from feature vectors.
-Owner: DATAFLOW_v3 contributors
-Sign-off: csoneira <csoneira@ucm.es>
-Last Updated: 2026-03-11
-Runtime: python3
-Usage: python3 .../estimate_and_plot.py [--config CONFIG] [--dictionary-csv PATH] [--dataset-csv PATH]
-Inputs: dictionary.csv and dataset.csv from STEP 1.4, selected_feature_columns.json.
-Outputs: estimated_params.csv, estimation_summary.json, diagnostic plots.
-Notes: Simplified single-stage kNN with IDW in z-scored feature space.
-"""
+
+"""STEP 2.1 — Inverse problem: estimate physics parameters from feature vectors."""
 
 from __future__ import annotations
 

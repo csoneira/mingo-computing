@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Apply a simplified scale factor based on either mean(selected empirical efficiencies)^4 or their product."""
+
 from __future__ import annotations
 
 import argparse

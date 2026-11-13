@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Compare Task 4 robust efficiency with three-to-four-plane efficiency estimates."""
+
 from __future__ import annotations
 
 import argparse

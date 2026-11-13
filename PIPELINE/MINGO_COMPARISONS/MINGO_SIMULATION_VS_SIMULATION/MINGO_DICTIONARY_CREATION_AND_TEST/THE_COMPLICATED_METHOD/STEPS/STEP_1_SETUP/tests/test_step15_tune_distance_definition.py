@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test step15 tune distance definition behavior."""
+
 from __future__ import annotations
 
 import json

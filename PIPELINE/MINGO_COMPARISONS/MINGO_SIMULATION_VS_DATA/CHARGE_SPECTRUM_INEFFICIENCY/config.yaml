@@ -1,0 +1,16 @@
+# Keep this short by default; only combine consecutive files with the same
+# high voltage vector and (for simulation) the same intrinsic efficiency vector.
+stations: [0, 1]  # MINGO00 simulation and MINGO01 real data
+consecutive_files: 1
+histogram_bins: 120
+bootstrap_samples: 30
+random_seed: 20261110
+cumulative_bins: 120
+# Fit the reverse cumulative curve near its differential-spectrum peak.
+# The middle window is the nominal Fonte-style cubic fit; the others quantify
+# sensitivity to the chosen fit interval.
+cumulative_fit_windows_mode_factors:
+  - [0.5, 1.5]
+  - [0.5, 2.0]
+  - [0.7, 2.5]
+cumulative_nominal_window_index: 1

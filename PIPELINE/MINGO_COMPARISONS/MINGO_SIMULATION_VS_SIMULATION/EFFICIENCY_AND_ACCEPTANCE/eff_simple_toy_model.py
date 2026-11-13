@@ -1,3 +1,5 @@
+"""Evaluate detector efficiency with a simple toy model."""
+
 import pandas as pd
 import numpy as np
 

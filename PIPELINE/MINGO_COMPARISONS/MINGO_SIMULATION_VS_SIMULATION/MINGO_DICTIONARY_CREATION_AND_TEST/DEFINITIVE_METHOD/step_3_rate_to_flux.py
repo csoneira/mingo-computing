@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Step 3: convert each corrected rate case into corrected flux."""
+
 from __future__ import annotations
 
 import argparse

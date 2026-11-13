@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test uncertainty lookup-table construction and interpolation."""
+
 from __future__ import annotations
 
 import json

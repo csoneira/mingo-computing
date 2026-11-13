@@ -1,3 +1,5 @@
+"""Test feature space transform engine behavior."""
+
 from pathlib import Path
 import sys
 
@@ -73,4 +75,3 @@ def test_apply_feature_space_transform_can_backfill_empirical_efficiencies():
     assert "eff_sim_1" in out.columns
     assert "efficiency_product_4planes" in out.columns
     assert info["backfilled_efficiency_columns"] >= 2
-

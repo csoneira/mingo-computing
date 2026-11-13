@@ -1,3 +1,5 @@
+"""Transform detector features into the space used by the uncertainty lookup table."""
+
 from __future__ import annotations
 
 import ast

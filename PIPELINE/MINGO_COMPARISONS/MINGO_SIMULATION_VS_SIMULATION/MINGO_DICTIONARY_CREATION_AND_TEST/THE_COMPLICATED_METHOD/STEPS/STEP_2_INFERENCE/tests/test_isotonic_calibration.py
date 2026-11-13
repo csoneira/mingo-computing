@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test isotonic calibration behavior."""
+
 from __future__ import annotations
 
 import sys

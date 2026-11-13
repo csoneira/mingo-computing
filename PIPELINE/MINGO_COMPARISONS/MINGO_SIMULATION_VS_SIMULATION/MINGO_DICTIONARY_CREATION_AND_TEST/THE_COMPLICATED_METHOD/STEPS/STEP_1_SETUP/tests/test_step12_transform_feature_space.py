@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test step12 transform feature space behavior."""
+
 from __future__ import annotations
 
 import sys

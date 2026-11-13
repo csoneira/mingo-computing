@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Load and align simulation and station metadata for the advanced rate-to-flux study."""
+
 from __future__ import annotations
 
 import json

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Build per-geometry per-plane efficiency polynomial fits from MINGO00."""
+
 from __future__ import annotations
 
 import argparse

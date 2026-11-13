@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Build the trigger-rate-to-flux calibration table."""
+
 from __future__ import annotations
 
 import argparse

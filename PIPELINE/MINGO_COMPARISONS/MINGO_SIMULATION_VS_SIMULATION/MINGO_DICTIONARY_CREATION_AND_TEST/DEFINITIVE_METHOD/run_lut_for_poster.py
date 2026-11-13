@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Build the LUT and its poster plot without real-data processing."""
+
 from __future__ import annotations
 
 import argparse

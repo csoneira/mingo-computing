@@ -1,3 +1,5 @@
+"""Generate the poster figures for the dictionary-generation study."""
+
 import os
 import numpy as np
 import pandas as pd

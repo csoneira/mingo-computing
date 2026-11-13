@@ -1,17 +1,6 @@
 #!/usr/bin/env python3
-"""
-DATAFLOW_v3 Script Header v1
-Script: PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_SIMULATION/MINGO_DICTIONARY_CREATION_AND_TEST/STEPS/STEP_2_INFERENCE/feature_columns_config.py
-Purpose: Shared feature-column selection helpers.
-Owner: DATAFLOW_v3 contributors
-Sign-off: csoneira <csoneira@ucm.es>
-Last Updated: 2026-03-09
-Runtime: python3
-Usage: Imported by STEP_2.1 / STEP_3.3 / STEP_4.2 scripts.
-Inputs: DataFrames and JSON selector path.
-Outputs: Updated config_step_2.1_columns.json and resolved feature-column lists.
-Notes: Keep behavior configuration-driven and reproducible.
-"""
+
+"""Shared feature-column selection helpers."""
 
 from __future__ import annotations
 

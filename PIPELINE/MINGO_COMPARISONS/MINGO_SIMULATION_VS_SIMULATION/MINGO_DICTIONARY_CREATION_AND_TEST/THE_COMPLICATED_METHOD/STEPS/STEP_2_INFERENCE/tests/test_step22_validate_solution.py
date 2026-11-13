@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test step22 validate solution behavior."""
+
 from __future__ import annotations
 
 from pathlib import Path

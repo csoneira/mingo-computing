@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test runtime inference using the generated lookup table."""
+
 from __future__ import annotations
 
 import logging

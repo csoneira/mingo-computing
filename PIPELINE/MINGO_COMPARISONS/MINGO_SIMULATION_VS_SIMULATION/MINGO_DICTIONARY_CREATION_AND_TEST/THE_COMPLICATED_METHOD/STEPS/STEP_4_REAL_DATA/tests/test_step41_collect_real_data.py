@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test step41 collect real data behavior."""
+
 from __future__ import annotations
 
 import sys

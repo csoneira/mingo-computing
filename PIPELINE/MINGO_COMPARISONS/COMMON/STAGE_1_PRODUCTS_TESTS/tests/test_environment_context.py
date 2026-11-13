@@ -1,3 +1,5 @@
+"""Test environment discovery for Stage 1 comparison studies."""
+
 from __future__ import annotations
 
 import sys

@@ -1,0 +1,58 @@
+{
+  "data_basename": "mi0126314063710",
+  "data_station": "MINGO01",
+  "simulation_basenames": [],
+  "n_simulations": 4,
+  "geometry_mm": [
+    0,
+    90,
+    190,
+    420
+  ],
+  "position_regions_per_axis": 3,
+  "position_center_region_width_mm": 150,
+  "triggers": [
+    "12",
+    "23",
+    "34",
+    "123",
+    "234",
+    "134",
+    "124",
+    "1234"
+  ],
+  "include_cluster_gate": true,
+  "include_cluster_size_1_gate": true,
+  "cuts": [],
+  "output_dir": "MINGO01",
+  "pdf_generation": {
+    "simple": true,
+    "complex": true
+  },
+  "position_variable_comparisons": {
+    "variables": [
+      "plane_x",
+      "plane_y",
+      "tdif_cal_per_strip"
+    ],
+    "bins": 50,
+    "adaptive_binning": {
+      "enabled": true,
+      "max_bins": 45,
+      "target_samples_per_bin": 30
+    },
+    "quantile_range": [
+      0.005,
+      0.995
+    ],
+    "limits": {
+      "tdif_cal_per_strip": [
+        -1.0,
+        1.0
+      ]
+    },
+    "custom_variables": [],
+    "rows_per_page": 4,
+    "dpi": 200
+  }
+}

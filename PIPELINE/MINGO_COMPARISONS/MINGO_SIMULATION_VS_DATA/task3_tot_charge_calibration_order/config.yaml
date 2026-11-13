@@ -1,0 +1,29 @@
+# Analyze only the most recent consecutive Task-3 products whose matching
+# Task-5 files completed successfully. Increase deliberately for more statistics.
+station: 1
+consecutive_files: 1
+histogram_bins: 140
+
+# Plane-local quality definition used to separate strip multiplicities from
+# cross-talk. This is study-only and does not change pipeline filtering.
+quality_cluster_charge:
+  minimum_adjacent_charge_ratio: 0.1
+  require_contiguous_strips: true
+  tsum_cross_talk_warning:
+    enabled: true
+    average_below_ns: -115
+    absolute_asymmetry_below: 0.05
+
+# Diagnostic only; this does not apply a Tsum cut. Large samples are thinned
+# deterministically for scatter rendering, without changing the plotted ranges.
+tsum_diagnostic:
+  max_points_per_panel: 12000
+
+tsum_tdif_diagnostic:
+  central_zoom_percentile: 90
+  central_zoom_delta_tsum_xlim_ns: [-5, 5]
+  central_zoom_max_abs_delta_tdif_ns: 1
+
+cluster2_tsum_filter_diagnostic:
+  delta_tsum_xlim_ns: [-5, 5]
+  tsum_asymmetry_ylim: [-0.1, 0.1]

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test Task 4.2 real-data analysis and result production."""
+
 from __future__ import annotations
 
 import sys

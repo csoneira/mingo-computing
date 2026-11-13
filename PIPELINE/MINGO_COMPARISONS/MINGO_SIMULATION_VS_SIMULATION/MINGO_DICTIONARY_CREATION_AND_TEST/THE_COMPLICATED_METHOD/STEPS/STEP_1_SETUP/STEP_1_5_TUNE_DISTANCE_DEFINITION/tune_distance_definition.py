@@ -1,18 +1,6 @@
 #!/usr/bin/env python3
-"""
-DATAFLOW_v3 Script Header v1
-Script: PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_SIMULATION/MINGO_DICTIONARY_CREATION_AND_TEST/STEPS/STEP_1_SETUP/STEP_1_5_TUNE_DISTANCE_DEFINITION/tune_distance_definition.py
-Purpose: STEP 1.5 — Auto-tune the feature-space distance definition for downstream estimation.
-Owner: DATAFLOW_v3 contributors
-Sign-off: csoneira <csoneira@ucm.es>
-Last Updated: 2026-03-11
-Runtime: python3
-Usage: python3 .../tune_distance_definition.py [--config CONFIG]
-Inputs: dictionary.csv and selected_feature_columns.json from STEP 1.4.
-Outputs: distance_definition.json artifact for STEP 2.1.
-Notes: Trains a weighted Lp distance via LOO on dictionary entries
-       (grid search over normalization × p, then coordinate descent on per-feature weights).
-"""
+
+"""STEP 1.5 — Auto-tune the feature-space distance definition for downstream estimation."""
 
 from __future__ import annotations
 

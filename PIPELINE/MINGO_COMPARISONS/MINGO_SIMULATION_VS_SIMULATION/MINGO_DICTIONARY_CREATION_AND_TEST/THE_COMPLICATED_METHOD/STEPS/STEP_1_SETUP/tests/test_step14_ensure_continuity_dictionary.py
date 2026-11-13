@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Test step14 ensure continuity dictionary behavior."""
+
 from __future__ import annotations
 
 import sys

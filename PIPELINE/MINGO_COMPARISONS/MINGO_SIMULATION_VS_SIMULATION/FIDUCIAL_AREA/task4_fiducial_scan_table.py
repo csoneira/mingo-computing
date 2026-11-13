@@ -60,7 +60,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
     resolve_simulated_z_positions,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (  # noqa: E402
-    apply_step1_master_overrides,
     apply_step1_task_parameter_overrides,
     build_events_per_second_metadata,
     load_step1_filter_parameter_state,
@@ -1625,11 +1624,6 @@ def load_task4_effective_config(station: str) -> dict[str, object]:
         task_number=4,
         log_fn=lambda *args, **kwargs: None,
         exclude_keys=filter_parameter_declared_keys,
-    )
-    config = apply_step1_master_overrides(
-        config_obj=config,
-        master_config_root=config_root,
-        log_fn=lambda *args, **kwargs: None,
     )
     if filter_parameter_config_loaded:
         config.update(filter_parameter_overrides)

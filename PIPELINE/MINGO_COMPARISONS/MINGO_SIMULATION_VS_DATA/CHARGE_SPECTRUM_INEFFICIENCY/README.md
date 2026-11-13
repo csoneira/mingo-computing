@@ -1,0 +1,20 @@
+# Inefficiency estimates from charge spectra
+
+Run from the repository root:
+
+```bash
+python3 PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/CHARGE_SPECTRUM_INEFFICIENCY/analyze_charge_spectrum_inefficiency.py
+```
+
+The default analyzes the newest single Task-1-cleaned coincidence file for MINGO00 and MINGO01. Per-strip x90 values come from Task-2 calibration metadata. A plane's calibrated strip charges are summed after applying the x90 strip selection, and samples are separated by the observed x90-defined cluster sizes 1 and 2. These are detected, selected charge populations; they are not automatically the parent populations of all particles crossing a plane.
+
+Two extrapolations are compared:
+
+1. **Right-tail gamma fit.** A gamma distribution with location fixed to zero is fitted by a likelihood conditioned on charge being at or above the empirical peak. The predicted left side is an extrapolation. `gamma_area_below_peak` is the model probability below the fit start; `gamma_inefficiency_below_x90` evaluates the fitted CDF at the observed topology's summed x90 threshold.
+2. **Reverse-cumulative cubic fit.** For `C(Q) = N(charge >= Q)`, the normalized reverse cumulative is fitted with a cubic around the peak of the linear-bin differential spectrum and extrapolated to `Q=0`. If the fit predicts `C(0)/N_observed = A`, its candidate threshold efficiency is `1/A` and candidate inefficiency is `1 - 1/A`. The nominal window is 0.5–2.0 times the peak charge. Additional windows in `config.yaml` probe fit-interval sensitivity; bootstrap intervals show statistical uncertainty. The CSV and figure report the full range of extrapolated factors and how many windows yield a physical candidate (`A >= 1`). Windows with `A < 1` are invalid extrapolations, not zero or negative inefficiency estimates. Wide factor ranges or mixed valid/invalid windows indicate that the method is unstable for that sample.
+
+The cumulative method follows the procedure described in Fonte et al., *An RPC-PET brain scanner demonstrator: First results*, section 3.1 and Figure 2 ([2023 article](https://doi.org/10.1016/j.nima.2023.168236), [open manuscript](https://arxiv.org/abs/2211.05860)). That measurement used an independent 511-keV coincidence reference and a charge cutoff detached from the observed spectrum peak. Whether the MINGO samples reproduce those conditions must be checked before interpreting the extrapolated factor as a plane efficiency. The gamma/Polya family has theoretical support for idealized avalanche-charge spectra, but Fonte's derivation also states its assumptions and limitations ([2013 paper](https://doi.org/10.1088/1748-0221/8/04/P04017), [open manuscript](https://arxiv.org/abs/1211.1743)).
+
+The trigger-based reference is `N(other three planes only) / [N(all four planes) + N(other three planes only)]`. MINGO00 additionally reports configured intrinsic efficiency and a sidecar-conditioned direct x90 miss estimate. Intrinsic avalanche failures and electronics-threshold losses are different effects. **The charge samples fitted here are grouped by an observed cluster size that already requires passing the x90 crosstalk-width cut. They are therefore not an unbiased parent charge spectrum for estimating losses below the electronics threshold.** The plots are diagnostic comparisons only; do not interpret their gamma or cubic outputs as detector inefficiencies. A threshold-loss study needs a target-plane charge sample conditioned on an independent trigger from the other planes, with a fiducial denominator (especially for P2/P3) and the actual electronics threshold. Events that produce no avalanche remain invisible to charge-spectrum fits and require an external efficiency reference or simulation truth. P1/P4 comparisons with TT rates are additionally acceptance-sensitive.
+
+Outputs are saved under `PLOTS/`: gamma-fit figures, cumulative-cubic figures, a comparison figure, a CSV table, and a combined PDF. Treat both extrapolations as exploratory until they close against a simulation reference using a matched event denominator and the actual electronics threshold.

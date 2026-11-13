@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Collect real station data and optionally apply geometry-specific efficiency corrections."""
+
 from __future__ import annotations
 
 import argparse

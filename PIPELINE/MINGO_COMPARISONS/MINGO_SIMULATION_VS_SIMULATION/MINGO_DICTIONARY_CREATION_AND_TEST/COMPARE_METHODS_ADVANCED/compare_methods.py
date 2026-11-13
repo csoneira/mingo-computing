@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Compare AN_EVEN_EASIER_VARIATION_ADVANCED against DEFINITIVE_METHOD four_plane_robust_hz."""
+
 from __future__ import annotations
 
 import argparse

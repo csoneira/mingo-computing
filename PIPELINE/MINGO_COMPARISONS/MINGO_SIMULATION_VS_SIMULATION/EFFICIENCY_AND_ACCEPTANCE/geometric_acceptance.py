@@ -1,3 +1,5 @@
+"""Calculate the geometric acceptance of the detector arrangement."""
+
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -6,7 +8,7 @@ show_plots = False
 plot_trajectory = True
 
 # Simulation parameters -------------------------------------------------------
-num_angles = 100  # Adjust as needed
+num_angles = 100  # Number of sampled azimuth angles.
 mesh_step = 10  # mm
 mesh_range = 300  # mm it was 250
 z_offset = 0
@@ -266,7 +268,7 @@ if plot_trajectory:
 
 # from scipy import interpolate
 
-# bins = np.linspace(-mesh_range, mesh_range, 100)  # Adjust the bin size as needed
+# bins = np.linspace(-mesh_range, mesh_range, 100)  # Optional fixed binning for the position map.
 # quotient_hist, x_edges, y_edges = np.histogram2d(df['X'], df['Y'], bins=[bins, bins], weights=df['quotient'])
 
 # # Fit surface to quotient histogram
