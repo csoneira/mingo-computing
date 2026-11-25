@@ -14,6 +14,7 @@ ATTENDED.md. The latter records retrieval/queue admission, not later analysis.
 from __future__ import annotations
 
 import argparse
+import csv
 import fcntl
 import re
 import subprocess
@@ -26,6 +27,9 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[7]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE.qa_core.reprocessing_state import (
+    register_active_requests,
+)
 ROOT = get_repo_root()
 SCRIPT = ROOT / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_0/REPROCESSING/STEP_1/bring_reprocessing_files.sh"
 
@@ -39,6 +43,35 @@ def acquisition_date(basename: str) -> date | None:
         return date(2000 + int(year), 1, 1) + timedelta(days=int(day_of_year) - 1)
     except ValueError:
         return None
+
+
+def local_hld_basenames(directory: Path) -> set[str]:
+    """Return HLD basenames already staged locally in one flat pipeline directory."""
+    if not directory.is_dir():
+        return set()
+    suffixes = (".hld.tar.gz", ".HLD.tar.gz", ".hld-tar-gz", ".hld", ".HLD")
+    names: set[str] = set()
+    for path in directory.iterdir():
+        if not path.is_file():
+            continue
+        for suffix in suffixes:
+            if path.name.endswith(suffix):
+                names.add(path.name[: -len(suffix)])
+                break
+    return names
+
+
+def active_reprocessing_basenames(station: int) -> set[str]:
+    registry = ROOT / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/STATE/REPROCESS_BASENAMES/active_reprocessing.csv"
+    if not registry.is_file():
+        return set()
+    station_name = f"MINGO{station:02d}"
+    with registry.open(encoding="utf-8", newline="") as handle:
+        return {
+            row.get("basename", "").strip()
+            for row in csv.DictReader(handle)
+            if row.get("station", "").strip() == station_name
+        }
 
 
 def parse_petition(line: str, station: int) -> tuple[str, list[str]]:
@@ -61,6 +94,72 @@ def parse_petition(line: str, station: int) -> tuple[str, list[str]]:
 
 def run_request(station: int, petition: str, kind: str, args: list[str]) -> tuple[int, str, str]:
     command = ["bash", str(SCRIPT), str(station), "--refresh-metadata"]
+    candidates: set[str] = set()
+    pre_registered = False
+    already_staged = False
+    targeted_retry_basenames: set[str] = set()
+
+    # A forced date-range request must be visible to Stage 0's duplicate guards
+    # before its HLDs are fetched. Refresh the remote basename list first,
+    # register every requested basename, then perform the forced download.
+    # This closes the window where a cleanup/unpacker run could classify a
+    # newly retrieved file as an ordinary already-processed file.
+    if "date range" in kind and kind.startswith("forced"):
+        active_before_refresh = active_reprocessing_basenames(station)
+        refreshed = subprocess.run(
+            ["bash", str(SCRIPT), str(station), "--refresh-metadata"],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+        )
+        output = (refreshed.stdout + refreshed.stderr).strip()
+        if refreshed.returncode:
+            return refreshed.returncode, output, "metadata refresh failed; petition left in inbox"
+        start, end = map(date.fromisoformat, args)
+        station_root = ROOT / f"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO0{station}/STAGE_0/REPROCESSING"
+        metadata = station_root / "STEP_0/OUTPUT_FILES" / f"clean_remote_database_{station}.csv"
+        if metadata.exists():
+            for raw in metadata.read_text(errors="replace").splitlines()[1:]:
+                name = raw.split(",", 1)[0].strip()
+                acquired = acquisition_date(name)
+                if acquired and start <= acquired <= end:
+                    candidates.add(name)
+        if candidates:
+            register_active_requests(
+                f"MINGO{station:02d}",
+                candidates,
+                start_task=0,
+                stage0_fallback_basenames=set(candidates),
+            )
+            pre_registered = True
+        stage0 = station_root
+        available = set().union(
+            local_hld_basenames(stage0 / "STEP_1/OUTPUT_FILES/COMPRESSED_HLDS"),
+            local_hld_basenames(stage0 / "STEP_1/OUTPUT_FILES/UNCOMPRESSED_HLDS"),
+            local_hld_basenames(stage0 / "STEP_2/INPUT_FILES/UNPROCESSED"),
+            local_hld_basenames(stage0 / "STEP_2/INPUT_FILES/PROCESSING"),
+            local_hld_basenames(stage0 / "STEP_2/INPUT_FILES/COMPLETED"),
+        )
+        # When retrying an already-active request, Stage 0 may have moved some
+        # inputs to COMPLETED. Treat those as staged for this retry instead of
+        # downloading the entire range again.
+        is_retry = bool(candidates) and candidates.issubset(active_before_refresh)
+        already_staged = is_retry and candidates.issubset(available)
+        if is_retry and not already_staged:
+            # Recover only inputs missing from an interrupted in-flight request;
+            # a full forced range here would re-download already-staged files.
+            targeted_retry_basenames = candidates - available
+        command = ["bash", str(SCRIPT), str(station)]
+    elif "exact basename" in kind and kind.startswith("force"):
+        candidates.add(args[0])
+        register_active_requests(
+            f"MINGO{station:02d}",
+            candidates,
+            start_task=0,
+            stage0_fallback_basenames=set(candidates),
+        )
+        pre_registered = True
+
     if "date range" in kind:
         command.extend([args[0][2:].replace("-", ""), args[1][2:].replace("-", "")])
         if kind.startswith("forced"):
@@ -69,14 +168,29 @@ def run_request(station: int, petition: str, kind: str, args: list[str]) -> tupl
         command.extend(["--basename", args[0]])
         if kind.startswith("force"):
             command.append("--force-reprocess")
-    completed = subprocess.run(command, cwd=ROOT, text=True, capture_output=True)
-    output = (completed.stdout + completed.stderr).strip()
-    if completed.returncode:
-        return completed.returncode, output, "fetch failed; petition left in inbox"
+    if already_staged:
+        output = "All requested basenames are already present in Stage 0 inputs or local HLD archives; skipping duplicate retrieval."
+    elif targeted_retry_basenames:
+        retrieval_outputs: list[str] = []
+        for basename in sorted(targeted_retry_basenames):
+            result = subprocess.run(
+                ["bash", str(SCRIPT), str(station), "--basename", basename, "--force-reprocess"],
+                cwd=ROOT,
+                text=True,
+                capture_output=True,
+            )
+            retrieval_outputs.append((result.stdout + result.stderr).strip())
+            if result.returncode:
+                return result.returncode, "\n".join(retrieval_outputs), f"fetch failed for {basename}; petition left in inbox"
+        output = f"Fetched {len(targeted_retry_basenames)} missing basename(s) from the active request.\n" + "\n".join(retrieval_outputs)
+    else:
+        completed = subprocess.run(command, cwd=ROOT, text=True, capture_output=True)
+        output = (completed.stdout + completed.stderr).strip()
+        if completed.returncode:
+            return completed.returncode, output, "fetch failed; petition left in inbox"
 
     station_root = ROOT / f"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO0{station}/STAGE_0/REPROCESSING"
-    candidates: set[str] = set()
-    if "date range" in kind:
+    if "date range" in kind and not candidates:
         start, end = map(date.fromisoformat, args)
         metadata = station_root / "STEP_0/OUTPUT_FILES" / f"clean_remote_database_{station}.csv"
         if metadata.exists():
@@ -107,6 +221,17 @@ def run_request(station: int, petition: str, kind: str, args: list[str]) -> tupl
     if not explicit_force:
         candidates.difference_update(completed_names)
 
+    # Register the Stage 0 retry before admitting any HLD into UNPROCESSED.
+    # The hourly processed-file cleanup consults this registry and must not
+    # discard an intentional reprocessing input just because it is in the lake.
+    if candidates and not pre_registered:
+        register_active_requests(
+            f"MINGO{station:02d}",
+            candidates,
+            start_task=0,
+            stage0_fallback_basenames=set(candidates),
+        )
+
     queue = station_root / "STEP_2/INPUT_FILES/UNPROCESSED"
     queue.mkdir(parents=True, exist_ok=True)
     compressed = station_root / "STEP_1/OUTPUT_FILES/COMPRESSED_HLDS"
@@ -118,15 +243,41 @@ def run_request(station: int, petition: str, kind: str, args: list[str]) -> tupl
             continue
         archive = compressed / f"{name}.hld.tar.gz"
         if archive.exists():
-            result = subprocess.run(
-                ["tar", "-xzf", str(archive), "--strip-components=3", "-C", str(queue)],
-                text=True,
-                capture_output=True,
-            )
+            try:
+                result = subprocess.run(
+                    ["tar", "-xzf", str(archive), "--strip-components=3", "-C", str(queue)],
+                    text=True,
+                    capture_output=True,
+                )
+            except FileNotFoundError:
+                # Another Stage 0 process may have consumed this archive after
+                # our exists check. If it already staged the extracted HLD,
+                # treat that as success; otherwise keep the petition pending.
+                if any(
+                    (directory / f"{name}.hld").is_file()
+                    for directory in (
+                        queue,
+                        station_root / "STEP_2/INPUT_FILES/PROCESSING",
+                        station_root / "STEP_2/INPUT_FILES/COMPLETED",
+                    )
+                ):
+                    admitted.append(name)
+                    continue
+                return 1, output, f"archive disappeared before extraction for {name}; petition left in inbox"
             if result.returncode:
+                if not archive.exists() and any(
+                    (directory / f"{name}.hld").is_file()
+                    for directory in (
+                        queue,
+                        station_root / "STEP_2/INPUT_FILES/PROCESSING",
+                        station_root / "STEP_2/INPUT_FILES/COMPLETED",
+                    )
+                ):
+                    admitted.append(name)
+                    continue
                 return result.returncode, output + "\n" + result.stderr, f"archive extraction failed for {name}; petition left in inbox"
             if (queue / f"{name}.hld").exists():
-                archive.unlink()
+                archive.unlink(missing_ok=True)
                 admitted.append(name)
         raw = uncompressed / f"{name}.hld"
         if raw.exists() and not (queue / raw.name).exists():

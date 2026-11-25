@@ -186,6 +186,8 @@ TRAFFIC_LIGHT_DIR="${DATAFLOW_ROOT}/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/TRA
 TRAFFIC_QUEUE_FILE=""
 TRAFFIC_QUEUE_FILE_PREFIX="stage1_step1_station_task_queue"
 config_file="${DATAFLOW_ROOT}/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/config_step_1.yaml"
+STEP1_HEAVY_TASK_LOCK_FILE="${DATAFLOW_ROOT}/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/LOCKS/STEP1/heavy_tasks_global.lock"
+STEP1_HEAVY_TASK_LOCK_FD=""
 
 # Runtime tuning (overridden by config_step_1.yaml if present)
 STEP1_CONFIG_REFRESH_S=${STEP1_CONFIG_REFRESH_S:-30}
@@ -763,7 +765,31 @@ PY
   done <<<"$result"
 }
 
+release_heavy_task_lock() {
+  if [[ -n "${STEP1_HEAVY_TASK_LOCK_FD:-}" ]]; then
+    flock -u "$STEP1_HEAVY_TASK_LOCK_FD" 2>/dev/null || true
+    eval "exec ${STEP1_HEAVY_TASK_LOCK_FD}>&-" 2>/dev/null || true
+    STEP1_HEAVY_TASK_LOCK_FD=""
+  fi
+}
+
+acquire_heavy_task_lock() {
+  local task_id="$1"
+  case "$task_id" in
+    2|3|4) ;;
+    *) return 0 ;;
+  esac
+  mkdir -p "$(dirname "$STEP1_HEAVY_TASK_LOCK_FILE")"
+  exec {STEP1_HEAVY_TASK_LOCK_FD}>"$STEP1_HEAVY_TASK_LOCK_FILE"
+  while ! flock -n "$STEP1_HEAVY_TASK_LOCK_FD"; do
+    log_rate_limited_global "heavy_task_lock_${task_id}" 300 \
+      "Waiting for the global memory-intensive Task 2/3/4 slot (station=$station task=$task_id)."
+    sleep 10
+  done
+}
+
 cleanup() {
+  release_heavy_task_lock
   release_argument_lock
 }
 trap cleanup EXIT
@@ -782,8 +808,9 @@ log_info "Enabled station-task pairs: ${execution_pairs[*]}"
 # Resource gate defaults (overridden by config_step_1.yaml if present)
 mem_limit_pct=90
 swap_limit_pct=70
-swap_limit_kb=$((4 * 1024 * 1024)) # 4 GB
+swap_limit_kb=471859
 cpu_limit_pct=95
+io_pressure_limit_pct=35
 
 # STATUS_CSV="$base_working_directory/raw_to_list_events_status.csv"
 # if ! STATUS_TIMESTAMP="$(python3 "$STATUS_HELPER" append "$STATUS_CSV")"; then
@@ -821,14 +848,15 @@ node = data.get("event_data_resource_limits") or {}
 def val(key):
     v = node.get(key)
     return "" if v is None else v
-print(f"{val('mem_used_pct_max')},{val('swap_used_pct_max')},{val('swap_used_kb_max')},{val('cpu_used_pct_max')}")
+print(f"{val('mem_used_pct_max')},{val('swap_used_pct_max')},{val('swap_used_kb_max')},{val('cpu_used_pct_max')},{val('io_pressure_avg10_pct_max')}")
 PY
     ); then
-      IFS=',' read -r cfg_mem cfg_swap_pct cfg_swap_kb cfg_cpu <<<"$result"
+      IFS=',' read -r cfg_mem cfg_swap_pct cfg_swap_kb cfg_cpu cfg_io <<<"$result"
       if [[ $cfg_mem =~ ^[0-9]+$ ]]; then mem_limit_pct=$cfg_mem; fi
       if [[ $cfg_swap_pct =~ ^[0-9]+$ ]]; then swap_limit_pct=$cfg_swap_pct; fi
       if [[ $cfg_swap_kb =~ ^[0-9]+$ ]]; then swap_limit_kb=$cfg_swap_kb; fi
       if [[ $cfg_cpu =~ ^[0-9]+$ ]]; then cpu_limit_pct=$cfg_cpu; fi
+      if [[ $cfg_io =~ ^[0-9]+$ ]]; then io_pressure_limit_pct=$cfg_io; fi
     fi
   fi
 }
@@ -851,7 +879,26 @@ max_cpu_usage_pct() {
   echo "$busy_pct"
 }
 
+io_pressure_avg10_pct() {
+  awk '
+    /^some / {
+      for (i = 1; i <= NF; i++) {
+        if ($i ~ /^avg10=/) {
+          value = substr($i, 7)
+          printf "%d\n", value
+          found = 1
+          exit
+        }
+      }
+    }
+    END { if (!found) print 0 }
+  ' /proc/pressure/io 2>/dev/null || echo 0
+}
+
 wait_for_resources() {
+  # These station workers are long-lived; refresh limits for every task so
+  # config changes take effect without restarting the cron process.
+  load_resource_limits
   read -r mem_total mem_avail swap_total swap_free < <(awk '/MemTotal:/ {t=$2} /MemAvailable:/ {a=$2} /SwapTotal:/ {st=$2} /SwapFree:/ {sf=$2} END {print t, a, st, sf}' /proc/meminfo)
   if [[ -z "${mem_total:-}" || -z "${mem_avail:-}" || "$mem_total" -eq 0 ]]; then
     log_rate_limited_warn "warn_meminfo_missing" 300 "unable to read memory info; continuing"
@@ -860,7 +907,9 @@ wait_for_resources() {
   mem_used_pct=$(( (100 * (mem_total - mem_avail)) / mem_total ))
   swap_used_pct=0
   swap_used_kb=0
+  swap_total_kb=0
   if [[ -n "${swap_total:-}" && "$swap_total" -gt 0 ]]; then
+    swap_total_kb=$swap_total
     swap_used_pct=$(( (100 * (swap_total - swap_free)) / swap_total ))
     swap_used_kb=$((swap_total - swap_free))
   fi
@@ -869,12 +918,29 @@ wait_for_resources() {
   if [[ -z "${max_cpu_pct:-}" ]]; then
     max_cpu_pct=0
   fi
+  io_pressure_pct=$(io_pressure_avg10_pct || echo 0)
+  mem_available_pct=$(( (100 * mem_avail) / mem_total ))
 
-  if (( mem_used_pct < mem_limit_pct && swap_used_pct < swap_limit_pct && swap_used_kb < swap_limit_kb && max_cpu_pct < cpu_limit_pct )); then
+  # Occupied swap can contain cold pages after pressure is gone. Use swap as a
+  # blocker only while RAM is critically low; clamp the absolute cap to the
+  # machine's actual swap size. Memory and I/O pressure independently gate
+  # starting more work.
+  swap_blocked=0
+  if (( mem_available_pct <= 15 )); then
+    effective_swap_limit_kb=$swap_limit_kb
+    if (( swap_total_kb > 0 && effective_swap_limit_kb > swap_total_kb )); then
+      effective_swap_limit_kb=$swap_total_kb
+    fi
+    if (( swap_used_pct >= swap_limit_pct || swap_used_kb >= effective_swap_limit_kb )); then
+      swap_blocked=1
+    fi
+  fi
+
+  if (( mem_used_pct < mem_limit_pct && swap_blocked == 0 && max_cpu_pct < cpu_limit_pct && io_pressure_pct < io_pressure_limit_pct )); then
     return 0
   fi
 
-  log_rate_limited_warn "resources_high" 60 "Resources high: Mem ${mem_used_pct}% (avail ${mem_avail}k/${mem_total}k, limit <${mem_limit_pct}), Swap ${swap_used_pct}% (${swap_used_kb}k used, limits <${swap_limit_pct}% and <${swap_limit_kb}k), Max CPU ${max_cpu_pct}% (limit <${cpu_limit_pct})."
+  log_rate_limited_warn "resources_high" 60 "Resources high: Mem ${mem_used_pct}% (avail ${mem_available_pct}%, ${mem_avail}k/${mem_total}k, limit <${mem_limit_pct}% used), Swap ${swap_used_pct}% (${swap_used_kb}k/${swap_total_kb}k; only blocks below 15% RAM available), Max CPU ${max_cpu_pct}% (limit <${cpu_limit_pct}), I/O PSI avg10 ${io_pressure_pct}% (limit <${io_pressure_limit_pct}%)."
   return 1
 }
 
@@ -1072,7 +1138,9 @@ while true; do
       log_warn "Task script $task_script not found or not executable. Skipping."
       continue
     fi
+    acquire_heavy_task_lock "$task_id"
     if ! wait_for_resources; then
+      release_heavy_task_lock
       sleep "$STEP1_RESOURCE_BACKOFF_S"
       continue
     fi
@@ -1095,9 +1163,11 @@ while true; do
       log_info "----------"
     else
       task_rc=$?
+      release_heavy_task_lock
       log_warn "Task $(basename "$task_script") failed for station $station with exit_code=${task_rc}; continuing to next pair."
       continue
     fi
+    release_heavy_task_lock
   done
   iteration=$((iteration + 1))
 done

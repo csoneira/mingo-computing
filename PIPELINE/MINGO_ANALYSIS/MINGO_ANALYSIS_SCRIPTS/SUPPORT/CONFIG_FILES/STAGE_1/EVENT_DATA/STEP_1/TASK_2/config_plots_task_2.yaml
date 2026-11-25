@@ -1,10 +1,5 @@
 # Runtime plot allowlist. Unlisted aliases are disabled.
--plot:
-  # Keep only these diagnostics active to reduce Task 2 memory pressure.
-  - tdif_calibration_input_4x4
-  - tdif_calibration_offset_diagnostic_4x4
-  - tdif_cdf_top_hat_diagnostic_4x4
-  - tdif_softplus_cdf_diagnostic_4x4
+-plot: []
 -not_plot:
   - calibration_df_one_strip_charge_by_tt
   - grand_figure_q_pedestal_zoom

@@ -1,8 +1,5 @@
 # Runtime plot allowlist. Only the final filter input/output diagnostic is active.
--plot:
-  - usual_suite
-  - filter_input_output_histograms
-  - filter_cut_details
+-plot: []
 -not_plot:
   - debug_suite
   - essential_suite

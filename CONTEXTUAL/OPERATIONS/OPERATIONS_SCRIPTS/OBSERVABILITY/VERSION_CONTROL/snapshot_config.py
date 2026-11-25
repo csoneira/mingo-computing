@@ -1,211 +1,256 @@
 #!/usr/bin/env python3
-
-"""Persist snapshots of the main config files when they change."""
+"""Create independent, recursive snapshots for configured pipeline groups."""
 
 from __future__ import annotations
 
-import csv
+import argparse
+import fcntl
+import hashlib
 import json
+import os
+import shutil
 import sys
-from datetime import datetime
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Optional, Sequence, Tuple
+from typing import Any
 
 import yaml
 
-_REPO_IMPORT_ROOT = Path(__file__).resolve().parents[5]
-if str(_REPO_IMPORT_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_IMPORT_ROOT))
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
-REPO_ROOT = get_repo_root()
+REPO_ROOT = Path(__file__).resolve().parents[5]
 if str(REPO_ROOT) not in sys.path:
-    sys.path.append(str(REPO_ROOT))
+    sys.path.insert(0, str(REPO_ROOT))
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import start_timer
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_master_config_root, get_repo_root
 
 start_timer(__file__)
 
-REPO_ROOT = get_repo_root()
-CONFIG_ROOT = get_master_config_root()
-SNAPSHOT_ROOT = REPO_ROOT / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME" / "CONFIG_FILES"
-
-YAML_CONFIG_TARGETS: Sequence[Tuple[Path, Path, str, str]] = (
-    (
-        REPO_ROOT / "CONTEXTUAL" / "CONFIG" / "config_paths.yaml",
-        SNAPSHOT_ROOT / "GLOBAL_PATHS",
-        "config_paths.json",
-        "global paths config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_0" / "NEW_FILES" / "config_new_files.yaml",
-        SNAPSHOT_ROOT / "STAGE_0_NEW_FILES",
-        "config_new_files.json",
-        "stage 0 new files config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_0" / "REPROCESSING" / "config_reprocessing.yaml",
-        SNAPSHOT_ROOT / "STAGE_0_REPROCESSING",
-        "config_reprocessing.json",
-        "stage 0 reprocessing config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_1" / "COPERNICUS" / "config_copernicus.yaml",
-        SNAPSHOT_ROOT / "STAGE_1_COPERNICUS",
-        "config_copernicus.json",
-        "stage 1 copernicus config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_1" / "LOG_DATA" / "config_lab_logs.yaml",
-        SNAPSHOT_ROOT / "STAGE_1_LOG_DATA",
-        "config_lab_logs.json",
-        "stage 1 log data config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_1" / "EVENT_DATA" / "STEP_1" / "config_step_1.yaml",
-        SNAPSHOT_ROOT / "STAGE_1_EVENT_DATA_STEP_1",
-        "config_step_1.json",
-        "stage 1 step 1 runtime config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_1" / "EVENT_DATA" / "STEP_1" / "TASK_1" / "config_task_1.yaml",
-        SNAPSHOT_ROOT / "STAGE_1_EVENT_DATA_STEP_1_TASK_1",
-        "config_task_1.json",
-        "stage 1 step 1 task 1 config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_1" / "EVENT_DATA" / "STEP_1" / "TASK_2" / "config_task_2.yaml",
-        SNAPSHOT_ROOT / "STAGE_1_EVENT_DATA_STEP_1_TASK_2",
-        "config_task_2.json",
-        "stage 1 step 1 task 2 config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_1" / "EVENT_DATA" / "STEP_1" / "TASK_3" / "config_task_3.yaml",
-        SNAPSHOT_ROOT / "STAGE_1_EVENT_DATA_STEP_1_TASK_3",
-        "config_task_3.json",
-        "stage 1 step 1 task 3 config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_1" / "EVENT_DATA" / "STEP_1" / "TASK_4" / "config_task_4.yaml",
-        SNAPSHOT_ROOT / "STAGE_1_EVENT_DATA_STEP_1_TASK_4",
-        "config_task_4.json",
-        "stage 1 step 1 task 4 config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_1" / "EVENT_DATA" / "STEP_1" / "TASK_5" / "config_task_5.yaml",
-        SNAPSHOT_ROOT / "STAGE_1_EVENT_DATA_STEP_1_TASK_5",
-        "config_task_5.json",
-        "stage 1 step 1 task 5 config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_2" / "EVENT_DATA" / "STEP_1_ACCUMULATION" / "config_step_1_accumulation.yaml",
-        SNAPSHOT_ROOT / "STAGE_2_EVENT_DATA_STEP_1_ACCUMULATION",
-        "config_step_1_accumulation.json",
-        "stage 2 event accumulation config",
-    ),
-    (
-        CONFIG_ROOT / "STAGE_2" / "EVENT_DATA" / "STEP_2_DAILY_EVENT_DATA" / "config_step_2_daily_event_data.yaml",
-        SNAPSHOT_ROOT / "STAGE_2_EVENT_DATA_STEP_2_DAILY_EVENT_DATA",
-        "config_step_2_daily_event_data.json",
-        "stage 2 daily event data config",
-    ),
+DEFAULT_CONFIG_PATH = (
+    REPO_ROOT / "CONTEXTUAL" / "CONFIG" / "CONTENTS" / "version_control" / "config_snapshots.yaml"
 )
-
-CSV_CONFIG_TARGETS: Sequence[Tuple[Path, Path, str, str]] = tuple(
-    (
-        CONFIG_ROOT / "STAGE_1" / "EVENT_DATA" / "STEP_1" / f"TASK_{task}" / f"config_parameters_task_{task}.csv",
-        SNAPSHOT_ROOT / f"STAGE_1_EVENT_DATA_STEP_1_TASK_{task}",
-        f"config_parameters_task_{task}.json",
-        f"stage 1 step 1 task {task} parameters",
-    )
-    for task in range(6)
-)
+LOCK_ROOT = REPO_ROOT / "CONTEXTUAL" / "OPERATIONS" / "OPERATIONS_RUNTIME" / "LOCKS" / "config_snapshots"
 
 
-def extract_json_payload(snapshot_path: Path) -> str:
-    """Return the JSON payload stored in *snapshot_path* (skip header)."""
-    lines = snapshot_path.read_text(encoding="utf-8").splitlines()
-    index = 0
-    while index < len(lines) and lines[index].lstrip().startswith("#"):
-        index += 1
-    return "\n".join(lines[index:]).strip()
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
-def latest_snapshot_payload(directory: Path, name_suffix: str) -> Optional[str]:
-    """Return the JSON payload from the most recent snapshot with the given suffix, if any."""
-    snapshots = sorted(directory.glob(f"*_{name_suffix}"))
-    if not snapshots:
-        return None
-    return extract_json_payload(snapshots[-1])
+def _read_yaml(path: Path) -> dict[str, Any]:
+    with path.open("r", encoding="utf-8") as handle:
+        value = yaml.safe_load(handle) or {}
+    if not isinstance(value, dict):
+        raise ValueError(f"Snapshot configuration must be a YAML mapping: {path}")
+    return value
 
 
-def load_config_as_json(config_path: Path) -> str:
-    """Load YAML config and return a stable JSON string representation."""
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _group_files(roots: list[str], extensions: set[str]) -> list[tuple[Path, str, str]]:
+    files: dict[str, tuple[Path, str, str]] = {}
+    for raw_root in roots:
+        root = Path(raw_root).expanduser()
+        if not root.is_absolute():
+            root = REPO_ROOT / root
+        root = root.resolve()
+        if not root.exists():
+            raise FileNotFoundError(f"Configured snapshot root does not exist: {root}")
+        if root.is_file():
+            candidates = [root]
+            root_dir = root.parent
+        else:
+            candidates = sorted(path for path in root.rglob("*") if path.is_file())
+            root_dir = root
+        for path in candidates:
+            if path.suffix.lower() not in extensions:
+                continue
+            try:
+                relative = path.relative_to(root_dir).as_posix()
+            except ValueError:
+                relative = path.name
+            key = path.as_posix()
+            files[key] = (path, str(raw_root), relative)
+    if not files:
+        raise ValueError("No files matched the configured snapshot roots/extensions.")
+    return [files[key] for key in sorted(files)]
+
+
+def _fingerprint(
+    files: list[tuple[Path, str, str]],
+    *,
+    roots: list[str],
+    extensions: set[str],
+) -> tuple[str, list[dict[str, Any]]]:
+    digest = hashlib.sha256()
+    scope = {
+        "roots": roots,
+        "extensions": sorted(extensions),
+    }
+    digest.update(json.dumps(scope, sort_keys=True).encode("utf-8"))
+    digest.update(b"\n")
+    entries: list[dict[str, Any]] = []
+    for path, root, relative in files:
+        file_digest = _sha256_file(path)
+        try:
+            source = path.relative_to(REPO_ROOT).as_posix()
+        except ValueError:
+            source = path.as_posix()
+        digest.update(source.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(file_digest.encode("ascii"))
+        digest.update(b"\n")
+        entries.append(
+            {
+                "source_path": source,
+                "root": root,
+                "relative_path": relative,
+                "sha256": file_digest,
+                "size_bytes": path.stat().st_size,
+            }
+        )
+    return digest.hexdigest(), entries
+
+
+def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temporary = Path(temporary_name)
     try:
-        config_data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise SystemExit(f"Config file not found: {config_path}") from exc
-
-    return json.dumps(config_data, indent=2, sort_keys=True, default=str)
-
-
-def load_csv_as_json(config_path: Path) -> str:
-    """Load CSV config and return a stable JSON string representation."""
-    try:
-        with config_path.open(mode="r", encoding="utf-8", newline="") as csv_file:
-            reader = csv.DictReader(csv_file)
-            rows = list(reader)
-    except FileNotFoundError as exc:
-        raise SystemExit(f"Config file not found: {config_path}") from exc
-
-    return json.dumps(rows, indent=2, sort_keys=True)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
-def snapshot_if_changed(
-    config_path: Path,
-    snapshot_dir: Path,
-    payload_loader: Callable[[Path], str],
-    name_suffix: str,
-    label: str,
+def snapshot_group(
+    group_name: str,
+    group: dict[str, Any],
+    *,
+    snapshot_root: Path,
+    extensions: set[str],
 ) -> bool:
-    """Create a snapshot when payload differs from the latest stored version."""
-    snapshot_dir.mkdir(parents=True, exist_ok=True)
+    roots = group.get("roots")
+    if not isinstance(roots, list) or not roots:
+        raise ValueError(f"Snapshot group {group_name!r} must define a non-empty roots list.")
+    files = _group_files([str(root) for root in roots], extensions)
+    fingerprint, entries = _fingerprint(files, roots=roots, extensions=extensions)
 
-    current_payload = payload_loader(config_path)
-    previous_payload = latest_snapshot_payload(snapshot_dir, name_suffix)
+    group_root = snapshot_root / group_name
+    snapshots_root = group_root / "SNAPSHOTS"
+    current_path = group_root / "CURRENT.json"
+    lock_path = LOCK_ROOT / f"{group_name}.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if previous_payload is not None and previous_payload == current_payload:
-        return False
+    with lock_path.open("a", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+        current: dict[str, Any] = {}
+        if current_path.exists():
+            try:
+                current = json.loads(current_path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                current = {}
+        if current.get("fingerprint") == fingerprint and current.get("snapshot_id"):
+            print(
+                f"snapshot group={group_name} status=unchanged "
+                f"snapshot_id={current['snapshot_id']} files={len(entries)}"
+            )
+            return False
 
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H.%M.%S")
-    snapshot_path = snapshot_dir / f"{timestamp}_{name_suffix}"
-    header = f"# Snapshot generated on {timestamp}\n"
-    snapshot_path.write_text(f"{header}{current_payload}\n", encoding="utf-8")
+        created_at = _utc_now().isoformat(timespec="seconds").replace("+00:00", "Z")
+        timestamp = _utc_now().strftime("%Y%m%dT%H%M%SZ")
+        id_prefix = str(group.get("id_prefix") or group_name.upper()).strip().upper()
+        snapshot_id = f"{id_prefix}-{timestamp}-{fingerprint[:12]}"
+        destination = snapshots_root / snapshot_id
+        snapshots_root.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=f".{snapshot_id}.", dir=snapshots_root))
+        try:
+            copied_files = staging / "FILES"
+            for path, root, relative in files:
+                root_label = hashlib.sha1(root.encode("utf-8")).hexdigest()[:10]
+                target = copied_files / root_label / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, target)
+            manifest = {
+                "snapshot_id": snapshot_id,
+                "group": group_name,
+                "created_at_utc": created_at,
+                "fingerprint": fingerprint,
+                "file_count": len(entries),
+                "roots": roots,
+                "files": entries,
+            }
+            _atomic_json(staging / "manifest.json", manifest)
+            os.replace(staging, destination)
+        except BaseException:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
 
-    print(f"Saved new {label} snapshot: {snapshot_path}")
-    return True
+        _atomic_json(
+            current_path,
+            {
+                "snapshot_id": snapshot_id,
+                "group": group_name,
+                "created_at_utc": created_at,
+                "fingerprint": fingerprint,
+                "manifest_path": str((destination / "manifest.json").relative_to(REPO_ROOT)),
+            },
+        )
+        print(
+            f"snapshot group={group_name} status=created snapshot_id={snapshot_id} "
+            f"files={len(entries)} path={destination}"
+        )
+        return True
 
 
 def main() -> int:
-    for config_path, snapshot_dir, suffix, label in YAML_CONFIG_TARGETS:
-        snapshot_if_changed(
-            config_path,
-            snapshot_dir,
-            load_config_as_json,
-            suffix,
-            label,
-        )
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
+    parser.add_argument("--group", action="append", help="Process only this group; repeatable.")
+    args = parser.parse_args()
 
-    for config_path, snapshot_dir, suffix, label in CSV_CONFIG_TARGETS:
-        snapshot_if_changed(
-            config_path,
-            snapshot_dir,
-            load_csv_as_json,
-            suffix,
-            label,
-        )
+    config_path = args.config.expanduser()
+    if not config_path.is_absolute():
+        config_path = REPO_ROOT / config_path
+    config = _read_yaml(config_path)
+    snapshot_root = Path(str(config.get("snapshot_root", "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CONFIG_FILES")))
+    if not snapshot_root.is_absolute():
+        snapshot_root = REPO_ROOT / snapshot_root
+    extensions = {
+        str(extension).lower() if str(extension).startswith(".") else f".{str(extension).lower()}"
+        for extension in config.get("file_extensions", [])
+    }
+    if not extensions:
+        raise ValueError("Snapshot configuration file_extensions must not be empty.")
+    groups = config.get("groups")
+    if not isinstance(groups, dict) or not groups:
+        raise ValueError("Snapshot configuration must define at least one group.")
+    selected = args.group or list(groups)
+    unknown = sorted(set(selected) - set(groups))
+    if unknown:
+        raise ValueError(f"Unknown snapshot group(s): {', '.join(unknown)}")
 
-    return 0
+    failures = 0
+    for group_name in selected:
+        try:
+            snapshot_group(
+                group_name,
+                groups[group_name],
+                snapshot_root=snapshot_root,
+                extensions=extensions,
+            )
+        except Exception as exc:
+            failures += 1
+            print(f"snapshot group={group_name} status=failed error={exc}", file=sys.stderr)
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

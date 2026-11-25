@@ -74,9 +74,13 @@ STATIONS_STEP1_DIR="${ROOT_DIR}/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/
 # Disabled by default: cron already fires every minute.
 DEFAULT_MIN_INTERVAL_SECONDS=0
 DEFAULT_LAST_RUN_STATE_FILE="${ROOT_DIR}/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/LOCKS/cron/sim_main_pipeline.last_run_epoch"
+DEFAULT_PROCESSING_MIN_INTERVAL_SECONDS=3600
+DEFAULT_LAST_PROCESSING_RUN_STATE_FILE="${ROOT_DIR}/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/LOCKS/cron/sim_processing.last_run_epoch"
 
 RESOLVED_MIN_INTERVAL_SECONDS="${DEFAULT_MIN_INTERVAL_SECONDS}"
 RESOLVED_LAST_RUN_FILE="${DEFAULT_LAST_RUN_STATE_FILE}"
+RESOLVED_PROCESSING_MIN_INTERVAL_SECONDS="${DEFAULT_PROCESSING_MIN_INTERVAL_SECONDS}"
+RESOLVED_LAST_PROCESSING_RUN_FILE="${DEFAULT_LAST_PROCESSING_RUN_STATE_FILE}"
 
 emit_structured_log() {
   local level="$1"
@@ -205,6 +209,10 @@ load_frequency_gate_settings() {
   local env_ignore_value=""
   local env_backpressure_set=0
   local env_backpressure_value=""
+  local env_processing_interval_set=0
+  local env_processing_interval_value=""
+  local env_processing_file_set=0
+  local env_processing_file_value=""
 
   if [[ "${SIM_MAIN_CYCLE_MIN_INTERVAL_SECONDS+x}" == "x" ]]; then
     env_interval_set=1
@@ -221,6 +229,14 @@ load_frequency_gate_settings() {
   if [[ "${SIM_MAX_UNPROCESSED_FILES+x}" == "x" ]]; then
     env_backpressure_set=1
     env_backpressure_value="${SIM_MAX_UNPROCESSED_FILES}"
+  fi
+  if [[ "${SIM_PROCESSING_MIN_INTERVAL_SECONDS+x}" == "x" ]]; then
+    env_processing_interval_set=1
+    env_processing_interval_value="${SIM_PROCESSING_MIN_INTERVAL_SECONDS}"
+  fi
+  if [[ "${SIM_PROCESSING_LAST_RUN_FILE+x}" == "x" ]]; then
+    env_processing_file_set=1
+    env_processing_file_value="${SIM_PROCESSING_LAST_RUN_FILE}"
   fi
 
   if [[ -f "${config_file}" ]]; then
@@ -240,6 +256,12 @@ load_frequency_gate_settings() {
   if (( env_backpressure_set )); then
     SIM_MAX_UNPROCESSED_FILES="${env_backpressure_value}"
   fi
+  if (( env_processing_interval_set )); then
+    SIM_PROCESSING_MIN_INTERVAL_SECONDS="${env_processing_interval_value}"
+  fi
+  if (( env_processing_file_set )); then
+    SIM_PROCESSING_LAST_RUN_FILE="${env_processing_file_value}"
+  fi
 
   raw_interval="${SIM_MAIN_CYCLE_MIN_INTERVAL_SECONDS:-${DEFAULT_MIN_INTERVAL_SECONDS}}"
   if ! is_nonneg_int "${raw_interval}"; then
@@ -250,6 +272,15 @@ load_frequency_gate_settings() {
   RESOLVED_MIN_INTERVAL_SECONDS="${raw_interval}"
   RESOLVED_LAST_RUN_FILE="${SIM_MAIN_CYCLE_LAST_RUN_FILE:-${DEFAULT_LAST_RUN_STATE_FILE}}"
   log_info "frequency_gate status=config min_interval_s=${RESOLVED_MIN_INTERVAL_SECONDS} state_file=${RESOLVED_LAST_RUN_FILE}"
+
+  raw_interval="${SIM_PROCESSING_MIN_INTERVAL_SECONDS:-${DEFAULT_PROCESSING_MIN_INTERVAL_SECONDS}}"
+  if ! is_nonneg_int "${raw_interval}"; then
+    log_warn "processing_frequency_gate status=invalid_interval value='${raw_interval}' fallback=${DEFAULT_PROCESSING_MIN_INTERVAL_SECONDS}"
+    raw_interval="${DEFAULT_PROCESSING_MIN_INTERVAL_SECONDS}"
+  fi
+  RESOLVED_PROCESSING_MIN_INTERVAL_SECONDS="${raw_interval}"
+  RESOLVED_LAST_PROCESSING_RUN_FILE="${SIM_PROCESSING_LAST_RUN_FILE:-${DEFAULT_LAST_PROCESSING_RUN_STATE_FILE}}"
+  log_info "processing_frequency_gate status=config min_interval_s=${RESOLVED_PROCESSING_MIN_INTERVAL_SECONDS} state_file=${RESOLVED_LAST_PROCESSING_RUN_FILE}"
 }
 
 frequency_gate_allows_run() {
@@ -299,6 +330,56 @@ frequency_gate_mark_run() {
     return 1
   fi
   log_info "frequency_gate status=state_updated epoch=${run_epoch}"
+  return 0
+}
+
+processing_frequency_gate_allows_run() {
+  local now_epoch
+  local last_epoch
+  local elapsed
+  local remaining
+  local ignore_gate="${SIM_PROCESSING_IGNORE_FREQUENCY_GATE:-${SIM_MAIN_CYCLE_IGNORE_FREQUENCY_GATE:-0}}"
+
+  if [[ "${ignore_gate}" == "1" ]]; then
+    log_info "processing_frequency_gate status=bypassed"
+    return 0
+  fi
+  if (( RESOLVED_PROCESSING_MIN_INTERVAL_SECONDS <= 0 )); then
+    log_info "processing_frequency_gate status=disabled min_interval_s=${RESOLVED_PROCESSING_MIN_INTERVAL_SECONDS}"
+    return 0
+  fi
+
+  now_epoch="$(date +%s)"
+  if [[ -f "${RESOLVED_LAST_PROCESSING_RUN_FILE}" ]]; then
+    last_epoch="$(tr -d '[:space:]' < "${RESOLVED_LAST_PROCESSING_RUN_FILE}" || true)"
+    if is_nonneg_int "${last_epoch}"; then
+      elapsed=$(( now_epoch - last_epoch ))
+      if (( elapsed < 0 )); then
+        log_warn "processing_frequency_gate status=clock_skew now_epoch=${now_epoch} last_epoch=${last_epoch}"
+      elif (( elapsed < RESOLVED_PROCESSING_MIN_INTERVAL_SECONDS )); then
+        remaining=$(( RESOLVED_PROCESSING_MIN_INTERVAL_SECONDS - elapsed ))
+        log_info "stage=run_step_all status=skipped reason=frequency_gate min_interval_s=${RESOLVED_PROCESSING_MIN_INTERVAL_SECONDS} elapsed_s=${elapsed} remaining_s=${remaining}"
+        return 1
+      fi
+    else
+      log_warn "processing_frequency_gate status=invalid_state value='${last_epoch}' file=${RESOLVED_LAST_PROCESSING_RUN_FILE}"
+    fi
+  fi
+
+  return 0
+}
+
+processing_frequency_gate_mark_run() {
+  local run_epoch="${1:-$(date +%s)}"
+  if (( RESOLVED_PROCESSING_MIN_INTERVAL_SECONDS <= 0 )); then
+    return 0
+  fi
+  mkdir -p "$(dirname "${RESOLVED_LAST_PROCESSING_RUN_FILE}")"
+  if ! printf '%s\n' "${run_epoch}" > "${RESOLVED_LAST_PROCESSING_RUN_FILE}"; then
+    log_warn "processing_frequency_gate status=state_write_failed file=${RESOLVED_LAST_PROCESSING_RUN_FILE}"
+    return 1
+  fi
+  log_info "processing_frequency_gate status=state_updated epoch=${run_epoch}"
   return 0
 }
 
@@ -711,6 +792,7 @@ run_enqueue_phase() {
 
 run_processing_phase() {
   local failed=0
+  local processing_run_start_epoch=0
   local requested_include_final="${RUN_STEP_INCLUDE_FINAL_IN_ALL:-0}"
   local run_step_autoclean_conflicts="${SIM_RUN_STEP_AUTOCLEAN_CONFLICTS:-1}"
   local run_step_autoclean_min_age_s="${SIM_RUN_STEP_AUTOCLEAN_MIN_AGE_S:-300}"
@@ -774,19 +856,24 @@ run_processing_phase() {
 
   # Invariant: the processing phase runs STEP_FINAL exactly once below under
   # sim_final.lock, so run_step.sh all must never invoke STEP_FINAL itself.
-  if ! run_stage_to_detail_log "run_step_all" /usr/bin/env \
-    RUN_STEP_STRICT_LINE_CLOSURE="${RUN_STEP_STRICT_LINE_CLOSURE:-0}" \
-    RUN_STEP_OBLITERATE_UNINTERESTING_STEP1_LINES="${RUN_STEP_OBLITERATE_UNINTERESTING_STEP1_LINES:-0}" \
-    RUN_STEP_CHECK_PARAM_MESH_CONSISTENCY="${RUN_STEP_CHECK_PARAM_MESH_CONSISTENCY:-0}" \
-    RUN_STEP_AUTOCLEAN_CONFLICTS="${run_step_autoclean_conflicts}" \
-    RUN_STEP_AUTOCLEAN_MIN_AGE_S="${run_step_autoclean_min_age_s}" \
-    RUN_STEP_STUCK_ALERTS_ENABLED="${run_step_stuck_alerts_enabled}" \
-    RUN_STEP_STUCK_ALERT_MIN_CYCLES="${run_step_stuck_alert_min_cycles}" \
-    RUN_STEP_STUCK_ALERT_REPEAT_CYCLES="${run_step_stuck_alert_repeat_cycles}" \
-    RUN_STEP_STUCK_ALERT_MIN_OBSERVATION_INTERVAL_S="${run_step_stuck_alert_min_observation_interval_s}" \
-    RUN_STEP_INCLUDE_FINAL_IN_ALL=0 \
-    /bin/bash "${RUN_STEP_SCRIPT}" all --no-plots; then
-    failed=1
+  if processing_frequency_gate_allows_run; then
+    processing_run_start_epoch="$(date +%s)"
+    if run_stage_to_detail_log "run_step_all" /usr/bin/env \
+      RUN_STEP_STRICT_LINE_CLOSURE="${RUN_STEP_STRICT_LINE_CLOSURE:-0}" \
+      RUN_STEP_OBLITERATE_UNINTERESTING_STEP1_LINES="${RUN_STEP_OBLITERATE_UNINTERESTING_STEP1_LINES:-0}" \
+      RUN_STEP_CHECK_PARAM_MESH_CONSISTENCY="${RUN_STEP_CHECK_PARAM_MESH_CONSISTENCY:-0}" \
+      RUN_STEP_AUTOCLEAN_CONFLICTS="${run_step_autoclean_conflicts}" \
+      RUN_STEP_AUTOCLEAN_MIN_AGE_S="${run_step_autoclean_min_age_s}" \
+      RUN_STEP_STUCK_ALERTS_ENABLED="${run_step_stuck_alerts_enabled}" \
+      RUN_STEP_STUCK_ALERT_MIN_CYCLES="${run_step_stuck_alert_min_cycles}" \
+      RUN_STEP_STUCK_ALERT_REPEAT_CYCLES="${run_step_stuck_alert_repeat_cycles}" \
+      RUN_STEP_STUCK_ALERT_MIN_OBSERVATION_INTERVAL_S="${run_step_stuck_alert_min_observation_interval_s}" \
+      RUN_STEP_INCLUDE_FINAL_IN_ALL=0 \
+      /bin/bash "${RUN_STEP_SCRIPT}" all --no-plots; then
+      processing_frequency_gate_mark_run "${processing_run_start_epoch}" || true
+    else
+      failed=1
+    fi
   fi
 
   if [[ "${processing_runs_step_final}" == "1" ]]; then

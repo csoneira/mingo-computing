@@ -1,7 +1,5 @@
 # Only the Task-3 prefilter/accepted input diagnostic is active.
--plot:
-  - filter_input_output_histograms
-  - filter_cut_limits
+-plot: []
 -not_plot:
   - acquisition_rate_vs_time_by_task_tt_with_histograms
   - incoming_parquet_main_columns_debug

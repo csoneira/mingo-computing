@@ -681,9 +681,10 @@ trigger_type_row = {
     "execution_timestamp": execution_timestamp,
     "param_hash": str(simulated_param_hash) if simulated_param_hash else "",
     "count_rate_denominator_seconds": int(total_duration_seconds),
+    "tt_rate_numerator_basis": "acquisition_type_1_coincidence_only",
 }
 task0_acq_counts = (
-    pd.to_numeric(read_df["tt_task0_acq"], errors="coerce")
+    pd.to_numeric(coincidence_df["tt_task0_acq"], errors="coerce")
     .fillna(0)
     .astype(int)
     .value_counts()
@@ -701,7 +702,7 @@ save_metadata(
 print(f"Task 0 trigger-type metadata updated at: {csv_path_trigger_type}", force=True)
 
 gate_test_row = build_task0_gate_test_metadata(
-    read_df,
+    coincidence_df,
     filename_base=basename_no_ext,
     execution_timestamp=execution_timestamp,
     param_hash=str(simulated_param_hash) if simulated_param_hash else "",

@@ -1,18 +1,10 @@
 # Standalone reports from self-trigger Task 2 calibrated parquet.
-save_png: true
-save_pdf: true
+plot_mode: none
+save_png: false
+save_pdf: false
 
 final_minimal:
-  plots:
-    - calibrated_filtered_removed_zeroes
-    - selftrigger_front_back_charge_spectra
-    - selftrigger_tt_event_rates
-    - selftrigger_charge_spectra_by_tt
-    - selftrigger_tdif_spectra_by_tt
-    - selftrigger_tdif_calibrated_histograms
-    - selftrigger_tdif_calibrated_charge_classes
-    - selftrigger_tdif_calibrated_rate_surface
-    - selftrigger_tdif_calibrated_rate_map
+  plots: []
   non_plots: []
 
 final_maximal:

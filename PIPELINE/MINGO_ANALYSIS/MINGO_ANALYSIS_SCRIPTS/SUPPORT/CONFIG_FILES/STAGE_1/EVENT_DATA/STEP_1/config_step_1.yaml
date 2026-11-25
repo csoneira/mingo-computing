@@ -26,10 +26,14 @@ self_trigger_step1_run_matrix:
     "4": []
 
 event_data_resource_limits:
-  mem_used_pct_max: 95
+  # Keep a larger reserve for memory-heavy per-file Pandas transforms.
+  mem_used_pct_max: 70
   swap_used_pct_max: 95
-  swap_used_kb_max: 4194304
+  # Absolute swap cap; the runtime guard clamps it to the installed swap size.
+  swap_used_kb_max: 471859
   cpu_used_pct_max: 95
+  # Avoid starting another I/O-heavy job while storage is already saturated.
+  io_pressure_avg10_pct_max: 60
   resource_backoff_seconds: 20
 
 metadata_outputs:
@@ -42,7 +46,9 @@ metadata_outputs:
   filter: true
   gate_test: true
   noise_control: true
-  pattern: true
+  # Pattern rates have unbounded cardinality and expanded the Task 1 metadata
+  # CSV to >1 GiB. Disable until a compact, bounded representation is needed.
+  pattern: false
   profiling: true
   rate_histogram: true
   specific: true

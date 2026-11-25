@@ -709,6 +709,51 @@ def rebuild_processed_list(station: int, observations: dict[str, FileObservation
     return path
 
 
+def rebuild_processed_list_from_lake(
+    station: int,
+    root: Path,
+    *,
+    stations_root: Path = STATIONS_ROOT,
+) -> int:
+    """Refresh the legacy processed list by scanning only the Parquet Lake.
+
+    This is the fast path for consumers that only need to know which events
+    have completed. It deliberately avoids task queues and the large metadata
+    CSV tables used by the deep reconciliation pass.
+    """
+    lake = (
+        stations_root
+        / f"MINGO{station:02d}"
+        / "STAGE_1_PRODUCTS"
+        / "EVENT_DATA"
+        / "PARQUET_LAKE"
+    )
+    rows: list[dict[str, object]] = []
+    for path in iter_regular_files(lake):
+        base = basename_from_text(path.name)
+        if base is None or not is_valid_parquet(path):
+            continue
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            continue
+        rows.append(
+            {
+                "basename": base,
+                "execution_timestamp": datetime.fromtimestamp(
+                    mtime, timezone.utc
+                ).isoformat(),
+                "source_csv": str(path),
+            }
+        )
+    atomic_write_csv(
+        root / f"MINGO{station:02d}_processed_basenames.csv",
+        ("basename", "execution_timestamp", "source_csv"),
+        sorted(rows, key=lambda row: str(row["basename"])),
+    )
+    return len(rows)
+
+
 def tracking_row(
     obs: FileObservation,
     *,
@@ -794,12 +839,24 @@ def run(
     processed_lists_only: bool = False,
 ) -> dict[str, int]:
     runtime_root.mkdir(parents=True, exist_ok=True)
-    lock_path = runtime_root / "file_flow_tracker.lock"
+    lock_name = "processed_lists.lock" if processed_lists_only else "file_flow_tracker.lock"
+    lock_path = runtime_root / lock_name
     with lock_path.open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("another file_flow_tracker instance is already running")
+
+        if processed_lists_only:
+            processed_count = sum(
+                rebuild_processed_list_from_lake(
+                    station,
+                    processed_root,
+                    stations_root=stations_root,
+                )
+                for station in stations
+            )
+            return {"stations": len(stations), "processed_basenames": processed_count}
 
         ranges_by_station = selection_ranges
         selection_ok = True
@@ -976,17 +1033,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"file-flow tracker: skipped ({exc})")
             return 0
         raise
-    print(
-        "file-flow tracker: "
-        + ", ".join(f"{key}={value}" for key, value in totals.items())
-        + (
-            " (repairs enabled)"
-            if args.apply
-            else " (processed lists only)"
-            if args.processed_lists_only
-            else " (report only)"
+    if args.processed_lists_only:
+        print(
+            "processed basename lists refreshed: "
+            + ", ".join(f"{key}={value}" for key, value in totals.items())
         )
-    )
+    else:
+        print(
+            "file-flow tracker: "
+            + ", ".join(f"{key}={value}" for key, value in totals.items())
+            + (" (repairs enabled)" if args.apply else " (report only)")
+        )
     return 0
 
 

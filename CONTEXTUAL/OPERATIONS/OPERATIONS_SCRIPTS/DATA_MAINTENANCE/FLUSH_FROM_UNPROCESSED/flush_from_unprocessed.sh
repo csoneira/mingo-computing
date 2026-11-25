@@ -74,6 +74,8 @@ fi
 
 declare -A PROCESSED=()
 declare -A ACTIVE_REPROCESS=()
+# Active reprocessing requests take precedence over the lake-derived processed
+# list below: a queued copy is intentional input, not a duplicate to discard.
 if [[ -s "$ACTIVE_REPROCESS_CSV" ]]; then
   {
     read -r _header || true

@@ -1,0 +1,31 @@
+version: 1
+
+# Each group gets its own content-addressed snapshot history and CURRENT.json.
+# Paths are relative to the repository root. Directory roots are scanned recursively.
+snapshot_root: CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CONFIG_FILES
+file_extensions:
+  - .yaml
+  - .yml
+  - .json
+  - .csv
+  - .conf
+  - .ini
+  - .toml
+
+groups:
+  task_scripts:
+    id_prefix: TASKS
+    roots:
+      - CONTEXTUAL/CONFIG/config_paths.yaml
+      - PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/config_selection.yaml
+      - PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY
+      - PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1
+
+  simulation_scripts:
+    id_prefix: SIM
+    roots:
+      - CONTEXTUAL/CONFIG/config_paths.yaml
+      - PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/config_selection.yaml
+      - PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY
+      - PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS
+      - PIPELINE/MINGO_DIGITAL_TWIN/CONFIG_FILES

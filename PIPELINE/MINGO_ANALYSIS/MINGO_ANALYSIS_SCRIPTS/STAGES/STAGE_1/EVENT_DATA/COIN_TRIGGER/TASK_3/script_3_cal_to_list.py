@@ -1099,7 +1099,9 @@ def load_task3_crosstalk_thresholds(
     Task-2 qsum is the mean of the calibrated front/back charges. Since the
     calibrated crosstalk peak is centered at zero and the stored logistic
     width is x90 - x10, its right-hand x90 edge is half the mean side width.
-    Older metadata can fall back to the equivalent generic width columns.
+    Older metadata can fall back to equivalent generic width columns. If both
+    side-specific fits are unavailable, use Task 2's pooled-end fit for that
+    strip when present.
     """
     widths = {(plane, strip): 0.0 for plane in range(1, 5) for strip in range(1, 5)}
     missing: list[tuple[int, int]] = []
@@ -1114,6 +1116,9 @@ def load_task3_crosstalk_thresholds(
                     f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_{side}"
                 )
                 requested_columns.add(f"P{plane}_s{strip}_Q_crosstalk_width_10_90_{side}")
+            requested_columns.add(
+                f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_pooled"
+            )
 
     try:
         metadata = pd.read_csv(
@@ -1155,7 +1160,17 @@ def load_task3_crosstalk_thresholds(
             if side_widths:
                 widths[(plane, strip)] = float(np.mean(side_widths) / 2.0)
             else:
-                missing.append((plane, strip))
+                pooled_column = (
+                    f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_pooled"
+                )
+                try:
+                    pooled_width = float(row.get(pooled_column))
+                except (TypeError, ValueError):
+                    pooled_width = float("nan")
+                if np.isfinite(pooled_width) and pooled_width > 0:
+                    widths[(plane, strip)] = pooled_width / 2.0
+                else:
+                    missing.append((plane, strip))
 
     return widths, missing
 

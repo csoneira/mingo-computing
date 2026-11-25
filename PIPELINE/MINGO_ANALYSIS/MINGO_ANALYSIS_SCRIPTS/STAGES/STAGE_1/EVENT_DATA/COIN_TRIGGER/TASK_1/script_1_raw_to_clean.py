@@ -22,6 +22,7 @@ from array import array
 import builtins
 from datetime import datetime
 import gc
+import json
 import os
 from pathlib import Path
 import random
@@ -116,6 +117,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     coerce_positive_int_config,
     extract_rate_histogram_metadata,
     extract_trigger_type_metadata,
+    infer_step1_metadata_type,
     is_trigger_type_file_column,
     is_trigger_type_metadata_column,
     is_specific_metadata_excluded_column,
@@ -125,7 +127,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     prune_redundant_count_metadata,
     replicate_joined_metadata_rows,
     resolve_step1_effective_task_config,
-    save_metadata,
+    save_metadata as _save_metadata,
+    should_write_step1_metadata,
     select_joined_analysis_file_names,
     select_exact_minimum_vertex_cover,
     set_global_rate_from_tt_rates,
@@ -152,6 +155,17 @@ task_number = 1
 start_execution_time_counting = datetime.now()
 _prof_t0 = time.perf_counter()
 _prof = {}
+
+
+def save_metadata(metadata_path, *args, **kwargs):
+    """Save one metadata table and record its own write time in Task 1's profile."""
+    started = time.perf_counter()
+    try:
+        return _save_metadata(metadata_path, *args, **kwargs)
+    finally:
+        metadata_type = infer_step1_metadata_type(metadata_path) or Path(metadata_path).stem
+        key = f"s_metadata_{metadata_type}_save_s"
+        _prof[key] = round(float(_prof.get(key, 0.0)) + time.perf_counter() - started, 3)
 
 STATION_CHOICES = ("0", "1", "2", "3", "4")
 TASK1_PLOT_ALIASES: tuple[str, ...] = (
@@ -1986,9 +2000,19 @@ def store_pattern_rates(metadata: dict[str, object], patterns: pd.Series, prefix
         denominator = 0.0
 
     counts = patterns.value_counts()
+    rates: dict[str, float] = {}
     for pattern, count in counts.items():
         rate_hz = round(float(count) / denominator, 6) if denominator > 0 else 0.0
-        metadata[f"{prefix}_{pattern}_rate_hz"] = rate_hz
+        rates[str(pattern)] = rate_hz
+
+    # Pattern values are high-cardinality (hundreds of thousands across the
+    # archive). Store each phase's sparse rate map in one JSON cell instead of
+    # expanding the metadata CSV schema with one column per observed pattern.
+    metadata[f"{prefix}_rates_json"] = json.dumps(
+        rates,
+        separators=(",", ":"),
+        sort_keys=True,
+    )
 
 
 def load_reprocessing_parameters_for_file(station_id: str, task_id: str, basename: str) -> pd.DataFrame:
@@ -2675,7 +2699,13 @@ for directory in base_directories.values():
 
 csv_path = os.path.join(metadata_directory, f"task_{task_number}_metadata_execution.csv")
 csv_path_specific = os.path.join(metadata_directory, f"task_{task_number}_metadata_specific.csv")
-csv_path_pattern = os.path.join(metadata_directory, f"task_{task_number}_metadata_pattern.csv")
+# The former wide pattern CSV had one column per pattern and grew to >1 GiB.
+# Keep its existing contents as historical data and write new rates compactly.
+csv_path_pattern = os.path.join(
+    metadata_directory,
+    f"task_{task_number}_metadata_pattern_compact.csv",
+)
+pattern_metadata_enabled = should_write_step1_metadata(csv_path_pattern)[0]
 csv_path_rate_histogram = os.path.join(
     metadata_directory,
     f"task_{task_number}_metadata_rate_histogram.csv",
@@ -4062,10 +4092,10 @@ if written_lines == 0:
     if user_file_selection == False:
         for joined_record in joined_input_records:
             joined_processing_path = joined_record["processing_file_path"]
-            error_file_path = os.path.join(base_directories["error_directory"], joined_record["file_name"])
+            empty_file_path = os.path.join(empty_files_directory, joined_record["file_name"])
             if os.path.exists(joined_processing_path):
-                process_file(joined_processing_path, error_file_path)
-    sys.exit("Empty temp file generated; no valid data to process.")
+                process_file(joined_processing_path, empty_file_path)
+    _exit_without_status_row("Empty Task 0 input; moved to EMPTY_FILES and skipped.")
 
 # Print the number of rows in input
 print(f"\nOriginal file has {read_lines} lines.")
@@ -4375,7 +4405,8 @@ else:
 tt_task0_raw_counts = working_df["tt_task0_raw"].value_counts()
 
 raw_channel_patterns = build_task1_channel_pattern_series(working_df)
-store_pattern_rates(pattern_metadata, raw_channel_patterns, "raw_channel_pattern", working_df)
+if pattern_metadata_enabled:
+    store_pattern_rates(pattern_metadata, raw_channel_patterns, "raw_channel_pattern", working_df)
 
 # Always compute raw-stage channel contagion metrics for metadata.
 raw_channel_matrix_data = _compute_channel_conditional_matrix(working_df)
@@ -5319,21 +5350,30 @@ for bit_idx, channel_key in enumerate(TASK1_CHANNEL_KEYS):
     if not np.any(fail_mask):
         continue
     passes_task_1[fail_mask] &= np.uint32(~(1 << bit_idx) & 0xFFFFFFFF)
-working_df.loc[:, "passes_task_1"] = passes_task_1
-
 # Keep the input channel measurements intact and expose Task-1 accepted copies
-# for Task 2. Each pass bit corresponds to one plane/side/strip channel.
+# for Task 2. Build these columns together: inserting them one at a time
+# fragments the wide event dataframe and slows every later operation on it.
+task1_channel_columns = {"passes_task_1": passes_task_1}
 for bit_idx, (plane, side, strip) in enumerate(TASK1_CHANNEL_KEYS):
     side_code = "ef" if side == "F" else "eb"
     channel_pass = (passes_task_1 & np.uint32(1 << bit_idx)) != 0
-    working_df.loc[:, f"filter_task1_P{plane}_s{strip}_{side}_pass"] = channel_pass
+    task1_channel_columns[f"filter_task1_P{plane}_s{strip}_{side}_pass"] = channel_pass
     for component in ("q", "t"):
         source_column = f"p{plane}_s{strip}_{side_code}_{component}"
         if source_column not in working_df.columns:
             continue
         output_column = f"{source_column}_task1"
         values = pd.to_numeric(working_df[source_column], errors="coerce")
-        working_df.loc[:, output_column] = values.where(channel_pass, 0)
+        task1_channel_columns[output_column] = values.where(channel_pass, 0)
+
+overlapping_columns = [column for column in task1_channel_columns if column in working_df.columns]
+if overlapping_columns:
+    working_df = working_df.drop(columns=overlapping_columns)
+working_df = pd.concat(
+    [working_df, pd.DataFrame(task1_channel_columns, index=working_df.index)],
+    axis=1,
+    copy=False,
+)
 working_df = add_topology_task1_channel(working_df)
 
 # Compute clean trigger types after channel-only regularization. Keep every row
@@ -5411,7 +5451,8 @@ print(
 )
 
 clean_channel_patterns = build_task1_channel_pattern_series(working_df)
-store_pattern_rates(pattern_metadata, clean_channel_patterns, "clean_channel_pattern", working_df)
+if pattern_metadata_enabled:
+    store_pattern_rates(pattern_metadata, clean_channel_patterns, "clean_channel_pattern", working_df)
 
 # Always compute clean-stage channel contagion metrics for metadata.
 clean_channel_matrix_data = _compute_channel_conditional_matrix(working_df)
@@ -5712,12 +5753,13 @@ print(f"Metadata (activation) CSV updated at: {metadata_activation_csv_path}")
 pattern_metadata["filename_base"] = filename_base
 pattern_metadata["execution_timestamp"] = execution_timestamp
 pattern_metadata["param_hash"] = param_hash_value
-metadata_pattern_csv_path = save_metadata(
-    csv_path_pattern,
-    pattern_metadata,
-    preferred_fieldnames=("filename_base", "execution_timestamp", "param_hash"),
-)
-print(f"Metadata (pattern) CSV updated at: {metadata_pattern_csv_path}")
+if pattern_metadata_enabled:
+    metadata_pattern_csv_path = save_metadata(
+        csv_path_pattern,
+        pattern_metadata,
+        preferred_fieldnames=("filename_base", "execution_timestamp", "param_hash"),
+    )
+    print(f"Metadata (pattern, compact JSON rates) CSV updated at: {metadata_pattern_csv_path}")
 
 # -------------------------------------------------------------------------------
 # Specific metadata ------------------------------------------------------------
@@ -5962,23 +6004,42 @@ _prof["s_finalize_s"] = round(time.perf_counter() - _finalize_stage_t0, 2)
 _prof["filename_base"] = filename_base
 _prof["execution_timestamp"] = execution_timestamp
 _prof["param_hash"] = param_hash_value
-_prof["total_s"] = round(time.perf_counter() - _prof_t0, 2)
-save_metadata(csv_path_profiling, _prof)
-replicate_joined_metadata_rows(
-    [
-        csv_path,
-        csv_path_specific,
-        csv_path_pattern,
-        csv_path_rate_histogram,
-        csv_path_activation,
-        csv_path_trigger_type,
-        csv_path_filter,
-        csv_path_deep_fiter,
-        csv_path_noise_control,
-        csv_path_status,
-        csv_path_profiling,
-    ],
-    primary_filename_base=filename_base,
-    joined_input_records=joined_input_records,
-    log_fn=print,
+_metadata_paths = [
+    csv_path,
+    csv_path_specific,
+    csv_path_pattern,
+    csv_path_rate_histogram,
+    csv_path_activation,
+    csv_path_trigger_type,
+    csv_path_filter,
+    csv_path_deep_fiter,
+    csv_path_noise_control,
+    csv_path_status,
+]
+_metadata_replicated_t0 = time.perf_counter()
+for _metadata_path in _metadata_paths:
+    _metadata_enabled, _metadata_type, _ = should_write_step1_metadata(_metadata_path)
+    if not _metadata_enabled:
+        continue
+    _replicate_t0 = time.perf_counter()
+    replicate_joined_metadata_rows(
+        [_metadata_path],
+        primary_filename_base=filename_base,
+        joined_input_records=joined_input_records,
+        log_fn=print,
+    )
+    _metadata_type = _metadata_type or Path(_metadata_path).stem
+    _replicate_key = f"s_metadata_{_metadata_type}_replicate_s"
+    _prof[_replicate_key] = round(
+        float(_prof.get(_replicate_key, 0.0)) + time.perf_counter() - _replicate_t0,
+        3,
+    )
+_prof["s_metadata_replicate_s"] = round(time.perf_counter() - _metadata_replicated_t0, 3)
+_prof["s_metadata_total_s"] = round(
+    float(_prof.get("s_metadata_write_s", 0.0)) + _prof["s_metadata_replicate_s"],
+    3,
 )
+_prof["total_s"] = round(time.perf_counter() - _prof_t0, 2)
+_profile_write_t0 = time.perf_counter()
+_save_metadata(csv_path_profiling, _prof)
+print(f"Task 1 timer profile saved last in {time.perf_counter() - _profile_write_t0:.3f}s")

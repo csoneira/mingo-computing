@@ -83,15 +83,20 @@ MASTER_STAGE_ROOT=@REPO_ROOT@/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STA
 0 3 * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/REMOTE_SYNC/STATION_AUTOMATION_SCRIPTS/update_mingo03.log -- /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/REMOTE_SYNC/sync_station_scripts.sh 3
 0 4 * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/REMOTE_SYNC/STATION_AUTOMATION_SCRIPTS/update_mingo04.log -- /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/REMOTE_SYNC/sync_station_scripts.sh 4
 
-# Audit and reconcile Stage 0 through the Parquet Lake. This is now the sole
-# producer of MINGOxx_processed_basenames.csv: only valid lake Parquets count.
-# Repairs remain restricted to config_selection.yaml ranges and are deferred
-# while /home is at or above the script storage safety threshold.
-2-47/15 * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/OPERATIONS/FILE_FLOW_TRACKER/file_flow_tracker.log -- $PYTHON_BIN $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/file_flow_tracker.py --apply
+# Refresh the processed-name lists directly from valid Parquet Lake files.
+# This fast path avoids scanning the large per-task metadata CSV tables.
+2,17,32,47 * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/OPERATIONS/FILE_FLOW_TRACKER/processed_lists.log -- $PYTHON_BIN $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/file_flow_tracker.py --processed-lists-only
 
-# Lightweight read-only status refresh for real-time dashboards. It reuses the
-# last deep metadata snapshot and scans only live artifacts and lake files.
-* * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/OPERATIONS/FILE_FLOW_TRACKER/file_flow_realtime.log -- $PYTHON_BIN $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/file_flow_realtime.py
+# Deep Stage 0 through Parquet Lake reconciliation and conservative repairs.
+# This full scan currently takes 7-16 minutes across ~12k files and reads
+# several GB from the data disk. Run daily; the lightweight processed-list
+# refresh remains on its 15-minute cadence.
+# The per-station pipeline lock prevents repairs while that station's Stage 1 worker is active.
+7 3 * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/OPERATIONS/FILE_FLOW_TRACKER/file_flow_tracker.log -- /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/RESOURCE_GATE/resource_gate.sh --tag file_flow_tracker --max-cpu-pct 90 -- nice -n 15 ionice -c 2 -n 7 $PYTHON_BIN $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/file_flow_tracker.py --apply
+
+# Read-only dashboard refresh. Full-disk scans were taking 3-6 minutes, so
+# keep this at ten minutes and defer while memory or storage is under pressure.
+*/10 * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/OPERATIONS/FILE_FLOW_TRACKER/file_flow_realtime.log -- /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/RESOURCE_GATE/resource_gate.sh --tag file_flow_realtime -- $PYTHON_BIN $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/file_flow_realtime.py
 
 # Repair malformed STEP_1 event metadata files before downstream readers hit parser errors
 */15 * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/OPERATIONS/FIX_METADATA_FILES/fix_event_metadata_files.log -- /usr/bin/flock -n $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/LOCKS/cron/fix_event_metadata_files.lock $PYTHON_BIN $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FIX_METADATA_FILES/fix_event_metadata_files.py --quiet-if-clean
@@ -100,7 +105,7 @@ MASTER_STAGE_ROOT=@REPO_ROOT@/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STA
 5 * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/OPERATIONS/FLUSH_FROM_UNPROCESSED/flush_from_unprocessed.log -- /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FLUSH_FROM_UNPROCESSED/flush_from_unprocessed.sh
 
 # Run metadata QA hourly without generating plots; keep table and manifest updates.
-10 * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/QUALITY_ASSURANCE/quality_assurance_often.cron.log -- /bin/bash $DATAFLOW_ROOT/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/QUALITY_ASSURANCE/run_quality_assurance_cron.sh often
+10 * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/QUALITY_ASSURANCE/quality_assurance_often.cron.log -- /usr/bin/flock -x $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/LOCKS/STEP1/heavy_tasks_global.lock /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/RESOURCE_GATE/resource_gate.sh --tag qa_often -- /bin/bash $DATAFLOW_ROOT/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/QUALITY_ASSURANCE/run_quality_assurance_cron.sh often
 
 # Update column monitoring in the pipeline
 0 * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/OPERATIONS/FOLLOW_COLUMNS/generate_columns_review.log -- $PYTHON_BIN @REPO_ROOT@/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/FOLLOW_COLUMNS/generate_columns_review.py
@@ -131,7 +136,9 @@ MASTER_STAGE_ROOT=@REPO_ROOT@/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STA
 # Optional alert wiring (for run_step persistent stuck/broken alerts):
 #   - set SIM_ALERT_TELEGRAM_CHAT_IDS="id1,id2" inline below, or
 #   - populate CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/NOTIFICATIONS/TELEGRAM_BOT/ALERT_CHAT_IDS.txt
-* * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/SIMULATION/RUN/sim_main_pipeline_cycle.log -- SIM_PROCESSING_RUN_STEP_FINAL=1 /bin/bash $DATAFLOW_ROOT/PIPELINE/MINGO_DIGITAL_TWIN/ORCHESTRATOR/core/run_main_simulation_cycle.sh
+# Let an active simulation batch finish, but defer the next batch when shared
+# storage I/O pressure is high so real-data analysis and QA can make progress.
+* * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/SIMULATION/RUN/sim_main_pipeline_cycle.log -- /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/RESOURCE_GATE/resource_gate.sh --tag sim_cycle --max-mem-pct 70 --max-swap-pct 95 --max-swap-kb 471859 --max-cpu-pct 0 --max-io-pressure-pct 45 -- /usr/bin/env SIM_PROCESSING_RUN_STEP_FINAL=1 /bin/bash $DATAFLOW_ROOT/PIPELINE/MINGO_DIGITAL_TWIN/ORCHESTRATOR/core/run_main_simulation_cycle.sh
 * * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/SIMULATION/STEP_FINAL/step_final_cron.log -- /bin/bash $DATAFLOW_ROOT/PIPELINE/MINGO_DIGITAL_TWIN/ORCHESTRATOR/core/run_step_final_cron.sh
 
 # Ensure simulation hashes (daily, serialized with processing phase).
@@ -163,7 +170,7 @@ MASTER_STAGE_ROOT=@REPO_ROOT@/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STA
 # --------------------------------------------------------------------------------
 
 # STAGE_0 - SIMULATION - COPY SIMULATED DATA -------------------------------------
-* * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/MAIN_ANALYSIS/STAGE_0/SIMULATION/ingest_simulated_station_data.log -- /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/RESOURCE_GATE/resource_gate.sh --tag sim_ingest --max-mem-pct 90 --max-swap-pct 95 --max-cpu-pct 0 -- /usr/bin/flock -n $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/LOCKS/cron/sim_ingest_station_data.lock $PYTHON_BIN $MASTER_STAGE_ROOT/STAGE_0/SIMULATION/ingest_simulated_station_data.py
+* * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/MAIN_ANALYSIS/STAGE_0/SIMULATION/ingest_simulated_station_data.log -- /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/RESOURCE_GATE/resource_gate.sh --tag sim_ingest --max-mem-pct 70 --max-swap-pct 95 --max-cpu-pct 0 --max-io-pressure-pct 60 -- /usr/bin/flock -n $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/LOCKS/cron/sim_ingest_station_data.lock $PYTHON_BIN $MASTER_STAGE_ROOT/STAGE_0/SIMULATION/ingest_simulated_station_data.py
 
 
 # --------------------------------------------------------------------------------

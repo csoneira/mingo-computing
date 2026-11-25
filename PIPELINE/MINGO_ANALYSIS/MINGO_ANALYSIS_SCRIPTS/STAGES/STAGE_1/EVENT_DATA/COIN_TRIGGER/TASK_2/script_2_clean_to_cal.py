@@ -929,6 +929,7 @@ task2_original_active_strip_snapshot: pd.DataFrame | None = None
 task2_original_raw_qsum_snapshot: pd.DataFrame | None = None
 task2_original_raw_charge_snapshot: pd.DataFrame | None = None
 _charge_pedestal_crosstalk_fits: dict[tuple[int, int, str], dict[str, object]] = {}
+_charge_pedestal_sigmoid_fallbacks: set[tuple[int, int, str, str]] = set()
 
 def _task2_original_active_by_plane_for_rows(
     df: pd.DataFrame,
@@ -4439,7 +4440,12 @@ def _fit_logistic_cdf_to_crosstalk_sample(Q_values: np.ndarray) -> dict[str, obj
 def _task2_crosstalk_topology_thresholds(
     crosstalk_fits: dict[tuple[int, int, str], dict[str, object]],
 ) -> tuple[dict[tuple[int, int], float], list[tuple[int, int]]]:
-    """Get each strip's calibrated right-hand x90 crosstalk edge."""
+    """Get each strip's calibrated right-hand x90 crosstalk edge.
+
+    If neither end has enough 3-strip samples for its own fit, use a fit to
+    the same strip's pooled front/back samples. This keeps the fallback local
+    to that strip and avoids silently assigning a zero threshold.
+    """
     thresholds: dict[tuple[int, int], float] = {}
     missing: list[tuple[int, int]] = []
     for plane in range(1, 5):
@@ -4459,8 +4465,23 @@ def _task2_crosstalk_topology_thresholds(
                 # each side at zero, and qsum is the front/back mean.
                 thresholds[(plane, strip)] = float(np.mean(side_widths) / 2.0)
             else:
-                thresholds[(plane, strip)] = 0.0
-                missing.append((plane, strip))
+                pooled_fit = crosstalk_fits.get((plane, strip, "pooled"), {}).get(
+                    "three_strip", {}
+                )
+                pooled_width = pooled_fit.get("width_10_90")
+                try:
+                    pooled_width = float(pooled_width)
+                except (TypeError, ValueError):
+                    pooled_width = float("nan")
+                if (
+                    pooled_fit.get("status") == "fit_succeeded"
+                    and np.isfinite(pooled_width)
+                    and pooled_width > 0
+                ):
+                    thresholds[(plane, strip)] = pooled_width / 2.0
+                else:
+                    thresholds[(plane, strip)] = 0.0
+                    missing.append((plane, strip))
     return thresholds, missing
 
 
@@ -4672,6 +4693,8 @@ def _compute_charge_pedestal_crosstalk_fits(
         minimum = np.min(np.where(finite_active, qsum, np.inf), axis=1)
         min_strip = finite_active & (qsum == minimum[:, np.newaxis])
         for strip in range(1, 5):
+            pooled_three_values: list[np.ndarray] = []
+            pooled_four_values: list[np.ndarray] = []
             for side, endpoint in (("F", "f"), ("B", "b")):
                 is_minimum = min_strip[:, strip - 1]
                 three_mask = is_minimum & (
@@ -4698,6 +4721,8 @@ def _compute_charge_pedestal_crosstalk_fits(
                     )
                     three_values = values[three_mask & valid_charge]
                     four_values = values[four_mask & valid_charge]
+                pooled_three_values.append(three_values)
+                pooled_four_values.append(four_values)
                 candidate_values = (
                     three_values
                     if _CHARGE_PEDESTAL_CROSSTALK_CANDIDATE_STRIP_COUNT == 3
@@ -4725,6 +4750,18 @@ def _compute_charge_pedestal_crosstalk_fits(
                         else None
                     ),
                 }
+            pooled_three = (
+                np.concatenate(pooled_three_values)
+                if pooled_three_values else np.asarray([], dtype=float)
+            )
+            pooled_four = (
+                np.concatenate(pooled_four_values)
+                if pooled_four_values else np.asarray([], dtype=float)
+            )
+            results[(plane, strip, "pooled")] = {
+                "three_strip": _fit_logistic_cdf_to_crosstalk_sample(pooled_three),
+                "four_strip": _fit_logistic_cdf_to_crosstalk_sample(pooled_four),
+            }
     return results
 
 
@@ -4821,11 +4858,10 @@ def calibrate_strip_Q_pedestal(
         _CHARGE_PEDESTAL_PRODUCTION_OFFSET_METHOD,
     )
     if pedestal_source.startswith("legacy fallback:"):
-        print(
-            "Warning: three-strip crosstalk sigmoid pedestal unavailable "
-            f"for {plot_key}; using {pedestal_source} "
-            f"(fit status={crosstalk_fit.get('status', 'no channel fit')})."
-        )
+        if plot_key is not None:
+            _charge_pedestal_sigmoid_fallbacks.add(
+                (*plot_key, str(crosstalk_fit.get("status", "no channel fit")))
+            )
 
     Q_ch = selected_q
 
@@ -13985,6 +14021,18 @@ if apply_charge_side:
                 )
             QB_pedestal.append(QB_pedestal_component)
         QB_pedestal = np.array(QB_pedestal)
+        if _charge_pedestal_sigmoid_fallbacks:
+            _fallback_labels = ", ".join(
+                f"P{plane}s{strip}{side}({status})"
+                for plane, strip, side, status in sorted(
+                    _charge_pedestal_sigmoid_fallbacks
+                )
+            )
+            print(
+                "[charge-pedestal-crosstalk] Per-end sigmoid fit had insufficient "
+                "usable samples; legacy derivative fallback applied to: "
+                f"{_fallback_labels}"
+            )
         _save_charge_pedestal_derivation_figures()
 
     # QF_pedestal and QB_pedestal are either computed above (make) or pre-populated (file)
@@ -17011,8 +17059,9 @@ if task2_topology_missing_widths:
         f"P{plane}s{strip}" for plane, strip in task2_topology_missing_widths
     )
     print(
-        "Warning: Task-2 crosstalk width unavailable for topology in "
-        f"{_missing_topology_labels}; using the legacy zero threshold there."
+        "Warning: Task-2 crosstalk width unavailable even after pooling end "
+        "samples for topology in "
+        f"{_missing_topology_labels}; using zero threshold there."
     )
 else:
     print(
@@ -17669,6 +17718,24 @@ for i, plane in enumerate(['P1', 'P2', 'P3', 'P4']):
                 global_variables[
                     f'{plane}_s{strip}_Q_gamma_{_candidate_name}_{_side_name}'
                 ] = _candidate_metrics.get(_metric_name)
+        _pooled_crosstalk = _charge_pedestal_crosstalk_fits.get(
+            (i + 1, j + 1, "pooled"), {}
+        ).get("three_strip", {})
+        global_variables[
+            f'{plane}_s{strip}_Q_crosstalk_center_3strip_pooled'
+        ] = (
+            _pooled_crosstalk.get("center")
+            if _pooled_crosstalk.get("status") == "fit_succeeded" else None
+        )
+        global_variables[
+            f'{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_pooled'
+        ] = (
+            _pooled_crosstalk.get("width_10_90")
+            if _pooled_crosstalk.get("status") == "fit_succeeded" else None
+        )
+        global_variables[
+            f'{plane}_s{strip}_Q_crosstalk_n_3strip_pooled'
+        ] = int(_pooled_crosstalk.get("sample_count", 0))
         global_variables[f'{plane}_s{strip}_T_sum'] = Tsum_cal[i][j] if calculate_T_sum_calibration else None
         global_variables[f'{plane}_s{strip}_T_dif'] = Tdiff_cal[i][j] if calculate_T_dif_calibration else None
         if apply_T_dif_calibration:

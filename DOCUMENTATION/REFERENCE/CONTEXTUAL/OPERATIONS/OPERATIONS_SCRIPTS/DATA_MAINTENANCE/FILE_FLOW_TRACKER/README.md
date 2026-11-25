@@ -70,15 +70,20 @@ The main files are:
 The station CSV is intentionally flat so a future terminal UI can refresh it
 without scanning the data tree.
 
-## One-minute real-time snapshots
+## Real-time snapshots
 
-`file_flow_realtime.py` provides the inexpensive view intended for a live CLI
-or dashboard. It runs every minute and:
+`file_flow_realtime.py` provides the read-only view intended for a live CLI or
+dashboard. It runs every ten minutes and defers when memory or storage
+pressure is high. The scan duration had grown to several minutes, so the
+previous one-minute schedule repeatedly launched work that could only skip on
+the existing lock. The updater now caches Parquet validation by file path,
+size, and modification time, so unchanged lake files are not reopened on each
+refresh. It:
 
 - reads the most recent deep `MINGOxx_file_flow_latest.csv` as a metadata cache;
 - scans only Stage 0 files, Stage 1 queues and outputs, active-reprocessing
   state, and Parquet Lake files;
-- validates the inexpensive leading/trailing Parquet magic bytes;
+- validates leading/trailing Parquet magic bytes for new or changed files;
 - never reads the large working metadata CSV tree;
 - never repairs, deletes, moves, or rewrites pipeline data or metadata.
 

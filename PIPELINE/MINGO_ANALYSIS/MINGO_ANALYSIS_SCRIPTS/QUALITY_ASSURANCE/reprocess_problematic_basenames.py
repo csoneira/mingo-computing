@@ -29,6 +29,9 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE.qa_core.reprocessing_state import (
+    register_active_requests as register_active_request_rows,
+)
 REPO_ROOT = get_repo_root()
 QA_ROOT = SCRIPT_PATH.parent
 DEFAULT_MANIFEST = QA_ROOT / "PROBLEMATIC_BASENAMES" / "problematic_basenames.csv"
@@ -331,37 +334,13 @@ def register_active_requests(
     stage0_fallback_basenames: set[str],
 ) -> Path:
     path = repo_root / ACTIVE_REGISTRY_RELATIVE
-    header = [
-        "station", "basename", "start_task", "requested_at", "stage0_fallback"
-    ]
-    existing: list[dict[str, str]] = []
-    if path.is_file():
-        with path.open("r", encoding="utf-8", newline="") as handle:
-            existing = list(csv.DictReader(handle))
-    replacement_keys = {(station_name, basename) for basename in basenames}
-    rows = [
-        row for row in existing
-        if (str(row.get("station", "")), str(row.get("basename", "")))
-        not in replacement_keys
-    ]
-    requested_at = datetime.now().isoformat(timespec="seconds")
-    rows.extend({
-        "station": station_name,
-        "basename": basename,
-        "start_task": str(start_task),
-        "requested_at": requested_at,
-        "stage0_fallback": "1" if basename in stage0_fallback_basenames else "0",
-    } for basename in basenames)
-    content_lines = [",".join(header)]
-    content_lines.extend(
-        ",".join(str(row.get(column, "")) for column in header)
-        for row in sorted(
-            rows,
-            key=lambda row: (row.get("station", ""), row.get("basename", "")),
-        )
+    return register_active_request_rows(
+        station_name,
+        basenames,
+        start_task,
+        stage0_fallback_basenames,
+        registry_path=path,
     )
-    atomic_write_text(path, "\n".join(content_lines) + "\n")
-    return path
 
 
 def rebuild_metadata_indexes(change: MetadataChange) -> None:
@@ -504,10 +483,16 @@ def main(argv: list[str] | None = None) -> int:
     if not args.apply:
         print("Dry run complete. Re-run with --apply to perform these changes.")
         return 0
-    moved, deleted, metadata_rows = apply_actions(actions, metadata_changes)
+    # Publish the active request before placing any input in an UNPROCESSED
+    # queue. flush_from_unprocessed.sh consults this registry to protect
+    # already-processed basenames; writing it first closes the race where the
+    # hourly cleanup could remove a newly requeued input. If a later filesystem
+    # action fails, keeping the request active is safe and lets the operator
+    # retry or complete the requested reprocessing.
     registry_path = register_active_requests(
         repo_root, station_name, basenames, start_task, stage0_fallback_basenames
     )
+    moved, deleted, metadata_rows = apply_actions(actions, metadata_changes)
     print(
         f"Applied: requeued_inputs={moved}, deleted_artifacts={deleted}, "
         f"deleted_metadata_rows={metadata_rows}."

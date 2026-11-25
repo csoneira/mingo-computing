@@ -1084,6 +1084,8 @@ if $random_mode; then
   fi
 elif $newest_mode; then
   log_info "Fetching HLD files for MINGO0${station} using newest basename ${selected_bases[0]} (--newest)"
+elif [[ -n "$requested_basename" ]]; then
+  log_info "Fetching HLD files for MINGO0${station} using exact basename ${requested_basename}"
 else
   log_info "Fetching HLD files for MINGO0${station} for range ${start}-${end}"
 fi

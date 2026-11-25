@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build lightweight per-minute file-flow snapshots without scanning metadata.
+"""Build read-only file-flow snapshots without scanning metadata.
 
-The 15-minute ``file_flow_tracker.py`` pass remains the deep reconciliation
+The hourly ``file_flow_tracker.py`` pass remains the deep reconciliation
 authority. This updater treats its station CSVs as a metadata cache and scans
 only the live Stage 0/Stage 1 filesystem positions and Parquet Lake. It never
 repairs, moves, or removes pipeline data.
@@ -12,6 +12,8 @@ from __future__ import annotations
 import argparse
 import csv
 import fcntl
+import json
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -80,6 +82,8 @@ def _cached_observations(
                 if metadata_count:
                     obs.metadata_paths.add(Path("cached_metadata"))
                 obs.cached_metadata_count = metadata_count
+                obs.archive_present = row.get("archive_present", "0") == "1"
+                obs.archive_valid = row.get("archive_valid", "0") == "1"
                 obs.newest_metadata_timestamp = _parse_iso_timestamp(
                     row.get("newest_metadata_timestamp_utc", "")
                 )
@@ -94,6 +98,76 @@ def _cached_observations(
         pass
 
     return observations, deep_observed_at, deep_observed_epoch
+
+
+def _load_archive_validity_cache(runtime_root: Path) -> dict[str, dict[str, int]]:
+    """Load file signatures so immutable Parquet files aren't reopened each scan."""
+    cache_path = runtime_root / "realtime_archive_validity.json"
+    cache: dict[str, dict[str, int]] = {}
+    try:
+        payload = json.loads(cache_path.read_text(encoding="utf-8"))
+        if isinstance(payload, dict):
+            for raw_path, entry in payload.items():
+                if not isinstance(entry, dict):
+                    continue
+                try:
+                    cache[str(raw_path)] = {
+                        "size": int(entry["size"]),
+                        "mtime_ns": int(entry["mtime_ns"]),
+                        "valid": int(bool(entry["valid"])),
+                    }
+                except (KeyError, TypeError, ValueError):
+                    continue
+    except (OSError, json.JSONDecodeError):
+        pass
+
+    # Seed a missing/partial cache from the last successful realtime snapshot.
+    # The snapshot already contains the validated state; mtime and size make
+    # the seed safe against files changed after that observation.
+    for snapshot in runtime_root.glob("MINGO*_file_flow_realtime.csv"):
+        try:
+            with snapshot.open("r", encoding="utf-8-sig", newline="") as handle:
+                for row in csv.DictReader(handle):
+                    if row.get("archive_present") != "1":
+                        continue
+                    observed_epoch = _parse_iso_timestamp(
+                        row.get("observed_at_utc", "")
+                    )
+                    for raw_path in row.get("current_paths", "").split("|"):
+                        if not raw_path or "PARQUET_LAKE" not in raw_path:
+                            continue
+                        path = Path(raw_path)
+                        try:
+                            stat = path.stat()
+                        except OSError:
+                            continue
+                        key = str(path)
+                        if key not in cache and stat.st_mtime <= observed_epoch:
+                            cache[key] = {
+                                "size": stat.st_size,
+                                "mtime_ns": stat.st_mtime_ns,
+                                "valid": int(row.get("archive_valid") == "1"),
+                            }
+        except (OSError, csv.Error, UnicodeError):
+            continue
+    return cache
+
+
+def _save_archive_validity_cache(
+    runtime_root: Path, cache: dict[str, dict[str, int]]
+) -> None:
+    cache_path = runtime_root / "realtime_archive_validity.json"
+    temporary = cache_path.with_suffix(f".json.{os.getpid()}.tmp")
+    try:
+        temporary.write_text(
+            json.dumps(cache, separators=(",", ":")), encoding="utf-8"
+        )
+        os.replace(temporary, cache_path)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
 
 
 
@@ -135,6 +209,7 @@ def scan_live_artifacts(
     stations_root: Path = deep.STATIONS_ROOT,
     runtime_root: Path = deep.RUNTIME_ROOT,
     active_bases: set[str] | None = None,
+    archive_validity_cache: dict[str, dict[str, int]] | None = None,
 ) -> tuple[dict[str, deep.FileObservation], str, float]:
     """Scan pipeline artifacts using the deep CSV as the metadata cache."""
     observations, deep_observed_at, deep_observed_epoch = _cached_observations(
@@ -176,10 +251,26 @@ def scan_live_artifacts(
         if base is None:
             continue
         try:
-            mtime = path.stat().st_mtime
+            file_stat = path.stat()
         except OSError:
             continue
-        valid = deep.is_valid_parquet(path)
+        mtime = file_stat.st_mtime
+        cache_key = str(path)
+        cached = (archive_validity_cache or {}).get(cache_key)
+        if (
+            cached
+            and cached.get("size") == file_stat.st_size
+            and cached.get("mtime_ns") == file_stat.st_mtime_ns
+        ):
+            valid = bool(cached.get("valid"))
+        else:
+            valid = deep.is_valid_parquet(path)
+            if archive_validity_cache is not None:
+                archive_validity_cache[cache_key] = {
+                    "size": file_stat.st_size,
+                    "mtime_ns": file_stat.st_mtime_ns,
+                    "valid": int(valid),
+                }
         obs = _get_observation(observations, station, base)
         obs.archive_present = True
         obs.archive_valid = obs.archive_valid or valid
@@ -262,6 +353,7 @@ def run(
                 ranges_by_station = {station: () for station in stations}
 
         active = deep.load_active_bases()
+        archive_validity_cache = _load_archive_validity_cache(runtime_root)
         observed_at = datetime.now(timezone.utc).isoformat()
         observed_epoch = datetime.now(timezone.utc).timestamp()
         summary_rows: list[dict[str, object]] = []
@@ -279,6 +371,7 @@ def run(
                 stations_root=stations_root,
                 runtime_root=runtime_root,
                 active_bases=active,
+                archive_validity_cache=archive_validity_cache,
             )
             deep_age = (
                 max(0.0, observed_epoch - deep_observed_epoch)
@@ -359,6 +452,7 @@ def run(
             REALTIME_SUMMARY_FIELDS,
             summary_rows,
         )
+        _save_archive_validity_cache(runtime_root, archive_validity_cache)
         totals["seconds"] = round(time.monotonic() - started, 3)
         return totals
 

@@ -28,6 +28,7 @@ MAX_MEM_PCT=""
 MAX_SWAP_PCT=""
 MAX_SWAP_KB=""
 MAX_CPU_PCT=""
+MAX_IO_PRESSURE_PCT=""
 
 usage() {
   cat <<'EOF'
@@ -36,7 +37,8 @@ Lightweight resource guard for cron commands.
 
 Usage:
   resource_gate.sh [--tag <name>] [--log-file <path>] [--max-mem-pct N]
-                   [--max-swap-pct N] [--max-swap-kb N] [--max-cpu-pct N] -- <command...>
+                   [--max-swap-pct N] [--max-swap-kb N] [--max-cpu-pct N]
+                   [--max-io-pressure-pct N] -- <command...>
 
 If resource limits are exceeded, the command is skipped (exit 0) and a log entry is written.
 Defaults load from config_step_1.yaml -> event_data_resource_limits.
@@ -67,6 +69,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --max-cpu-pct)
       MAX_CPU_PCT="${2:-}"
+      shift 2
+      ;;
+    --max-io-pressure-pct)
+      MAX_IO_PRESSURE_PCT="${2:-}"
       shift 2
       ;;
     --)
@@ -108,30 +114,34 @@ node = data.get("event_data_resource_limits") or {}
 def val(key):
     v = node.get(key)
     return "" if v is None else v
-print(f"{val('mem_used_pct_max')},{val('swap_used_pct_max')},{val('swap_used_kb_max')},{val('cpu_used_pct_max')}")
+print(f"{val('mem_used_pct_max')},{val('swap_used_pct_max')},{val('swap_used_kb_max')},{val('cpu_used_pct_max')},{val('io_pressure_avg10_pct_max')}")
 PY
   )
-  IFS=',' read -r cfg_mem cfg_swap_pct cfg_swap_kb cfg_cpu <<<"$cfg"
+  IFS=',' read -r cfg_mem cfg_swap_pct cfg_swap_kb cfg_cpu cfg_io <<<"$cfg"
   [[ -z "$MAX_MEM_PCT" && "$cfg_mem" =~ ^[0-9]+$ ]] && MAX_MEM_PCT="$cfg_mem"
   [[ -z "$MAX_SWAP_PCT" && "$cfg_swap_pct" =~ ^[0-9]+$ ]] && MAX_SWAP_PCT="$cfg_swap_pct"
   [[ -z "$MAX_SWAP_KB" && "$cfg_swap_kb" =~ ^[0-9]+$ ]] && MAX_SWAP_KB="$cfg_swap_kb"
   [[ -z "$MAX_CPU_PCT" && "$cfg_cpu" =~ ^[0-9]+$ ]] && MAX_CPU_PCT="$cfg_cpu"
+  [[ -z "$MAX_IO_PRESSURE_PCT" && "$cfg_io" =~ ^[0-9]+$ ]] && MAX_IO_PRESSURE_PCT="$cfg_io"
 fi
 
 MAX_MEM_PCT="${MAX_MEM_PCT:-95}"
 MAX_SWAP_PCT="${MAX_SWAP_PCT:-95}"
 MAX_SWAP_KB="${MAX_SWAP_KB:-4194304}"
 MAX_CPU_PCT="${MAX_CPU_PCT:-95}"
+MAX_IO_PRESSURE_PCT="${MAX_IO_PRESSURE_PCT:-0}"
 
 mem_gate_enabled=0
 swap_pct_gate_enabled=0
 swap_kb_gate_enabled=0
 cpu_gate_enabled=0
+io_pressure_gate_enabled=0
 
 [[ "$MAX_MEM_PCT" =~ ^-?[0-9]+$ && "$MAX_MEM_PCT" -gt 0 ]] && mem_gate_enabled=1
 [[ "$MAX_SWAP_PCT" =~ ^-?[0-9]+$ && "$MAX_SWAP_PCT" -gt 0 ]] && swap_pct_gate_enabled=1
 [[ "$MAX_SWAP_KB" =~ ^-?[0-9]+$ && "$MAX_SWAP_KB" -gt 0 ]] && swap_kb_gate_enabled=1
 [[ "$MAX_CPU_PCT" =~ ^-?[0-9]+$ && "$MAX_CPU_PCT" -gt 0 ]] && cpu_gate_enabled=1
+[[ "$MAX_IO_PRESSURE_PCT" =~ ^-?[0-9]+$ && "$MAX_IO_PRESSURE_PCT" -gt 0 ]] && io_pressure_gate_enabled=1
 
 log_line() {
   local level="$1"
@@ -156,6 +166,22 @@ max_cpu_usage_pct() {
   echo "$busy_pct"
 }
 
+io_pressure_avg10_pct() {
+  awk '
+    /^some / {
+      for (i = 1; i <= NF; i++) {
+        if ($i ~ /^avg10=/) {
+          value = substr($i, 7)
+          printf "%d\n", value
+          found = 1
+          exit
+        }
+      }
+    }
+    END { if (!found) print 0 }
+  ' /proc/pressure/io 2>/dev/null || echo 0
+}
+
 read -r mem_total mem_avail swap_total swap_free < <(awk '/MemTotal:/ {t=$2} /MemAvailable:/ {a=$2} /SwapTotal:/ {st=$2} /SwapFree:/ {sf=$2} END {print t, a, st, sf}' /proc/meminfo)
 if [[ -z "${mem_total:-}" || -z "${mem_avail:-}" || "$mem_total" -eq 0 ]]; then
   log_line "WARN" "Unable to read /proc/meminfo; allowing command."
@@ -165,18 +191,40 @@ fi
 mem_used_pct=$(( (100 * (mem_total - mem_avail)) / mem_total ))
 swap_used_pct=0
 swap_used_kb=0
+swap_total_kb=0
 if [[ -n "${swap_total:-}" && "$swap_total" -gt 0 ]]; then
+  swap_total_kb="$swap_total"
   swap_used_pct=$(( (100 * (swap_total - swap_free)) / swap_total ))
   swap_used_kb=$((swap_total - swap_free))
 fi
 
 cpu_used_pct="$(max_cpu_usage_pct || echo 0)"
+io_pressure_pct="$(io_pressure_avg10_pct || echo 0)"
+mem_available_pct=$(( (100 * mem_avail) / mem_total ))
+
+# Linux keeps cold pages in swap after memory pressure has passed. Treat swap
+# occupancy as a warning only when RAM is also critically low; otherwise it
+# would permanently block work on machines with small swap partitions.
+swap_under_memory_pressure=0
+if (( mem_available_pct <= 15 )); then
+  swap_under_memory_pressure=1
+fi
+swap_pct_block=0
+swap_kb_block=0
+if (( swap_under_memory_pressure == 1 )); then
+  (( swap_pct_gate_enabled == 1 && swap_used_pct >= MAX_SWAP_PCT )) && swap_pct_block=1
+  effective_swap_kb_limit="$MAX_SWAP_KB"
+  if (( swap_total_kb > 0 && effective_swap_kb_limit > swap_total_kb )); then
+    effective_swap_kb_limit="$swap_total_kb"
+  fi
+  (( swap_kb_gate_enabled == 1 && swap_used_kb >= effective_swap_kb_limit )) && swap_kb_block=1
+fi
 
 if (( (mem_gate_enabled == 1 && mem_used_pct >= MAX_MEM_PCT) || \
-      (swap_pct_gate_enabled == 1 && swap_used_pct >= MAX_SWAP_PCT) || \
-      (swap_kb_gate_enabled == 1 && swap_used_kb >= MAX_SWAP_KB) || \
-      (cpu_gate_enabled == 1 && cpu_used_pct >= MAX_CPU_PCT) )); then
-  log_line "WARN" "Resources high: Mem ${mem_used_pct}% (limit ${MAX_MEM_PCT}), Swap ${swap_used_pct}%/${swap_used_kb}k (limit ${MAX_SWAP_PCT}%/${MAX_SWAP_KB}k), CPU ${cpu_used_pct}% (limit ${MAX_CPU_PCT}). Skipping command."
+      swap_pct_block == 1 || swap_kb_block == 1 || \
+      (cpu_gate_enabled == 1 && cpu_used_pct >= MAX_CPU_PCT) || \
+      (io_pressure_gate_enabled == 1 && io_pressure_pct >= MAX_IO_PRESSURE_PCT) )); then
+  log_line "WARN" "Resources high: Mem ${mem_used_pct}% (available ${mem_available_pct}%, limit ${MAX_MEM_PCT}% used), Swap ${swap_used_pct}%/${swap_used_kb}k of ${swap_total_kb}k (limits apply only below 15% RAM available), CPU ${cpu_used_pct}% (limit ${MAX_CPU_PCT}), I/O PSI avg10 ${io_pressure_pct}% (limit ${MAX_IO_PRESSURE_PCT}%). Skipping command."
   exit 0
 fi
 

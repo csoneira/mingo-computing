@@ -15,6 +15,13 @@ from typing import Dict, Optional, Tuple
 
 import pandas as pd
 
+_REPOSITORY_IMPORT_ROOT = Path(__file__).resolve().parents[4]
+if str(_REPOSITORY_IMPORT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPOSITORY_IMPORT_ROOT))
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_provenance import (
+    execution_provenance,
+)
+
 from .sim_utils_io import now_iso
 
 
@@ -123,6 +130,7 @@ def resolve_sim_run(
     config_hash = _json_fingerprint(cfg)
     upstream_hash = _upstream_fingerprint(upstream_meta)
     registry = load_sim_run_registry(output_dir)
+    provenance = execution_provenance(_REPOSITORY_IMPORT_ROOT, "simulation_scripts")
 
     for entry in registry.get("runs", []):
         if (
@@ -130,6 +138,11 @@ def resolve_sim_run(
             and entry.get("upstream_hash") == upstream_hash
         ):
             sim_run = entry["sim_run"]
+            entry.setdefault("provenance_by_step", {})[step] = {
+                **provenance,
+                "recorded_at": now_iso(),
+            }
+            save_sim_run_registry(output_dir, registry)
             return sim_run, output_dir / sim_run, config_hash, upstream_hash, registry
 
     existing = [entry.get("sim_run", "") for entry in registry.get("runs", [])]
@@ -151,6 +164,8 @@ def resolve_sim_run(
             "config_hash": config_hash,
             "upstream_hash": upstream_hash,
             "config": cfg,
+            **provenance,
+            "provenance_by_step": {step: {**provenance, "recorded_at": now_iso()}},
         }
     )
     save_sim_run_registry(output_dir, registry)
@@ -168,8 +183,19 @@ def register_sim_run(
     config_hash = _json_fingerprint(cfg)
     upstream_hash = _upstream_fingerprint(upstream_meta)
     registry = load_sim_run_registry(output_dir)
+    provenance = execution_provenance(_REPOSITORY_IMPORT_ROOT, "simulation_scripts")
     for entry in registry.get("runs", []):
         if entry.get("sim_run") == sim_run:
+            # A SIM_RUN can pass through several steps and code/config may change
+            # between them. Keep provenance for each execution step so later
+            # stages never rewrite the origin provenance of existing artifacts.
+            entry.setdefault("provenance_by_step", {})[step] = {
+                **provenance,
+                "recorded_at": now_iso(),
+            }
+            entry.setdefault("code_commit_id", provenance["code_commit_id"])
+            entry.setdefault("config_snapshot_id", provenance["config_snapshot_id"])
+            save_sim_run_registry(output_dir, registry)
             return sim_run, output_dir / sim_run, config_hash, upstream_hash, registry
     registry.setdefault("runs", []).append(
         {
@@ -180,6 +206,8 @@ def register_sim_run(
             "config_hash": config_hash,
             "upstream_hash": upstream_hash,
             "config": cfg,
+            **provenance,
+            "provenance_by_step": {step: {**provenance, "recorded_at": now_iso()}},
         }
     )
     save_sim_run_registry(output_dir, registry)

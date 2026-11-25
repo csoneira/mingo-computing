@@ -28,6 +28,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.config_l
     load_declared_parameter_names,
     load_parameter_overrides,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_provenance import (
+    execution_provenance,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_selection import extract_run_datetime_from_name
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import (
     get_master_config_root,
@@ -1817,6 +1820,8 @@ def infer_step1_metadata_type(metadata_path: str | Path) -> str | None:
     if not match:
         return None
     metadata_type = match.group(1)
+    if metadata_type == "pattern_compact":
+        metadata_type = "pattern"
     if metadata_type not in STEP1_METADATA_OUTPUT_DEFAULTS:
         return None
     return metadata_type
@@ -2674,6 +2679,8 @@ def save_metadata(
         drop_field_predicate,
     )
     row_data = _normalize_metadata_row(dict(row))
+    if re.fullmatch(r"task_\d+_metadata_execution\.csv", metadata_path.name):
+        row_data.update(execution_provenance(get_repo_root(), "task_scripts"))
     if effective_drop_field_predicate:
         row_data = {
             key: value

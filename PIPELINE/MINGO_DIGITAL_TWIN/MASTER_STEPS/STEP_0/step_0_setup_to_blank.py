@@ -42,6 +42,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selectio
     effective_date_ranges_for_station,
     load_master_selection,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_provenance import (
+    execution_provenance,
+)
 
 
 def _max_existing_step1_id(intersteps_dir: Path) -> int:
@@ -554,6 +557,8 @@ def _append_param_row(
     physics_cfg: dict,
     rng: np.random.Generator,
     geometry_rows: pd.DataFrame,
+    *,
+    run_provenance: dict[str, str],
 ) -> None:
     mode = str(physics_cfg.get("mode", "uniform_random")).strip().lower()
     if mode not in {"uniform_random", "regular_mesh"}:
@@ -616,6 +621,9 @@ def _append_param_row(
         missing_et = mesh["execution_time"].isna()
         if missing_et.any():
             mesh.loc[missing_et, "execution_time"] = now_iso()
+    for provenance_column in ("code_commit_id", "config_snapshot_id"):
+        if provenance_column not in mesh.columns:
+            mesh[provenance_column] = ""
     mesh["done"] = mesh["done"].fillna(0).astype(int)
 
     if geometry_rows.empty:
@@ -757,6 +765,7 @@ def _append_param_row(
                 {
                     "done": 0,
                     "execution_time": row_creation_ts,
+                    **run_provenance,
                     "cos_n": float(cos_n),
                     "flux_cm2_min": float(flux_cm2_min),
                     "z_p1": float(geom_row["P1"]),
@@ -794,7 +803,14 @@ def _append_param_row(
     if "param_set_id" in mesh.columns:
         mesh = mesh.sort_values("param_set_id").reset_index(drop=True)
     z_cols = ["z_p1", "z_p2", "z_p3", "z_p4"]
-    head_cols = ["done", "param_set_id", "param_date", "execution_time"]
+    head_cols = [
+        "done",
+        "param_set_id",
+        "param_date",
+        "execution_time",
+        "code_commit_id",
+        "config_snapshot_id",
+    ]
     step_id_cols = [f"step_{idx}_id" for idx in range(1, 11)]
     trigger_cols = ["trigger_c1", "trigger_c2", "trigger_c3", "trigger_c4"]
     front_cols = ["cos_n", "flux_cm2_min", "n_tracks"] + z_cols + trigger_cols
@@ -822,6 +838,7 @@ def _append_param_row(
         "shared_columns": sorted(shared),
         "mode": mode,
         "step": "STEP_0",
+        **run_provenance,
     }
     write_text_atomic(meta_path, json.dumps(meta, indent=2))
 
@@ -860,6 +877,7 @@ def main() -> None:
         runtime_path = Path(__file__).resolve().parent / runtime_path
 
     physics_cfg, runtime_cfg, cfg, runtime_path = load_step_configs(config_path, runtime_path)
+    run_provenance = execution_provenance(REPO_ROOT, "simulation_scripts")
     force_from_cfg = _as_bool(cfg.get("force", False), default=False)
     force_append = args.force or force_from_cfg
 
@@ -979,7 +997,14 @@ def main() -> None:
                 _log_info("Skip append: mesh not fully done")
                 return
 
-        _append_param_row(mesh_path, mesh_meta_path, physics_cfg, rng, geometry_rows)
+        _append_param_row(
+            mesh_path,
+            mesh_meta_path,
+            physics_cfg,
+            rng,
+            geometry_rows,
+            run_provenance=run_provenance,
+        )
 
         try:
             mesh = pd.read_csv(mesh_path)
@@ -994,6 +1019,7 @@ def main() -> None:
             "runtime_config": runtime_cfg,
             "force": force_append,
             "station_config_root": str(station_root),
+            **run_provenance,
         }
         write_text_atomic(mesh_meta_path, json.dumps(meta, indent=2))
 
