@@ -506,6 +506,14 @@ def main() -> None:
     issue_catalog = {} if args.full_scan else load_issue_catalog(ISSUE_CATALOG_FILE)
     catalog_modified = False
     issue_catalog_modified = False
+    # Migrate the earlier path-normalized aggregate status issue. It combined
+    # unrelated cron jobs into one record; each current failed status is added
+    # below with its own source-file identity.
+    for digest, entry in list(issue_catalog.items()):
+        signature = str(entry.get("signature", ""))
+        if "cron job status failed" in signature and "[status_file=" not in signature:
+            del issue_catalog[digest]
+            issue_catalog_modified = True
     entries_to_write: List[Tuple[str, str, str, str]] = []
     issue_entries_to_write: List[Tuple[str, str, str, str, str, str]] = []
     pending_counts: Counter = Counter()
