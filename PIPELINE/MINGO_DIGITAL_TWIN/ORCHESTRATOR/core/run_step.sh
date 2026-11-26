@@ -428,6 +428,17 @@ count_sim_run_dirs() {
   printf '\n'
 }
 
+latest_step_manifest_mtime() {
+  local output_dir="$1"
+  if [[ ! -d "$output_dir" ]]; then
+    printf '0\n'
+    return 0
+  fi
+  find "$output_dir" -mindepth 2 -type f -name '*.chunks.json' -printf '%T@\n' 2>/dev/null \
+    | sort -nr \
+    | head -n 1
+}
+
 step_has_fallback_work() {
   local step="$1"
   local upstream_dir
@@ -720,6 +731,8 @@ run_step_with_progress() {
   local output_dir
   local before_count
   local after_count
+  local before_manifest_mtime
+  local after_manifest_mtime
   local start_epoch
   local end_epoch
   local elapsed
@@ -727,6 +740,7 @@ run_step_with_progress() {
   local rc
   output_dir="$(step_output_dir_for_step "$step")"
   before_count="$(count_sim_run_dirs "$output_dir")"
+  before_manifest_mtime="$(latest_step_manifest_mtime "$output_dir")"
   start_epoch=$(date +%s.%N)
   if run_step "$step"; then
     rc=0
@@ -738,6 +752,7 @@ run_step_with_progress() {
     elapsed="$(elapsed_seconds_between "$start_epoch" "$end_epoch")"
     elapsed_log="$(LC_ALL=C awk -v d="$elapsed" 'BEGIN{printf "%.3f", d}')"
     after_count="$(count_sim_run_dirs "$output_dir")"
+    after_manifest_mtime="$(latest_step_manifest_mtime "$output_dir")"
     append_simulation_time_row "$elapsed" "$step" || true
     log_warn "step=$step status=failed rc=$rc dirs=${before_count}->${after_count} elapsed_s=$elapsed_log"
     return 2
@@ -747,8 +762,9 @@ run_step_with_progress() {
   elapsed_log="$(LC_ALL=C awk -v d="$elapsed" 'BEGIN{printf "%.3f", d}')"
   append_simulation_time_row "$elapsed" "$step" || true
   after_count="$(count_sim_run_dirs "$output_dir")"
-  if [[ "$after_count" -gt "$before_count" ]]; then
-    log_info "step=$step status=progress dirs=${before_count}->${after_count} elapsed_s=$elapsed_log"
+  after_manifest_mtime="$(latest_step_manifest_mtime "$output_dir")"
+  if [[ "$after_count" -gt "$before_count" ]] || awk -v before="$before_manifest_mtime" -v after="$after_manifest_mtime" 'BEGIN { exit !(after > before) }'; then
+    log_info "step=$step status=progress dirs=${before_count}->${after_count} manifest_mtime=${before_manifest_mtime}->${after_manifest_mtime} elapsed_s=$elapsed_log"
     return 0
   fi
   if [[ -n "$DEBUG" ]]; then

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 from typing import Dict, Iterable, Optional, Tuple
 
 import numpy as np
@@ -11,7 +12,7 @@ import pandas as pd
 
 from .sim_utils_io import param_mesh_lock, write_csv_atomic
 from .sim_utils_metadata import build_sim_run_name
-from .sim_utils_registry import latest_sim_run, random_sim_run
+from .sim_utils_registry import _upstream_fingerprint, latest_sim_run, random_sim_run
 
 
 def resolve_param_mesh(
@@ -173,6 +174,7 @@ def select_next_step_id(
     prefix_ids: Iterable[str],
     seed: Optional[int],
     override_id: Optional[str] = None,
+    expected_upstream_meta: Optional[Dict] = None,
 ) -> Optional[str]:
     def _normalize_step_id(value: object) -> str:
         if value is None or value == "":
@@ -211,8 +213,28 @@ def select_next_step_id(
     for idx in order:
         step_id = candidates[idx]
         sim_run = build_sim_run_name(list(prefix_ids) + [step_id])
-        if not (output_dir / sim_run).exists():
+        existing_dir = output_dir / sim_run
+        if not existing_dir.exists():
             return step_id
+        # A run directory can survive a mesh reset and reuse the same step IDs.
+        # For STEP_10, only regard it as complete if it was made from this exact
+        # upstream lineage; otherwise allow STEP_10 to refresh the stale output.
+        if step_col == "step_10_id" and expected_upstream_meta is not None:
+            expected_hash = _upstream_fingerprint(expected_upstream_meta)
+            manifests = sorted(existing_dir.glob("step_10_chunks.chunks.json"))
+            if not manifests:
+                manifests = sorted(existing_dir.glob("step_10*.meta.json"))
+            existing_hash = None
+            if manifests:
+                try:
+                    payload = json.loads(manifests[0].read_text(encoding="utf-8"))
+                    metadata = payload.get("metadata", payload)
+                    if isinstance(metadata, dict):
+                        existing_hash = metadata.get("upstream_hash")
+                except (OSError, json.JSONDecodeError):
+                    pass
+            if existing_hash != expected_hash:
+                return step_id
     return None
 
 

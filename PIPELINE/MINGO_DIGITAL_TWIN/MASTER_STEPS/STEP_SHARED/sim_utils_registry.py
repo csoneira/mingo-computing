@@ -195,6 +195,18 @@ def register_sim_run(
             }
             entry.setdefault("code_commit_id", provenance["code_commit_id"])
             entry.setdefault("config_snapshot_id", provenance["config_snapshot_id"])
+            # A stale run directory may be refreshed in place when its upstream
+            # lineage changed but the mesh reuses the same SIM_RUN identifiers.
+            entry.update(
+                {
+                    "step": step,
+                    "config_path": str(config_path),
+                    "config_hash": config_hash,
+                    "upstream_hash": upstream_hash,
+                    "config": cfg,
+                    "updated_at": now_iso(),
+                }
+            )
             save_sim_run_registry(output_dir, registry)
             return sim_run, output_dir / sim_run, config_hash, upstream_hash, registry
     registry.setdefault("runs", []).append(

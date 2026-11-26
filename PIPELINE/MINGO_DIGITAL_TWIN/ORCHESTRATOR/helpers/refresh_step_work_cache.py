@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import time
 from collections import Counter
 from datetime import datetime, timezone
@@ -104,6 +105,71 @@ def has_expected_output(step_num: int, sim_dir: Path) -> tuple[bool, str]:
     return True, "ok"
 
 
+def _find_upstream_config(meta: dict, step_name: str) -> dict | None:
+    current = meta
+    while isinstance(current, dict):
+        if current.get("step") == step_name:
+            config = current.get("config")
+            return config if isinstance(config, dict) else None
+        current = current.get("upstream")
+    return None
+
+
+def _find_upstream_value(meta: dict, key: str):
+    current = meta
+    while isinstance(current, dict):
+        if key in current:
+            return current.get(key)
+        current = current.get("upstream")
+    return None
+
+
+def step10_matches_current_mesh(sim_dir: Path, mesh_rows: dict[str, list[dict]]) -> bool:
+    """Check Step 10 physics against the pending mesh row with the same IDs."""
+    ids = parse_sim_run_ids(sim_dir)
+    if ids is None or len(ids) < 10:
+        return False
+    run_name = "SIM_RUN_" + "_".join(ids[:10])
+    candidates = mesh_rows.get(run_name, [])
+    if not candidates:
+        return False
+    manifest_path = sim_dir / "step_10_chunks.chunks.json"
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        meta = payload.get("metadata", {})
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(meta, dict):
+        return False
+
+    step1 = _find_upstream_config(meta, "STEP_1") or {}
+    step3 = _find_upstream_config(meta, "STEP_3") or {}
+    efficiencies = step3.get("efficiencies")
+    z_positions = _find_upstream_value(meta, "z_positions_raw_mm")
+    if z_positions is None:
+        z_positions = _find_upstream_value(meta, "z_positions_mm")
+    if not isinstance(efficiencies, list) or len(efficiencies) != 4:
+        return False
+    if not isinstance(z_positions, (list, tuple)) or len(z_positions) != 4:
+        return False
+
+    actual = [step1.get("cos_n"), step1.get("flux_cm2_min"), *efficiencies, *z_positions]
+    columns = [
+        "cos_n", "flux_cm2_min", "eff_p1", "eff_p2", "eff_p3", "eff_p4",
+        "z_p1", "z_p2", "z_p3", "z_p4",
+    ]
+    for row in candidates:
+        try:
+            if all(
+                math.isclose(float(got), float(row[column]), rel_tol=1e-9, abs_tol=1e-12)
+                for got, column in zip(actual, columns)
+            ):
+                return True
+        except (KeyError, TypeError, ValueError):
+            continue
+    return False
+
+
 def main() -> int:
     args = parse_args()
     strict_line_closure = str(args.strict_line_closure).strip() == "1"
@@ -129,6 +195,12 @@ def main() -> int:
         mesh_all[col] = mesh_all[col].map(normalize_id)
 
     mesh = mesh_all[mesh_all["done"] != 1].copy()
+    pending_mesh_rows: dict[str, list[dict]] = {}
+    for _, row in mesh.iterrows():
+        ids = [row[col] for col in step_cols]
+        if all(ids):
+            run_name = "SIM_RUN_" + "_".join(ids)
+            pending_mesh_rows.setdefault(run_name, []).append(row.to_dict())
     rows: list[tuple[int, int, int, int, int, int]] = []
     broken_count = 0
     broken_records: list[tuple[int, str, str, str]] = []
@@ -179,6 +251,17 @@ def main() -> int:
         produced_dirs = 0
         produced_step1_ids: set[str] = set()
         for sim_dir, ids, _mtime in scanned_outputs[step_num]:
+            if step_num == 10:
+                run_name = "SIM_RUN_" + "_".join(ids[:10])
+                # Completed rows are intentionally absent from the pending mesh;
+                # their outputs are historical, not broken work.
+                if run_name not in pending_mesh_rows:
+                    continue
+                if not step10_matches_current_mesh(sim_dir, pending_mesh_rows):
+                    broken_count += 1
+                    if len(broken_records) < max_broken_records:
+                        broken_records.append((step_num, sim_dir.name, "stale_physical_lineage", str(sim_dir)))
+                    continue
             produced_dirs += 1
             if step_num == 1:
                 produced_step1_ids.add(ids[0])

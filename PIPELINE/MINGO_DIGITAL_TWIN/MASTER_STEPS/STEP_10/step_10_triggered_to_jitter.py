@@ -46,6 +46,7 @@ from STEP_SHARED.sim_utils import (
     save_with_metadata,
     write_chunked_output,
 )
+from STEP_SHARED.sim_utils_registry import _upstream_fingerprint
 
 
 def apply_jitter(
@@ -740,6 +741,7 @@ def main() -> None:
             candidate_chain,
             cfg.get("seed"),
             physics_cfg.get("step_10_id"),
+            expected_upstream_meta=candidate_meta,
         )
         if candidate_step_10_id is None:
             continue
@@ -760,8 +762,19 @@ def main() -> None:
     sim_run = build_sim_run_name(step_chain + [step_10_id])
     sim_run_dir = output_dir / sim_run
     if not args.force and sim_run_dir.exists():
-        print(f"SIM_RUN {sim_run} already exists; skipping (use --force to regenerate).")
-        return
+        existing_manifest = sim_run_dir / "step_10_chunks.chunks.json"
+        existing_upstream_hash = None
+        try:
+            existing_payload = json.loads(existing_manifest.read_text(encoding="utf-8"))
+            existing_metadata = existing_payload.get("metadata", {})
+            if isinstance(existing_metadata, dict):
+                existing_upstream_hash = existing_metadata.get("upstream_hash")
+        except (OSError, json.JSONDecodeError):
+            pass
+        if existing_upstream_hash == _upstream_fingerprint(upstream_meta):
+            print(f"SIM_RUN {sim_run} already matches its upstream lineage; skipping.")
+            return
+        print(f"Refreshing stale STEP_10 output for {sim_run} (upstream lineage changed).")
 
     physics_cfg["step_10_id"] = step_10_id
     sim_run, sim_run_dir, config_hash, upstream_hash, _ = register_sim_run(

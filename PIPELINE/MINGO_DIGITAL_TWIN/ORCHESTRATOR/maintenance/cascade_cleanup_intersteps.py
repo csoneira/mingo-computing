@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
+import json
 import shutil
 from pathlib import Path
 
@@ -79,14 +81,60 @@ def load_pending_prefixes(mesh_path: Path) -> tuple[set[tuple[str]], set[tuple[s
     return pending_step1, pending_step2
 
 
-def downstream_manifest_exists(step_num: int, sim_name: str, downstream_dir: Path) -> bool:
+def _metadata_for_step_dir(step_dir: Path, step_num: int) -> dict | None:
+    patterns = (
+        ("muon_sample_*.chunks.json", "*.meta.json")
+        if step_num == 1
+        else (f"step_{step_num}_chunks.chunks.json", f"step_{step_num}*.meta.json")
+    )
+    for pattern in patterns:
+        for path in sorted(step_dir.glob(pattern)):
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            metadata = payload.get("metadata", payload)
+            if isinstance(metadata, dict):
+                return metadata
+    return None
+
+
+def _upstream_fingerprint(metadata: dict) -> str:
+    payload = {
+        "step": metadata.get("step"),
+        "config_hash": metadata.get("config_hash"),
+        "upstream_hash": metadata.get("upstream_hash"),
+    }
+    encoded = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=True)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def downstream_manifest_exists(step_num: int, upstream_sim_dir: Path, downstream_dir: Path) -> bool:
+    sim_name = upstream_sim_dir.name
     manifest_name = f"step_{step_num + 1}_chunks.chunks.json"
+    input_ids = parse_sim_run_ids(sim_name)
+    upstream_meta = _metadata_for_step_dir(upstream_sim_dir, step_num)
+    if not input_ids or upstream_meta is None:
+        return False
+    expected_upstream_hash = _upstream_fingerprint(upstream_meta)
     for candidate in downstream_dir.glob(f"{sim_name}_*"):
         if not candidate.is_dir():
             continue
+        output_ids = parse_sim_run_ids(candidate.name)
+        if output_ids is None or len(output_ids) != step_num + 1 or output_ids[:step_num] != input_ids[:step_num]:
+            continue
         manifest = candidate / manifest_name
         if manifest.exists() and manifest.stat().st_size > 0:
-            return True
+            try:
+                payload = json.loads(manifest.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            metadata = payload.get("metadata", {})
+            if (
+                isinstance(metadata, dict)
+                and metadata.get("upstream_hash") == expected_upstream_hash
+            ):
+                return True
     return False
 
 
@@ -123,7 +171,7 @@ def run_cleanup(intersteps_dir: Path, mesh_path: Path, dry_run: bool) -> dict[st
                 stats["skipped_pending"] += 1
                 continue
 
-            if not downstream_manifest_exists(step_num, sim_name, downstream_dir):
+            if not downstream_manifest_exists(step_num, sim_dir, downstream_dir):
                 stats["skipped_no_downstream"] += 1
                 continue
 
