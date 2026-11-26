@@ -600,14 +600,22 @@ def main() -> None:
         if prior_event != event_key:
             cron_status_events[source_label] = event_key
             state_modified = True
-        if status != "failed" or prior_event == event_key:
+        if status != "failed":
             continue
         started = str(row.get("started_at_utc", "")).strip()
         issue_line = (
             f"{finished} [ERROR] cron job status failed: {source_label}; "
             f"exit_code={exit_code}; started_at_utc={started}"
         )
-        signature = normalize_issue_signature(issue_line)
+        # Keep one report entry per job; path normalization otherwise folds
+        # different CRON_STATUS files into the same generic issue signature.
+        signature = (
+            normalize_issue_signature(issue_line)
+            + f" [status_file={source_label.replace('/', '|')}]"
+        )
+        signature_digest = hashlib.sha1(signature.encode("utf-8")).hexdigest()
+        if prior_event == event_key and signature_digest in issue_catalog:
+            continue
         issue_catalog_modified |= update_issue_catalog(
             catalog=issue_catalog,
             now=now,
