@@ -78,8 +78,10 @@ flush old logs (see `CONTEXTUAL/CONFIG/CONTENTS/cron/analysis_pc.crontab`).  The
 `persistent_telegram_bot_check.sh` script that ensures the Telegram notification
 bot is running; failures are logged under `CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/TELEGRAM_BOT`.
 
-Operators should review the `error_finder.py` output periodically to catch
-Python tracebacks or abnormal log entries.
+Operators should review the `error_finder.py` output periodically. It scans
+plain cron logs and structured JSONL logs for tracebacks and warning/error
+records, and checks the latest `CRON_STATUS` CSV result for every logged cron
+job so failures are found even when a script prints no error text.
 
 ## When to escalate
 

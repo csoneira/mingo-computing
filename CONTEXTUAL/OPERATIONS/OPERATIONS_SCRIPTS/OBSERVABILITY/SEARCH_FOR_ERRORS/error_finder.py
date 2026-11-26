@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 
-"""Scan cron log files for Tracebacks and store the stack traces in a single report."""
+"""Scan cron logs and job status records for Tracebacks and operational issues."""
 
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import os
@@ -59,8 +60,8 @@ ISSUE_TRIGGER_PATTERNS = [
     ),
 ]
 ISSUE_EXCLUDE_PATTERNS = [
-    re.compile(r"\bno errors found\b", re.IGNORECASE),
-    re.compile(r"\bno new errors\b", re.IGNORECASE),
+    re.compile(r"\bno (?:new )?tracebacks found\b", re.IGNORECASE),
+    re.compile(r"\bno new tracebacks\b", re.IGNORECASE),
     re.compile(r"^-->\s+Cleaning\s+.*/(?:ERROR|ERROR_DIRECTORY)\b", re.IGNORECASE),
     re.compile(r"^Completed/Error directories cleaned:", re.IGNORECASE),
     re.compile(r"^\s*-\s+completed/error directories:", re.IGNORECASE),
@@ -88,9 +89,32 @@ def load_known_hashes(state_path: Path) -> Set[str]:
     return set(hashes)
 
 
-def save_known_hashes(state_path: Path, hashes: Set[str]) -> None:
+def load_state_mapping(state_path: Path, key: str) -> Dict[str, object]:
+    if not state_path.exists():
+        return {}
+    try:
+        with state_path.open("r", encoding="utf-8") as fp:
+            data = json.load(fp)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    value = data.get(key, {}) if isinstance(data, dict) else {}
+    return value if isinstance(value, dict) else {}
+
+
+def save_known_hashes(
+    state_path: Path,
+    hashes: Set[str],
+    *,
+    jsonl_offsets: Dict[str, object] | None = None,
+    cron_status_events: Dict[str, object] | None = None,
+) -> None:
+    payload: dict[str, object] = {"known_hashes": sorted(hashes)}
+    if jsonl_offsets is not None:
+        payload["jsonl_offsets"] = jsonl_offsets
+    if cron_status_events is not None:
+        payload["cron_status_events"] = cron_status_events
     state_path.write_text(
-        json.dumps({"known_hashes": sorted(hashes)}, indent=2),
+        json.dumps(payload, indent=2),
         encoding="utf-8",
     )
 
@@ -248,6 +272,30 @@ def extract_issue_lines(lines: Sequence[str]) -> List[str]:
     return issues
 
 
+def extract_structured_issue_lines(lines: Sequence[str]) -> List[str]:
+    """Extract warning/error levels from JSONL as well as error text in messages."""
+    issues: List[str] = []
+    for line in lines:
+        try:
+            payload = json.loads(line)
+        except json.JSONDecodeError:
+            if should_keep_issue_line(line):
+                issues.append(line.strip())
+            continue
+        if not isinstance(payload, dict):
+            continue
+        level = str(payload.get("level", "")).upper()
+        timestamp = str(payload.get("timestamp_utc", ""))
+        logger = str(payload.get("logger", ""))
+        message = str(payload.get("message", ""))
+        rendered = f"{timestamp} [{level}] {logger}: {message}".strip()
+        if level in {"WARN", "WARNING", "ERROR", "CRITICAL", "FATAL", "PANIC"}:
+            issues.append(rendered)
+        elif should_keep_issue_line(rendered):
+            issues.append(rendered)
+    return issues
+
+
 def traceback_terminal_line(traceback_text: str) -> str:
     parts = [line.strip() for line in traceback_text.splitlines() if line.strip()]
     if not parts:
@@ -295,7 +343,7 @@ def append_no_error_entry(timestamp: str) -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     with OUTPUT_FILE.open("a", encoding="utf-8") as fp:
         fp.write(f"{ENTRY_DIVIDER}\n")
-        fp.write(f"{timestamp} | NO ERRORS FOUND\n\n")
+        fp.write(f"{timestamp} | NO TRACEBACKS FOUND\n\n")
 
 
 def append_pending_entry(timestamp: str, pending_counts: Counter) -> None:
@@ -305,8 +353,8 @@ def append_pending_entry(timestamp: str, pending_counts: Counter) -> None:
     with OUTPUT_FILE.open("a", encoding="utf-8") as fp:
         fp.write(f"{ENTRY_DIVIDER}\n")
         fp.write(
-            f"{timestamp} | NO NEW ERRORS, BUT STILL THESE ERRORS PENDING: "
-            f"{total_occurrences} occurrences across {unique} tracebacks\n"
+            f"{timestamp} | NO NEW TRACEBACKS, BUT STILL THESE TRACEBACKS PENDING: "
+            f"{total_occurrences} occurrences across {unique} traceback types\n"
         )
         for digest, count in pending_counts.most_common():
             fp.write(f"  - {digest}: {count} occurrences (see {TRACEBACK_CATALOG_FILE.name})\n")
@@ -323,8 +371,60 @@ def process_log(log_path: Path, *, full_scan: bool = False) -> Tuple[List[str], 
 
 
 def iter_log_files(log_dir: Path) -> List[Path]:
-    """Return all .log files under CRON_LOGS (recursive), sorted for stability."""
-    return sorted(path for path in log_dir.rglob("*.log") if path.is_file())
+    """Return all plain and structured cron logs recursively, in stable order."""
+    return sorted(
+        path
+        for pattern in ("*.log", "*.jsonl")
+        for path in log_dir.rglob(pattern)
+        if path.is_file()
+    )
+
+
+def read_jsonl_after_offset(
+    path: Path,
+    *,
+    log_root: Path,
+    offsets: Dict[str, object],
+    full_scan: bool = False,
+) -> Tuple[List[str], Dict[str, object]]:
+    """Read complete appended JSONL records without modifying the source log."""
+    key = str(path.relative_to(log_root))
+    previous = offsets.get(key, {})
+    previous = previous if isinstance(previous, dict) else {}
+    try:
+        with path.open("rb") as handle:
+            initial_stat = os.fstat(handle.fileno())
+            offset = 0 if full_scan else int(previous.get("offset", 0))
+            if previous.get("inode") != initial_stat.st_ino or initial_stat.st_size < offset:
+                offset = 0
+            handle.seek(offset)
+            raw = handle.read()
+            complete_end = raw.rfind(b"\n") + 1
+            complete = raw[:complete_end]
+            new_record = {
+                "inode": initial_stat.st_ino,
+                "offset": offset + len(complete),
+            }
+    except (OSError, TypeError, ValueError):
+        return [], previous
+    lines = complete.decode("utf-8", errors="ignore").splitlines()
+    return lines, new_record
+
+
+def iter_status_files(status_dir: Path) -> List[Path]:
+    """Return cron-run CSVs only (identified by their status schema)."""
+    files: List[Path] = []
+    if not status_dir.is_dir():
+        return files
+    for path in sorted(status_dir.rglob("*.csv")):
+        try:
+            with path.open("r", encoding="utf-8-sig", newline="") as handle:
+                header = next(csv.reader(handle), [])
+        except (OSError, csv.Error, UnicodeError):
+            continue
+        if {"started_at_utc", "finished_at_utc", "exit_code", "status"}.issubset(header):
+            files.append(path)
+    return files
 
 
 def format_log_label(log_path: Path, root: Path) -> str:
@@ -375,7 +475,10 @@ def update_issue_catalog(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Collect Tracebacks from cron logs into a single summary file.",
+        description=(
+            "Scan plain/structured cron logs and cron exit-status CSVs for "
+            "tracebacks, warnings, and failures."
+        ),
     )
     parser.add_argument(
         "--full-scan",
@@ -393,6 +496,12 @@ def main() -> None:
 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     known_hashes = set() if args.full_scan else load_known_hashes(STATE_FILE)
+    jsonl_offsets = (
+        {} if args.full_scan else load_state_mapping(STATE_FILE, "jsonl_offsets")
+    )
+    cron_status_events = (
+        {} if args.full_scan else load_state_mapping(STATE_FILE, "cron_status_events")
+    )
     catalog = load_traceback_catalog(TRACEBACK_CATALOG_FILE)
     issue_catalog = {} if args.full_scan else load_issue_catalog(ISSUE_CATALOG_FILE)
     catalog_modified = False
@@ -405,7 +514,23 @@ def main() -> None:
 
     for log_path in iter_log_files(LOG_DIR):
         log_label = format_log_label(log_path, LOG_DIR)
-        tracebacks, issue_lines, has_new_content = process_log(log_path, full_scan=args.full_scan)
+        if log_path.suffix.lower() == ".jsonl":
+            lines, offset_record = read_jsonl_after_offset(
+                log_path,
+                log_root=LOG_DIR,
+                offsets=jsonl_offsets,
+                full_scan=args.full_scan,
+            )
+            if jsonl_offsets.get(log_label) != offset_record:
+                jsonl_offsets[log_label] = offset_record
+                state_modified = True
+            tracebacks = extract_tracebacks(lines)
+            issue_lines = extract_structured_issue_lines(lines)
+            has_new_content = False
+        else:
+            tracebacks, issue_lines, has_new_content = process_log(
+                log_path, full_scan=args.full_scan
+            )
         for tb in tracebacks:
             digest = hashlib.sha1(tb.encode("utf-8")).hexdigest()
             encountered_hashes.add(digest)
@@ -453,8 +578,45 @@ def main() -> None:
                 sample=issue_line,
                 new_entries=issue_entries_to_write,
             )
-        if has_new_content and not args.full_scan:
+        if has_new_content and not args.full_scan and log_path.suffix.lower() == ".log":
             append_marker(log_path, now)
+
+    status_dir = PROJECT_ROOT / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_STATUS"
+    for status_path in iter_status_files(status_dir):
+        try:
+            with status_path.open("r", encoding="utf-8-sig", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+        except (OSError, csv.Error, UnicodeError):
+            continue
+        if not rows:
+            continue
+        row = rows[-1]
+        status = str(row.get("status", "")).strip().lower()
+        finished = str(row.get("finished_at_utc", "")).strip()
+        exit_code = str(row.get("exit_code", "")).strip()
+        source_label = format_log_label(status_path, PROJECT_ROOT)
+        event_key = f"{finished}|{status}|{exit_code}"
+        prior_event = cron_status_events.get(source_label)
+        if prior_event != event_key:
+            cron_status_events[source_label] = event_key
+            state_modified = True
+        if status != "failed" or prior_event == event_key:
+            continue
+        started = str(row.get("started_at_utc", "")).strip()
+        issue_line = (
+            f"{finished} [ERROR] cron job status failed: {source_label}; "
+            f"exit_code={exit_code}; started_at_utc={started}"
+        )
+        signature = normalize_issue_signature(issue_line)
+        issue_catalog_modified |= update_issue_catalog(
+            catalog=issue_catalog,
+            now=now,
+            log_label=source_label,
+            severity="ERROR",
+            signature=signature,
+            sample=issue_line,
+            new_entries=issue_entries_to_write,
+        )
 
     # Only treat hashes as resolved when performing a full scan. During the normal
     # incremental runs we only inspect the portion of the log written after our
@@ -479,7 +641,12 @@ def main() -> None:
         else:
             append_no_error_entry(now)
     if state_modified:
-        save_known_hashes(STATE_FILE, known_hashes)
+        save_known_hashes(
+            STATE_FILE,
+            known_hashes,
+            jsonl_offsets=jsonl_offsets,
+            cron_status_events=cron_status_events,
+        )
     if catalog_modified:
         save_traceback_catalog(TRACEBACK_CATALOG_FILE, catalog)
     if issue_entries_to_write:
