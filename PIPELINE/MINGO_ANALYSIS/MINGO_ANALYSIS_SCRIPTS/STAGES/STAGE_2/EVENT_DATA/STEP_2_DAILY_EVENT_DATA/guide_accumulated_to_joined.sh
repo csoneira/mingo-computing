@@ -134,18 +134,26 @@ parse_list() {
   local default_array_name="$2"
   local out_var="$3"
 
+  if [[ ! "$default_array_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ || ! "$out_var" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
+    echo "Invalid array variable name passed to parse_list." >&2
+    return 2
+  fi
+  local -n output_ref="$out_var"
+  local -a tmp=() parts=()
+  local p
+
   if [[ -z "$raw" || "$raw" == "all" ]]; then
-    eval "$out_var=(\"\${${default_array_name}[@]}\")"
+    local -n default_ref="$default_array_name"
+    output_ref=("${default_ref[@]}")
     return
   fi
 
-  local tmp=()
   IFS=', ' read -r -a parts <<<"$raw"
   for p in "${parts[@]}"; do
     [[ -z "$p" ]] && continue
     tmp+=("$p")
   done
-  eval "$out_var=(\"\${tmp[@]}\")"
+  output_ref=("${tmp[@]}")
 }
 
 sanitize_queue_file() {

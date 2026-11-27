@@ -62,7 +62,6 @@ def summarize(frame, filename, theta):
             p,o,r,e=ratio(n)
             rows.append(dict(filename=filename,gate=gate_name,tt_stage=stage,theta_bin='all',
                 n1234=n[0],n134=n[1],n123=n[2],n13=n[3],predicted_p2_miss=p,observed_p2_miss=o,closure_observed_over_predicted=r,closure_se=e))
-            tt=pd.to_numeric(frame[ttcol],errors='coerce').to_numpy()
             for i,label in enumerate(THETA_LABELS):
                 in_bin=np.isfinite(theta)&(theta>=THETA_EDGES[i])&(theta<THETA_EDGES[i+1])
                 nb=counts_for(frame,ttcol,selected&in_bin)

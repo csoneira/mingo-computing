@@ -9,11 +9,9 @@ Created on Wed Oct  2 09:42:54 2024
 import sys
 sys.path.append('/media/cayesoneira/Caye/python_packages')
 
-import tensorflow as tf
 from tensorflow.keras.models import Sequential
-from tensorflow.keras.layers import Dense, Flatten
+from tensorflow.keras.layers import Dense
 from sklearn.model_selection import train_test_split
-import struct
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy.optimize import curve_fit
@@ -202,7 +200,7 @@ def plot_residual_xy_contour(y_test, residuals):
     plt.xlabel('X Coordinate')
     plt.ylabel('Y Coordinate')
     plt.gca().set_aspect('equal', adjustable='box')
-    plt.title('Residual $\sqrt{X^{2} + Y^{2}}$ (in mm) vs XY Plane')
+    plt.title(r'Residual $\sqrt{X^{2} + Y^{2}}$ (in mm) vs XY Plane')
     plt.show()
 
 # Usage after calculating residuals

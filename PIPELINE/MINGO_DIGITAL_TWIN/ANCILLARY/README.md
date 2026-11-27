@@ -5,9 +5,10 @@ to a specific simulation step.
 
 ## Operations
 
-- `interstep_simulation_cleaner.sh` removes the Digital Twin
-  `SIMULATION_OUTPUTS/INTERSTEPS` tree. Use it only after confirming those
-  intermediate files are no longer needed.
+- `interstep_simulation_cleaner.sh` previews removal of the Digital Twin
+  `SIMULATION_OUTPUTS/INTERSTEPS` tree by default. Pass `--apply` only after
+  confirming those intermediate files are no longer needed; symlinked targets
+  are refused.
 - `restart_simulation_pipeline_totally.sh` archives and resets station and
   simulation outputs. Review its confirmation and archive destination before
   running it.

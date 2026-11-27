@@ -44,7 +44,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d import Axes3D
 import seaborn as sns
 
 # Image Processing
@@ -77,7 +76,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.plot_utils import ensure_plot_state
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selection_config import load_selection_for_paths, station_is_selected
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_rate_plots import create_rate_vs_time_by_task_tt_with_histograms
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_csv import (
     delete_status_row,
     initialize_status_row,
@@ -103,6 +101,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
+    atomic_move_file,
     atomic_write_parquet,
     add_normalized_count_metadata,
     add_topology_task1_channel,
@@ -2038,7 +2037,6 @@ def load_reprocessing_parameters_for_file(station_id: str, task_id: str, basenam
 # -----------------------------------------------------------------------------
 
 def summary(vector):
-    global coincidence_window_cal_ns
     quantile_left = CRT_gaussian_fit_quantile * 100
     quantile_right = 100 - CRT_gaussian_fit_quantile * 100
 
@@ -2066,19 +2064,17 @@ def process_file(source_path, dest_path):
     print("Source path:", source_path)
     print("Destination path:", dest_path)
 
-    if source_path == dest_path:
+    if Path(source_path) == Path(dest_path):
         return True
 
     if os.path.exists(dest_path):
-        print(f"File already exists at destination (removing...)")
-        os.remove(dest_path)
-        # return False
+        print("File already exists at destination (replacing atomically...)")
 
     print("**********************************************************************")
     print(f"Moving\n'{source_path}'\nto\n'{dest_path}'...")
     print("**********************************************************************")
 
-    safe_move(source_path, dest_path)
+    atomic_move_file(source_path, dest_path)
     now = time.time()
     os.utime(dest_path, (now, now))
     return True
@@ -3170,14 +3166,6 @@ else:
     )
 calibrate_strip_Q_pedestal_thr_factor = config.get("calibrate_strip_Q_pedestal_thr_factor", 31.62)
 calibrate_strip_Q_pedestal_thr_factor_2 = config.get("calibrate_strip_Q_pedestal_thr_factor_2", 1.5)
-calibrate_strip_Q_pedestal_translate_charge_cal = config.get("calibrate_strip_Q_pedestal_translate_charge_cal", 0.25)
-
-calibrate_strip_Q_pedestal_percentile = config.get("calibrate_strip_Q_pedestal_percentile", 10)
-calibrate_strip_Q_pedestal_rel_th = config.get("calibrate_strip_Q_pedestal_rel_th", 0.015)
-calibrate_strip_Q_pedestal_rel_th_cal = config.get("calibrate_strip_Q_pedestal_rel_th_cal", 0.4)
-calibrate_strip_Q_pedestal_abs_th = config.get("calibrate_strip_Q_pedestal_abs_th", 3)
-calibrate_strip_Q_pedestal_q_quantile = config.get("calibrate_strip_Q_pedestal_q_quantile", 0.4)
-
 scatter_2d_and_fit_new_xlim_left = config.get("scatter_2d_and_fit_new_xlim_left", -5)
 scatter_2d_and_fit_new_xlim_right = config.get("scatter_2d_and_fit_new_xlim_right", 200)
 scatter_2d_and_fit_new_ylim_abs = abs(float(config.get("scatter_2d_and_fit_new_ylim_abs", config.get("scatter_2d_and_fit_new_ylim_top", 11))))
@@ -4109,8 +4097,6 @@ print(f"--> A {valid_lines_in_dat_file:.2f}% of the lines were valid.\n")
 
 global_variables['valid_lines_in_file_percentage'] =  valid_lines_in_dat_file
 
-# FINAL plot block moved out of the runtime flow: event_total_charge_raw
-pass
 
 _prof["s_data_read_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
@@ -4620,8 +4606,6 @@ if task1_plot_enabled("tq_scatter_raw"):
     # Close the plot to avoid excessive memory usage
     plt.close(fig_TQ)
 
-# FINAL plot block moved out of the runtime flow: tq_scatter_raw_by_tt
-pass
 
 # -----------------------------------------------------------------------------
 
@@ -4882,8 +4866,6 @@ if task1_plot_enabled("tq_scatter_filtered"):
     # Close the plot to avoid excessive memory usage
     plt.close(fig_TQ)
 
-# FINAL plot block moved out of the runtime flow: tq_scatter_filtered_by_tt
-pass
 
 nonzero_counts = (working_df != 0).sum()
 
@@ -4927,8 +4909,6 @@ channel_plot_final_df = pd.DataFrame()
 channel_combination_hist_original = pd.DataFrame()
 channel_combination_hist_before = pd.DataFrame()
 channel_combination_hist_after_preview = pd.DataFrame()
-# FINAL plot block moved out of the runtime flow: channel_tq_matrix_by_planepair
-pass
 if _plot_channel_combination_filter_by_tt:
     channel_combination_hist_original = collect_task1_channel_combination_histogram_payload(
         channel_plot_original_df,
@@ -4943,8 +4923,6 @@ if _plot_channel_combination_filter_by_tt:
         _task1_filter_tt_series(channel_plot_precombination_df),
     )
 
-# FINAL plot block moved out of the runtime flow: channel_tq_matrix_by_planepair
-pass
 
 # Path to save the cleaned dataframe
 # Create output directory if it does not exist.
@@ -5825,7 +5803,7 @@ print(f"Specific metadata keys to be saved: {len(global_variables)}")
 print("----------\nSpecific metadata to be saved:")
 print(f"Filename base: {filename_base}")
 print(f"Execution timestamp: {execution_timestamp}")
-print(f"------------- Any other variable interesting -------------")
+print("------------- Any other variable interesting -------------")
 print("\n----------")
 print(
     f"[Z_TRACE] metadata_append filename_base={filename_base} "
@@ -5930,9 +5908,6 @@ if track_removed_rows and not diagnostic_removed_rows_df.empty:
 elif track_removed_rows:
     print("Removed-row tracking export skipped: no rows were removed.")
 
-# Final task-rate plot from the same dataframe population saved by Task 1.
-# FINAL plot block moved out of the runtime flow: acquisition_rate_vs_time_by_task_tt_with_histograms
-pass
 
 # -----------------------------------------------------------------------------
 # Create and save the PDF (deferred until all plots are generated) ------------

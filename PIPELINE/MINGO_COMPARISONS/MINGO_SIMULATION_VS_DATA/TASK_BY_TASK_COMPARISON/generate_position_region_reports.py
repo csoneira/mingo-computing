@@ -80,7 +80,6 @@ def remove_charge_rows_from_existing_pdf(config: dict, config_path: Path, statio
     variable_config = profile.get("position_variable_comparisons", {})
     rows_per_page = int(variable_config.get("rows_per_page", 4))
     dpi = int(variable_config.get("dpi", 200))
-    row_height_px = int(round(1.62 * dpi))
     charge_variables = {"plane_qsum", "plane_qdif", "qsum_cal_per_strip", "qdif_cal_per_strip",
                         "qf_raw_per_strip", "qb_raw_per_strip"}
     gate_names = ("no_extra_gate", "cluster_size_1_from_task1")
@@ -100,8 +99,6 @@ def remove_charge_rows_from_existing_pdf(config: dict, config_path: Path, statio
             row_specs = list(rows.itertuples(index=False, name=None))
             slices = engine.balanced_page_slices(len(row_specs), rows_per_page)
             first_variable_page = int(math.ceil((3 + len(trigger)) / rows_per_page)) + 1
-            slices_by_page = {first_variable_page + offset: row_slice
-                              for offset, row_slice in enumerate(slices)}
             for panel in panels:
                 match = re.search(r"__page_(\d+)\.png$", panel.name)
                 if not match:

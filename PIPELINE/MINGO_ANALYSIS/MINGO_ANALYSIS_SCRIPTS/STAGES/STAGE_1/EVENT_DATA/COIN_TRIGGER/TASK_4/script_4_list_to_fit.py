@@ -30,29 +30,25 @@ import shutil
 import sys
 import time
 import warnings
-from collections import defaultdict
 from typing import Iterable, Mapping
 
 # Scientific Computing
 import numpy as np
 import pandas as pd
 import scipy.linalg as linalg
-from scipy.constants import c
+from scipy.constants import c as SPEED_OF_LIGHT_M_S
 from scipy.ndimage import gaussian_filter
 from scipy.optimize import OptimizeWarning, curve_fit
 from scipy.special import erf
-from scipy.stats import norm, poisson
+from scipy.stats import norm
 
 # Plotting
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib as mpl
-import matplotlib.patheffects as path_effects
 import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
-from matplotlib.lines import Line2D
-from matplotlib.patches import Ellipse
-from mpl_toolkits.mplot3d import Axes3D
+# Import registers Matplotlib's 3D projection used by the plot catalog.
 
 # Image Processing
 
@@ -87,7 +83,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.plot_utils import ensure_plot_state
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selection_config import load_selection_for_paths, station_is_selected
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_rate_plots import create_rate_vs_time_by_task_tt_with_histograms
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_csv import (
     delete_status_row,
     initialize_status_row,
@@ -111,6 +106,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
+    atomic_move_file,
     atomic_write_parquet,
     add_normalized_count_metadata,
     add_trigger_type_total_offender_threshold_metadata,
@@ -142,9 +138,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     validate_step1_input_file_args,
     y_pos,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.ANCILLARY.PLOTTERS.TASK_4.task4_chi2_four_plane_plotter import (
-    render_task4_chi2_four_plane_histogram,
-)
 from analysis_functions import (
     _cfg_float_or_default,
     _cfg_int_or_default,
@@ -157,10 +150,7 @@ from analysis_functions import (
     _task4_get_optional_config_float,
     _task4_parse_optional_float,
 )
-from plotting_functions import (
-    _format_task4_percent_label,
-    _safe_hist_params,
-)
+from plotting_functions import _safe_hist_params
 
 task_number = 4
 TASK4_PRIMARY_TT_COLUMN = "tt_task4_fit"
@@ -709,19 +699,17 @@ def process_file(source_path, dest_path):
     print("Source path:", source_path)
     print("Destination path:", dest_path)
 
-    if source_path == dest_path:
+    if Path(source_path) == Path(dest_path):
         return True
 
     if os.path.exists(dest_path):
-        print(f"File already exists at destination (removing...)")
-        os.remove(dest_path)
-        # return False
+        print("File already exists at destination (replacing atomically...)")
 
     print("**********************************************************************")
     print(f"Moving\n'{source_path}'\nto\n'{dest_path}'...")
     print("**********************************************************************")
 
-    safe_move(source_path, dest_path)
+    atomic_move_file(source_path, dest_path)
     now = time.time()
     os.utime(dest_path, (now, now))
     return True
@@ -782,8 +770,6 @@ def compute_tt_task4_fit_from_charge(df: pd.DataFrame) -> pd.Series:
 
     tt_task3_list_series: pd.Series | None = None
     if "tt_task3_list" in df.columns:
-        tt_task3_list_series = pd.to_numeric(df["tt_task3_list"], errors="coerce").fillna(0).astype(int)
-    elif "tt_task3_list" in df.columns:
         tt_task3_list_series = pd.to_numeric(df["tt_task3_list"], errors="coerce").fillna(0).astype(int)
 
     if tt_task3_list_series is not None:
@@ -995,8 +981,8 @@ def normalize_task4_event_component_blocks(
 
 
 def load_iteration_settings(cfg):
-    number_of_det_executions = max(1, int(cfg.get("number_of_det_executions", 1)))
-    number_of_tt_executions = max(1, int(cfg.get("number_of_tt_executions", 1)))
+    number_of_det_executions = _cfg_int_or_default(cfg, "number_of_det_executions", 1)
+    number_of_tt_executions = _cfg_int_or_default(cfg, "number_of_tt_executions", 1)
     return (
         number_of_det_executions,
         cfg["fixed_speed"],
@@ -1084,7 +1070,10 @@ def initialize_task4_runtime_context(
     )
 
     det_phi_filter_abs = abs(
-        float(cfg.get("det_phi_filter_abs", cfg.get("det_phi_right_filter", 3.141592)))
+        _safe_cfg_float(
+            cfg.get("det_phi_filter_abs", cfg.get("det_phi_right_filter", 3.141592)),
+            3.141592,
+        )
     )
     runtime.update(
         {
@@ -1215,7 +1204,7 @@ def initialize_task4_runtime_context(
     runtime["y_pos_P2_and_P4"] = y_pos(runtime["y_width_P2_and_P4"])
     runtime["total_width"] = np.sum(runtime["y_width_P1_and_P3"])
 
-    c_mm_ns = c / 1000000
+    c_mm_ns = SPEED_OF_LIGHT_M_S / 1000000
     runtime["c_mm_ns"] = c_mm_ns
     if announce_geometry:
         print(c_mm_ns)
@@ -1712,7 +1701,6 @@ def _accumulate_mk_va(npar, vs, ydat, tsdat, tddat, zi, w_arr, ss, lenx, sc_val,
     w1 = w_arr[1]
     w2 = w_arr[2]
 
-    zi2 = zi * zi
     sszi = ss * zi
     th = 0.5 * lenx * ss
 
@@ -2315,7 +2303,7 @@ def plot_task4_filter_input_output_histograms(df: pd.DataFrame) -> None:
     fig.suptitle("Task 4 fit quantities before filtering and final accepted population")
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     if save_plots:
-        global fig_idx, plot_list
+        global fig_idx
         filename = f"{fig_idx}_task4_filter_input_output_histograms.png"
         fig_idx += 1
         save_path = os.path.join(base_directories["figure_directory"], filename)
@@ -4118,7 +4106,7 @@ def _build_offender_tt_labels(values: pd.Series) -> np.ndarray:
     )
 
 def _resolve_offender_focus_tts(tt_labels: np.ndarray) -> tuple[str, ...]:
-    available = [tt_label for tt_label in _OFFENDER_FOCUS_TTS if np.any(tt_labels == tt_label)]
+    available = [tt_label for tt_label in OFFENDER_FOCUS_TTS_CFG if np.any(tt_labels == tt_label)]
     if available:
         return tuple(available)
     fallback = sorted(
@@ -4383,7 +4371,6 @@ TASK4_PLOT_ALIASES: tuple[str, ...] = (
     "track_consistency_loo_residuals",
     "strip_hit_occupancy",
     "track_based_efficiency",
-    "total_event_charge_histogram",
     "track_based_efficiency_tt_stability",
     "track_based_efficiency_vs_theta",
     "track_efficiency_large_plot",
@@ -5323,6 +5310,9 @@ for joined_record in joined_input_records:
 if not joined_frames:
     sys.exit("No Task 4 input dataframes were loaded.")
 working_df = pd.concat(joined_frames, ignore_index=True, sort=False)
+if working_df.empty:
+    print("No coincidence nor self-trigger events.")
+    sys.exit(1)
 # Task 4 uses the Task-3 accepted plane observables and Task-2 accepted strip
 # components. Keep the incoming parquet values under explicit input names so
 # the fit inputs can always be compared with the values that preceded filters.
@@ -5465,6 +5455,7 @@ if status_execution_date is not None:
 execution_time = str(start_execution_time_counting).split('.')[0]  # Remove microseconds
 print("Execution time is:", execution_time)
 
+# Task 4 remains module-scoped; initialize its config-derived runtime names once.
 ITINERARY_FILE_PATH = (
     repo_root
     / "PIPELINE" / "MINGO_ANALYSIS"
@@ -5571,26 +5562,9 @@ if not reprocessing_parameters.empty:
         key: value for key, value in reprocessing_values.items() if value is not None
     }
 
-self_trigger = bool(config.get("self_trigger", False))
-
-globals().update(
-    initialize_task4_runtime_context(
-        config,
-        global_variables,
-        globals(),
-    )
-)
-
 # The interval midpoint is another candidate timestamp for calibration metadata.
 datetime_value = working_df['datetime'].iloc[0]
 end_datetime_value = working_df['datetime'].iloc[-1]
-
-if self_trigger:
-    print(self_trigger_df)
-    datetime_value_st = self_trigger_df['datetime'].iloc[0]
-    end_datetime_value_st = self_trigger_df['datetime'].iloc[-1]
-    datetime_str_st = str(datetime_value_st)
-    save_filename_suffix_st = datetime_str_st.replace(' ', "_").replace(':', ".").replace('-', ".")
 
 start_time = datetime_value
 end_time = end_datetime_value
@@ -5711,19 +5685,6 @@ global_variables['z_p1'] =  z_positions[0]
 global_variables['z_p2'] =  z_positions[1]
 global_variables['z_p3'] =  z_positions[2]
 global_variables['z_p4'] =  z_positions[3]
-
-globals().update(
-    initialize_task4_runtime_context(
-        config,
-        global_variables,
-        globals(),
-    )
-)
-
-raw_data_len = len(working_df)
-if raw_data_len == 0 and not self_trigger:
-    print("No coincidence nor self-trigger events.")
-    sys.exit(1)
 
 #%%
 
@@ -7405,14 +7366,10 @@ if create_reject_plots and not task4_final_filter_rejected_df.empty:
     plot_list = original_plot_list
     if fig_idx_backup is not None:
         fig_idx = fig_idx_backup
-# FINAL plot block moved out of the runtime flow: trigger_types_raw_and_list, trigger_types_tracking_and_list, trigger_types_tracking_and_raw
-pass
 
-# FINAL plot block moved out of the runtime flow: trigger_types_definitive_tt_and_raw
-pass
 
 print("----------------------------------------------------------------------")
-for tt_col in ("tt_task0_raw", "tt_task1_clean", "tt_task2_cal", "tt_task3_list", "tt_task4_fit", "tt_task4_fit"):
+for tt_col in ("tt_task0_raw", "tt_task1_clean", "tt_task2_cal", "tt_task3_list", "tt_task4_fit"):
     if tt_col in working_df.columns:
         try:
             print(f"Unique {tt_col} values:", sorted(working_df[tt_col].unique()))
@@ -7458,35 +7415,23 @@ df_efficiency_source = working_df.copy()
 
 # -----------------------------------------------------------------------------------------------------------------------------
 
-# FINAL plot block moved out of the runtime flow: timtrack_residuals_gaussian
-pass
 
-# FINAL plot block moved out of the runtime flow: external_residuals_gaussian
-pass
 
 # -----------------------------------------------------------------------------------------------------------------------------
 
-# FINAL plot block moved out of the runtime flow: polar_theta_phi_definitive_tt_2d
-pass
 
 # ---------------------------------------------------------------------------
 # Track-consistency: sample 4-fold event displays — XZ and YZ projections
 # Z on vertical axis; equal mm scale so real detector proportions are visible
 # ---------------------------------------------------------------------------
-# FINAL plot block moved out of the runtime flow: event_display_sample
-pass
 
 # ---------------------------------------------------------------------------
 # Track-consistency: LOO (leave-one-out) residuals per plane (2D histograms)
 # ---------------------------------------------------------------------------
-# FINAL plot block moved out of the runtime flow: track_consistency_loo_residuals
-pass
 
 # ---------------------------------------------------------------------------
 # Strip hit occupancy: 2D hit map per plane (X from T_dif, Y from Y_final)
 # ---------------------------------------------------------------------------
-# FINAL plot block moved out of the runtime flow: strip_hit_occupancy
-pass
 
 _EFFICIENCY_VECTOR_AXIS_ORDER = ("x", "y", "theta", "phi")
 _ROBUST_EFFICIENCY_PLATEAU_TOLERANCE = 0.05
@@ -7551,8 +7496,6 @@ if bool(efficiency_metadata_payload.get("available", False)) and task4_plot_tt_c
         tt_task4_fit_1234_index=_tt_task4_fit_1234_index,
     )
 
-# FINAL plot block moved out of the runtime flow: tim_th_chi_sigmafit_1234_histogram
-pass
 track_efficiency_simulation_title_line = _format_task4_simulated_efficiency_title_line(
     track_efficiency_simulated_efficiencies_percent
 )
@@ -7620,47 +7563,35 @@ global_variables["timtrack_projection_scaling_global_total_weight"] = float(
 # Track-based single-plane efficiency (telescope method)
 # Use 3 planes as a telescope, project to the 4th, ask: did the 4th fire?
 # ---------------------------------------------------------------------------
-# FINAL plot block moved out of the runtime flow: track_based_efficiency
-pass
 
 # ---------------------------------------------------------------------------
 # TimTrack projection contour diagnostic
 # Elliptical-Gaussian fit on the (xp, yp) density, with contour families
 # overlaid at fixed fractions of the local peak.
 # ---------------------------------------------------------------------------
-# FINAL plot block moved out of the runtime flow: timtrack_projection_ellipse_contours
-pass
 
 # ---------------------------------------------------------------------------
 # TimTrack projection scaling comparison
 # Compare the native projection/angle variables against a version where xp
 # is rescaled so its width matches yp, using the per-definitive_tt ellipse fit.
 # ---------------------------------------------------------------------------
-# FINAL plot block moved out of the runtime flow: timtrack_projection_scaled_angle_comparison
-pass
 
 # ---------------------------------------------------------------------------
 # Track-based efficiency: all events vs. tt-unchanged (tt_task0_raw == tt_task3_list)
 # Same telescope method as above; 1D efficiency vs projected Y and X.
 # Two curves per subplot: "all" and "unchanged" (tt_task0_raw == tt_task3_list).
 # ---------------------------------------------------------------------------
-# FINAL plot block moved out of the runtime flow: track_based_efficiency_tt_stability
-pass
 
 # ---------------------------------------------------------------------------
 # Track-based efficiency vs theta — 4 planes on one figure
 # Same telescope method; reveals angular efficiency dependence for
 # comparison between real data and simulation.
 # ---------------------------------------------------------------------------
-# FINAL plot block moved out of the runtime flow: track_based_efficiency_vs_theta
-pass
 
 # ---------------------------------------------------------------------------
 # Large combined track-efficiency diagnostic
 # Rows: x/y map, eff(y), eff(x), eff(theta), eff(phi), theta/phi map.
 # ---------------------------------------------------------------------------
-# FINAL plot block moved out of the runtime flow: track_efficiency_large_plot
-pass
 
 # ── chi2 vs charge population diagnostic ─────────────────────────────────────
 # 3 figures (one per charge metric): rows = missed / hit (separate panels),
@@ -7751,8 +7682,6 @@ if create_plots and task4_plot_enabled("polar_theta_phi_tt_task4_fit_2d"):
 
 # -----------------------------------------------------------------------------------------------------------------------------
 
-# FINAL plot block moved out of the runtime flow: timtrack_results_hexbin_combination_projections, timtrack_results_scatter_combination_projections
-pass
 
     # df_plot_ancillary_conv = df_plot_ancillary[df_plot_ancillary['timtrack_converged'] == 1].copy()
     # # Comparison with alternative fitting -------------------------------------------------------------------
@@ -7866,8 +7795,6 @@ del df_plot_ancillary
 del df_plot_ancillary_1234_chi
 gc.collect()
 
-# FINAL plot block moved out of the runtime flow: events_per_second_by_plane_cardinality_double_row
-pass
 
 _prof["s_fitting_loop_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
@@ -7898,230 +7825,9 @@ if missing_charge_cols:
         + ", ".join(unique_missing)
     )
 
-for i, plane in enumerate(['1', '2', '3', '4']):
-    for j in range(4):
-        strip = j + 1
-        source_col = f'p{plane}_s{strip}_qsum'
-        working_df[f'p{plane}_s{strip}_qsum'] = working_df[source_col]
-
-if self_trigger:
-    for i, plane in enumerate(['1', '2', '3', '4']):
-        for j in range(4):
-            strip = j + 1
-            source_col = f'p{plane}_s{strip}_qsum'
-            if source_col not in working_st_df.columns:
-                working_st_df[source_col] = np.nan
-                print(f"Warning: missing self-trigger charge column; created NaN: {source_col}")
-            working_st_df[f'p{plane}_s{strip}_qsum'] = working_st_df[source_col]
-
-# Charge checking --------------------------------------------------------------------------------------------------------
-if self_trigger:
-    if (create_essential_plots or create_plots) and task4_plot_enabled("all_channels_charge"):
-
-        fig, axs = plt.subplots(4, 4, figsize=(18, 12))
-        for i in range(1, 5):
-            for j in range(1, 5):
-                # Get the column name
-                col_name = f"p{i}_s{j}_qsum"
-
-                # Plot the histogram
-                v = working_df[col_name]
-                v = v[v != 0]
-
-                counts_v, bins_v = np.histogram(v, bins=80, range=(0, 40))
-                normalized_v = counts_v / max(counts_v)
-                axs[i-1, j-1].stairs(normalized_v, bins_v, alpha=0.5, label='event', color='blue', fill=True)
-
-                if self_trigger:
-                    x = working_st_df[col_name]
-                    x = x[x != 0]
-                    counts_x, bins_x = np.histogram(x, bins=40, range=(0, 40))
-                    normalized_x = counts_x / max(counts_x)
-                    axs[i-1, j-1].stairs(normalized_x, bins_x, alpha=0.5, label='self-trigger', color='orange', fill=True)
-
-                axs[i-1, j-1].set_title(col_name)
-                axs[i-1, j-1].set_xlabel("Charge / ns")
-                axs[i-1, j-1].set_ylabel("Frequency")
-                axs[i-1, j-1].grid(True)
-
-                if i == j == 4:
-                    axs[i-1, j-1].legend(loc='upper right')
-
-        plt.suptitle("Event and self trigger charge spectra comparison")
-        plt.tight_layout()
-        figure_name = f"all_channels_charge_mingo0{station}"
-        if save_plots:
-            name_of_file = figure_name
-            final_filename = f'{fig_idx}_{name_of_file}.png'
-            fig_idx += 1
-            save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
-            plot_list.append(save_fig_path)
-            save_plot_figure(save_fig_path, format='png')
-        if show_plots: plt.show()
-        plt.close()
-
-if self_trigger:
-    if (create_essential_plots or create_plots) and task4_plot_enabled("all_channels_charge"):
-
-        fig, axs = plt.subplots(4, 4, figsize=(18, 12))
-        # Filter once outside the loop; read-only inside so no copy needed.
-        plot_def_df = working_df.loc[pd.to_numeric(working_df[task4_plot_tt_column], errors="coerce") == 1234]
-        for i in range(1, 5):
-            for j in range(1, 5):
-                # Get the column name
-                col_name = f"p{i}_s{j}_qsum"
-
-                # Plot the histogram
-                v = plot_def_df[col_name]
-                v = v[v != 0]
-
-                counts_v, bins_v = np.histogram(v, bins=80, range=(0, 40))
-                normalized_v = counts_v / max(counts_v)
-                axs[i-1, j-1].stairs(normalized_v, bins_v, alpha=0.5, label='event', color='blue', fill=True)
-
-                if self_trigger:
-                    x = working_st_df[col_name]
-                    x = x[x != 0]
-                    counts_x, bins_x = np.histogram(x, bins=40, range=(0, 40))
-                    normalized_x = counts_x / max(counts_x)
-                    axs[i-1, j-1].stairs(normalized_x, bins_x, alpha=0.5, label='self-trigger', color='orange', fill=True)
-
-                axs[i-1, j-1].set_title(col_name)
-                axs[i-1, j-1].set_xlabel("Charge / ns")
-                axs[i-1, j-1].set_ylabel("Frequency")
-                axs[i-1, j-1].grid(True)
-
-                if i == j == 4:
-                    axs[i-1, j-1].legend(loc='upper right')
-
-        plt.suptitle("Event (4-fold) and self trigger charge spectra comparison")
-        plt.tight_layout()
-        figure_name = f"all_channels_charge_mingo0{station}"
-        if save_plots:
-            name_of_file = figure_name
-            final_filename = f'{fig_idx}_{name_of_file}.png'
-            fig_idx += 1
-            save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
-            plot_list.append(save_fig_path)
-            save_plot_figure(save_fig_path, format='png')
-        if show_plots: plt.show()
-        plt.close()
-# ------------------------------------------------------------------------------------------------------------------------
-
-# -----------------------------------------------------------------------------
-# Create and save the PDF -----------------------------------------------------
-# -----------------------------------------------------------------------------
-
 # Ensure Task 4 plots and output use the same final charge-based trigger type.
 working_df = refresh_task4_trigger_columns(working_df)
 
-_task4_charge_series = None
-_task4_charge_source = None
-_task4_charge_series, _task4_charge_source = _resolve_task4_total_event_charge_series(working_df)
-if _task4_charge_source is not None:
-    print(f"TASK_4 event_charge source: {_task4_charge_source}")
-
-if (
-    _task4_charge_series is not None
-    and (create_essential_plots or create_plots)
-    and task4_plot_enabled("total_event_charge_histogram")
-):
-    _task4_charge_quantile = float(config.get("total_event_charge_histogram_upper_quantile", 0.5))
-    if not np.isfinite(_task4_charge_quantile):
-        _task4_charge_quantile = 0.5
-    _task4_charge_quantile = min(max(_task4_charge_quantile, 0.01), 0.999)
-
-    _task4_charge_plot_values = pd.to_numeric(_task4_charge_series, errors="coerce")
-    _task4_charge_plot_values = _task4_charge_plot_values[
-        np.isfinite(_task4_charge_plot_values.to_numpy(dtype=float, copy=False))
-    ]
-    _task4_charge_plot_values = _task4_charge_plot_values[_task4_charge_plot_values >= 0.0]
-
-    _task4_tt_task4_fit_series = pd.to_numeric(
-        working_df.get(task4_plot_tt_column, pd.Series(np.nan, index=working_df.index)),
-        errors="coerce",
-    )
-    _task4_hist_panels = [
-        ("Total", None),
-        ("1234", 1234),
-        ("123", 123),
-        ("234", 234),
-        ("124", 124),
-        ("134", 134),
-        ("12", 12),
-        ("23", 23),
-        ("34", 34),
-    ]
-
-    _task4_charge_upper = float(_task4_charge_plot_values.quantile(_task4_charge_quantile))
-    if not np.isfinite(_task4_charge_upper) or _task4_charge_upper <= 0:
-        _task4_charge_upper = 1.0
-    _task4_charge_upper = max(_task4_charge_upper, 0.25)
-    _task4_bin_width = 0.25
-    _task4_bins = np.arange(0.0, _task4_charge_upper + _task4_bin_width, _task4_bin_width)
-    if _task4_bins.size < 2:
-        _task4_bins = np.array([0.0, max(_task4_charge_upper, _task4_bin_width)])
-
-    _task4_fig, _task4_axes = plt.subplots(
-        3,
-        3,
-        figsize=(12, 12),
-        sharex=True,
-        sharey=True,
-    )
-    _task4_axes = np.asarray(_task4_axes).reshape(3, 3)
-
-    for _task4_ax, (_task4_title, _task4_tt_value) in zip(_task4_axes.flat, _task4_hist_panels):
-        if _task4_tt_value is None:
-            _task4_subset = _task4_charge_plot_values
-        else:
-            _task4_tt_mask = _task4_tt_task4_fit_series == _task4_tt_value
-            _task4_subset = _task4_charge_series.loc[_task4_tt_mask]
-            _task4_subset = pd.to_numeric(_task4_subset, errors="coerce")
-            _task4_subset = _task4_subset[
-                np.isfinite(_task4_subset.to_numpy(dtype=float, copy=False))
-            ]
-            _task4_subset = _task4_subset[_task4_subset >= 0.0]
-
-        _task4_subset = _task4_subset[_task4_subset <= _task4_charge_upper]
-        _task4_ax.hist(
-            _task4_subset,
-            bins=_task4_bins,
-            color="C1",
-            histtype="step",
-            linewidth=1.0,
-        )
-        _task4_ax.set_title(_task4_title, fontsize=10)
-        _task4_ax.set_yscale("log")
-        _task4_ax.set_xlim(0, _task4_charge_upper)
-        _task4_ax.grid(True, alpha=0.25)
-
-    for _task4_ax in _task4_axes[-1, :]:
-        _task4_ax.set_xlabel("Total event charge")
-    for _task4_ax in _task4_axes[:, 0]:
-        _task4_ax.set_ylabel("Count")
-
-    _task4_fig.suptitle(
-        f"Total event charge histograms up to q={_task4_charge_quantile:.2f}",
-        fontsize=12,
-    )
-    plt.tight_layout(rect=[0, 0, 1, 0.97])
-
-    # FINAL plot block moved out of the runtime flow: total_event_charge_histogram
-    pass
-    if show_plots:
-        plt.show()
-    plt.close(_task4_fig)
-elif _task4_charge_series is None:
-    print("[WARN] TASK_4 total_event_charge_histogram skipped: no usable event_charge source.")
-
-# Final task-rate plot included in the Task 4 PDF.
-# FINAL plot block moved out of the runtime flow: acquisition_rate_vs_time_by_task_tt_with_histograms
-pass
-
-# Force PDF creation when Task 4 plotting is enabled.
-if create_plots or create_essential_plots:
-    create_pdf = False  # Runtime plots are strictly PNG-only.
 _finalize_stage_t0 = _t_sec
 
 figure_directory = base_directories["figure_directory"]
@@ -8713,7 +8419,7 @@ if VERBOSE:
 print("----------\nSpecific metadata to be saved:")
 print(f"Filename base: {filename_base}")
 print(f"Execution timestamp: {execution_timestamp}")
-print(f"------------- Any other variable interesting -------------")
+print("------------- Any other variable interesting -------------")
 print("\n----------")
 print(
     f"[Z_TRACE] metadata_append filename_base={filename_base} "
@@ -8834,10 +8540,9 @@ _t_sec = time.perf_counter()
 
 # Ensure the fitted parquet always carries an event-level total charge for
 # downstream TASK_5 / STEP_2 aggregation.
-if _task4_charge_series is None:
-    _task4_charge_series, _task4_charge_source = _resolve_task4_total_event_charge_series(working_df)
-    if _task4_charge_source is not None:
-        print(f"TASK_4 event_charge source: {_task4_charge_source}")
+_task4_charge_series, _task4_charge_source = _resolve_task4_total_event_charge_series(working_df)
+if _task4_charge_source is not None:
+    print(f"TASK_4 event_charge source: {_task4_charge_source}")
 
 if _task4_charge_series is not None:
     working_df["event_charge"] = _task4_charge_series.astype(float)

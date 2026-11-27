@@ -2,14 +2,12 @@
 """Venv-side configuration checks; no production script execution."""
 import argparse
 import csv
-import hashlib
 import io
 import json
-import os
 from pathlib import Path
 import subprocess
-import tempfile
 import urllib.request
+import sys
 import yaml
 
 _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[3]
@@ -30,7 +28,7 @@ def main():
     invalid = []
     for name in files:
         # MkDocs uses Python YAML tags; MkDocs itself validates that file.
-        if name.endswith(('.yaml', '.yml')) and name != 'DOCUMENTATION/mkdocs.yml':
+        if name.endswith(('.yaml', '.yml')) and Path(name).name.lower() not in {'mkdocs.yml', 'mkdocs.yaml'}:
             try: yaml.safe_load((ROOT / name).read_text())
             except Exception: invalid.append(name)
     results.append((not invalid, 'Tracked YAML parses' + (': ' + ', '.join(invalid) if invalid else '')))

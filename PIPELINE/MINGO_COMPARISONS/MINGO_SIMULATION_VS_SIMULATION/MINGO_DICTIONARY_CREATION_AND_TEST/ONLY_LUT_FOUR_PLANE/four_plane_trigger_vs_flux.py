@@ -376,7 +376,7 @@ def make_plot(
         x_grid,
         y_factor_grid,
         linewidth=2,
-        label=rf"$F(\bar{{\epsilon}})$ fit",
+        label=r"$F(\bar{\epsilon})$ fit",
     )
 
     ax_factor_mean.scatter(
@@ -385,7 +385,7 @@ def make_plot(
         marker="x",
         s=90,
         linewidths=2,
-        label=rf"$F(\bar{{\epsilon}}=1)=1$",
+        label=r"$F(\bar{\epsilon}=1)=1$",
     )
 
     ax_factor_mean.axhline(1.0, linestyle="--", linewidth=1)

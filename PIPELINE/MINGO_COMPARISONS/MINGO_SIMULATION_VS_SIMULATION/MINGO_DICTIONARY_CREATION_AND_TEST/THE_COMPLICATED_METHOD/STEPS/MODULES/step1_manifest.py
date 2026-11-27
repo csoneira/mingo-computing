@@ -117,8 +117,10 @@ def build_step1_feature_manifest(
             "ancillary_columns": int(len(ancillary)),
             "general_passthrough_columns": int(len(general)),
             "parameter_passthrough_columns": int(len(parameter)),
+            "legacy_passthrough_columns": int(len(legacy)),
             "runtime_passthrough_columns": int(len(runtime)),
             "declared_feature_dimensions": int(len(declared_features)),
+            "dropped_from_input_columns": int(len(dropped_from_input)),
         },
         "columns": {
             "input_columns": input_cols,
@@ -132,17 +134,6 @@ def build_step1_feature_manifest(
             "declared_feature_dimensions": declared_features,
             "declared_new_dimensions": declared_new,
             "dropped_from_input_columns": dropped_from_input,
-        },
-        "counts": {
-            "input_columns": int(len(input_cols)),
-            "materialized_columns": int(len(output_cols)),
-            "primary_feature_columns": int(len(primary)),
-            "ancillary_columns": int(len(ancillary)),
-            "general_passthrough_columns": int(len(general)),
-            "parameter_passthrough_columns": int(len(parameter)),
-            "legacy_passthrough_columns": int(len(legacy)),
-            "runtime_passthrough_columns": int(len(runtime)),
-            "dropped_from_input_columns": int(len(dropped_from_input)),
         },
     }
 

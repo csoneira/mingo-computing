@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Apply identical Task-5 topology gates and angle closures to M00 and M02."""
 from pathlib import Path
-import ast, math
+import math
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt

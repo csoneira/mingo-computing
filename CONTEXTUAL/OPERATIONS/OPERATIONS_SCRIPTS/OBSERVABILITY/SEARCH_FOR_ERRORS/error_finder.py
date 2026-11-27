@@ -32,8 +32,8 @@ def resolve_project_root() -> Path:
 
 
 PROJECT_ROOT = resolve_project_root()
-LOG_DIR = PROJECT_ROOT / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME" / "CRON_LOGS"
 SCRIPT_DIR = Path(__file__).resolve().parent
+CONFIG_FILE = SCRIPT_DIR / "error_finder_config.conf"
 OUTPUT_DIR = SCRIPT_DIR / "ERROR_SUMMARIES"
 OUTPUT_FILE = OUTPUT_DIR / "cron_tracebacks.log"
 STATE_FILE = OUTPUT_DIR / "error_finder_state.json"
@@ -83,10 +83,14 @@ def load_known_hashes(state_path: Path) -> Set[str]:
     try:
         with state_path.open("r", encoding="utf-8") as fp:
             data = json.load(fp)
-    except json.JSONDecodeError:
+    except (OSError, json.JSONDecodeError):
+        return set()
+    if not isinstance(data, dict):
         return set()
     hashes = data.get("known_hashes", [])
-    return set(hashes)
+    if not isinstance(hashes, list):
+        return set()
+    return {value for value in hashes if isinstance(value, str)}
 
 
 def load_state_mapping(state_path: Path, key: str) -> Dict[str, object]:
@@ -113,10 +117,12 @@ def save_known_hashes(
         payload["jsonl_offsets"] = jsonl_offsets
     if cron_status_events is not None:
         payload["cron_status_events"] = cron_status_events
-    state_path.write_text(
+    temporary_path = state_path.with_name(f"{state_path.name}.tmp")
+    temporary_path.write_text(
         json.dumps(payload, indent=2),
         encoding="utf-8",
     )
+    temporary_path.replace(state_path)
 
 
 def load_traceback_catalog(catalog_path: Path) -> Dict[str, Dict[str, str]]:
@@ -125,11 +131,15 @@ def load_traceback_catalog(catalog_path: Path) -> Dict[str, Dict[str, str]]:
     try:
         with catalog_path.open("r", encoding="utf-8") as fp:
             data = json.load(fp)
-    except json.JSONDecodeError:
+    except (OSError, json.JSONDecodeError):
         return {}
-    if isinstance(data, dict):
-        return data
-    return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        key: value
+        for key, value in data.items()
+        if isinstance(key, str) and isinstance(value, dict)
+    }
 
 
 def save_traceback_catalog(catalog_path: Path, catalog: Dict[str, Dict[str, str]]) -> None:
@@ -145,11 +155,15 @@ def load_issue_catalog(catalog_path: Path) -> Dict[str, Dict[str, object]]:
     try:
         with catalog_path.open("r", encoding="utf-8") as fp:
             data = json.load(fp)
-    except json.JSONDecodeError:
+    except (OSError, json.JSONDecodeError):
         return {}
-    if isinstance(data, dict):
-        return data
-    return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        key: value
+        for key, value in data.items()
+        if isinstance(key, str) and isinstance(value, dict)
+    }
 
 
 def save_issue_catalog(catalog_path: Path, catalog: Dict[str, Dict[str, object]]) -> None:
@@ -380,6 +394,36 @@ def iter_log_files(log_dir: Path) -> List[Path]:
     )
 
 
+def load_scan_roots(config_path: Path, project_root: Path) -> Tuple[List[Path], List[Path]]:
+    """Load recursive log and status directory roots from a small config file."""
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"Cannot read error-finder config {config_path}: {exc}") from exc
+    if not isinstance(config, dict):
+        raise SystemExit(f"Error-finder config must be a JSON object: {config_path}")
+
+    def resolve_roots(key: str) -> List[Path]:
+        values = config.get(key)
+        if not isinstance(values, list) or not values or not all(
+            isinstance(value, str) and value.strip() for value in values
+        ):
+            raise SystemExit(f"Config key '{key}' must be a non-empty list of directory paths")
+        roots: List[Path] = []
+        for value in values:
+            candidate = Path(value).expanduser()
+            if not candidate.is_absolute():
+                candidate = project_root / candidate
+            candidate = candidate.resolve()
+            if not candidate.is_dir():
+                raise SystemExit(f"Configured {key} directory does not exist: {candidate}")
+            if candidate not in roots:
+                roots.append(candidate)
+        return roots
+
+    return resolve_roots("log_roots"), resolve_roots("status_roots")
+
+
 def read_jsonl_after_offset(
     path: Path,
     *,
@@ -491,8 +535,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    if not LOG_DIR.exists():
-        raise SystemExit(f"Cron log directory not found: {LOG_DIR}")
+    log_roots, status_roots = load_scan_roots(CONFIG_FILE, PROJECT_ROOT)
 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     known_hashes = set() if args.full_scan else load_known_hashes(STATE_FILE)
@@ -520,77 +563,91 @@ def main() -> None:
     encountered_hashes: Set[str] = set()
     state_modified = args.full_scan
 
-    for log_path in iter_log_files(LOG_DIR):
-        log_label = format_log_label(log_path, LOG_DIR)
-        if log_path.suffix.lower() == ".jsonl":
-            lines, offset_record = read_jsonl_after_offset(
-                log_path,
-                log_root=LOG_DIR,
-                offsets=jsonl_offsets,
-                full_scan=args.full_scan,
-            )
-            if jsonl_offsets.get(log_label) != offset_record:
-                jsonl_offsets[log_label] = offset_record
-                state_modified = True
-            tracebacks = extract_tracebacks(lines)
-            issue_lines = extract_structured_issue_lines(lines)
-            has_new_content = False
-        else:
-            tracebacks, issue_lines, has_new_content = process_log(
-                log_path, full_scan=args.full_scan
-            )
-        for tb in tracebacks:
-            digest = hashlib.sha1(tb.encode("utf-8")).hexdigest()
-            encountered_hashes.add(digest)
-            existing_entry = catalog.get(digest)
-            if existing_entry:
-                if existing_entry.get("traceback") != tb:
-                    existing_entry["traceback"] = tb
-                    catalog_modified = True
-            else:
-                catalog[digest] = {
-                    "traceback": tb,
-                    "first_seen": now,
-                    "source_log": log_label,
-                }
-                catalog_modified = True
-            if digest in known_hashes:
-                pending_counts[digest] += 1
+    seen_logs: Set[Path] = set()
+    for log_root in log_roots:
+        for log_path in iter_log_files(log_root):
+            resolved_log_path = log_path.resolve()
+            if resolved_log_path in seen_logs:
                 continue
-            known_hashes.add(digest)
-            state_modified = True
-            entries_to_write.append((now, log_label, digest, tb))
+            seen_logs.add(resolved_log_path)
+            log_label = format_log_label(log_path, log_root)
+            if log_path.suffix.lower() == ".jsonl":
+                lines, offset_record = read_jsonl_after_offset(
+                    log_path,
+                    log_root=log_root,
+                    offsets=jsonl_offsets,
+                    full_scan=args.full_scan,
+                )
+                if jsonl_offsets.get(log_label) != offset_record:
+                    jsonl_offsets[log_label] = offset_record
+                    state_modified = True
+                tracebacks = extract_tracebacks(lines)
+                issue_lines = extract_structured_issue_lines(lines)
+                has_new_content = False
+            else:
+                tracebacks, issue_lines, has_new_content = process_log(
+                    log_path, full_scan=args.full_scan
+                )
+            for tb in tracebacks:
+                digest = hashlib.sha1(tb.encode("utf-8")).hexdigest()
+                encountered_hashes.add(digest)
+                existing_entry = catalog.get(digest)
+                if existing_entry:
+                    if existing_entry.get("traceback") != tb:
+                        existing_entry["traceback"] = tb
+                        catalog_modified = True
+                else:
+                    catalog[digest] = {
+                        "traceback": tb,
+                        "first_seen": now,
+                        "source_log": log_label,
+                    }
+                    catalog_modified = True
+                if digest in known_hashes:
+                    pending_counts[digest] += 1
+                    continue
+                known_hashes.add(digest)
+                state_modified = True
+                entries_to_write.append((now, log_label, digest, tb))
 
-            terminal = traceback_terminal_line(tb)
-            signature = normalize_issue_signature(terminal)
-            severity = classify_issue_severity(terminal)
-            issue_catalog_modified |= update_issue_catalog(
-                catalog=issue_catalog,
-                now=now,
-                log_label=log_label,
-                severity=severity,
-                signature=signature,
-                sample=terminal,
-                new_entries=issue_entries_to_write,
-            )
+                terminal = traceback_terminal_line(tb)
+                signature = normalize_issue_signature(terminal)
+                severity = classify_issue_severity(terminal)
+                issue_catalog_modified |= update_issue_catalog(
+                    catalog=issue_catalog,
+                    now=now,
+                    log_label=log_label,
+                    severity=severity,
+                    signature=signature,
+                    sample=terminal,
+                    new_entries=issue_entries_to_write,
+                )
 
-        for issue_line in issue_lines:
-            signature = normalize_issue_signature(issue_line)
-            severity = classify_issue_severity(issue_line)
-            issue_catalog_modified |= update_issue_catalog(
-                catalog=issue_catalog,
-                now=now,
-                log_label=log_label,
-                severity=severity,
-                signature=signature,
-                sample=issue_line,
-                new_entries=issue_entries_to_write,
-            )
-        if has_new_content and not args.full_scan and log_path.suffix.lower() == ".log":
-            append_marker(log_path, now)
+            for issue_line in issue_lines:
+                signature = normalize_issue_signature(issue_line)
+                severity = classify_issue_severity(issue_line)
+                issue_catalog_modified |= update_issue_catalog(
+                    catalog=issue_catalog,
+                    now=now,
+                    log_label=log_label,
+                    severity=severity,
+                    signature=signature,
+                    sample=issue_line,
+                    new_entries=issue_entries_to_write,
+                )
+            if has_new_content and not args.full_scan and log_path.suffix.lower() == ".log":
+                append_marker(log_path, now)
 
-    status_dir = PROJECT_ROOT / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_STATUS"
-    for status_path in iter_status_files(status_dir):
+    seen_status_files: Set[Path] = set()
+    status_files: List[Path] = []
+    for status_root in status_roots:
+        for status_path in iter_status_files(status_root):
+            resolved_status_path = status_path.resolve()
+            if resolved_status_path in seen_status_files:
+                continue
+            seen_status_files.add(resolved_status_path)
+            status_files.append(status_path)
+    for status_path in status_files:
         try:
             with status_path.open("r", encoding="utf-8-sig", newline="") as handle:
                 rows = list(csv.DictReader(handle))

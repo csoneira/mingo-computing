@@ -45,7 +45,7 @@ import sys
 import time
 import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Dict, Iterable, Optional
+from typing import Dict, Iterable, Mapping, Optional
 
 # Resolve the repository before importing the large scientific stack, then
 # serialize coincidence Task-2 workers across stations. Each Task-2 run can
@@ -94,10 +94,9 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import OptimizeWarning, curve_fit
 from scipy.special import gammainc
 from scipy.signal import find_peaks
-from scipy.stats import norm, median_abs_deviation, binned_statistic_2d
+from scipy.stats import norm, binned_statistic_2d
 
 # Machine Learning
-from sklearn.linear_model import LinearRegression
 
 # Plotting
 import matplotlib
@@ -106,7 +105,8 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib import gridspec
-from mpl_toolkits.mplot3d import Axes3D
+from mpl_toolkits.mplot3d import Axes3D  # registers the "3d" projection
+_AXES3D_PROJECTION_REGISTRATION = Axes3D
 import seaborn as sns
 
 # Image Processing
@@ -133,7 +133,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.plot_utils import ensure_plot_state
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selection_config import load_selection_for_paths, station_is_selected
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_rate_plots import create_rate_vs_time_by_task_tt_with_histograms
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_csv import (
     delete_status_row,
     initialize_status_row,
@@ -162,6 +161,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
+    atomic_move_file,
     atomic_write_parquet,
     add_normalized_count_metadata,
     add_topology_task1_channel,
@@ -194,16 +194,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     y_pos,
 )
 from analysis_functions import (
-    _format_dict_for_print,
     _format_value_for_print,
     _optional_config_float,
     _optional_float,
 )
-from plotting_functions import (
-    _task2_hist_range,
-    _task2_population_color,
-)
-
 task_number = 2
 
 # I want to chrono the execution time of the script
@@ -3254,19 +3248,17 @@ def process_file(source_path, dest_path):
     print("Source path:", source_path)
     print("Destination path:", dest_path)
 
-    if source_path == dest_path:
+    if Path(source_path) == Path(dest_path):
         return True
 
     if os.path.exists(dest_path):
-        print(f"File already exists at destination (removing...)")
-        os.remove(dest_path)
-        # return False
+        print("File already exists at destination (replacing atomically...)")
 
     print("**********************************************************************")
     print(f"Moving\n'{source_path}'\nto\n'{dest_path}'...")
     print("**********************************************************************")
 
-    safe_move(source_path, dest_path)
+    atomic_move_file(source_path, dest_path)
     now = time.time()
     os.utime(dest_path, (now, now))
     return True
@@ -4674,7 +4666,6 @@ def _compute_charge_pedestal_crosstalk_fits(
     retain_all_samples: bool = False,
 ) -> dict[tuple[int, int, str], dict[str, object]]:
     """Fit raw minimum-Q_sum samples separately; use only the configured topology as candidate."""
-    global task2_original_raw_charge_snapshot
     if task2_original_raw_charge_snapshot is None:
         raise RuntimeError("Raw charge snapshot missing for crosstalk-center diagnostic")
 
@@ -4818,14 +4809,6 @@ def calibrate_strip_Q_pedestal(
 
     global index_of_cal_plot
 
-    translate_charge_cal = calibrate_strip_Q_pedestal_translate_charge_cal
-    percentile = calibrate_strip_Q_pedestal_percentile
-
-    rel_th = calibrate_strip_Q_pedestal_rel_th
-    rel_th_cal = calibrate_strip_Q_pedestal_rel_th_cal
-    abs_th = calibrate_strip_Q_pedestal_abs_th
-    q_quantile = calibrate_strip_Q_pedestal_q_quantile # percentile
-
     q_values = np.asarray(Q_ch, dtype=float)
 
     # The calibration subsample is already defined upstream. Do not apply
@@ -4926,7 +4909,6 @@ def calibrate_strip_Q_pedestal(
         or task2_plot_requested("charge_pedestal_offsets_4x8")
     ):
         hist_vals = np.asarray(derivative_metrics["hist_vals"])
-        hist_edges = np.asarray(derivative_metrics["bin_edges"])
         hist_centers = np.asarray(derivative_metrics["bin_centers_all"])
         hist_max = float(np.max(hist_vals)) if hist_vals.size else 0.0
         hist_normalized = (
@@ -5226,7 +5208,6 @@ def _save_charge_pedestal_gamma_cdf_comparison() -> None:
 
     x = np.asarray(fit["x"], dtype=float)
     empirical = np.asarray(fit["empirical_cdf"], dtype=float)
-    fitted = np.asarray(fit["fitted_cdf"], dtype=float)
     residual = np.asarray(fit["residual"], dtype=float)
     x0 = float(fit["x0"])
     shape = float(fit["shape"])
@@ -6740,7 +6721,7 @@ def _save_charge_pedestal_crosstalk_center_example() -> None:
                 f"{float(fit['center']):.4f} / {float(fit['width_10_90']):.4f} ADC"
             )
     lines.extend((
-        f"The non-candidate strip-count fit is comparison only; it is excluded from the candidate.",
+        "The non-candidate strip-count fit is comparison only; it is excluded from the candidate.",
         "Diagnostic only: this candidate is not applied to charge data.",
     ))
     summary_ax.axis("off")
@@ -7088,7 +7069,7 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
     return [list(calibration_times[i]) for i in range(len(calibration_times))]
 
 def hist_1d(vdat, bin_number, title, axis_label, name_of_file):
-    global fig_idx, coincidence_window_cal_ns
+    global fig_idx
     fig = plt.figure(figsize=(8, 5))
     ax = fig.add_subplot(1, 1, 1)
     vdat = np.array(vdat)  # Convert list to NumPy array
@@ -8354,17 +8335,9 @@ def plot_slewing_delta_t_vs_qsum2_by_qsum1_bins_fit(
     return fit_df
 
 
-def _slewing_fit_row_contains_qsum1(fit_row: pd.Series, qsum1: float) -> bool:
-    left = pd.to_numeric(fit_row.get("qsum1_left"), errors="coerce")
-    right = pd.to_numeric(fit_row.get("qsum1_right"), errors="coerce")
-    if not np.isfinite(left) or not np.isfinite(right) or not np.isfinite(qsum1):
-        return False
-    closed = str(fit_row.get("qsum1_closed", "right"))
-    left_ok = qsum1 >= left if closed in {"left", "both"} else qsum1 > left
-    right_ok = qsum1 <= right if closed in {"right", "both"} else qsum1 < right
-    return bool(left_ok and right_ok)
-
-def _slewing_fit_coefficients_from_row(fit_row: pd.Series) -> np.ndarray:
+def _slewing_fit_coefficients_from_row(
+    fit_row: Mapping[str, object] | pd.Series,
+) -> np.ndarray:
     coeff_items: list[tuple[int, float]] = []
     for column_name, value in fit_row.items():
         if not str(column_name).startswith("coeff_power_"):
@@ -8379,18 +8352,52 @@ def _slewing_fit_coefficients_from_row(fit_row: pd.Series) -> np.ndarray:
     coeff_items.sort(key=lambda item: item[0], reverse=True)
     return np.asarray([coeff_value for _, coeff_value in coeff_items], dtype=float)
 
-def evaluate_existing_pair_slewing_fit(
+
+def _prepare_existing_pair_slewing_fits(
     fit_records: pd.DataFrame,
+) -> tuple[tuple[float, float, str, np.ndarray], ...]:
+    """Convert a small fit table into reusable numeric records once per pair."""
+    prepared: list[tuple[float, float, str, np.ndarray]] = []
+    for row in fit_records.to_dict(orient="records"):
+        left = pd.to_numeric(row.get("qsum1_left"), errors="coerce")
+        right = pd.to_numeric(row.get("qsum1_right"), errors="coerce")
+        if not np.isfinite(left) or not np.isfinite(right):
+            continue
+        prepared.append(
+            (
+                float(left),
+                float(right),
+                str(row.get("qsum1_closed", "right")),
+                _slewing_fit_coefficients_from_row(row),
+            )
+        )
+    return tuple(prepared)
+
+
+def _index_existing_pair_slewing_fits(
+    fit_table: pd.DataFrame,
+) -> dict[tuple[str, str], tuple[tuple[float, float, str, np.ndarray], ...]]:
+    return {
+        (str(label1), str(label2)): _prepare_existing_pair_slewing_fits(group)
+        for (label1, label2), group in fit_table.groupby(
+            ["label1", "label2"], observed=True, sort=False
+        )
+    }
+
+
+def evaluate_existing_pair_slewing_fit(
+    fit_records: tuple[tuple[float, float, str, np.ndarray], ...],
     *,
     qsum1: float,
     qsum2: float,
 ) -> float | None:
-    if fit_records.empty or not np.isfinite(qsum1) or not np.isfinite(qsum2):
+    if not fit_records or not np.isfinite(qsum1) or not np.isfinite(qsum2):
         return None
-    for _, fit_row in fit_records.iterrows():
-        if not _slewing_fit_row_contains_qsum1(fit_row, qsum1):
+    for left, right, closed, coeffs in fit_records:
+        left_ok = qsum1 >= left if closed in {"left", "both"} else qsum1 > left
+        right_ok = qsum1 <= right if closed in {"right", "both"} else qsum1 < right
+        if not (left_ok and right_ok):
             continue
-        coeffs = _slewing_fit_coefficients_from_row(fit_row)
         if coeffs.size == 0:
             return None
         try:
@@ -8399,6 +8406,7 @@ def evaluate_existing_pair_slewing_fit(
             return None
         return value if np.isfinite(value) else None
     return None
+
 
 def _task2_slewing_per_strip_reference_mode() -> str:
     mode = str(config.get("slewing_per_strip_reference_mode", "mean_zero")).strip().lower()
@@ -8409,6 +8417,7 @@ def _task2_slewing_per_strip_reference_mode() -> str:
         )
         return "mean_zero"
     return mode
+
 
 def _solve_slewing_mean_zero_values(
     active_labels: list[str],
@@ -8553,10 +8562,7 @@ def _build_pair_fit_slewing_event_solutions(
         )
         return {}, diagnostics, pair_residuals_df
 
-    fit_records_by_pair = {
-        (str(label1), str(label2)): group.copy()
-        for (label1, label2), group in calibration_slewing_fit_df.groupby(["label1", "label2"], observed=True)
-    }
+    fit_records_by_pair = _index_existing_pair_slewing_fits(calibration_slewing_fit_df)
     if not fit_records_by_pair:
         return {}, diagnostics, pair_residuals_df
 
@@ -9557,7 +9563,6 @@ def plot_slewing_per_strip_from_pair_fit(
     pair_residuals_df: pd.DataFrame,
     calibration_slewing_fit_df: pd.DataFrame,
 ) -> pd.DataFrame:
-    global fig_idx
     alias = "slewing_per_strip_from_pair_fit"
     if not task2_plot_requested(alias, essential=True):
         return pd.DataFrame()
@@ -9584,10 +9589,7 @@ def plot_slewing_per_strip_from_pair_fit(
         )
         return pd.DataFrame()
 
-    fit_records_by_pair = {
-        (str(label1), str(label2)): group.copy()
-        for (label1, label2), group in calibration_slewing_fit_df.groupby(["label1", "label2"], observed=True)
-    }
+    fit_records_by_pair = _index_existing_pair_slewing_fits(calibration_slewing_fit_df)
     if not fit_records_by_pair:
         print("Warning: per-strip slewing diagnostic skipped; no usable pair fit groups.")
         return pd.DataFrame()
@@ -11326,13 +11328,8 @@ strip_pair_figsize = _coerce_figsize(config.get("strip_pair_figsize", (7, 7)), d
 strip_pair_plot_max_points = int(config.get("strip_pair_plot_max_points", 1000))
 strip_pair_fig_dpi = int(config.get("strip_pair_fig_dpi", 150))
 
-calibrate_strip_Q_pedestal_translate_charge_cal = config.get("calibrate_strip_Q_pedestal_translate_charge_cal", 0.25)
-
-calibrate_strip_Q_pedestal_percentile = config.get("calibrate_strip_Q_pedestal_percentile", 10)
 calibrate_strip_Q_pedestal_rel_th = config.get("calibrate_strip_Q_pedestal_rel_th", 0.015)
-calibrate_strip_Q_pedestal_rel_th_cal = config.get("calibrate_strip_Q_pedestal_rel_th_cal", 0.4)
 calibrate_strip_Q_pedestal_abs_th = config["calibrate_strip_Q_pedestal_abs_th"]
-calibrate_strip_Q_pedestal_q_quantile = config.get("calibrate_strip_Q_pedestal_q_quantile", 0.4)
 
 scatter_2d_and_fit_new_xlim_left = config["scatter_2d_and_fit_new_xlim_left"]
 scatter_2d_and_fit_new_xlim_right = config["scatter_2d_and_fit_new_xlim_right"]
@@ -17617,8 +17614,6 @@ working_df = _append_or_replace_dataframe_columns(working_df, task2_combined_fil
 filter_total_problematic_offender_count_counts = (
     filter_total_problematic_offender_count.value_counts().sort_index()
 )
-# FINAL plot block moved out of the runtime flow: strip_combination_filter_by_tt
-pass
 _prof["s_strip_combination_filter_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
 
@@ -18014,40 +18009,6 @@ if task2_plot_enabled("strip_activation_matrix_before_after"):
         fig_idx,
     )
     fig_idx = plot_task2_filtered_streamer_matrix(task2_activation_filtered, fig_idx)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Diagnostic plots: event rejection, front-vs-back charge/time, channel matrix,
-# and strip-pair matrices with optional removed-row overlays.
-# All use unzeroed_plot_snapshot_df (snapshot taken before any value-zeroing).
-# ─────────────────────────────────────────────────────────────────────────────
-_DIAG_ALIASES = (
-    "rejected_scatter_tt_task1_clean",
-    "rejected_scatter_q_sum_zero",
-    "rejected_scatter_tt_task2_cal",
-    "charge_front_vs_back",
-    "time_front_vs_back",
-    "channel_matrix_tq",
-    "strip_pair_matrix_by_planepair",
-    "rejected_histograms_tt_task1_clean",
-    "rejected_histograms_q_sum_zero",
-    "rejected_histograms_tt_task2_cal",
-)
-_diag_requested = {
-    "rejected_scatter_tt_task1_clean": task2_plot_requested("rejected_scatter_tt_task1_clean"),
-    "rejected_scatter_q_sum_zero": task2_plot_requested("rejected_scatter_q_sum_zero"),
-    "rejected_scatter_tt_task2_cal": task2_plot_requested("rejected_scatter_tt_task2_cal"),
-    "charge_front_vs_back": task2_plot_requested("charge_front_vs_back", essential=True),
-    "time_front_vs_back": task2_plot_requested("time_front_vs_back", essential=True),
-    "channel_matrix_tq": task2_plot_requested("channel_matrix_tq"),
-    "strip_pair_matrix_by_planepair": task2_plot_requested("strip_pair_matrix_by_planepair"),
-    "rejected_histograms_tt_task1_clean": task2_plot_requested("rejected_histograms_tt_task1_clean"),
-    "rejected_histograms_q_sum_zero": task2_plot_requested("rejected_histograms_q_sum_zero"),
-    "rejected_histograms_tt_task2_cal": task2_plot_requested("rejected_histograms_tt_task2_cal"),
-}
-# FINAL plot block moved out of the runtime flow: channel_matrix_tq, charge_front_vs_back, rejected_histograms_q_sum_zero, rejected_histograms_tt_task1_clean, rejected_histograms_tt_task2_cal, rejected_scatter_q_sum_zero, rejected_scatter_tt_task1_clean, rejected_scatter_tt_task2_cal, strip_pair_matrix_by_planepair, time_front_vs_back
-pass
-
-    # Plot E (channel per-planepair matrix) removed: 64x64/sector plotting deprecated and deleted.
 
 # Final essential distributions. Order matters:
 # 1) calibrated calibration subsample
@@ -18673,11 +18634,7 @@ if task2_plot_requested("calibration_df_one_strip_charge_all_tt"):
         plt.show()
     plt.close(_fig)
 
-# FINAL plot block moved out of the runtime flow: calibrated_filtered_removed_zeroes_per_plane_combination
-pass
 
-# FINAL plot block moved out of the runtime flow: time_calibrated_filtered_removed_zeroes
-pass
 
 # Data purity
 data_purity = final_number_of_events / original_number_of_events * 100
@@ -18996,7 +18953,7 @@ if VERBOSE:
 print("----------\nSpecific metadata to be saved:")
 print(f"Filename base: {filename_base}")
 print(f"Execution timestamp: {execution_timestamp}")
-print(f"------------- Any other variable interesting -------------")
+print("------------- Any other variable interesting -------------")
 print("\n----------")
 print(
     f"[Z_TRACE] metadata_append filename_base={filename_base} "
@@ -19048,9 +19005,6 @@ if track_removed_rows_task2:
     print(f"Removed-row tracking CSV saved to: {removed_rows_base}.csv")
     print(f"Original-column snapshot parquet saved to: {original_cols_base}.parquet")
 
-# Final task-rate plot from the same dataframe population saved by Task 2.
-# FINAL plot block moved out of the runtime flow: acquisition_rate_vs_time_by_task_tt_with_histograms
-pass
 
 # Ensure no figure handles remain open before persistence/final move.
 plt.close("all")

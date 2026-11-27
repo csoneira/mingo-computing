@@ -3,49 +3,11 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-
-import matplotlib.pyplot as plt
-import os
-from PyPDF2 import PdfMerger
 from scipy.stats import norm
 
 global output_order
 output_order = 1
 
-
-def hist_2d_hex(xdat, ydat, x_bins, y_bins, title, x_label, y_label, name_of_file):
-    global output_order
-    
-    # print("xdat dimension:", xdat.shape)
-    # print("ydat dimension:", ydat.shape)
-    
-    # Filtering ydat based on xdat
-    ydat_filt = ydat[(xdat > x_bins[0]) & (xdat < x_bins[-1])]
-    xdat_filt = xdat[(xdat > x_bins[0]) & (xdat < x_bins[-1])]
-    ydat_filt_filt = ydat_filt[(ydat_filt > y_bins[0]) & (ydat_filt < y_bins[-1])]
-    xdat_filt_filt = xdat_filt[(ydat_filt > y_bins[0]) & (ydat_filt < y_bins[-1])]
-    
-    xdat = xdat_filt_filt
-    ydat = ydat_filt_filt
-    
-    hex_grid = int( 2/3 * np.sqrt( len(x_bins) * len(y_bins) ) )
-    
-    fig, ax = plt.subplots(figsize=(8, 5))
-    # plt.hexbin(xdat, ydat, gridsize=hex_grid, cmap='viridis', marginals = True)
-    plt.hexbin(xdat, ydat, gridsize=hex_grid, cmap='viridis')
-    
-    ax.set_xlabel(x_label)
-    ax.set_ylabel(y_label)
-    # ax.set_aspect("equal")
-    ax.set_facecolor('#440454')
-    ax.set_title(f"Fig. {output_order}, {title}, {len(xdat)} counts")
-    plt.colorbar(label='Counts')
-    
-    plt.tight_layout()
-    plt.savefig(f"{output_order}_{name_of_file}.pdf", format="pdf")
-    output_order = output_order + 1
-    plt.show(); plt.close()
-    return
 
 def hist_1d(vdat, vbins, title, axis_label, name_of_file):
     global output_order
@@ -381,12 +343,12 @@ density_cond = False
 for i in range(1, 5):
     plt.hist(product_cases[i], bins=400, color=colors[i-1], alpha=0.7, label=labels[i-1], density=density_cond, histtype='step')
 
-plt.xlabel('$\Delta X$ / mm')
+plt.xlabel(r'$\Delta X$ / mm')
 plt.ylabel('Frequency')
 # plt.yscale('log')  # Set y-axis to logarithmic scale
 # plt.ylim(bottom=1)  # Set minimum y-axis limit to 1 to avoid log(0)
 plt.xlim([-5,75])
-plt.title('$\Delta X$ directly from difference in position in different strips')
+plt.title(r'$\Delta X$ directly from difference in position in different strips')
 plt.legend()
 
 plt.tight_layout()
@@ -434,16 +396,16 @@ for i in range(1, 5):
     axs[0].hist(product_cases1[i], bins=250, color=colors[i-1], alpha=0.7, label=labels[i-1], density=density_cond, histtype='step')
     axs[1].hist(product_cases2[i], bins=250, color=colors[i-1], alpha=0.7, label=labels[i-1], density=density_cond, histtype='step')
 
-axs[0].set_xlabel('$\Delta X$ / mm')
+axs[0].set_xlabel(r'$\Delta X$ / mm')
 axs[0].set_ylabel('Frequency')
 axs[0].set_xlim([-5,75])
-axs[0].set_title('$\Delta X$ directly from difference in position in different strips - File 1')
+axs[0].set_title(r'$\Delta X$ directly from difference in position in different strips - File 1')
 axs[0].legend()
 
-axs[1].set_xlabel('$\Delta X$ / mm')
+axs[1].set_xlabel(r'$\Delta X$ / mm')
 axs[1].set_ylabel('Frequency')
 axs[1].set_xlim([-5,75])
-axs[1].set_title('$\Delta X$ directly from difference in position in different strips - File 2')
+axs[1].set_title(r'$\Delta X$ directly from difference in position in different strips - File 2')
 axs[1].legend()
 
 plt.tight_layout()
@@ -499,14 +461,14 @@ for i in range(1, 5):
     axs[row, col].hist(product_cases1[i], bins=bin_number, color='blue', alpha=0.5, label='Thin lead', density=norm_cond, histtype='step')
     axs[row, col].hist(product_cases2[i]+0.05, bins=bin_number, color='red', alpha=0.5, label='Thick lead', density=norm_cond, histtype='step')
     
-    axs[row, col].set_xlabel('$\Delta X$ / mm')
+    axs[row, col].set_xlabel(r'$\Delta X$ / mm')
     axs[row, col].set_ylabel('Frequency')
     # axs[row, col].set_xlim([-5, 100])
     # axs[row, col].set_ylim([0, 0.055])
     axs[row, col].set_title(f'{labels[i-1]} Comparison')
     axs[row, col].legend()
 
-plt.suptitle("$\Delta X\cdot$ fired strips")
+plt.suptitle(r"$\Delta X\cdot$ fired strips")
 plt.tight_layout()
 plt.show()
 
@@ -614,13 +576,13 @@ cond = cond & (xdat != 0) & (ydat != 0)
 xdat = xdat[ cond ]
 ydat = ydat[ cond ]
 if show_plots:
-    hist_1d(xdat, bins_delta_tests, f"...", "...", "...")
-    hist_1d(ydat, bins_delta_tests, f"...", "...", "...")
+    hist_1d(xdat, bins_delta_tests, "...", "...", "...")
+    hist_1d(ydat, bins_delta_tests, "...", "...", "...")
     
-    scatter_2d(xdat, ydat, f"...", "...", "...", "scatter_spreads")
+    scatter_2d(xdat, ydat, "...", "...", "...", "scatter_spreads")
     
-    scatter_2d(xdat, ydat, f"...", "...", "...", "scatter_spreads")
-    hist_2d_hex(xdat, ydat, bins_delta_tests, bins_delta_tests, f"...", "...", "...", "hex_hist_spreads")
+    scatter_2d(xdat, ydat, "...", "...", "...", "scatter_spreads")
+    hist_2d_hex(xdat, ydat, bins_delta_tests, bins_delta_tests, "...", "...", "...", "hex_hist_spreads")
 
 
 

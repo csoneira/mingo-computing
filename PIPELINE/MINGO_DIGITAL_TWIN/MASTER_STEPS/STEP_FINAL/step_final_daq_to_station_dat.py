@@ -12,14 +12,12 @@ import os
 import re
 import sys
 import tempfile
-import warnings
 from collections import defaultdict
 from datetime import datetime, timedelta, date, timezone
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import yaml
 
 _TWIN_BOOTSTRAP_ROOT = Path(__file__).resolve().parents[2]
 if str(_TWIN_BOOTSTRAP_ROOT) not in sys.path:
@@ -1828,7 +1826,6 @@ def main() -> None:
             else:
                 mesh["param_date"] = mesh["param_date"].astype("string")
             has_param_set_id = True
-            has_param_date = True
             pending_param_mask = mesh["param_set_id"].isna()
 
             sim_run_tokens = str(sim_run).split("_")

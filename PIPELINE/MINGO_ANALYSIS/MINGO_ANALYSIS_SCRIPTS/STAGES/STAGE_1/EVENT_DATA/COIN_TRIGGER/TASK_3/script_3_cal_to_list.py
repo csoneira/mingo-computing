@@ -20,7 +20,6 @@ file movements so subsequent tasks receive consistent inputs.
 import builtins
 from datetime import datetime
 import hashlib
-import math
 import os
 from pathlib import Path
 import random
@@ -44,7 +43,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d import Axes3D
 import seaborn as sns
 
 # Image Processing
@@ -79,7 +77,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.plot_utils import ensure_plot_state
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selection_config import load_selection_for_paths, station_is_selected
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_rate_plots import create_rate_vs_time_by_task_tt_with_histograms
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.tot_charge_calibration import (
     TotChargeCalibration,
     default_tot_charge_calibration_path,
@@ -118,6 +115,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
+    atomic_move_file,
     atomic_write_parquet,
     add_normalized_count_metadata,
     add_topology_task3_plane,
@@ -156,11 +154,6 @@ from analysis_functions import (
     compute_empirical_efficiency_from_tt_counts,
     tt_value_to_planes,
 )
-from plotting_functions import (
-    _task3_plot_quantile_scatter,
-    _task3_plot_quantile_hexbin,
-)
-
 task_number = 3
 
 try:
@@ -392,7 +385,7 @@ def plot_task3_filter_input_output_histograms(df: pd.DataFrame) -> None:
     fig.suptitle("Task 3 plane observables before filtering and accepted by Task 3")
     fig.tight_layout(rect=[0, 0, 1, 0.98])
     if save_plots:
-        global fig_idx, plot_list
+        global fig_idx
         filename = f"{fig_idx}_task3_filter_input_output_histograms.png"
         fig_idx += 1
         save_path = os.path.join(base_directories["figure_directory"], filename)
@@ -2782,19 +2775,17 @@ def process_file(source_path, dest_path):
     print("Source path:", source_path)
     print("Destination path:", dest_path)
 
-    if source_path == dest_path:
+    if Path(source_path) == Path(dest_path):
         return True
 
     if os.path.exists(dest_path):
-        print(f"File already exists at destination (removing...)")
-        os.remove(dest_path)
-        # return False
+        print("File already exists at destination (replacing atomically...)")
 
     print("**********************************************************************")
     print(f"Moving\n'{source_path}'\nto\n'{dest_path}'...")
     print("**********************************************************************")
 
-    safe_move(source_path, dest_path)
+    atomic_move_file(source_path, dest_path)
     now = time.time()
     os.utime(dest_path, (now, now))
     return True
@@ -3697,8 +3688,6 @@ else:
     else:
         z_1, z_2, z_3, z_4 = 0, 150, 300, 450
 
-self_trigger = False
-
 print("Creating the necessary directories...")
 
 date_execution = datetime.now().strftime("%y-%m-%d_%H.%M.%S")
@@ -4115,8 +4104,6 @@ T_clip_min_ST = T_clip_min_ST
 T_clip_max_ST = T_clip_max_ST
 Q_clip_min_ST = Q_clip_min_ST
 Q_clip_max_ST = Q_clip_max_ST
-
-self_trigger = False
 
 not_use_q_semisum = False
 
@@ -5352,20 +5339,6 @@ if datetime_series.empty:
 datetime_value = datetime_series.iloc[0]
 end_datetime_value = datetime_series.iloc[-1]
 
-if self_trigger:
-    print(self_trigger_df)
-    if "datetime" in self_trigger_df.columns:
-        datetime_series_st = pd.to_datetime(self_trigger_df["datetime"], errors="coerce").dropna()
-    else:
-        datetime_series_st = pd.Series(dtype="datetime64[ns]")
-    if datetime_series_st.empty:
-        print("Warning: Self-trigger dataframe has no valid datetime values; skipping self-trigger timestamp suffix.")
-    else:
-        datetime_value_st = datetime_series_st.iloc[0]
-        end_datetime_value_st = datetime_series_st.iloc[-1]
-        datetime_str_st = str(datetime_value_st)
-        save_filename_suffix_st = datetime_str_st.replace(' ', "_").replace(':', ".").replace('-', ".")
-
 start_time = datetime_value
 end_time = end_datetime_value
 datetime_str = str(datetime_value)
@@ -5493,6 +5466,8 @@ def _task3_prefer_calibrated_strip_column(column_name: str) -> str:
 
 # Collect new columns in a dict first
 active_strip_cols = {}
+active_strip_masks: dict[int, np.ndarray] = {}
+_strip_pattern_labels = np.asarray([f"{pattern:04b}" for pattern in range(16)])
 
 for plane_id in range(1, 5):
     cols = [_task3_prefer_calibrated_strip_column(f'p{plane_id}_s{i}_qsum') for i in range(1, 5)]
@@ -5511,8 +5486,10 @@ for plane_id in range(1, 5):
             for strip in range(1, 5)
         ]
     )
-    active_strips_binary = (Q_plane > thresholds).astype(int)
-    binary_strings = [''.join(map(str, row)) for row in active_strips_binary]
+    active_strips_binary = (Q_plane > thresholds).astype(np.uint8)
+    active_strip_masks[plane_id] = active_strips_binary
+    pattern_codes = active_strips_binary @ np.array([8, 4, 2, 1], dtype=np.uint8)
+    binary_strings = _strip_pattern_labels[pattern_codes]
     active_strip_cols[f'active_strips_P{plane_id}'] = binary_strings
 
 # Concatenate all new columns at once (column-wise)
@@ -5851,8 +5828,8 @@ if task3_plot_enabled("tdiff_pattern_spatial_scatter"):
             ax.set_xlim(-150, 150)
             ax.set_ylim(-2 * tdiff_to_x, 2 * tdiff_to_x)
             ax.set_title(f'Plane {i_plane}, Pattern {pattern}')
-            ax.set_xlabel(f'X mean along the strip (mm)')
-            ax.set_ylabel(f'X difference (mm)')
+            ax.set_xlabel('X mean along the strip (mm)')
+            ax.set_ylabel('X difference (mm)')
             ax.grid(True)
 
     fig.suptitle("Histograms of T_diff Differences for Different Patterns", fontsize=16)
@@ -5907,8 +5884,8 @@ if task3_plot_enabled("tdiff_pattern_charge_scatter"):
             ax.set_xlim(0, 50)
             ax.set_ylim(-2 * tdiff_to_x, 2 * tdiff_to_x)
             ax.set_title(f'Plane {i_plane}, Pattern {pattern}')
-            ax.set_xlabel(f'Q mean (ns)')
-            ax.set_ylabel(f'X difference (mm)')
+            ax.set_xlabel('Q mean (ns)')
+            ax.set_ylabel('X difference (mm)')
             ax.grid(True)
 
     fig.suptitle("Histograms of T_diff Differences for Different Patterns", fontsize=16)
@@ -5968,8 +5945,8 @@ if task3_plot_enabled("tdiff_pattern_charge_scan_scatter"):
                 ax.set_xlim(-150, 150)
                 ax.set_ylim(-2 * tdiff_to_x, 2 * tdiff_to_x)
                 ax.set_title(f'Plane {i_plane}, Pattern {pattern}, Charge > {charge_limit} ns')
-                ax.set_xlabel(f'X mean along the strip (mm)')
-                ax.set_ylabel(f'X difference (mm)')
+                ax.set_xlabel('X mean along the strip (mm)')
+                ax.set_ylabel('X difference (mm)')
                 ax.grid(True)
 
         fig.suptitle("Histograms of T_diff Differences for Different Patterns", fontsize=16)
@@ -6020,7 +5997,7 @@ if task3_plot_enabled("tdiff_pattern_histograms"):
             # ax.axvline(0, color='black', linestyle='--', linewidth=1)
             ax.set_xlim(-2 * tdiff_to_x, 2 * tdiff_to_x)
             ax.set_title(f'Plane {i_plane}, Pattern {pattern}')
-            ax.set_xlabel(f'X difference (mm)')
+            ax.set_xlabel('X difference (mm)')
             ax.set_ylabel('Counts')
             ax.grid(True)
 
@@ -6121,7 +6098,7 @@ if task3_plot_enabled("tdiff_pattern_histograms"):
 
             ax.set_xlim(-150, 150)
             ax.set_title(f'Plane {i_plane}, Pattern {pattern}')
-            ax.set_xlabel(f'X difference (mm)')
+            ax.set_xlabel('X difference (mm)')
             ax.set_ylabel('Counts')
             ax.grid(True)
             ax.legend()
@@ -6306,7 +6283,7 @@ if calculate_sigmas_adjacent:
 
                     ax.set_xlim(-150, 150)
                     ax.set_title(f'Plane {i_plane}, Pattern {pattern}')
-                    ax.set_xlabel(f'X difference (mm)')
+                    ax.set_xlabel('X difference (mm)')
                     ax.set_ylabel('Counts')
                     ax.grid(True)
                     ax.legend()
@@ -6363,7 +6340,7 @@ if calculate_sigmas_adjacent:
         fig.suptitle("Fitted Sigmas vs Charge Limit for Different Patterns", fontsize=16)
         fig.tight_layout(rect=[0, 0.03, 1, 0.95])
         if save_plots:
-            name_of_file = f'tdiff_fitted_sigmas_vs_charge_limit.png'
+            name_of_file = 'tdiff_fitted_sigmas_vs_charge_limit.png'
             final_filename = f'{fig_idx}_{name_of_file}'
             fig_idx += 1
             save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
@@ -6743,8 +6720,6 @@ for plane_id in range(1, 5):
         f"active_rows_with_ypos_zero={int(zero_y_active.sum())}"
     )
 
-# FINAL plot block moved out of the runtime flow: y_position_by_tt_task2_cal
-pass
 
 print("Y position calculated.")
 
@@ -6754,11 +6729,7 @@ print("----------------------------------------------------------------------")
 print("------------ Last comprobation to the per-strip variables ------------")
 print("----------------------------------------------------------------------")
 
-# FINAL plot block moved out of the runtime flow: strip_variable_pairgrid
-pass
 
-# FINAL plot block moved out of the runtime flow: self_trigger_strip_variable_pairgrid
-pass
 
 _prof["s_last_comprobation_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
@@ -6791,10 +6762,9 @@ for i_plane in range(1, 5):
     q_sums = working_df[q_sum_cols].astype(float).fillna(0).to_numpy(copy=False)
     q_difs = working_df[q_dif_cols].astype(float).fillna(0).to_numpy(copy=False)
 
-    active_mask = np.array(
-        [list(map(int, s)) for s in working_df[f'active_strips_P{i_plane}']],
-        dtype=float,
-    )
+    # Reuse the numeric masks used to build the topology strings. Parsing each
+    # event's strings back into Python integers was a costly full-data pass.
+    active_mask = active_strip_masks[i_plane]
     n_active = active_mask.sum(axis=1)
     n_active_safe = np.where(n_active == 0, 1, n_active)
 
@@ -6878,11 +6848,7 @@ _prof["s_rpc_vars_core_s"] = round(time.perf_counter() - _t_rpc_vars_core, 2)
 
 
 
-# FINAL plot block moved out of the runtime flow: rpc_variables_hexbin
-pass
 
-# FINAL plot block moved out of the runtime flow: rpc_variables_hexbin_low_charge
-pass
 
 _prof["s_rpc_vars_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
@@ -7493,17 +7459,9 @@ if stratos_save:
 # ----------------------------------------------------------------------------------------------------------------
 
 # Same for hexbin
-# FINAL plot block moved out of the runtime flow: filtered_rpc_tsum_vs_qsum_scatter
-pass
 
-# FINAL plot block moved out of the runtime flow: filtered_rpc_tsum_vs_qsum_scatter_per_combination
-pass
 
-# FINAL plot block moved out of the runtime flow: filtered_rpc_tsum_vs_qsum_hexbin
-pass
 
-# FINAL plot block moved out of the runtime flow: filtered_rpc_variables_hexbin
-pass
 
 # Path to save the cleaned dataframe
 # Create output directory if it does not exist.
@@ -7577,8 +7535,6 @@ tt_task3_list_columns = {
 }
 working_df = compute_tt(working_df, "tt_task3_list", tt_task3_list_columns)
 
-# FINAL plot block moved out of the runtime flow: rpc_variables_hexbin_per_plane_combination
-pass
 
 task3_plane_activation_initial = store_task3_plane_activation_snapshot(
     activation_meta={},
@@ -7759,8 +7715,6 @@ if task3_streamer_threshold is not None:
 else:
     working_df.loc[:, "topology_task2_strip"] = "0000"
 
-# FINAL plot block moved out of the runtime flow: all_events_charge_threshold_population, charge_asymmetry_vs_threshold, charge_by_strip_multiplicity_adj, charge_by_strip_multiplicity_dis, efficiency_anatomy_by_charge_band, fourplane_weakest_charge, fourplane_weakest_plane_identity, full_topology_class_fraction, full_topology_exact_retention, full_topology_threshold_retention, interplane_timing_correlation, multiplicity_charge_landscape, plane_charge_fraction_vs_total_charge_threshold_scan, source_tt_task3_list_charge_threshold_population, streamer_charge_histograms, streamer_contagion_matrix, streamer_efficiency_comparison, streamer_multiplicity, streamer_prevalence_by_plane, tsum_coincidence_window_histograms, tsum_coincidence_window_vs_threshold, tt_task3_list_empirical_efficiency_vs_threshold, tt_task3_list_minimum_charge_distributions, tt_task3_list_qsum_pairgrid, tt_task3_list_retention_curves, tt_task3_list_transition_matrices
-pass
 
 list_strip_patterns = build_task3_full_strip_pattern_series(working_df)
 store_pattern_rates(pattern_metadata, list_strip_patterns, "list_strip_pattern", working_df)
@@ -7771,10 +7725,6 @@ if task3_plot_enabled("strip_activation_matrix_before_after"):
         task3_plane_activation_filtered,
         fig_idx,
     )
-
-# Final task-rate plot from the same dataframe population saved by Task 3.
-# FINAL plot block moved out of the runtime flow: acquisition_rate_vs_time_by_task_tt_with_histograms
-pass
 
 # Runtime figures are PNG-only; FINAL reporting is standalone.
 _prof["s_pdf_finalize_s"] = round(time.perf_counter() - _t_sec, 2)
@@ -8092,7 +8042,7 @@ if VERBOSE:
 print("----------\nSpecific metadata to be saved:")
 print(f"Filename base: {filename_base}")
 print(f"Execution timestamp: {execution_timestamp}")
-print(f"------------- Any other variable interesting -------------")
+print("------------- Any other variable interesting -------------")
 print("\n----------")
 print(
     f"[Z_TRACE] metadata_append filename_base={filename_base} "

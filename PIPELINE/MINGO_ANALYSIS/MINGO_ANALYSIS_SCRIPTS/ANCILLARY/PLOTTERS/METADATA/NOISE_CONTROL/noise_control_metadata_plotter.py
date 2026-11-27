@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
@@ -690,8 +690,6 @@ def plot_station_selected_offender_page(
 
     left_limits = collect_station_file_bounds(task_data)
     right_limits = collect_station_execution_bounds(task_data, last_hours)
-    y_label = "%" if metric_mode == "percent" else "Rate [Hz]"
-
     for row_idx, task_id in enumerate(tasks):
         df = task_data.get(task_id, pd.DataFrame())
         metric_columns, resolved_mode = detect_metric_columns(df, metric_mode)

@@ -60,7 +60,7 @@ def test_streaming_fingerprint_includes_gate_configuration(
     gate_path = tmp_path / "gates.yaml"
     runtime_path.write_text("station: 2\n", encoding="utf-8")
     gate_path.write_text("gates: []\n", encoding="utf-8")
-    layout = ("datetime", "tt_task3_list", pd.Timedelta("10min"))
+    layout = ("datetime", "tt_task3_list", pd.Timedelta(10, unit="min"))
 
     before = streaming_fingerprint(
         (runtime_path, gate_path), [], ["datetime"], layout,
@@ -379,7 +379,7 @@ def test_enabled_gate_comparison_writes_both_requested_figures(tmp_path: Path) -
         {
             "time_column": "datetime",
             "topology_column": "tt_task3_list",
-            "window": pd.Timedelta("10min"),
+            "window": pd.Timedelta(10, unit="min"),
             "relative_corrected_rate_y_half_range": 0.5,
             "corrected_to_all_ratio": None,
         },
@@ -465,7 +465,7 @@ def test_fit_projection_summary_uses_event_slopes_and_mad() -> None:
 def test_streaming_fallback_reports_blocking_analyses() -> None:
     issues: list[str] = []
     layout = streaming_parameters(
-        {"column": "datetime", "window": pd.Timedelta("10min")},
+        {"column": "datetime", "window": pd.Timedelta(10, unit="min")},
         {},
         None,
         None,
@@ -505,4 +505,4 @@ def test_plane_efficiency_only_streaming_retains_topology_column() -> None:
         plane_efficiency_setting={"topology_column": "tt_task3_list"},
     )
 
-    assert layout == ("", "tt_task3_list", pd.Timedelta("1h"))
+    assert layout == ("", "tt_task3_list", pd.Timedelta(1, unit="h"))

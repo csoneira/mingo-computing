@@ -3,20 +3,27 @@
 
 The script consumes ``selftrigger_cleaned_*.parquet`` from self-trigger Task 1,
 applies configured broad channel-value filters and four supplied offset
-matrices, then writes ``selftrigger_calibrated_*.parquet``. It does not fit or
-derive any calibration constants.
+matrices, then writes ``selftrigger_calibrated_*.parquet``. It also stages a
+hard-linked (or copied) ``calibrated_selftrigger_*.parquet`` into the ordinary
+Task 2 output directory. That handoff reuses the established Task 3 plane
+aggregation and Task 4/5 fitting/post-processing chain. Task 4's existing
+trigger-count filter rejects one-plane events while retaining multi-plane
+self-trigger combinations for the ordinary fits.
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import filecmp
 from datetime import datetime
 import json
 import random
+import os
 from pathlib import Path
 import re
 import shutil
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -31,6 +38,9 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[8]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
+    atomic_write_parquet,
+)
 REPO_ROOT = get_repo_root()
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -80,6 +90,7 @@ def _directories(station: int, repo_root: Path) -> dict[str, Path]:
     return {
         "task_root": task_root,
         "task1_output": step_root / "TASK_1_SELFTRIGGER" / "OUTPUT_FILES",
+        "coincidence_task2_output": step_root / "TASK_2" / "OUTPUT_FILES",
         "task1_metadata": step_root / "TASK_1_SELFTRIGGER" / "METADATA" / "task_1_metadata_execution.csv",
         "unprocessed": input_root / "UNPROCESSED_DIRECTORY",
         "processing": input_root / "PROCESSING_DIRECTORY",
@@ -89,6 +100,30 @@ def _directories(station: int, repo_root: Path) -> dict[str, Path]:
         "metadata": task_root / "METADATA",
         "plots": task_root / "PLOTS" / "DEBUG_PLOTS",
     }
+
+
+def _publish_for_task3(calibrated_path: Path, basename: str, task3_input_directory: Path) -> Path:
+    """Stage calibrated self-trigger events for the shared Task 3→4→5 chain."""
+    task3_input_directory.mkdir(parents=True, exist_ok=True)
+    destination = task3_input_directory / f"calibrated_selftrigger_{basename}.parquet"
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=task3_input_directory
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        temporary.unlink()
+        try:
+            os.link(calibrated_path, temporary)
+        except OSError:
+            shutil.copy2(calibrated_path, temporary)
+            with temporary.open("rb") as copied:
+                os.fsync(copied.fileno())
+        os.replace(temporary, destination)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return destination
 
 
 def _raw_strip_activity_and_qsum(
@@ -287,9 +322,19 @@ def _stage_inputs(
             raise ValueError(f"Input must be an existing {INPUT_PREFIX}*.parquet: {source}")
         task1_root = directories["task1_output"].resolve()
         unprocessed_root = directories["unprocessed"].resolve()
+        processing_copy = directories["processing"] / source.name
+        if processing_copy.exists():
+            raise FileExistsError(
+                f"Explicit input is already being processed: {processing_copy}"
+            )
         if task1_root in source.parents:
             target = directories["unprocessed"] / source.name
-            if not target.exists():
+            if target.exists():
+                if not filecmp.cmp(source, target, shallow=False):
+                    raise FileExistsError(
+                        f"Explicit input conflicts with a different staged file: {source} vs {target}"
+                    )
+            else:
                 shutil.copy2(source, target)
         elif unprocessed_root not in source.parents:
             raise ValueError(f"Input must come from self-trigger Task 1 OUTPUT_FILES or this task's UNPROCESSED_DIRECTORY: {source}")
@@ -406,7 +451,10 @@ def _require_input_channels(frame: pd.DataFrame, source: Path) -> None:
         raise ValueError(f"Self-trigger Task 2 input {source.name} is missing channel columns: {', '.join(missing)}")
 
 
-def _build_and_calibrate_components(frame: pd.DataFrame, matrices: dict[str, np.ndarray]) -> None:
+def _build_and_calibrate_components(
+    frame: pd.DataFrame, matrices: dict[str, np.ndarray]
+) -> pd.DataFrame:
+    derived_columns: dict[str, np.ndarray] = {}
     for plane in range(1, 5):
         for strip in range(1, 5):
             qf = pd.to_numeric(frame[f"p{plane}_s{strip}_ef_q"], errors="coerce").to_numpy(dtype=float)
@@ -427,30 +475,37 @@ def _build_and_calibrate_components(frame: pd.DataFrame, matrices: dict[str, np.
             qsum = (qf + qb) / 2.0
             qdif = (qf - qb) / 2.0
 
-            frame.loc[:, f"p{plane}_s{strip}_qf"] = qf
-            frame.loc[:, f"p{plane}_s{strip}_qb"] = qb
-            frame.loc[:, f"p{plane}_s{strip}_qsum"] = qsum
-            frame.loc[:, f"p{plane}_s{strip}_qdif"] = qdif
-            frame.loc[:, f"p{plane}_s{strip}_qf_cal"] = qf_cal
-            frame.loc[:, f"p{plane}_s{strip}_qb_cal"] = qb_cal
-            frame.loc[:, f"p{plane}_s{strip}_qsum_cal"] = (qf_cal + qb_cal) / 2.0
-            frame.loc[:, f"p{plane}_s{strip}_qdif_cal"] = (qf_cal - qb_cal) / 2.0
-            frame.loc[:, f"p{plane}_s{strip}_tsum"] = tsum
-            frame.loc[:, f"p{plane}_s{strip}_tdif"] = tdif
+            prefix = f"p{plane}_s{strip}"
+            derived_columns[f"{prefix}_qf"] = qf
+            derived_columns[f"{prefix}_qb"] = qb
+            derived_columns[f"{prefix}_qsum"] = qsum
+            derived_columns[f"{prefix}_qdif"] = qdif
+            derived_columns[f"{prefix}_qf_cal"] = qf_cal
+            derived_columns[f"{prefix}_qb_cal"] = qb_cal
+            derived_columns[f"{prefix}_qsum_cal"] = (qf_cal + qb_cal) / 2.0
+            derived_columns[f"{prefix}_qdif_cal"] = (qf_cal - qb_cal) / 2.0
+            derived_columns[f"{prefix}_tsum"] = tsum
+            derived_columns[f"{prefix}_tdif"] = tdif
             time_active = (tf != 0.0) | (tb != 0.0)
-            frame.loc[:, f"p{plane}_s{strip}_tsum_cal"] = np.where(
+            derived_columns[f"{prefix}_tsum_cal"] = np.where(
                 time_active,
                 tsum + matrices["tsum"][plane - 1, strip - 1],
                 0.0,
             )
-            frame.loc[:, f"p{plane}_s{strip}_tdif_cal"] = np.where(
+            derived_columns[f"{prefix}_tdif_cal"] = np.where(
                 time_active,
                 tdif - matrices["tdif"][plane - 1, strip - 1],
                 0.0,
             )
+    base_frame = frame.drop(columns=list(derived_columns), errors="ignore")
+    return pd.concat(
+        [base_frame, pd.DataFrame(derived_columns, index=frame.index)], axis=1
+    )
 
 
-def _add_cross_plane_delta_tsum(frame: pd.DataFrame) -> list[str]:
+def _add_cross_plane_delta_tsum(
+    frame: pd.DataFrame,
+) -> tuple[pd.DataFrame, list[str]]:
     plane_time_columns: dict[int, np.ndarray] = {}
     for plane in range(1, 5):
         times = np.column_stack([
@@ -476,12 +531,18 @@ def _add_cross_plane_delta_tsum(frame: pd.DataFrame) -> list[str]:
         plane_time_columns[plane] = plane_times
 
     columns: list[str] = []
+    delta_columns: dict[str, np.ndarray] = {}
     for first_plane in range(1, 5):
         for second_plane in range(first_plane + 1, 5):
             name = f"delta_tsum_p{first_plane}_p{second_plane}"
-            frame.loc[:, name] = plane_time_columns[second_plane] - plane_time_columns[first_plane]
+            delta_columns[name] = (
+                plane_time_columns[second_plane] - plane_time_columns[first_plane]
+            )
             columns.append(name)
-    return columns
+    base_frame = frame.drop(columns=columns, errors="ignore")
+    return pd.concat(
+        [base_frame, pd.DataFrame(delta_columns, index=frame.index)], axis=1
+    ), columns
 
 
 def _data_time_metadata(frame: pd.DataFrame) -> dict[str, object]:
@@ -663,8 +724,8 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         update_status_progress(status_path, basename, execution_id, 0.20)
 
         filter_metrics = _apply_safety_filter(working_df, filter_config)
-        _build_and_calibrate_components(working_df, matrices)
-        delta_columns = _add_cross_plane_delta_tsum(working_df)
+        working_df = _build_and_calibrate_components(working_df, matrices)
+        working_df, delta_columns = _add_cross_plane_delta_tsum(working_df)
         update_status_progress(status_path, basename, execution_id, 0.45)
 
         if verbose:
@@ -736,10 +797,15 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         plot_seconds = time.perf_counter() - plot_start
         update_status_progress(status_path, basename, execution_id, 0.70)
 
-        temp_output = output_path.with_suffix(".parquet.tmp")
         write_start = time.perf_counter()
-        working_df.to_parquet(temp_output, engine="pyarrow", compression="zstd", index=False)
-        temp_output.replace(output_path)
+        atomic_write_parquet(
+            working_df, output_path, engine="pyarrow", compression="zstd", index=False
+        )
+        task3_input_path = _publish_for_task3(
+            output_path,
+            basename,
+            directories["coincidence_task2_output"],
+        )
         write_seconds = time.perf_counter() - write_start
         completed_path = directories["completed"] / processing_path.name
         _move(processing_path, completed_path)
@@ -766,6 +832,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
                 "input_rows": int(len(working_df)),
                 "input_columns": int(len(working_df.columns)),
                 "output_path": str(output_path),
+                "task3_fit_input_path": str(task3_input_path),
                 "output_rows": int(len(working_df)),
                 "output_columns": int(len(working_df.columns)),
                 "plot_count": len(saved_plots),

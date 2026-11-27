@@ -46,9 +46,16 @@ clean_token() {
 expand_path_token() {
   local token="$1"
   local expanded="$token"
-  if [[ "$expanded" == *'$'* ]]; then
-    expanded="$(eval "printf '%s' \"$expanded\"")"
-  fi
+  local variable value braced_reference plain_reference
+  # Expand only known cron environment variables. Never evaluate cron text as shell.
+  for variable in DATAFLOW_ROOT MASTER_STAGE_ROOT PYTHON_BIN HOME PATH SHELL; do
+    value="${!variable-}"
+    [[ -n "$value" ]] || continue
+    braced_reference="\${${variable}}"
+    plain_reference="\$${variable}"
+    expanded="${expanded//"$braced_reference"/$value}"
+    expanded="${expanded//"$plain_reference"/$value}"
+  done
   if [[ "$expanded" != /* && "$expanded" == */* ]]; then
     expanded="$REPO_ROOT/$expanded"
   fi
@@ -56,14 +63,24 @@ expand_path_token() {
 }
 
 declare -A scripts=()
-declare -A script_names=()
 
 while IFS= read -r line; do
   trimmed="${line#"${line%%[![:space:]]*}"}"
   [[ -z "$trimmed" || "$trimmed" == \#* ]] && continue
 
-  if [[ "$trimmed" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
-    eval "export $trimmed"
+  if [[ "$trimmed" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+    assignment_name="${BASH_REMATCH[1]}"
+    assignment_value="${BASH_REMATCH[2]}"
+    if [[ "${assignment_value:0:1}" == '"' && "${assignment_value: -1}" == '"' ]]; then
+      assignment_value="${assignment_value:1:${#assignment_value}-2}"
+    elif [[ "${assignment_value:0:1}" == "'" && "${assignment_value: -1}" == "'" ]]; then
+      assignment_value="${assignment_value:1:${#assignment_value}-2}"
+    fi
+    if [[ "$assignment_value" == *'$'* || "$assignment_value" == *'`'* ]]; then
+      echo "Skipping non-literal cron environment assignment: $assignment_name" >&2
+      continue
+    fi
+    export "$assignment_name=$assignment_value"
     continue
   fi
 
@@ -78,8 +95,9 @@ while IFS= read -r line; do
       continue
     fi
     expanded="$(expand_path_token "$token")"
+    [[ "$expanded" != *'$'* ]] || continue
+    [[ "$expanded" == /* ]] || continue
     scripts["$expanded"]=1
-    script_names["$(basename "$expanded")"]=1
   done
 done < "$CRON_FILE"
 
@@ -89,25 +107,15 @@ if (( ${#scripts[@]} == 0 )); then
 fi
 
 declare -A kill_list=()
-for script in "${!scripts[@]}"; do
-  [[ -z "$script" || "$script" == *'$'* ]] && continue
-  while IFS= read -r pid; do
-    [[ -z "$pid" || "$pid" == "$this_pid" ]] && continue
-    kill_list["$pid"]="$script"
-  done < <(pgrep -f -- "$script" || true)
-done
-
-for script_name in "${!script_names[@]}"; do
-  [[ -z "$script_name" ]] && continue
-  while IFS= read -r pid; do
-    [[ -z "$pid" || "$pid" == "$this_pid" ]] && continue
-    cmdline="$(ps -p "$pid" -o args= 2>/dev/null || true)"
-    [[ -z "$cmdline" ]] && continue
-    if [[ "$cmdline" == *"/$script_name"* || "$cmdline" == *" $script_name "* || "$cmdline" == *" $script_name" ]]; then
-      kill_list["$pid"]="${kill_list[$pid]:-$script_name}"
+while read -r pid cmdline; do
+  [[ -z "$pid" || "$pid" == "$this_pid" ]] && continue
+  for script in "${!scripts[@]}"; do
+    if [[ "$cmdline" == *"$script"* ]]; then
+      kill_list["$pid"]="$script"
+      break
     fi
-  done < <(pgrep -f -- "$script_name" || true)
-done
+  done
+done < <(ps -eo pid=,args=)
 
 if (( ${#kill_list[@]} == 0 )); then
   echo "No matching processes found for scripts in $CRON_FILE."

@@ -222,7 +222,7 @@ def main() -> None:
                 hist_zeta(simulation, observable, edges[observable])
             ).reshape(PATTERN_COUNT, NBINS + 2)
             all_scores[name][observable] = js_rows(data_hists[observable], accepted_hist)
-            data_exact = data_frame_values = data["frame"].loc[
+            data_exact = data["frame"].loc[
                 data["frame"]["tt_task0_acq"].eq(12), observable
             ].to_numpy(dtype=float)
             sim_exact = sim_frame.loc[exact, observable].to_numpy(dtype=float)

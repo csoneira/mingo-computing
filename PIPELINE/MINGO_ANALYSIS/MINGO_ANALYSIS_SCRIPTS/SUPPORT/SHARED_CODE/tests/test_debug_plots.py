@@ -61,7 +61,7 @@ class DebugHistogramTests(unittest.TestCase):
             repo_root
             / "PIPELINE" / "MINGO_ANALYSIS" / "MINGO_ANALYSIS_SCRIPTS"
             / "SUPPORT" / "CONFIG_FILES" / "STAGE_1" / "EVENT_DATA" / "STEP_1"
-            / "TASK_0" / "config_plots_task_0.yaml"
+            / "config_plots_task_default.yaml"
         )
         loaded = yaml.safe_load(catalog_path.read_text(encoding="utf-8"))
         self.assertEqual(set(loaded), {"-plot", "-not_plot"})

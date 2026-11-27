@@ -1403,7 +1403,6 @@ def _rebuild_weighted_step12_helper_columns(df: pd.DataFrame) -> dict[str, objec
         sim_vals = pd.to_numeric(df[sim_col], errors="coerce")
         if alias_col in df.columns:
             df[alias_col] = sim_vals
-            casted = pd.to_numeric(df[alias_col], errors="coerce")
             info["synced_eff_alias_columns"].append(alias_col)
             eff_source_cols.append(alias_col)
         else:

@@ -19,8 +19,6 @@ a coherent, traceable set of corrected datasets per station.
 # Standard Library
 import builtins
 from datetime import datetime
-import gc
-import math
 import os
 from pathlib import Path
 import random
@@ -29,7 +27,7 @@ import shutil
 import sys
 import time
 import warnings
-from typing import Dict, Iterable, Optional
+from typing import Iterable
 
 # Scientific Computing
 import numpy as np
@@ -41,12 +39,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d import Axes3D
 
 # Image Processing
 
 # Progress Bar
-from tqdm import tqdm
 
 import yaml
 
@@ -60,6 +56,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 REPO_ROOT = get_repo_root()
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.config_loader import update_config_with_parameters
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.debug_plots import plot_debug_histograms
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import set_station, start_timer
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_selection import (
@@ -76,7 +73,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.plot_utils import ensure_plot_state
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selection_config import load_selection_for_paths, station_is_selected
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_rate_plots import create_rate_vs_time_by_task_tt_with_histograms
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_csv import (
     delete_status_row,
     initialize_status_row,
@@ -97,6 +93,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
+    atomic_move_file,
     atomic_write_parquet,
     add_normalized_count_metadata,
     add_trigger_type_total_offender_threshold_metadata,
@@ -562,19 +559,17 @@ def process_file(source_path, dest_path):
     print("Source path:", source_path)
     print("Destination path:", dest_path)
 
-    if source_path == dest_path:
+    if Path(source_path) == Path(dest_path):
         return True
 
     if os.path.exists(dest_path):
-        print(f"File already exists at destination (removing...)")
-        os.remove(dest_path)
-        # return False
+        print("File already exists at destination (replacing atomically...)")
 
     print("**********************************************************************")
     print(f"Moving\n'{source_path}'\nto\n'{dest_path}'...")
     print("**********************************************************************")
 
-    safe_move(source_path, dest_path)
+    atomic_move_file(source_path, dest_path)
     now = time.time()
     os.utime(dest_path, (now, now))
     return True
@@ -938,9 +933,6 @@ def plot_task5_channel_combination_filter_by_tt(
         "same_strip": "same strip",
         "same_plane": "same plane",
         "any": "any",
-    }
-    observable_labels = {
-        observable: label for observable, label in TASK5_CHANNEL_COMBINATION_OBSERVABLES
     }
     payload = collect_task5_channel_combination_payload(df_input, tt_column)
     tt_counts = (
@@ -2452,8 +2444,6 @@ T_clip_max_ST = T_clip_max_ST
 Q_clip_min_ST = Q_clip_min_ST
 Q_clip_max_ST = Q_clip_max_ST
 
-self_trigger = bool(config.get("self_trigger", False))
-
 fast_mode = False
 debug_mode = False
 last_file_test = config["last_file_test"]
@@ -2676,20 +2666,6 @@ if datetime_series.empty:
 
 datetime_value = datetime_series.iloc[0]
 end_datetime_value = datetime_series.iloc[-1]
-
-if self_trigger:
-    print(self_trigger_df)
-    if "datetime" in self_trigger_df.columns:
-        datetime_series_st = pd.to_datetime(self_trigger_df["datetime"], errors="coerce").dropna()
-    else:
-        datetime_series_st = pd.Series(dtype="datetime64[ns]")
-    if datetime_series_st.empty:
-        print("Warning: Self-trigger dataframe has no valid datetime values; skipping self-trigger timestamp suffix.")
-    else:
-        datetime_value_st = datetime_series_st.iloc[0]
-        end_datetime_value_st = datetime_series_st.iloc[-1]
-        datetime_str_st = str(datetime_value_st)
-        save_filename_suffix_st = datetime_str_st.replace(' ', "_").replace(':', ".").replace('-', ".")
 
 start_time = datetime_value
 end_time = end_datetime_value
@@ -3055,7 +3031,7 @@ global_variables['z_p3'] =  z_positions[2]
 global_variables['z_p4'] =  z_positions[3]
 
 raw_data_len = len(working_df)
-if raw_data_len == 0 and not self_trigger:
+if raw_data_len == 0:
     print("No coincidence nor self-trigger events.")
     sys.exit(1)
 
@@ -3383,7 +3359,7 @@ if VERBOSE:
 print("----------\nSpecific metadata to be saved:")
 print(f"Filename base: {filename_base}")
 print(f"Execution timestamp: {execution_timestamp}")
-print(f"------------- Any other variable interesting -------------")
+print("------------- Any other variable interesting -------------")
 print("\n----------")
 print(
     f"[Z_TRACE] metadata_append filename_base={filename_base} "

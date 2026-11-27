@@ -78,7 +78,7 @@ def parse_boundary(value: Any, *, end_of_day_if_date_only: bool) -> pd.Timestamp
         raise ValueError(f"Invalid date boundary '{value}'.")
 
     if end_of_day_if_date_only and isinstance(value, str) and len(value.strip()) <= 10:
-        boundary = boundary + pd.Timedelta(days=1) - pd.Timedelta(microseconds=1)
+        boundary = boundary + pd.Timedelta(1, unit="D") - pd.Timedelta(1, unit="us")
     return boundary
 
 

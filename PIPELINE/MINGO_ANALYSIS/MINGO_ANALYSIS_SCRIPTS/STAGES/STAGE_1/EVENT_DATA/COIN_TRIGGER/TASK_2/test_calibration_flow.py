@@ -244,11 +244,11 @@ def test_tdif_cdf_diagnostic_renders_candidate_and_reference_curves(tmp_path: Pa
     assert output_path.stat().st_size > 0
 
 
-def test_top_hat_tdif_plot_is_enabled_without_changing_production_mask() -> None:
+def test_top_hat_tdif_diagnostic_stays_disabled_in_runtime_catalog() -> None:
     plot_config = yaml.safe_load(
         (CALIBRATION_CONFIG_PATH.parents[0] / "config_plots_task_2.yaml").read_text(encoding="utf-8")
     )
-    assert "tdif_cdf_top_hat_diagnostic_4x4" in plot_config["-plot"]
+    assert "tdif_cdf_top_hat_diagnostic_4x4" not in plot_config["-plot"]
     source = _source()
     assert 'tdif_cdf_config.get(' in source
     assert 'plane_combination", [1234, 124, 134]' in source

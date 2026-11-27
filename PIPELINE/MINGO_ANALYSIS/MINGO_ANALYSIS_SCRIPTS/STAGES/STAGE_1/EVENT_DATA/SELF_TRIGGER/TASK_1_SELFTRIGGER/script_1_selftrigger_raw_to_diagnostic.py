@@ -3,7 +3,9 @@
 
 The input is a Task-0 ``selftrigger_raw_*.parquet``. This starter task does not
 apply coincidence cleaning or otherwise alter event data. It writes a
-``selftrigger_cleaned_*.parquet`` for a future parallel self-trigger chain.
+``selftrigger_cleaned_*.parquet`` for self-trigger Task 2 calibration. The
+calibrated events are then handed to the shared coincidence Task 3→4→5 chain,
+where multi-plane combinations receive the usual reconstruction and fits.
 
 Usage mirrors the regular Task-1 script::
 
@@ -13,15 +15,14 @@ from __future__ import annotations
 
 import argparse
 import csv
+import filecmp
 from datetime import datetime
-import os
 from pathlib import Path
 import random
 import re
 import shutil
 import sys
 import time
-import warnings
 
 import matplotlib
 matplotlib.use("Agg")
@@ -34,6 +35,9 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[8]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
+    atomic_write_parquet,
+)
 REPO_ROOT = get_repo_root()
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -153,7 +157,7 @@ def _stage_inputs(
     reprocess_from_unprocessed: bool,
     station: int,
     selection_mode: str,
-) -> bool:
+) -> tuple[str | None, bool]:
     reprocessed_completed = False
     for key in ("unprocessed", "processing", "completed", "error", "output", "metadata", "plots"):
         directories[key].mkdir(parents=True, exist_ok=True)
@@ -162,14 +166,27 @@ def _stage_inputs(
         source = Path(explicit_input).expanduser().resolve()
         if not source.is_file() or not source.name.startswith(INPUT_PREFIX) or source.suffix.lower() != ".parquet":
             raise ValueError(f"Input must be an existing {INPUT_PREFIX}*.parquet: {source}")
-        allowed_roots = (directories["task0_output"].resolve(), directories["unprocessed"].resolve())
-        if not any(source == root or root in source.parents for root in allowed_roots):
+        allowed_parent_directories = {
+            directories["task0_output"].resolve(),
+            directories["unprocessed"].resolve(),
+        }
+        if source.parent not in allowed_parent_directories:
             raise ValueError(f"Input must come from Task 0 OUTPUT_FILES or this task's UNPROCESSED_DIRECTORY: {source}")
+        processing_copy = directories["processing"] / source.name
+        if processing_copy.exists():
+            raise FileExistsError(
+                f"Explicit input is already being processed: {processing_copy}"
+            )
         if source.parent == directories["task0_output"].resolve():
             target = directories["unprocessed"] / source.name
-            if not target.exists():
+            if target.exists():
+                if not filecmp.cmp(source, target, shallow=False):
+                    raise FileExistsError(
+                        f"Explicit input conflicts with a different staged file: {source} vs {target}"
+                    )
+            else:
                 _move(source, target)
-        return False
+        return source.name, False
 
     known = {
         path.name
@@ -212,7 +229,7 @@ def _stage_inputs(
             print(f"[FILE_SELECTION] source_state=COMPLETED input={selected.name}")
             _move(selected, directories["unprocessed"] / selected.name)
             reprocessed_completed = True
-    return reprocessed_completed
+    return None, reprocessed_completed
 
 
 def _plot_channel_qt_scatter(
@@ -361,7 +378,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         f"reprocess_from_completed={reprocess_from_completed}, reprocess_from_unprocessed={reprocess_from_unprocessed}, file_selection_mode={selection_mode}, "
         f"create_plots={bool(config.get('create_plots', True))}"
     )
-    reprocessed_completed = _stage_inputs(
+    explicit_name, reprocessed_completed = _stage_inputs(
         directories,
         explicit_input,
         reprocess_from_completed=reprocess_from_completed,
@@ -370,13 +387,30 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         selection_mode=selection_mode,
     )
     processing_candidates = list(directories["processing"].glob(f"{INPUT_PREFIX}*.parquet"))
-    candidates = processing_candidates or list(directories["unprocessed"].glob(f"{INPUT_PREFIX}*.parquet"))
-    source_state = "COMPLETED" if reprocessed_completed else ("PROCESSING" if processing_candidates else "UNPROCESSED")
+    unprocessed_candidates = list(directories["unprocessed"].glob(f"{INPUT_PREFIX}*.parquet"))
+    if explicit_name is not None:
+        selected_path = next(
+            (
+                path
+                for path in (*unprocessed_candidates, *processing_candidates)
+                if path.name == explicit_name
+            ),
+            None,
+        )
+        if selected_path is None:
+            raise FileNotFoundError(f"Explicit self-trigger input was not staged: {explicit_name}")
+        candidates = [selected_path]
+        source_state = "PROCESSING" if selected_path.parent == directories["processing"] else "UNPROCESSED"
+    else:
+        candidates = processing_candidates or unprocessed_candidates
+        source_state = "COMPLETED" if reprocessed_completed else (
+            "PROCESSING" if processing_candidates else "UNPROCESSED"
+        )
     if not candidates:
         print(f"No {INPUT_PREFIX}*.parquet inputs are ready for MINGO{station:02d}.")
         return 0
 
-    input_path = (
+    input_path = candidates[0] if explicit_name is not None else (
         random.choice(candidates)
         if selection_mode == "random"
         else Path(select_latest_candidate([path.name for path in candidates], station) or candidates[0].name)
@@ -395,6 +429,11 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         _move(processing_path, directories["completed"] / processing_path.name)
         print(f"Output already exists; archived duplicate input without replacement: {output_path}")
         return 0
+    replacing = (
+        bool(config.get("force_replacement", False))
+        or (reprocess_from_unprocessed and selection_mode != "qa" and source_state == "UNPROCESSED")
+        or source_state == "COMPLETED"
+    )
 
     execution_time = datetime.now()
     execution_id = execution_time.strftime("%Y-%m-%d_%H.%M.%S")
@@ -502,10 +541,10 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         plot_seconds = time.perf_counter() - plot_start
 
         update_status_progress(status_path, status_filename, execution_id, 0.60)
-        temp_output = output_path.with_suffix(".parquet.tmp")
         write_start = time.perf_counter()
-        working_df.to_parquet(temp_output, engine="pyarrow", compression="zstd", index=False)
-        os.replace(temp_output, output_path)
+        atomic_write_parquet(
+            working_df, output_path, engine="pyarrow", compression="zstd", index=False
+        )
         parquet_write_seconds = time.perf_counter() - write_start
 
         completed_path = directories["completed"] / processing_path.name
@@ -541,7 +580,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
                 "processing_mode": "selftrigger_passthrough",
                 **time_metadata,
             },
-            replace_existing_basename=False,
+            replace_existing_basename=replacing,
         )
         specific_metadata = {
             **common_metadata,
@@ -558,12 +597,12 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         save_metadata(
             directories["metadata"] / "task_1_metadata_specific.csv",
             specific_metadata,
-            replace_existing_basename=False,
+            replace_existing_basename=replacing,
         )
         save_metadata(
             directories["metadata"] / "task_1_metadata_rate_histogram.csv",
             {**common_metadata, **rate_metadata},
-            replace_existing_basename=False,
+            replace_existing_basename=replacing,
         )
         save_metadata(
             directories["metadata"] / "task_1_metadata_trigger_type.csv",
@@ -574,7 +613,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
                 param_hash=param_hash,
                 denominator_seconds=denominator_seconds,
             ),
-            replace_existing_basename=False,
+            replace_existing_basename=replacing,
         )
         metadata_seconds = time.perf_counter() - process_start - read_seconds - plot_seconds - parquet_write_seconds
         save_metadata(
@@ -587,7 +626,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
                 "metadata_write_seconds_before_profiling": round(max(0.0, metadata_seconds), 4),
                 "total_execution_seconds": round(elapsed_seconds, 4),
             },
-            replace_existing_basename=False,
+            replace_existing_basename=replacing,
         )
         update_status_progress(status_path, status_filename, execution_id, 1.0)
         print(f"Self-trigger Task 1 complete: {output_path} ({len(working_df)} rows, unchanged)")

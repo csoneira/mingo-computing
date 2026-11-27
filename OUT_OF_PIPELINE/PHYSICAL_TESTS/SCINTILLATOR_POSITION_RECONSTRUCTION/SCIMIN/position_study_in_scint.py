@@ -6,8 +6,6 @@ Created on Tue Oct 1 2024
 @author: csoneira
 """
 
-globals().clear()
-
 # -----------------------------------------------------------------------------
 # -----------------------------------------------------------------------------
 # Preamble --------------------------------------------------------------------
@@ -17,7 +15,6 @@ globals().clear()
 import struct
 import numpy as np
 import matplotlib.pyplot as plt
-import sys
 from scipy.optimize import curve_fit
 import pandas as pd
 
@@ -406,7 +403,7 @@ def plot_residual_xy_contour(real_positions, residuals):
     plt.ylabel('Y Coordinate')
     plt.gca().set_aspect('equal', adjustable='box')
 
-    plt.title('Residual $\sqrt{X^{2} + Y^{2}}$ (in mm) vs XY Plane')
+    plt.title(r'Residual $\sqrt{X^{2} + Y^{2}}$ (in mm) vs XY Plane')
     plt.show()
 
 

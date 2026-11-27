@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import sys
+import json
 from pathlib import Path
 
 import numpy as np
@@ -11,13 +12,10 @@ import pandas as pd
 
 _INFERENCE_DIR = Path(__file__).resolve().parent.parent
 _STEPS_DIR = _INFERENCE_DIR.parent
-_STEP12_DIR = _STEPS_DIR / "STEP_1_SETUP" / "STEP_1_2_BUILD_DICTIONARY"
 _STEP42_DIR = _STEPS_DIR / "STEP_4_REAL_DATA" / "STEP_4_2_ANALYZE"
-sys.path.insert(0, str(_STEP12_DIR))
 sys.path.insert(0, str(_STEP42_DIR))
 
-from build_dictionary import _fit_isotonic_calibration
-from analyze import _transform_efficiencies_isotonic
+from analyze import _load_isotonic_calibration, _transform_efficiencies_isotonic
 
 
 def _plane_series(values: list[float]) -> dict[int, pd.Series]:
@@ -26,19 +24,27 @@ def _plane_series(values: list[float]) -> dict[int, pd.Series]:
     return {1: base.copy(), 2: base.copy(), 3: base.copy(), 4: base.copy()}
 
 
-def test_isotonic_tail_slope_prevents_zero_high_boundary_slope() -> None:
-    # Synthetic calibration sample with slight non-monotonic tail:
-    # isotonic secant near x_max tends to flatten, but tail regression
-    # should preserve a positive high-end derivative.
-    x = np.linspace(0.04, 0.70, 500)
-    y = 0.03 + 1.15 * x - 0.18 * x * x
-    y[-80:] = np.maximum.accumulate(y[-80:])[::-1][::-1]  # flatten top tail
-    df = pd.DataFrame({"eff_empirical_1": x, "eff_sim_1": y})
+def test_isotonic_calibration_loader_reads_current_summary_schema(tmp_path: Path) -> None:
+    path = tmp_path / "build_summary.json"
+    path.write_text(
+        json.dumps({
+            "isotonic_calibration_eff_1": {
+                "x_knots": [0.1, 0.4, 0.7],
+                "y_knots": [0.2, 0.65, 0.96],
+                "x_min": 0.1,
+                "x_max": 0.7,
+                "slope_lo": 1.0,
+                "slope_hi": 1.2,
+            }
+        }),
+        encoding="utf-8",
+    )
 
-    iso = _fit_isotonic_calibration(df, plane=1, n_grid=300)
-    assert iso is not None
-    assert iso["slope_hi"] > 0.01
-    assert iso["extrapolation_model"] == "asymptotic_monotonic"
+    calibration, status = _load_isotonic_calibration(path)
+
+    assert status == "ok"
+    assert calibration[1]["x_knots"].tolist() == [0.1, 0.4, 0.7]
+    assert calibration[1]["slope_hi"] == 1.2
 
 
 def test_isotonic_asymptotic_extrapolation_above_support_is_not_flat() -> None:

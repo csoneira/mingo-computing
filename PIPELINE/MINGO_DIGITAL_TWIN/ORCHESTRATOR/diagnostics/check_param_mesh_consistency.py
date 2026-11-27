@@ -7,12 +7,11 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from typing import Optional
 
 _TWIN_BOOTSTRAP_ROOT = Path(__file__).resolve().parents[2]
 if str(_TWIN_BOOTSTRAP_ROOT) not in sys.path:
     sys.path.insert(0, str(_TWIN_BOOTSTRAP_ROOT))
-from ORCHESTRATOR.lib.paths import digital_twin_root, repository_root
+from ORCHESTRATOR.lib.paths import digital_twin_root
 ROOT_DIR = digital_twin_root()
 sys.path.append(str(ROOT_DIR))
 

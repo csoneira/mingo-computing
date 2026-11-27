@@ -58,7 +58,7 @@ if load_data:
       energies_GeV = df['energy'].values
       print('Reloading data...')
 else:
-      if pdg_more_than_100GeV:
+      if pdg_more_than_100GeV and not reyna_parametrization:
             print("PDG parametrization for > 100 GeV muons")
             
             # Generate random cos(theta) samples from cos^n(theta) distribution
@@ -75,7 +75,7 @@ else:
                   energies_GeV = np.random.uniform(E_min, E_max, N_muons)
             else:
                   # Define the energy spectrum function
-                  def energy_spectrum(E, cos_theta):
+                  def _pdg_energy_spectrum(E, cos_theta):
                         if E < 1:
                               # Make the spectrum nearly flat for E < 1 GeV
                               match_point = 0.14 * (1 / (1 + 1.1 * 1 * cos_theta / 115) + 0.054 / (1 + 1.1 * 1 * cos_theta / 850))
@@ -96,7 +96,7 @@ else:
                               r = np.random.uniform(0, 1)
                               
                               # Rejection sampling condition
-                              if r < energy_spectrum(E, cos_theta) / energy_spectrum(E_min, 1.0):
+                              if r < _pdg_energy_spectrum(E, cos_theta) / _pdg_energy_spectrum(E_min, 1.0):
                                     energies.append(E)
                                     cos_thetas.append(cos_theta)
                         
@@ -122,7 +122,7 @@ else:
                   energies_GeV = np.random.uniform(E_min, E_max, N_muons)
             else:
                   # Define the energy spectrum function using the Reyna (2006) parameterization
-                  def energy_spectrum(E, cos_theta):
+                  def _reyna_energy_spectrum(E, cos_theta):
                         if E < 1:
                               E = 1
                         
@@ -151,7 +151,7 @@ else:
                               r = np.random.uniform(0, 1)
 
                               # Rejection sampling condition using the new energy spectrum
-                              if r < energy_spectrum(E, cos_theta) / energy_spectrum(E_min, 1.0):
+                              if r < _reyna_energy_spectrum(E, cos_theta) / _reyna_energy_spectrum(E_min, 1.0):
                                     energies.append(E)
                                     cos_thetas.append(cos_theta)
 
@@ -263,7 +263,7 @@ if create_plots:
       # Labels and title
       ax.set_xlabel(f'Scattering Angle Standard Deviation ({unit})', fontsize=12)
       ax.set_ylabel('Counts', fontsize=12)
-      ax.set_title(f'Multiple Coulomb Scattering of Cosmic Muons (angle)', fontsize=14)
+      ax.set_title('Multiple Coulomb Scattering of Cosmic Muons (angle)', fontsize=14)
       # ax.set_xscale('log')
       # ax.set_yscale('log')
       ax.grid(True, alpha=0.3)
@@ -666,15 +666,15 @@ fig, axes = plt.subplots(1, 2, figsize=(7, 3), sharey=True)
 
 # Plot first histogram
 h1 = axes[0].hist2d(energy_events_all_2, angle_events_all_2, bins=500, density=True, cmap='turbo')
-axes[0].set_xlabel('$\mu$ energy (GeV)')
-axes[0].set_ylabel('$\mu$ angle (º)')
+axes[0].set_xlabel(r'$\mu$ energy (GeV)')
+axes[0].set_ylabel(r'$\mu$ angle (º)')
 axes[0].grid(True, alpha=0.3)
 axes[0].set_xlim(min(energy_events_all_1), e_right_lim)
 axes[0].set_ylim(0, max([max(angle_events_all_1), 90]))
 
 # Plot second histogram
 h2 = axes[1].hist2d(energy_events_all_1, angle_events_all_1, bins=500, density=True, cmap='turbo')
-axes[1].set_xlabel('$\mu$ energy (GeV)')
+axes[1].set_xlabel(r'$\mu$ energy (GeV)')
 axes[1].grid(True, alpha=0.3)
 axes[1].set_xlim(min(energy_events_all_2), e_right_lim)
 axes[1].set_ylim(0, max([max(angle_events_all_2), 90]))
@@ -714,7 +714,7 @@ fig, axes = plt.subplots(2, 1, figsize=(7, 3), sharex=True)  # Transposed layout
 
 # Plot first histogram
 h1 = axes[0].hist2d(angle_events_all_2, energy_events_all_2, bins=500, density=True, cmap='turbo')
-axes[0].set_ylabel('$\mu$ energy (GeV)')
+axes[0].set_ylabel(r'$\mu$ energy (GeV)')
 
 axes[0].grid(True, alpha=0.3)
 axes[0].set_ylim(min(energy_events_all_1), e_right_lim)
@@ -722,8 +722,8 @@ axes[0].set_xlim(0, max([max(angle_events_all_1), 90]))
 
 # Plot second histogram
 h2 = axes[1].hist2d(angle_events_all_1, energy_events_all_1, bins=500, density=True, cmap='turbo')
-axes[1].set_ylabel('$\mu$ energy (GeV)')
-axes[1].set_xlabel('$\mu$ angle (º)')
+axes[1].set_ylabel(r'$\mu$ energy (GeV)')
+axes[1].set_xlabel(r'$\mu$ angle (º)')
 axes[1].grid(True, alpha=0.3)
 axes[1].set_ylim(min(energy_events_all_2), e_right_lim)
 axes[1].set_xlim(0, max([max(angle_events_all_2), 90]))

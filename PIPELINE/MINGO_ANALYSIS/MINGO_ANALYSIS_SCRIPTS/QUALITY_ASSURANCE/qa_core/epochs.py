@@ -11,7 +11,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_sel
 
 from .common import normalize_station_name
 
-_END_OF_DAY = pd.Timedelta(days=1) - pd.Timedelta(microseconds=1)
+_END_OF_DAY = pd.Timedelta(1, unit="D") - pd.Timedelta(1, unit="us")
 _COLUMN_RENAME_MAP = {
     "station": "station_number",
     "conf": "conf_number",

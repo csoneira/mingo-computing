@@ -152,11 +152,31 @@ declare -a date_ranges_start_epochs=()
 declare -a date_ranges_end_epochs=()
 declare -a date_ranges_display_pairs=()
 
+apply_encoded_values() {
+  local output="$1"
+  shift
+  local key encoded allowed found decoded
+  while IFS='=' read -r key encoded; do
+    [[ -n "$key" ]] || continue
+    found=false
+    for allowed in "$@"; do
+      if [[ "$key" == "$allowed" ]]; then
+        found=true
+        break
+      fi
+    done
+    [[ "$found" == true ]] || continue
+    [[ "$encoded" =~ ^[A-Za-z0-9+/]*={0,2}$ ]] || return 1
+    decoded="$(printf '%s' "$encoded" | base64 --decode)" || return 1
+    printf -v "$key" '%s' "$decoded"
+  done <<< "$output"
+}
+
 load_new_files_date_ranges() {
   local result
   if ! result=$(python3 - "$NEW_FILES_CONFIG_FILE" "$station" <<'PY'
 import sys
-import shlex
+import base64
 from pathlib import Path
 import os
 
@@ -185,14 +205,18 @@ try:
 except Exception:
     pass
 
-print(f"NEW_FILES_DATE_RANGES_EPOCHS={shlex.quote(epochs)}")
-print(f"NEW_FILES_DATE_RANGES_LABELS={shlex.quote(labels)}")
+print(f"NEW_FILES_DATE_RANGES_EPOCHS={base64.b64encode(epochs.encode()).decode('ascii')}")
+print(f"NEW_FILES_DATE_RANGES_LABELS={base64.b64encode(labels.encode()).decode('ascii')}")
 PY
   ); then
     return 0
   fi
 
-  eval "$result"
+  if ! apply_encoded_values "$result" NEW_FILES_DATE_RANGES_EPOCHS NEW_FILES_DATE_RANGES_LABELS; then
+    echo "Could not decode date-range settings; leaving the filter disabled." >&2
+    NEW_FILES_DATE_RANGES_EPOCHS=""
+    NEW_FILES_DATE_RANGES_LABELS=""
+  fi
   local serialized="${NEW_FILES_DATE_RANGES_EPOCHS:-}"
   local labels="${NEW_FILES_DATE_RANGES_LABELS:-}"
   date_ranges_start_epochs=()

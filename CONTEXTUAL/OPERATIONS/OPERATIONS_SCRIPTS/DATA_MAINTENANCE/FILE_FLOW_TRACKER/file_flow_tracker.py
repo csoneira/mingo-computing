@@ -375,7 +375,6 @@ def classify(
     *,
     station_pipeline_busy: bool = False,
 ) -> tuple[str, str, int]:
-    queues = queue_states(obs)
     highest = max(
         [artifact.task for artifact in obs.artifacts if artifact.task is not None] + [-1]
     )

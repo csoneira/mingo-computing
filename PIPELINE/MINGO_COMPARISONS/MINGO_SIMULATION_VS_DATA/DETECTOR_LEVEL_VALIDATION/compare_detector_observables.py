@@ -247,7 +247,6 @@ def plot_gate_trigger(
                              constrained_layout=True, sharex="row", sharey="row")
     for ri, quantity in enumerate(PLANE_QUANTITIES):
         edges, label = VARIABLES[quantity]
-        centers = 0.5 * (edges[:-1] + edges[1:])
         for ci, plane in enumerate(map(int, trigger)):
             ax = axes[ri, ci]
             subset = histograms.loc[histograms["gate"].eq(gate)

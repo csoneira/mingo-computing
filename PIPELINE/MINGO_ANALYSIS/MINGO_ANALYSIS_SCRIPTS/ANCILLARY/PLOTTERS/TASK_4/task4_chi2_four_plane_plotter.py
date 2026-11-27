@@ -11,14 +11,13 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.backends.backend_pdf import PdfPages
-from matplotlib.colors import LogNorm
 from scipy.stats import chi2 as chi2_dist
 
 
@@ -716,23 +715,12 @@ def _plot_station_page(
 
     y_edges = np.linspace(hist_min, hist_max, n_bins + 1)
     masked = np.ma.masked_where(~np.isfinite(plot_matrix) | (plot_matrix <= 0), plot_matrix)
-    positive_values = plot_matrix[np.isfinite(plot_matrix) & (plot_matrix > 0)]
-    norm = None
-    if positive_values.size:
-        vmin = float(np.nanmin(positive_values))
-        vmax = float(np.nanmax(positive_values))
-        # if np.isfinite(vmin) and np.isfinite(vmax) and vmax > 0:
-        #     if vmax <= vmin:
-        #         vmin = max(vmax * 0.5, 1e-12)
-        #     norm = LogNorm(vmin=max(vmin, 1e-12), vmax=vmax)
-
     ax_hist.set_facecolor(plt.get_cmap("viridis")(0.0))
     mesh = ax_hist.pcolormesh(
         x_edges,
         y_edges,
         masked,
         cmap="viridis",
-        norm=norm,
         shading="auto",
     )
     colorbar = fig.colorbar(mesh, ax=ax_hist, pad=0.01)

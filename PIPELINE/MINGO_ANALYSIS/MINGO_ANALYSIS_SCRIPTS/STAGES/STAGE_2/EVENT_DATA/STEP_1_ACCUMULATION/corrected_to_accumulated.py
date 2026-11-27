@@ -29,12 +29,7 @@ _SCRIPTS_ROOT = next(parent for parent in CURRENT_PATH.parents if parent.name ==
 _REPO_IMPORT_ROOT = _SCRIPTS_ROOT.parents[2]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
-REPO_ROOT = get_repo_root()
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.config_loader import update_config_with_parameters
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import set_station, start_timer
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import set_station
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_selection import select_latest_candidate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.event_output_schema import (
     canonicalize_output_dataframe,
@@ -46,6 +41,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
     get_repo_root,
     resolve_home_path_from_config,
 )
+REPO_ROOT = get_repo_root()
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.plot_utils import (
     pdf_save_rasterized_page,
     runtime_plot_directory_name,
@@ -61,64 +59,33 @@ import warnings
 # ----------------------------- Standard Library -----------------------------
 import os
 import re
-import sys
-import math
 import random
 import shutil
-import builtins
+import tempfile
 import time
 import csv
-import gc
 from datetime import datetime, timedelta
-from pathlib import Path
 from collections import defaultdict
-from typing import List, Tuple, Dict, Optional, Union
+from typing import List, Tuple, Dict, Optional, Iterable
 
 VERBOSE = bool(os.environ.get("DATAFLOW_VERBOSE")) or sys.stdout.isatty()
 
 # ---------------------------- Third-party Libraries --------------------------
 import numpy as np
 import pandas as pd
-import matplotlib as mpl
+import yaml
 import matplotlib.pyplot as plt
 from matplotlib import colormaps
 from matplotlib.backends.backend_pdf import PdfPages
-from mpl_toolkits.mplot3d import Axes3D
 
 from PIL import Image
-from tqdm import tqdm
 
 from scipy.stats import poisson
 from scipy.optimize import minimize, curve_fit, nnls
 from scipy.special import gamma
 from scipy.ndimage import gaussian_filter1d
-from scipy.interpolate import interp1d, CubicSpline, RegularGridInterpolator
-from scipy.sparse import load_npz, csc_matrix
+from scipy.interpolate import CubicSpline
 import pyarrow as pa
-import pyarrow.parquet as pq
-
-
-
-# TO CONFIG FILE --------------------------------------------------------------
-
-import os
-import yaml
-
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import set_station, start_timer
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_selection import select_latest_candidate
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.plot_utils import pdf_save_rasterized_page
-
-start_timer(__file__)
-config_file_path = (
-    get_master_config_root()
-    / "STAGE_1"
-    / "EVENT_DATA"
-    / "STEP_2"
-    / "config_step_2.yaml"
-)
-with config_file_path.open("r", encoding="utf-8") as config_file:
-    config = yaml.safe_load(config_file)
-home_path = str(resolve_home_path_from_config(config))
 
 
 def save_metadata(metadata_path: str, row: Dict[str, object]) -> Path:
@@ -368,39 +335,32 @@ def build_live_seconds_frame(
     )
     return live_seconds
 
-# Image Processing
-from PIL import Image
-
-# Progress Bar
-from tqdm import tqdm
-
 # Warning Filters
 warnings.filterwarnings("ignore", message=".*Data has no positive values, and therefore cannot be log-scaled.*")
 
-import yaml
-
-start_timer(__file__)
 config_file_path = (
     get_master_config_root()
-    / "STAGE_1"
+    / "STAGE_2"
     / "EVENT_DATA"
-    / "STEP_2"
-    / "config_step_2.yaml"
-)
-parameter_config_file_path = (
-    get_master_config_root()
-    / "STAGE_1"
-    / "EVENT_DATA"
-    / "STEP_1"
-    / "config_parameters.csv"
+    / "STEP_1_ACCUMULATION"
+    / "config_step_1_accumulation.yaml"
 )
 print(f"Using config file: {config_file_path}")
 with config_file_path.open("r", encoding="utf-8") as config_file:
-    config = yaml.safe_load(config_file)
-try:
-    config = update_config_with_parameters(config, str(parameter_config_file_path), station)
-except NameError:
-    pass
+    config = yaml.safe_load(config_file) or {}
+
+if config.get("run_jupyter_notebook", False):
+    station = "2"
+else:
+    if len(sys.argv) < 2:
+        print("Error: No station provided.")
+        print("Usage: python3 script.py <station>")
+        sys.exit(1)
+    station = sys.argv[1]
+
+print(f"Station: {station}")
+set_station(station)
+
 home_path = str(resolve_home_path_from_config(config))
 
 # General Settings
@@ -473,7 +433,6 @@ print("----------------------------------------------------------------------")
 
 
 # Load calibration
-home_path = str(resolve_home_path_from_config(config))
 tot_to_charge_cal_path = (
     get_repo_root()
     / "PIPELINE" / "MINGO_ANALYSIS"
@@ -512,21 +471,6 @@ def interpolate_fast_charge(width):
 # Stuff that could change between mingos --------------------------------------
 # -----------------------------------------------------------------------------
 
-
-if run_jupyter_notebook:
-    station = "2"
-else:
-    # Check if the script has an argument
-    if len(sys.argv) < 2:
-        print("Error: No station provided.")
-        print("Usage: python3 script.py <station>")
-        sys.exit(1)
-
-    # Get the station argument
-    station = sys.argv[1]
-
-print(f"Station: {station}")
-set_station(station)
 
 if len(sys.argv) == 3:
     user_file_path = sys.argv[2]
@@ -691,8 +635,8 @@ print(
 
 
 # Move files from STAGE_0_TO_1 to STAGE_0_TO_1_TO_LIST/STAGE_0_TO_1_TO_LIST_FILES/UNPROCESSED,
-# ensuring that only files not already in UNPROCESSED, PROCESSING,
-# or COMPLETED are moved:
+# ensuring that files already queued, completed, or quarantined are not
+# staged again implicitly.
 
 list_events_directory = base_directories["list_events_directory"]
 unprocessed_directory = base_directories["unprocessed_directory"]
@@ -740,14 +684,17 @@ def load_processed_archive_files(metadata_path):
 list_event_files = list_regular_files(list_events_directory, suffix=".parquet")
 unprocessed_files = list_regular_files(unprocessed_directory, suffix=".parquet")
 processing_files = list_regular_files(processing_directory, suffix=".parquet")
+error_files = list_regular_files(error_directory, suffix=".parquet")
 completed_files = list_regular_files(completed_directory, suffix=".parquet")
 processed_archive_files = load_processed_archive_files(csv_specific_metadata_path)
 
-existing_files = unprocessed_files | processing_files | completed_files
+existing_files = unprocessed_files | processing_files | error_files | completed_files
 duplicates_in_list = list_event_files & existing_files
 
 if duplicates_in_list:
-    print(f"Detected {len(duplicates_in_list)} duplicate files already queued or completed.")
+    print(
+        f"Detected {len(duplicates_in_list)} files already queued, completed, or quarantined."
+    )
     print("Leaving duplicate source files untouched in the persistent PARQUET_LAKE archive.")
 
 already_processed_in_lake = list_event_files & processed_archive_files
@@ -764,27 +711,40 @@ files_to_copy = list_event_files - existing_files - processed_archive_files
 
 print(f"Copying {len(files_to_copy)} archived files to UNPROCESSED directory...")
 
-for file_name in files_to_copy:
+for file_name in sorted(files_to_copy):
     src_path = os.path.join(list_events_directory, file_name)
     dest_path = os.path.join(unprocessed_directory, file_name)
-    temp_dest_path = f"{dest_path}.copying.{os.getpid()}"
+    temp_fd, temp_dest_path = tempfile.mkstemp(
+        prefix=f".{file_name}.", suffix=".copying", dir=unprocessed_directory
+    )
+    os.close(temp_fd)
     try:
-        # Skip if the file has been processed in the meantime
-        if (
-            os.path.basename(file_name) in existing_files
-            or os.path.basename(file_name) in processed_archive_files
-        ):
-            print(f"Skipping {file_name}: now present in another queue.")
+        queued_elsewhere = any(
+            os.path.exists(os.path.join(directory, file_name))
+            for directory in (
+                unprocessed_directory,
+                processing_directory,
+                error_directory,
+                completed_directory,
+            )
+        )
+        if queued_elsewhere:
+            print(f"Skipping {file_name}: it was queued by another run.")
             continue
         shutil.copy2(src_path, temp_dest_path)
-        os.replace(temp_dest_path, dest_path)
+        # A hard link publishes the finished copy atomically and fails rather
+        # than overwriting a file staged by another accumulation run.
+        os.link(temp_dest_path, dest_path)
         print(f"Copied {file_name} to UNPROCESSED; archive source preserved.")
+    except FileExistsError:
+        print(f"Skipping {file_name}: another run already staged it.")
     except Exception as e:
+        print(f"Failed to copy {file_name}: {e}")
+    finally:
         try:
             os.remove(temp_dest_path)
         except FileNotFoundError:
             pass
-        print(f"Failed to copy {file_name}: {e}")
 
 
 # -----------------------------------------------------------------------------
@@ -931,12 +891,6 @@ now = time.time()
 os.utime(processing_file_path, (now, now))
 
 
-
-import glob
-import pandas as pd
-import random
-import os
-import sys
 
 KEY = "df"
 
@@ -1687,10 +1641,6 @@ if side_calculations:
         
         fit_params_list = []
         
-        # Define convex power-law model
-        def power_law(theta, a, n, eps0):
-            return a * theta**n + eps0
-
         # ──────────────────────────────────────────────────────────────────
         # Model
         # ──────────────────────────────────────────────────────────────────
@@ -2249,7 +2199,7 @@ if side_calculations:
         ax4.legend(loc='upper right')
 
         plt.tight_layout()
-        figure_name = f"residual_noise_measured_TTs"
+        figure_name = "residual_noise_measured_TTs"
         if save_plots:
             name_of_file = figure_name
             final_filename = f'{fig_idx}_{name_of_file}.png'
@@ -2365,7 +2315,7 @@ if side_calculations:
         ax4.legend(loc='upper right')
 
         plt.tight_layout()
-        figure_name = f"residual_noise_inferred_TTs"
+        figure_name = "residual_noise_inferred_TTs"
         if save_plots:
             name_of_file = figure_name
             final_filename = f'{fig_idx}_{name_of_file}.png'
@@ -2431,7 +2381,7 @@ if side_calculations:
         ax4.legend(loc='upper right')
 
         plt.tight_layout()
-        figure_name = f"residual_noise_all_TTs"
+        figure_name = "residual_noise_all_TTs"
         if save_plots:
             name_of_file = figure_name
             final_filename = f'{fig_idx}_{name_of_file}.png'
@@ -2521,7 +2471,7 @@ if side_calculations:
 
             # Function to plot 2D efficiency or noise maps
             def plot_2d_map(data, title, vmin=0, vmax=100, cmap='viridis'):
-                global fig_idx, plot_list
+                global fig_idx
                 fig, ax = plt.subplots(figsize=(8, 6))
                 im = ax.imshow(data.T, origin='lower', aspect='auto',
                             extent=[bins_theta[0], bins_theta[-1], bins_phi[0], bins_phi[-1]],
@@ -4795,7 +4745,34 @@ if side_calculations:
 
         # Topology --------------------------------------------------------------------
 
-        df["topology"] = df[[f"cluster_size_{i}" for i in range(1, 5)]].astype(str).agg("".join, axis=1)
+        cluster_columns = [f"cluster_size_{plane}" for plane in range(1, 5)]
+        charge_columns = [f"Q_{plane}" for plane in range(1, 5)]
+
+        def numeric_plane_matrix(columns):
+            return np.column_stack(
+                [
+                    pd.to_numeric(df[column], errors="coerce").to_numpy(dtype=float)
+                    for column in columns
+                ]
+            )
+
+        cluster_size_values = numeric_plane_matrix(cluster_columns)
+        row_dtype = df.iloc[0].dtype if not df.empty else object
+        if pd.api.types.is_numeric_dtype(row_dtype):
+            # DataFrame.apply(axis=1) promotes numeric rows to a common dtype;
+            # match its string labels without constructing a Series per event.
+            cluster_size_labels = cluster_size_values.astype(row_dtype).astype(str)
+        else:
+            cluster_size_labels = df[cluster_columns].astype(str).to_numpy(dtype=str)
+        charge_values = numeric_plane_matrix(charge_columns)
+
+        def join_plane_labels(labels: np.ndarray) -> np.ndarray:
+            return np.char.add(
+                np.char.add(labels[:, 0], labels[:, 1]),
+                np.char.add(labels[:, 2], labels[:, 3]),
+            )
+
+        df["topology"] = join_plane_labels(cluster_size_labels)
 
         topology_counts = df["topology"].value_counts(normalize=True)
         topology_filtered = topology_counts[topology_counts >= 0.001]  # keep ≥ 0.1%
@@ -4831,18 +4808,11 @@ if side_calculations:
         k = 0  # color index
         for i_min in i_vals:
             for j_max in j_vals:
-                # Define topology_i_j as a 4-digit string based on charge cuts
-                def compute_topology(row):
-                    topology_digits = []
-                    for m in range(1, 5):
-                        q = row[f"Q_{m}"]
-                        s = row[f"cluster_size_{m}"]
-                        digit = str(s) if i_min <= q <= j_max else "0"
-                        topology_digits.append(digit)
-                    return "".join(topology_digits)
-
                 col_name = f"topology_{i_min}_{j_max}"
-                df[col_name] = df.apply(compute_topology, axis=1)
+                in_charge_window = (charge_values >= i_min) & (charge_values <= j_max)
+                df[col_name] = join_plane_labels(
+                    np.where(in_charge_window, cluster_size_labels, "0")
+                )
 
                 # Get normalized histogram
                 topo_counts = df[col_name].value_counts(normalize=True)
@@ -4899,7 +4869,9 @@ if side_calculations:
 
         # Binary topology --------------------------------------------------------------------------------
 
-        df["binary_topology"] = (df[[f"cluster_size_{i}" for i in range(1, 5)]] > 0).astype(int).astype(str).agg("".join, axis=1)
+        df["binary_topology"] = join_plane_labels(
+            np.where(cluster_size_values > 0, "1", "0")
+        )
 
         topology_counts = df["binary_topology"].value_counts(normalize=True)
         topology_filtered = topology_counts[topology_counts >= 0.00000001]  # keep ≥ 0.1%
@@ -4935,15 +4907,11 @@ if side_calculations:
         k = 0  # color index
         for i_min in i_vals:
             for j_max in j_vals:
-                # Define binary_topology_i_j: '1' if Q in range and cluster_size > 0, else '0'
-                def compute_binary_topology(row):
-                    return "".join(
-                        ['1' if (i_min <= row[f"Q_{m}"] <= j_max and row[f"cluster_size_{m}"] > 0) else '0'
-                        for m in range(1, 5)]
-                    )
-
                 col_name = f"binary_topology_{i_min}_{j_max}"
-                df[col_name] = df.apply(compute_binary_topology, axis=1)
+                in_charge_window = (charge_values >= i_min) & (charge_values <= j_max)
+                df[col_name] = join_plane_labels(
+                    np.where(in_charge_window & (cluster_size_values > 0), "1", "0")
+                )
 
                 # Get normalized histogram
                 topo_counts = df[col_name].value_counts(normalize=False)

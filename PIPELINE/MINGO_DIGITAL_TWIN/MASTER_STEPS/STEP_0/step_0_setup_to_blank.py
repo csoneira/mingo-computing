@@ -42,9 +42,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selectio
     effective_date_ranges_for_station,
     load_master_selection,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_provenance import (
-    execution_provenance,
-)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_provenance import execution_provenance
 
 
 def _max_existing_step1_id(intersteps_dir: Path) -> int:
@@ -628,8 +626,6 @@ def _append_param_row(
 
     if geometry_rows.empty:
         raise ValueError("No geometry/trigger rows found in station configs; cannot build param mesh.")
-
-    z_positions = geometry_rows[["P1", "P2", "P3", "P4"]].drop_duplicates().reset_index(drop=True)
 
     for col in ("z_p1", "z_p2", "z_p3", "z_p4"):
         if col not in mesh.columns:

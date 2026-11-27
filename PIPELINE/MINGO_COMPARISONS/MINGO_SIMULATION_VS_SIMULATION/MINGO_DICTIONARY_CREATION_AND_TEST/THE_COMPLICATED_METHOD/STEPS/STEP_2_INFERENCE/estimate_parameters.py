@@ -729,7 +729,7 @@ def _shared_efficiency_vector_groups(
                         "bin_idx": int(bin_idx),
                         "eff_col": str(eff_dict),
                         "unc_col": (
-                            str(spec[f"unc_dict"])
+                            str(spec["unc_dict"])
                             if spec.get("unc_dict") and spec.get("unc_data")
                             else None
                         ),

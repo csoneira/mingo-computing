@@ -6,14 +6,12 @@ from __future__ import annotations
 
 import argparse
 import gc
-import json
 import sys
 from pathlib import Path
 from typing import Iterable
 
 import numpy as np
 import pandas as pd
-import yaml
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -22,7 +20,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 _TWIN_BOOTSTRAP_ROOT = Path(__file__).resolve().parents[2]
 if str(_TWIN_BOOTSTRAP_ROOT) not in sys.path:
     sys.path.insert(0, str(_TWIN_BOOTSTRAP_ROOT))
-from ORCHESTRATOR.lib.paths import digital_twin_root, repository_root
+from ORCHESTRATOR.lib.paths import digital_twin_root
 ROOT_DIR = digital_twin_root()
 sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
@@ -34,17 +32,13 @@ from STEP_SHARED.sim_utils import (
     find_sim_run_dir,
     load_step_configs,
     iter_input_frames,
-    latest_sim_run,
-    random_sim_run,
     load_with_metadata,
     now_iso,
     build_sim_run_name,
     register_sim_run,
     resolve_param_mesh,
-    resolve_sim_run,
     reset_dir,
     save_with_metadata,
-    select_param_row,
     extract_param_set,
     extract_param_row_id,
     write_chunked_output,
@@ -318,12 +312,6 @@ def main() -> None:
 
     input_sim_run_mode = input_sim_run
 
-    def normalize_stem(path: Path) -> str:
-        name = path.name
-        if name.endswith(".chunks.json"):
-            name = name[: -len(".chunks.json")]
-        stem = Path(name).stem
-        return stem.replace(".chunks", "")
 
     if "**" in input_glob:
         candidates = sorted(input_dir.rglob(input_glob.replace("**/", "")))
@@ -346,7 +334,6 @@ def main() -> None:
 
     input_iter = None
     upstream_meta = None
-    chunked_input = False
     input_path = None
     param_row = None
     param_mesh_path = None
@@ -374,7 +361,7 @@ def main() -> None:
         efficiencies = efficiency_vectors[eff_idx]
 
     for candidate in candidates:
-        candidate_iter, candidate_meta, candidate_chunked = iter_input_frames(candidate, chunk_rows)
+        candidate_iter, candidate_meta, _ = iter_input_frames(candidate, chunk_rows)
         candidate_param_set_id, candidate_param_date = extract_param_set(candidate_meta)
         candidate_param_row_id = extract_param_row_id(candidate_meta)
         candidate_step_1_id = candidate_meta.get("step_1_id")
@@ -440,7 +427,6 @@ def main() -> None:
         input_path = candidate
         input_iter = candidate_iter
         upstream_meta = candidate_meta
-        chunked_input = candidate_chunked
         param_set_id = candidate_param_set_id
         param_date = candidate_param_date
         param_row_id = candidate_param_row_id

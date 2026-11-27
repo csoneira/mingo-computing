@@ -16,6 +16,7 @@ import math
 import os
 import re
 from pathlib import Path
+import shutil
 import stat
 import tempfile
 from typing import Callable, Dict, Iterable, List, Mapping, Sequence, Tuple, TypeVar
@@ -52,6 +53,42 @@ def atomic_write_parquet(frame, destination, **kwargs):
     try:
         frame.to_parquet(temporary, **kwargs)
         os.replace(temporary, destination)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return destination
+
+
+def atomic_move_file(source, destination):
+    """Move a file into place without deleting a valid destination prematurely.
+
+    Same-filesystem moves use ``os.replace``. Cross-filesystem moves are copied
+    to a temporary file next to the destination, then atomically installed;
+    the source is removed only after the replacement is complete.
+    """
+    source = Path(source)
+    destination = Path(destination)
+    if source == destination:
+        return destination
+    if not source.is_file():
+        raise FileNotFoundError(f"Move source is not a regular file: {source}")
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if source.stat().st_dev == destination.parent.stat().st_dev:
+        os.replace(source, destination)
+        return destination
+
+    handle = tempfile.NamedTemporaryFile(
+        prefix=f".{destination.name}.", suffix=".moving", dir=destination.parent, delete=False
+    )
+    temporary = Path(handle.name)
+    handle.close()
+    try:
+        shutil.copy2(source, temporary)
+        with temporary.open("rb") as copied:
+            os.fsync(copied.fileno())
+        os.replace(temporary, destination)
+        source.unlink()
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
@@ -1210,10 +1247,31 @@ def step1_raw_line_contains_malformed_numbers(line: str) -> bool:
 
 def step1_raw_values_have_valid_date(values: Sequence[object]) -> bool:
     try:
-        year, month, day = int(values[0]), int(values[1]), int(values[2])
-        return year in VALID_YEARS and 1 <= month <= 12 and 1 <= day <= 31
-    except (IndexError, TypeError, ValueError):
+        date_parts = [float(values[index]) for index in range(3)]
+        if not all(math.isfinite(value) and value.is_integer() for value in date_parts):
+            return False
+        year, month, day = map(int, date_parts)
+        datetime(year, month, day)
+        return year in VALID_YEARS
+    except (IndexError, TypeError, ValueError, OverflowError):
         return False
+
+
+def step1_raw_values_have_valid_timestamp(values: Sequence[object]) -> bool:
+    """Check the six calendar/time fields before numpy casts can wrap them."""
+    if len(values) < 6:
+        return False
+    try:
+        components = [float(values[index]) for index in range(6)]
+        if not all(math.isfinite(value) and value.is_integer() for value in components):
+            return False
+        year, month, day, hour, minute, second = map(int, components)
+        if year not in VALID_YEARS:
+            return False
+        datetime(year, month, day, hour, minute, second)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return True
 
 
 def _normalize_step1_raw_line_for_numpy(line: str) -> str:
@@ -1233,14 +1291,14 @@ def _parse_step1_raw_line_fast(line: str, expected_columns: int) -> np.ndarray |
         values = np.fromstring(stripped, sep=" ", dtype=np.float64)
     except ValueError:
         values = None
-    if values is not None and values.size == expected_columns and step1_raw_values_have_valid_date(values[:3]):
+    if values is not None and values.size == expected_columns and step1_raw_values_have_valid_timestamp(values[:6]):
         return values
     normalized = _normalize_step1_raw_line_for_numpy(stripped)
     try:
         values = np.fromstring(normalized, sep=" ", dtype=np.float64)
     except ValueError:
         return None
-    if values.size == expected_columns and step1_raw_values_have_valid_date(values[:3]):
+    if values.size == expected_columns and step1_raw_values_have_valid_timestamp(values[:6]):
         return values
     return None
 
@@ -1294,6 +1352,9 @@ def build_step1_raw_input_dataframe(
                     continue
                 if parsed_values.size != expected_columns:
                     rejectfile.write(f"Line {i} (Wrong column count): {line.strip()}\n")
+                    continue
+                if not step1_raw_values_have_valid_timestamp(parsed_values[:6]):
+                    rejectfile.write(f"Line {i} (Invalid timestamp): {line.strip()}\n")
                     continue
 
             written_lines += 1
@@ -2125,10 +2186,22 @@ def repair_metadata_file(metadata_path: Path) -> int:
 
     fixed = sanitize_analysis_mode_rows(rows)
     if fixed:
-        with metadata_path.open("w", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=fieldnames)
-            writer.writeheader()
-            writer.writerows(rows)
+        temp_fd, temp_name = tempfile.mkstemp(
+            prefix=f".{metadata_path.name}.", suffix=".repair-tmp", dir=metadata_path.parent
+        )
+        temp_path = Path(temp_name)
+        try:
+            with os.fdopen(temp_fd, "w", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fieldnames)
+                writer.writeheader()
+                writer.writerows(rows)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.chmod(temp_path, stat.S_IMODE(metadata_path.stat().st_mode))
+            os.replace(temp_path, metadata_path)
+        except BaseException:
+            temp_path.unlink(missing_ok=True)
+            raise
     return fixed
 
 
@@ -2440,26 +2513,39 @@ def _save_metadata_rewrite(
                 fieldnames.append(key)
                 seen.add(key)
     if not fieldnames:
-        fieldnames = _normalize_metadata_fieldnames(raw_fieldnames)
-        if effective_drop_field_predicate:
+        fieldnames = _normalize_metadata_fieldnames(list(row_filtered.keys()))
+        if drop_field_predicate:
             fieldnames = [
                 key
                 for key in fieldnames
                 if not (
                     isinstance(key, str)
-                    and effective_drop_field_predicate(key)
+                    and drop_field_predicate(key)
                 )
             ]
     fieldnames = _apply_preferred_field_order(fieldnames, preferred_fieldnames)
 
-    with metadata_path.open("w", newline="") as csvfile:
-        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-        writer.writeheader()
-        for item in rows:
-            writer.writerow(_format_metadata_row(item, fieldnames))
+    temp_fd, temp_name = tempfile.mkstemp(
+        prefix=f".{metadata_path.name}.", suffix=".rewrite-tmp", dir=metadata_path.parent
+    )
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(temp_fd, "w", newline="") as csvfile:
+            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+            writer.writeheader()
+            for item in rows:
+                writer.writerow(_format_metadata_row(item, fieldnames))
+            csvfile.flush()
+            os.fsync(csvfile.fileno())
+        if metadata_path.exists():
+            os.chmod(temp_path, stat.S_IMODE(metadata_path.stat().st_mode))
+        os.replace(temp_path, metadata_path)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
 
 
-def normalize_metadata_file_schema(
+def _normalize_metadata_file_schema_locked(
     metadata_path: str | Path,
     *,
     preferred_fieldnames: Iterable[str] | None = None,
@@ -2479,7 +2565,6 @@ def normalize_metadata_file_schema(
     try:
         with metadata_path.open("r", newline="") as csvfile:
             reader = csv.DictReader(csvfile)
-            raw_fieldnames = list(reader.fieldnames or [])
             rows: list[dict[str, object]] = []
             fieldnames: list[str] = []
             seen_fields: set[str] = set()
@@ -2505,13 +2590,23 @@ def normalize_metadata_file_schema(
         csv.field_size_limit(original_limit)
 
     fieldnames = _apply_preferred_field_order(fieldnames, preferred_fieldnames)
-    temp_path = metadata_path.with_suffix(metadata_path.suffix + ".schema_tmp")
-    with temp_path.open("w", newline="") as csvfile:
-        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-        writer.writeheader()
-        for row in rows:
-            writer.writerow(_format_metadata_row(row, fieldnames))
-    temp_path.replace(metadata_path)
+    temp_fd, temp_name = tempfile.mkstemp(
+        prefix=f".{metadata_path.name}.", suffix=".schema-tmp", dir=metadata_path.parent
+    )
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(temp_fd, "w", newline="") as csvfile:
+            writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+            writer.writeheader()
+            for row in rows:
+                writer.writerow(_format_metadata_row(row, fieldnames))
+            csvfile.flush()
+            os.fsync(csvfile.fileno())
+        os.chmod(temp_path, stat.S_IMODE(metadata_path.stat().st_mode))
+        os.replace(temp_path, metadata_path)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
     _sync_filename_base_index_from_csv(metadata_path, log_fn)
     return metadata_path
 
@@ -2524,6 +2619,29 @@ def _metadata_lock_path(metadata_path: Path) -> Path:
     return _metadata_operation_dir(metadata_path) / f"{metadata_path.name}.lock"
 
 
+def normalize_metadata_file_schema(
+    metadata_path: str | Path,
+    *,
+    preferred_fieldnames: Iterable[str] | None = None,
+    log_fn: Callable[..., None] = builtins.print,
+    drop_field_predicate: Callable[[str], bool] | None = None,
+) -> Path:
+    """Normalize a metadata CSV while holding the same lock as task writers."""
+    metadata_path = Path(metadata_path)
+    if not metadata_path.exists() or metadata_path.stat().st_size == 0:
+        return metadata_path
+    lock_path = _metadata_lock_path(metadata_path)
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+        return _normalize_metadata_file_schema_locked(
+            metadata_path,
+            preferred_fieldnames=preferred_fieldnames,
+            log_fn=log_fn,
+            drop_field_predicate=drop_field_predicate,
+        )
+
+
 def _legacy_filename_base_index_path(metadata_path: Path) -> Path:
     return metadata_path.with_suffix(metadata_path.suffix + ".filename_base.index")
 
@@ -2532,10 +2650,22 @@ def _filename_base_index_path(metadata_path: Path) -> Path:
     return _metadata_operation_dir(metadata_path) / f"{metadata_path.name}.filename_base.index"
 
 
-def _load_filename_base_index(index_path: Path) -> set[str]:
+def _load_filename_base_index(
+    index_path: Path,
+    metadata_path: Path | None = None,
+) -> set[str]:
     if not index_path.exists():
         return set()
     values: set[str] = set()
+    if metadata_path is not None:
+        stamp_path = _filename_base_index_stamp_path(index_path)
+        try:
+            indexed_size, indexed_mtime_ns = map(int, stamp_path.read_text(encoding="utf-8").split())
+            current_stat = metadata_path.stat()
+        except (OSError, ValueError) as exc:
+            raise OSError(f"Cannot validate filename-base index: {index_path}") from exc
+        if (indexed_size, indexed_mtime_ns) != (current_stat.st_size, current_stat.st_mtime_ns):
+            raise OSError(f"Filename-base index is stale: {index_path}")
     with index_path.open("r", encoding="utf-8") as handle:
         for line in handle:
             value = line.strip()
@@ -2544,12 +2674,36 @@ def _load_filename_base_index(index_path: Path) -> set[str]:
     return values
 
 
-def _write_filename_base_index(index_path: Path, values: Iterable[str]) -> None:
+def _write_filename_base_index(
+    index_path: Path,
+    values: Iterable[str],
+    metadata_path: Path,
+) -> None:
     unique_values = sorted({value.strip() for value in values if str(value).strip()})
     index_path.parent.mkdir(parents=True, exist_ok=True)
-    with index_path.open("w", encoding="utf-8", newline="") as handle:
-        for value in unique_values:
-            handle.write(f"{value}\n")
+    metadata_stat = metadata_path.stat()
+    stamp_path = _filename_base_index_stamp_path(index_path)
+    for destination, content in (
+        (index_path, "".join(f"{value}\n" for value in unique_values)),
+        (stamp_path, f"{metadata_stat.st_size} {metadata_stat.st_mtime_ns}\n"),
+    ):
+        temp_fd, temp_name = tempfile.mkstemp(
+            prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent
+        )
+        temp_path = Path(temp_name)
+        try:
+            with os.fdopen(temp_fd, "w", encoding="utf-8", newline="") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_path, destination)
+        except BaseException:
+            temp_path.unlink(missing_ok=True)
+            raise
+
+
+def _filename_base_index_stamp_path(index_path: Path) -> Path:
+    return index_path.with_suffix(index_path.suffix + ".stamp")
 
 
 def _sync_filename_base_index_from_csv(
@@ -2557,9 +2711,10 @@ def _sync_filename_base_index_from_csv(
     log_fn: Callable[..., None],
 ) -> set[str]:
     index_path = _filename_base_index_path(metadata_path)
+    stamp_path = _filename_base_index_stamp_path(index_path)
     legacy_index_path = _legacy_filename_base_index_path(metadata_path)
     if not metadata_path.exists() or metadata_path.stat().st_size == 0:
-        for candidate in (index_path, legacy_index_path):
+        for candidate in (index_path, stamp_path, legacy_index_path):
             if candidate.exists():
                 candidate.unlink()
         return set()
@@ -2569,7 +2724,7 @@ def _sync_filename_base_index_from_csv(
             reader = csv.DictReader(csvfile)
             fieldnames = list(reader.fieldnames or [])
             if "filename_base" not in fieldnames:
-                for candidate in (index_path, legacy_index_path):
+                for candidate in (index_path, stamp_path, legacy_index_path):
                     if candidate.exists():
                         candidate.unlink()
                 return set()
@@ -2587,8 +2742,42 @@ def _sync_filename_base_index_from_csv(
             return _sync_filename_base_index_from_csv(metadata_path, log_fn)
         raise
 
-    _write_filename_base_index(index_path, values)
+    _write_filename_base_index(index_path, values, metadata_path)
+    try:
+        legacy_index_path.unlink(missing_ok=True)
+    except OSError as exc:
+        log_fn(f"Warning: unable to remove legacy metadata index {legacy_index_path}: {exc}")
     return values
+
+
+def replace_metadata_csv_rows(
+    metadata_path: str | Path,
+    rows: Iterable[Sequence[str]],
+) -> Path:
+    """Atomically replace a metadata CSV and refresh its filename index under the writer lock."""
+    metadata_path = Path(metadata_path)
+    metadata_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = _metadata_lock_path(metadata_path)
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+        temp_fd, temp_name = tempfile.mkstemp(
+            prefix=f".{metadata_path.name}.", suffix=".replace-tmp", dir=metadata_path.parent
+        )
+        temp_path = Path(temp_name)
+        try:
+            with os.fdopen(temp_fd, "w", encoding="utf-8", newline="") as handle:
+                csv.writer(handle, lineterminator="\n").writerows(rows)
+                handle.flush()
+                os.fsync(handle.fileno())
+            if metadata_path.exists():
+                os.chmod(temp_path, stat.S_IMODE(metadata_path.stat().st_mode))
+            os.replace(temp_path, metadata_path)
+        except BaseException:
+            temp_path.unlink(missing_ok=True)
+            raise
+        _sync_filename_base_index_from_csv(metadata_path, builtins.print)
+    return metadata_path
 
 
 def _load_or_build_filename_base_index(
@@ -2599,17 +2788,20 @@ def _load_or_build_filename_base_index(
 ) -> Tuple[Path, set[str], bool]:
     index_path = _filename_base_index_path(metadata_path)
     legacy_index_path = _legacy_filename_base_index_path(metadata_path)
-    if index_path.exists():
+    active_index_exists = index_path.exists()
+    if active_index_exists:
         try:
-            return index_path, _load_filename_base_index(index_path), True
+            return index_path, _load_filename_base_index(index_path, metadata_path), True
         except OSError:
             # Fall back to rebuilding from the CSV below.
             pass
 
-    if legacy_index_path.exists():
+    if legacy_index_path.exists() and not active_index_exists:
+        if allow_csv_scan:
+            return index_path, _sync_filename_base_index_from_csv(metadata_path, log_fn), True
         try:
             legacy_values = _load_filename_base_index(legacy_index_path)
-            _write_filename_base_index(index_path, legacy_values)
+            _write_filename_base_index(index_path, legacy_values, metadata_path)
             try:
                 legacy_index_path.unlink()
             except OSError:
@@ -2702,11 +2894,13 @@ def save_metadata(
         fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
 
         if not metadata_path.exists() or metadata_path.stat().st_size == 0:
-            initial_fields = _apply_preferred_field_order(list(row_data.keys()), preferred_fieldnames)
-            with metadata_path.open("w", newline="") as csvfile:
-                writer = csv.DictWriter(csvfile, fieldnames=initial_fields)
-                writer.writeheader()
-                writer.writerow(_format_metadata_row(row_data, initial_fields))
+            _save_metadata_rewrite(
+                metadata_path,
+                row_data,
+                preferred_fieldnames,
+                log_fn,
+                drop_field_predicate=effective_drop_field_predicate,
+            )
             _sync_filename_base_index_from_csv(metadata_path, log_fn)
             return metadata_path
 
@@ -2884,19 +3078,24 @@ def build_events_per_second_metadata(
     if pd.isna(start_time) or pd.isna(end_time):
         return metadata
 
-    full_range = pd.date_range(start=start_time, end=end_time, freq="s")
-    events_per_second = times.value_counts().reindex(full_range, fill_value=0).sort_index()
-
-    total_seconds = int(events_per_second.size)
-    total_events = int(events_per_second.sum())
+    # Do not materialize one timestamp per second: a malformed or widely
+    # separated pair of events could otherwise allocate an enormous range.
+    events_per_observed_second = times.value_counts()
+    total_seconds = int((end_time - start_time).total_seconds()) + 1
+    total_events = int(events_per_observed_second.sum())
     metadata["events_per_second_total_seconds"] = total_seconds
     metadata["events_per_second_global_rate"] = round(total_events / total_seconds, 6) if total_seconds > 0 else 0
 
-    hist_counts = events_per_second.value_counts()
+    # Every unobserved second in the inclusive span is a zero-event second.
+    metadata["events_per_second_0_count"] = max(
+        0, total_seconds - int(events_per_observed_second.size)
+    )
+    hist_counts = events_per_observed_second.value_counts()
     for events_count, seconds_count in hist_counts.items():
         events_count_int = int(events_count)
         if 0 <= events_count_int <= EVENTS_PER_SECOND_MAX:
-            metadata[f"events_per_second_{events_count_int}_count"] = int(seconds_count)
+            key = f"events_per_second_{events_count_int}_count"
+            metadata[key] = int(metadata[key]) + int(seconds_count)
 
     return metadata
 

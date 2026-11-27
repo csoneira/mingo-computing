@@ -290,7 +290,7 @@ def test_streamed_reductions_equal_in_memory_outputs(tmp_path: Path) -> None:
         topology_setting,
         time_column="datetime",
         topology_column="tt_task3_list",
-        window=pd.Timedelta("10min"),
+        window=pd.Timedelta(10, unit="min"),
         batch_size=3,
         checkpoint_path=checkpoint_path,
         fingerprint="synthetic-v1",
@@ -303,7 +303,7 @@ def test_streamed_reductions_equal_in_memory_outputs(tmp_path: Path) -> None:
         topology_setting,
         time_column="datetime",
         topology_column="tt_task3_list",
-        window=pd.Timedelta("10min"),
+        window=pd.Timedelta(10, unit="min"),
         batch_size=3,
         checkpoint_path=checkpoint_path,
         fingerprint="synthetic-v1",
@@ -328,7 +328,7 @@ def test_streamed_reductions_equal_in_memory_outputs(tmp_path: Path) -> None:
 
     rate_setting = {
         "column": "datetime",
-        "window": pd.Timedelta("10min"),
+        "window": pd.Timedelta(10, unit="min"),
     }
     expected_rate_dir = tmp_path / "expected_rate"
     expected_rate_dir.mkdir()
@@ -345,7 +345,7 @@ def test_streamed_reductions_equal_in_memory_outputs(tmp_path: Path) -> None:
     efficiency_setting = {
         "time_column": "datetime",
         "topology_column": "tt_task3_list",
-        "window": pd.Timedelta("10min"),
+        "window": pd.Timedelta(10, unit="min"),
         "selections": None,
         "include_combined_zero": False,
     }
@@ -374,7 +374,7 @@ def test_streamed_reductions_equal_in_memory_outputs(tmp_path: Path) -> None:
     comparison_setting = {
         "time_column": "datetime",
         "topology_column": "tt_task3_list",
-        "window": pd.Timedelta("10min"),
+        "window": pd.Timedelta(10, unit="min"),
         "relative_corrected_rate_y_half_range": 0.5,
         "corrected_to_all_ratio": None,
     }

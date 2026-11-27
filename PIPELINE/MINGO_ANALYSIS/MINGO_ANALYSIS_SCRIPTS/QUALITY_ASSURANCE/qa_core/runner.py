@@ -988,8 +988,6 @@ def _generate_station_plots(
         config.get("plots", {}) if isinstance(config.get("plots"), dict) else {},
         plot_config.get("default", {}) if isinstance(plot_config.get("default"), dict) else {},
     )
-    image_format = str(plot_defaults.get("format", "png")).strip().lower() or "png"
-
     available_plot_columns = [col for col in df.columns if col in set(plot_columns)]
     consumed: list[str] = []
     created: list[Path] = []

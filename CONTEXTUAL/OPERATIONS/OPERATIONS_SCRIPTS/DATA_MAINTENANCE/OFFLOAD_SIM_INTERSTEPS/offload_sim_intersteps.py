@@ -65,6 +65,29 @@ def exchange(left: Path, right: Path) -> None:
         raise OSError(error, os.strerror(error))
 
 
+def rename_noreplace(source: Path, destination: Path) -> None:
+    """Atomically move a directory only when the destination does not exist."""
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    renameat2 = getattr(libc, "renameat2", None)
+    if renameat2 is None:
+        raise RuntimeError("Linux renameat2 is required for safe INTERSTEPS placement")
+    if renameat2(-100, os.fsencode(source), -100, os.fsencode(destination), 1) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def restore_original_tree(source: Path, displaced_original: Path, destination: Path) -> None:
+    """Reverse a completed exchange while the original tree is still intact."""
+    if not displaced_original.is_dir() or displaced_original.is_symlink():
+        raise RuntimeError(f"Original INTERSTEPS tree is not intact at {displaced_original}")
+    if not source.is_symlink() or source.resolve() != destination.resolve():
+        raise RuntimeError(f"INTERSTEPS link changed unexpectedly; original remains at {displaced_original}")
+    exchange(source, displaced_original)
+    fsync_directory(source.parent)
+
+
 def fsync_directory(path: Path) -> None:
     descriptor = os.open(path, os.O_DIRECTORY)
     try:
@@ -106,10 +129,17 @@ def main() -> int:
     if not settings.get("EXTERNAL_STORAGE_ROOT", "").strip():
         parser.error("EXTERNAL_STORAGE_ROOT is required in the storage config")
 
-    external_root = Path(settings["EXTERNAL_STORAGE_ROOT"]).expanduser()
+    external_root = Path(settings["EXTERNAL_STORAGE_ROOT"]).expanduser().resolve(strict=True)
+    if not external_root.is_dir():
+        parser.error(f"EXTERNAL_STORAGE_ROOT is not a directory: {external_root}")
     relative_destination = Path(settings.get("EXTERNAL_SIM_INTERSTEPS_DIR", "SIMULATION_INTERSTEPS"))
-    if relative_destination.is_absolute() or ".." in relative_destination.parts:
+    if not relative_destination.parts or relative_destination.is_absolute() or ".." in relative_destination.parts:
         parser.error("EXTERNAL_SIM_INTERSTEPS_DIR must be a safe path relative to EXTERNAL_STORAGE_ROOT")
+    destination_parent = external_root
+    for part in relative_destination.parts[:-1]:
+        destination_parent = destination_parent / part
+        if destination_parent.is_symlink():
+            parser.error(f"Destination parent must not contain symlinks: {destination_parent}")
     source = ROOT / "PIPELINE/MINGO_DIGITAL_TWIN/SIMULATION_OUTPUTS/INTERSTEPS"
     destination = external_root / relative_destination
     if source.is_symlink():
@@ -136,8 +166,6 @@ def main() -> int:
         print("Read-only inventory only. Use --activate after simulation jobs are quiescent.")
         return 0
 
-    state = ROOT / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/STATE/simulation_intersteps_offload"
-    state.mkdir(parents=True, exist_ok=True)
     lock_paths = [
         ROOT / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/LOCKS/cron/sim_enqueue.lock",
         ROOT / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/LOCKS/cron/sim_processing.lock",
@@ -159,9 +187,17 @@ def main() -> int:
             raise RuntimeError("Simulation writers are active; no cutover performed:\n" + "\n".join(active))
         if destination.exists() or destination.is_symlink():
             raise RuntimeError(f"Destination already exists; preserving it: {destination}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if destination.parent.resolve(strict=True) != destination.parent:
+            raise RuntimeError(f"Destination parent resolved through a symlink: {destination.parent}")
+        if destination.parent.stat().st_dev == source.stat().st_dev:
+            raise RuntimeError("Created destination parent is not on a separate filesystem")
+        if not os.access(destination.parent, os.W_OK):
+            raise RuntimeError(f"Created destination parent is not writable: {destination.parent}")
         if inventory(source) != source_inventory:
             raise RuntimeError("INTERSTEPS changed after inventory; no cutover performed")
         staging = Path(tempfile.mkdtemp(prefix=".SIMULATION_INTERSTEPS.copy-", dir=destination.parent))
+        destination_created = False
         try:
             source_dirs = sorted(
                 (path for path in source.rglob("*") if path.is_dir()),
@@ -184,26 +220,69 @@ def main() -> int:
                 raise RuntimeError("External copy inventory differs from source")
             if inventory(source) != source_inventory:
                 raise RuntimeError("INTERSTEPS changed while copying; original preserved")
-            os.rename(staging, destination)
+            rename_noreplace(staging, destination)
+            destination_created = True
             fsync_directory(destination.parent)
-        except Exception:
+        except Exception as copy_error:
             shutil.rmtree(staging, ignore_errors=True)
+            if destination_created:
+                raise RuntimeError(
+                    f"Verified copy remains at {destination}; source is unchanged and no cutover occurred: "
+                    f"{copy_error}"
+                ) from copy_error
             raise
 
         link = source.with_name(f".INTERSTEPS.external-link-{time.time_ns()}")
-        link.symlink_to(destination, target_is_directory=True)
+        exchanged = False
+        try:
+            link.symlink_to(destination, target_is_directory=True)
+        except OSError as link_error:
+            raise RuntimeError(
+                f"Verified copy remains at {destination}; source is unchanged and no cutover occurred: "
+                f"could not create temporary link ({link_error})"
+            ) from link_error
         try:
             exchange(source, link)
+            exchanged = True
             fsync_directory(source.parent)
-        except Exception:
-            link.unlink(missing_ok=True)
-            raise
+        except Exception as cutover_error:
+            if exchanged:
+                try:
+                    restore_original_tree(source, link, destination)
+                except Exception as rollback_error:
+                    raise RuntimeError(
+                        f"Cutover failed and rollback could not be confirmed ({rollback_error}); "
+                        f"inspect {source} and {link}"
+                    ) from cutover_error
+            else:
+                link.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"Cutover failed; source remains at {source} and verified copy remains at {destination}: "
+                f"{cutover_error}"
+            ) from cutover_error
         try:
             if inventory(link) != source_inventory or inventory(destination) != source_inventory:
-                raise RuntimeError(f"Post-cutover verification failed; original preserved at {link}")
+                raise RuntimeError("Post-cutover verification found a content mismatch")
+        except Exception as verification_error:
+            try:
+                restore_original_tree(source, link, destination)
+                link.unlink(missing_ok=True)
+            except Exception as rollback_error:
+                raise RuntimeError(
+                    f"Post-cutover verification failed ({verification_error}); rollback could not "
+                    f"be confirmed ({rollback_error}); inspect {source} and {link}"
+                ) from verification_error
+            raise RuntimeError(
+                f"Post-cutover verification failed; original tree restored at {source}; "
+                f"verified copy remains at {destination}: {verification_error}"
+            ) from verification_error
+        try:
             shutil.rmtree(link)
-        except Exception:
-            raise
+        except OSError as cleanup_error:
+            raise RuntimeError(
+                f"External copy is active at {destination}, but old-tree cleanup failed; "
+                f"residual path: {link}: {cleanup_error}"
+            ) from cleanup_error
         print(f"Activated external INTERSTEPS at {destination}")
         return 0
     finally:

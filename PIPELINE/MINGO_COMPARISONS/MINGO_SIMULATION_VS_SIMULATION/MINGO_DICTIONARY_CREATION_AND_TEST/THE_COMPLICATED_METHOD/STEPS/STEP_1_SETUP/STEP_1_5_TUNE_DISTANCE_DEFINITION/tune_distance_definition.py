@@ -18,8 +18,6 @@ import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.gridspec as gridspec
-import re
 
 # ── Paths ────────────────────────────────────────────────────────────
 STEP_DIR = Path(__file__).resolve().parent
@@ -83,7 +81,6 @@ STEP2_INFERENCE_DIR = (
 if str(STEP2_INFERENCE_DIR) not in sys.path:
     sys.path.insert(0, str(STEP2_INFERENCE_DIR))
 from estimate_parameters import (  # noqa: E402
-    EFFICIENCY_VECTOR_COL_RE,
     RATE_HISTOGRAM_BIN_RE,
     build_efficiency_vector_local_linear_embedding,
     build_ordered_vector_group_local_linear_embedding,
@@ -92,7 +89,6 @@ from estimate_parameters import (  # noqa: E402
     _filter_efficiency_vector_payloads,
     _histogram_distance_many,
     _normalize_aggregation_mode,
-    _normalize_efficiency_vector_fiducial,
     _ordered_vector_distance_many,
     _prepare_efficiency_vector_group_payloads,
     _reduce_efficiency_vector_group_stack,
@@ -3014,7 +3010,6 @@ def main() -> int:
 
     config = _load_config(Path(args.config))
     cfg_15 = config.get("step_1_5", {}) or {}
-    cfg_12 = config.get("step_1_2", {}) or {}
 
     # ── Locate inputs ────────────────────────────────────────────────
     dict_cfg = cfg_15.get("dictionary_csv")

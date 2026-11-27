@@ -9,7 +9,6 @@ import ast
 import json
 import logging
 import re
-import sys
 from pathlib import Path
 
 import matplotlib

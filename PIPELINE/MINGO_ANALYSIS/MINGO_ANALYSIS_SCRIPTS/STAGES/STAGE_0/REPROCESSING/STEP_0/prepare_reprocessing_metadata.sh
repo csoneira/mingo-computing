@@ -331,6 +331,26 @@ strip_suffix() {
   printf '%s' "$name"
 }
 
+apply_encoded_values() {
+  local output="$1"
+  shift
+  local key encoded allowed found decoded
+  while IFS='=' read -r key encoded; do
+    [[ -n "$key" ]] || continue
+    found=false
+    for allowed in "$@"; do
+      if [[ "$key" == "$allowed" ]]; then
+        found=true
+        break
+      fi
+    done
+    [[ "$found" == true ]] || continue
+    [[ "$encoded" =~ ^[A-Za-z0-9+/]*={0,2}$ ]] || return 1
+    decoded="$(printf '%s' "$encoded" | base64 --decode)" || return 1
+    printf -v "$key" '%s' "$decoded"
+  done <<< "$output"
+}
+
 load_prepare_metadata_config() {
   local cfg_shared_path="$config_file_shared"
   local cfg_step_path="$config_file_step"
@@ -339,7 +359,7 @@ load_prepare_metadata_config() {
   local result
   if result=$(python3 - "$cfg_shared_path" "$cfg_step_path" "$station" <<'PY'
 import sys
-import shlex
+import base64
 from pathlib import Path
 import os
 
@@ -413,7 +433,8 @@ except Exception:
 max_age_days = parse_positive_int(raw_csv_max_age_days)
 
 def emit(key, value):
-  print(f"{key}={shlex.quote(value if value is not None else '')}")
+  encoded = base64.b64encode((value if value is not None else "").encode()).decode("ascii")
+  print(f"{key}={encoded}")
 
 emit("PREP_REMOTE_HOST", str(remote_host))
 emit("PREP_REMOTE_USER", str(remote_user))
@@ -423,7 +444,12 @@ emit("PREP_DATE_RANGES_LABELS", labels_serialized)
 emit("PREP_RAW_CSV_MAX_AGE_DAYS", "" if max_age_days is None else str(max_age_days))
 PY
   ); then
-    eval "$result"
+    if ! apply_encoded_values "$result" \
+      PREP_REMOTE_HOST PREP_REMOTE_USER PREP_REMOTE_ROOT \
+      PREP_DATE_RANGES_EPOCHS PREP_DATE_RANGES_LABELS PREP_RAW_CSV_MAX_AGE_DAYS; then
+      echo "Failed to decode reprocessing configuration values." >&2
+      return 1
+    fi
   fi
 
   local override

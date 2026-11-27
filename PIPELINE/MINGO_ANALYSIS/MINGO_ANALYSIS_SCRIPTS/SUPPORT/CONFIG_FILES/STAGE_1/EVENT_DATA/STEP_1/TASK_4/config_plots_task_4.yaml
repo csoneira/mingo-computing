@@ -32,7 +32,6 @@
   - track_consistency_loo_residuals
   - strip_hit_occupancy
   - track_based_efficiency
-  - total_event_charge_histogram
   - track_based_efficiency_tt_stability
   - track_based_efficiency_vs_theta
   - track_efficiency_large_plot

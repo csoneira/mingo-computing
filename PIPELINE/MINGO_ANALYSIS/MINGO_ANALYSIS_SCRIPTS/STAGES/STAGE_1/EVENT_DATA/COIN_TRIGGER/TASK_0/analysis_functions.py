@@ -50,16 +50,19 @@ def datetime_bounds(frame: pd.DataFrame) -> tuple[str, str]:
     values = pd.to_datetime(frame["datetime"], errors="coerce").dropna()
     if values.empty:
         return "", ""
-    return str(values.iloc[0]), str(values.iloc[-1])
+    return str(values.min()), str(values.max())
 
 
 def duration_seconds(frame: pd.DataFrame) -> int:
+    """Count inclusive one-second acquisition bins between earliest and latest event."""
     if frame.empty or "datetime" not in frame.columns:
         return 0
     values = pd.to_datetime(frame["datetime"], errors="coerce").dropna()
     if values.empty:
         return 0
-    return max(0, int((values.iloc[-1] - values.iloc[0]).total_seconds()))
+    start_second = values.min().floor("s")
+    end_second = values.max().floor("s")
+    return max(0, int((end_second - start_second).total_seconds()) + 1)
 
 
 def active_seconds(frame: pd.DataFrame) -> int:

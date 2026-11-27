@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 from typing import Iterable
@@ -13,7 +12,6 @@ from typing import List
 
 import numpy as np
 import pandas as pd
-import yaml
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -22,7 +20,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 _TWIN_BOOTSTRAP_ROOT = Path(__file__).resolve().parents[2]
 if str(_TWIN_BOOTSTRAP_ROOT) not in sys.path:
     sys.path.insert(0, str(_TWIN_BOOTSTRAP_ROOT))
-from ORCHESTRATOR.lib.paths import digital_twin_root, repository_root
+from ORCHESTRATOR.lib.paths import digital_twin_root
 ROOT_DIR = digital_twin_root()
 sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
@@ -32,11 +30,8 @@ from STEP_SHARED.sim_utils import (
     extract_param_row_id,
     extract_param_set,
     find_latest_data_path,
-    find_sim_run,
     find_sim_run_dir,
     iter_input_frames,
-    latest_sim_run,
-    random_sim_run,
     load_step_configs,
     load_with_metadata,
     now_iso,
@@ -46,7 +41,6 @@ from STEP_SHARED.sim_utils import (
     extract_step_id_chain,
     select_param_row,
     select_next_step_id,
-    resolve_sim_run,
     reset_dir,
     save_with_metadata,
     write_chunked_output,
@@ -401,12 +395,6 @@ def main() -> None:
             raise FileNotFoundError(
                 f"No inputs found for {input_glob} under {input_run_dir}."
             )
-    def normalize_stem(path: Path) -> str:
-        name = path.name
-        if name.endswith(".chunks.json"):
-            name = name[: -len(".chunks.json")]
-        stem = Path(name).stem
-        return stem.replace(".chunks", "")
 
     if not candidates:
         raise FileNotFoundError(f"No inputs found for {input_glob} under {input_dir}.")
@@ -418,7 +406,6 @@ def main() -> None:
 
     input_iter = None
     upstream_meta = None
-    chunked_input = False
     step_chain = None
     step_9_id = None
     input_path = None
@@ -427,7 +414,7 @@ def main() -> None:
         mesh_dir = Path(__file__).resolve().parent / mesh_dir
 
     for candidate in candidates:
-        candidate_iter, candidate_meta, candidate_chunked = iter_input_frames(candidate, chunk_rows)
+        candidate_iter, candidate_meta, _ = iter_input_frames(candidate, chunk_rows)
         candidate_chain = extract_step_id_chain(candidate_meta)
         if not candidate_chain:
             continue
@@ -445,7 +432,6 @@ def main() -> None:
         input_path = candidate
         input_iter = candidate_iter
         upstream_meta = candidate_meta
-        chunked_input = candidate_chunked
         step_chain = candidate_chain
         step_9_id = candidate_step_9_id
         break
@@ -461,7 +447,6 @@ def main() -> None:
         cfg.get("seed"),
         configured_triggers,
     )
-    normalized_stem = normalize_stem(input_path)
     print(f"Processing: {input_path}")
     print(f"Resolved triggers ({trigger_source}): {triggers}")
     sim_run = build_sim_run_name(step_chain + [step_9_id])

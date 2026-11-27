@@ -210,7 +210,6 @@ def main() -> None:
             "paired_data_acceptance": float(data_acceptance[mask_index]),
         }
         for sim_index, simulation in enumerate(simulations):
-            sim_name = SIMULATIONS[sim_index][1]
             rec[f"simulation_{sim_index}_acceptance"] = float(acceptance[mask_index, sim_index])
             rec[f"simulation_{sim_index}_median_js"] = float(np.median(obs_scores[sim_index]))
         for obs_index, observable in enumerate(OBSERVABLES):

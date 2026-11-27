@@ -2,7 +2,6 @@ last_file_test: true
 file_selection_mode: random
 process_only_qa_retry_files: false
 prioritize_other_than_qa_files: false
-self_trigger: false
 reprocess_from_completed: false
 reprocess_from_unprocessed: false
 # create_plots is a global true/false switch. Runtime aliases are selected in config_plots_task_5.yaml.

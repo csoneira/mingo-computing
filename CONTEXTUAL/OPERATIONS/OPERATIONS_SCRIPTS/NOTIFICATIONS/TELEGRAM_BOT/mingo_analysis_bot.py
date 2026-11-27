@@ -572,7 +572,7 @@ def plot_prompt(message):
             if choice < start or choice >= page_end:
                 raise ValueError
         except ValueError:
-            bot.send_message(chat_id, f"Reply with a listed number, `next`, or `cancel`.", parse_mode="Markdown")
+            bot.send_message(chat_id, "Reply with a listed number, `next`, or `cancel`.", parse_mode="Markdown")
             return
         select_option(chat_id, state, str(step), index)
         return

@@ -12,7 +12,6 @@ from typing import Iterable, Tuple
 
 import numpy as np
 import pandas as pd
-import yaml
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -22,7 +21,7 @@ from matplotlib.patches import Rectangle
 _TWIN_BOOTSTRAP_ROOT = Path(__file__).resolve().parents[2]
 if str(_TWIN_BOOTSTRAP_ROOT) not in sys.path:
     sys.path.insert(0, str(_TWIN_BOOTSTRAP_ROOT))
-from ORCHESTRATOR.lib.paths import digital_twin_root, repository_root
+from ORCHESTRATOR.lib.paths import digital_twin_root
 ROOT_DIR = digital_twin_root()
 sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
@@ -39,17 +38,13 @@ from STEP_SHARED.sim_utils import (
     find_sim_run,
     find_sim_run_dir,
     load_step_configs,
-    latest_sim_run,
-    random_sim_run,
     load_with_metadata,
     now_iso,
     build_sim_run_name,
     register_sim_run,
     resolve_param_mesh,
-    resolve_sim_run,
     reset_dir,
     save_with_metadata,
-    select_param_row,
 )
 
 
@@ -805,7 +800,7 @@ def main() -> None:
                 ensure_dir(plot_dir)
                 plot_path = plot_dir / f"{out_stem_base}_plots.pdf"
                 with PdfPages(plot_path) as pdf:
-                    plot_geometry_summary(sample_df, pdf, f"Step 2 (sample)", active_area_bounds)
+                    plot_geometry_summary(sample_df, pdf, "Step 2 (sample)", active_area_bounds)
                     plot_step2_summary(sample_df, pdf)
             else:
                 print("Chunked mode enabled; skipping plots to limit memory usage.")

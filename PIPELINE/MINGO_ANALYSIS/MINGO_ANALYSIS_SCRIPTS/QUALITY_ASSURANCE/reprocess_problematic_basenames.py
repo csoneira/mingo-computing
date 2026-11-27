@@ -13,14 +13,11 @@ from __future__ import annotations
 import argparse
 import csv
 from dataclasses import dataclass
-from datetime import datetime
 import fcntl
-import os
 from pathlib import Path
 import re
 import shutil
 import sys
-import tempfile
 from typing import Iterable
 
 
@@ -29,6 +26,9 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
+    replace_metadata_csv_rows,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE.qa_core.reprocessing_state import (
     register_active_requests as register_active_request_rows,
 )
@@ -66,7 +66,6 @@ class MetadataChange:
     path: Path
     kept_rows: tuple[tuple[str, ...], ...]
     removed_count: int
-    basename_column: int
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -237,7 +236,7 @@ def read_metadata_change(path: Path, basenames: set[str]) -> MetadataChange | No
             kept.append(tuple(row))
     if not removed:
         return None
-    return MetadataChange(path, tuple(kept), removed, basename_column)
+    return MetadataChange(path, tuple(kept), removed)
 
 
 def find_unprocessed_directory(input_root: Path) -> Path:
@@ -300,32 +299,6 @@ def plan_metadata_changes(
     return changes
 
 
-def atomic_write_rows(path: Path, rows: tuple[tuple[str, ...], ...]) -> None:
-    mode = path.stat().st_mode
-    with tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", newline="", dir=path.parent, delete=False
-    ) as handle:
-        temp_path = Path(handle.name)
-        writer = csv.writer(handle, lineterminator="\n")
-        writer.writerows(rows)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.chmod(temp_path, mode)
-    os.replace(temp_path, path)
-
-
-def atomic_write_text(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, delete=False
-    ) as handle:
-        temp_path = Path(handle.name)
-        handle.write(content)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temp_path, path)
-
-
 def register_active_requests(
     repo_root: Path,
     station_name: str,
@@ -341,22 +314,6 @@ def register_active_requests(
         stage0_fallback_basenames,
         registry_path=path,
     )
-
-
-def rebuild_metadata_indexes(change: MetadataChange) -> None:
-    values = sorted({
-        row[change.basename_column].strip()
-        for row in change.kept_rows[1:]
-        if change.basename_column < len(row) and row[change.basename_column].strip()
-    })
-    content = "".join(f"{value}\n" for value in values)
-    operation_index = (
-        change.path.parent / "OPERATION" / f"{change.path.name}.filename_base.index"
-    )
-    atomic_write_text(operation_index, content)
-    legacy_index = change.path.with_suffix(change.path.suffix + ".filename_base.index")
-    if legacy_index.exists():
-        atomic_write_text(legacy_index, content)
 
 
 def print_plan(
@@ -405,8 +362,7 @@ def apply_actions(
             action.source.unlink(missing_ok=True)
             deleted += 1
     for change in metadata_changes:
-        atomic_write_rows(change.path, change.kept_rows)
-        rebuild_metadata_indexes(change)
+        replace_metadata_csv_rows(change.path, change.kept_rows)
         metadata_rows += change.removed_count
     return moved, deleted, metadata_rows
 

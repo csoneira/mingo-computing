@@ -34,7 +34,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.executio
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import (
     get_master_config_root,
     get_repo_root,
-    resolve_home_path_from_config,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selection_config import (
     date_in_ranges as day_overlaps_date_ranges,
@@ -44,7 +43,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selectio
     load_selection_for_paths,
     station_is_selected,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_csv import append_status_row, mark_status_complete
 
 CREATE_NEW_CSV = True
 
@@ -972,9 +970,6 @@ def main() -> int:
     completed_root = input_root / "COMPLETED"
     output_root = station_dir / "STAGE_1_PRODUCTS" / "LOG_DATA" / "OUTPUT_FILES"
 
-    # status_csv_path = step2_root / "log_aggregate_and_join_status.csv"
-    # status_timestamp = append_status_row(status_csv_path)
-
     outlier_limits = load_outlier_limits()
     date_ranges = list(effective_date_ranges_for_station(station, selection))
     if date_ranges:
@@ -1092,7 +1087,6 @@ def main() -> int:
     if not day_data:
         print("No log data found to merge.")
         # rebuild_big_csv(output_root, lab_logs_root / "big_log_lab_data.csv", args.dry_run)
-        # mark_status_complete(status_csv_path, status_timestamp)
         return 0
 
     for day_key in sorted(day_data.keys()):
@@ -1135,7 +1129,6 @@ def main() -> int:
 
     # rebuild_big_csv(output_root, lab_logs_root / "big_log_lab_data.csv", args.dry_run)
 
-    # mark_status_complete(status_csv_path, status_timestamp)
     return 0
 
 

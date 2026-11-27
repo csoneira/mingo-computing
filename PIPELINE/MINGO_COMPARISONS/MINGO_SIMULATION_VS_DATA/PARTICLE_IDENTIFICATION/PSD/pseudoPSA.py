@@ -6,19 +6,7 @@ Created on Mon Mar  4 14:11:04 2024
 @author: cayesoneira
 """
 
-globals().clear()
-
-import pandas as pd
 import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d.art3d import Line3D
-from scipy.ndimage import gaussian_filter
-from PyPDF2 import PdfMerger
-import time
-import shutil
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.units import inch
-from reportlab.platypus import SimpleDocTemplate, Image, Table, TableStyle
-from reportlab.lib import colors
 import numpy as np
 
 from scipy.optimize import curve_fit
@@ -156,7 +144,7 @@ plt.xlabel('Parameter d')
 plt.ylabel('Frequency')
 
 # Create a legend
-plt.suptitle("Parameters in $y = a + b \cdot x + c \cdot x^{2} + d \cdot x^{3}$")
+plt.suptitle(r"Parameters in $y = a + b \cdot x + c \cdot x^{2} + d \cdot x^{3}$")
 
 plt.tight_layout()
 plt.show()
@@ -271,7 +259,7 @@ plt.xlabel('Parameter c')
 plt.ylabel('Frequency')
 
 # Create a legend
-plt.suptitle("Parameters in $y = a + b \cdot x + c \cdot x^{2}$")
+plt.suptitle(r"Parameters in $y = a + b \cdot x + c \cdot x^{2}$")
 
 plt.tight_layout()
 plt.show()
@@ -364,7 +352,7 @@ means = np.array(means)
 residues = np.array(residues)
 fit_parameters = np.array(fit_parameters)
 # Create a legend
-plt.suptitle("Parameters in $y = a + b \cdot x$")
+plt.suptitle(r"Parameters in $y = a + b \cdot x$")
 
 plt.tight_layout()
 plt.show()

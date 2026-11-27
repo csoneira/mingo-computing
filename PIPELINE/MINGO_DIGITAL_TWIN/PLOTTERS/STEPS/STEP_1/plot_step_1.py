@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import pickle
-import sys
 
 import numpy as np
 import pandas as pd
@@ -104,7 +103,6 @@ def plot_thick_time_summary(df: pd.DataFrame, pdf: PdfPages, rate_hz: float | No
     if t0_s.size == 0:
         return False
     sec_min = int(t0_s[0])
-    sec_max = int(t0_s[-1])
     counts = np.bincount(t0_s - sec_min)
     seconds = np.arange(sec_min, sec_min + len(counts))
     if len(counts) > 1:
@@ -413,12 +411,12 @@ def find_any_chunk_for_step(step: int) -> Path | None:
         return parts[0]
 
     # 2) accept `muon_sample_<N>/chunks/part_*.pkl` (STEP 1 commonly stored this way)
-    parts = sorted(root.glob(f"**/muon_sample_*/chunks/part_*.pkl"))
+    parts = sorted(root.glob("**/muon_sample_*/chunks/part_*.pkl"))
     if parts:
         return parts[0]
 
     # 3) accept standalone muon_sample_*.pkl files
-    parts = sorted(root.glob(f"**/muon_sample_*.pkl"))
+    parts = sorted(root.glob("**/muon_sample_*.pkl"))
     if parts:
         return parts[0]
 

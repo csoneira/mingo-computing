@@ -5,8 +5,8 @@
 import numpy as np
 import matplotlib.pyplot as plt
 import pandas as pd
-import matplotlib.colors as mcolors
 import sys
+from datetime import datetime
 
 pdg_more_than_100GeV = False
 reyna_parametrization = True
@@ -72,7 +72,7 @@ if concatenate_files:
       print('Concatenating data...')
 
 else:
-      if pdg_more_than_100GeV:
+      if pdg_more_than_100GeV and not reyna_parametrization:
             print("PDG parametrization for > 100 GeV muons")
 
             # Generate random cos(theta) samples from cos^n(theta) distribution
@@ -89,7 +89,7 @@ else:
                   energies_GeV = np.random.uniform(E_min, E_max, N_muons)
             else:
                   # Define the energy spectrum function
-                  def energy_spectrum(E, cos_theta):
+                  def _pdg_energy_spectrum(E, cos_theta):
                         if E < 1:
                               # Make the spectrum nearly flat for E < 1 GeV
                               match_point = 0.14 * (1 / (1 + 1.1 * 1 * cos_theta / 115) + 0.054 / (1 + 1.1 * 1 * cos_theta / 850))
@@ -110,7 +110,7 @@ else:
                               r = np.random.uniform(0, 1)
 
                               # Rejection sampling condition
-                              if r < energy_spectrum(E, cos_theta) / energy_spectrum(E_min, 1.0):
+                              if r < _pdg_energy_spectrum(E, cos_theta) / _pdg_energy_spectrum(E_min, 1.0):
                                     energies.append(E)
                                     cos_thetas.append(cos_theta)
 
@@ -122,12 +122,10 @@ else:
       if reyna_parametrization:
             print("Reyna parametrization for low energy.")
 
-            from datetime import datetime
-
             # Use GeV for the muon mass to match the energy units.
             m_muon_GeV = m_muon_MeV / 1000
 
-            def energy_spectrum(E, cos_theta):
+            def _reyna_energy_spectrum(E, cos_theta):
                   E = np.maximum(E, 1)
 
                   # Compute momentum in GeV
@@ -168,8 +166,8 @@ else:
                         cos_theta_expanded = np.random.choice(cos_theta_samples, size=N_total, replace=True)
 
                         # Compute probabilities for rejection sampling
-                        spectrum_values = energy_spectrum(E_samples, cos_theta_expanded)
-                        max_spectrum = energy_spectrum(E_min, 1.0)
+                        spectrum_values = _reyna_energy_spectrum(E_samples, cos_theta_expanded)
+                        max_spectrum = _reyna_energy_spectrum(E_min, 1.0)
                         r_values = np.random.uniform(0, 1, N_total)
 
                         # Accept only samples satisfying rejection condition
@@ -205,7 +203,6 @@ else:
 if save_to_file and concatenate_files == False:
       data = {'cos_theta': cos_thetas, 'energy': energies_GeV}
       df = pd.DataFrame(data)
-      from datetime import datetime
       current_time = datetime.now().strftime("%Y%m%d_%H%M%S")
       df.to_csv(f'generated_data_{current_time}.csv', index=False)
       print('Data saved to file.')
@@ -757,7 +754,7 @@ y_bins = 400
 
 # Plot first histogram
 h1 = axes[0].hist2d(angle_events_all_2, energy_events_all_2, bins=(x_bins, y_bins), density=True, cmap='turbo')
-axes[0].set_ylabel('$\mu$ energy (GeV)')
+axes[0].set_ylabel(r'$\mu$ energy (GeV)')
 
 axes[0].grid(True, alpha=0.3)
 # axes[0].set_ylim(min(energy_events_all_1), e_right_lim)
@@ -767,8 +764,8 @@ axes[0].set_xlim(0, 72)
 
 # Plot second histogram
 h2 = axes[1].hist2d(angle_events_all_1, energy_events_all_1, bins=(x_bins, y_bins), density=True, cmap='turbo')
-axes[1].set_ylabel('$\mu$ energy (GeV)')
-axes[1].set_xlabel('$\mu$ angle (º)')
+axes[1].set_ylabel(r'$\mu$ energy (GeV)')
+axes[1].set_xlabel(r'$\mu$ angle (º)')
 axes[1].grid(True, alpha=0.3)
 # axes[1].set_ylim(min(energy_events_all_2), e_right_lim)
 axes[1].set_ylim(E_min_plot, e_right_lim)
@@ -821,7 +818,7 @@ vmax = max(h1_data.max(), h2_data.max())
 # Plot first histogram with shared color scale
 h1 = axes[0].hist2d(angle_events_all_2, energy_events_all_2, bins=(x_bins, y_bins),
                     density=True, cmap='turbo', vmin=vmin, vmax=vmax)
-axes[0].set_ylabel('$\mu$ energy (GeV)')
+axes[0].set_ylabel(r'$\mu$ energy (GeV)')
 axes[0].grid(True, alpha=0.3)
 axes[0].set_ylim(E_min_plot, e_right_lim)
 axes[0].set_xlim(0, 72)
@@ -829,9 +826,9 @@ axes[0].set_xlim(0, 72)
 # Plot second histogram with shared color scale
 h2 = axes[1].hist2d(angle_events_all_1, energy_events_all_1, bins=(x_bins, y_bins),
                     density=True, cmap='turbo', vmin=vmin, vmax=vmax)
-axes[1].set_ylabel('$\mu$ energy (GeV)')
+axes[1].set_ylabel(r'$\mu$ energy (GeV)')
 #axes[1].set_xlabel(r'$\mu$ zenith angle ($^\circ$)')
-axes[1].set_xlabel("$\mu$ zenith angle (°)", fontsize=12)
+axes[1].set_xlabel(r"$\mu$ zenith angle (°)", fontsize=12)
 axes[1].grid(True, alpha=0.3)
 axes[1].set_ylim(E_min_plot, e_right_lim)
 axes[1].set_xlim(0, 72)

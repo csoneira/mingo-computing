@@ -775,7 +775,7 @@ def _build_window_eta_comment(
             current_ts - first_progress_timestamp,
         )
         if remaining is None:
-            return f"ETA using the full final-stage history: unavailable"
+            return "ETA using the full final-stage history: unavailable"
         return (
             "ETA using the full final-stage history: "
             f"about {_format_eta_duration(remaining)}"

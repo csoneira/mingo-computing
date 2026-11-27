@@ -33,11 +33,7 @@ Q_clip_min_default,,,,,,task_1
 Q_clip_max_default,,,,,,task_1
 num_bins_default,,,,,,task_1
 log_scale,,,,,,task_1
-calibrate_strip_Q_pedestal_translate_charge_cal,,,,,,task_1
-calibrate_strip_Q_pedestal_percentile,,,,,,task_1
 calibrate_strip_Q_pedestal_rel_th,,,,,,task_1
-calibrate_strip_Q_pedestal_rel_th_cal,,,,,,task_1
-calibrate_strip_Q_pedestal_q_quantile,,,,,,task_1
 calibrate_strip_Q_pedestal_abs_th,3,3,3,3,3,
 calibrate_strip_T_dif_T_rel_th,0.1,0.1,0.1,0.1,0.1,
 calibrate_strip_T_dif_T_abs_th,1,1,1,1,1,

@@ -32,13 +32,8 @@ def _context_bounds(
     if text == "full":
         return datetime(2000, 1, 1), datetime(2100, 1, 1), "full metadata history"
 
-    compact = re.sub(r"\s+", "", text)
-    week = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(?:weeks?|w)", compact)
     try:
-        duration = (
-            pd.Timedelta(weeks=float(week.group(1)))
-            if week else pd.Timedelta(compact)
-        )
+        duration = parse_duration(text)
     except (TypeError, ValueError) as error:
         raise ValueError(
             f"Invalid calibration context {context!r}; use full or a duration "
@@ -58,6 +53,32 @@ def _context_bounds(
     return left.to_pydatetime(), right.to_pydatetime(), f"selected block ± {text}"
 
 
+def parse_duration(value: Any) -> pd.Timedelta:
+    """Parse common duration strings with an explicit unit for pandas/NumPy."""
+    if isinstance(value, pd.Timedelta):
+        return value
+    compact = re.sub(r"\s+", "", str(value)).lower()
+    match = re.fullmatch(
+        r"([+-]?(?:\d+(?:\.\d*)?|\.\d+))(ns|us|µs|ms|s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|week|weeks)",
+        compact,
+    )
+    if match is None:
+        return pd.Timedelta(compact)
+    unit = match.group(2)
+    unit = {
+        "sec": "s", "secs": "s", "second": "s", "seconds": "s",
+        "m": "min", "mins": "min", "minute": "min", "minutes": "min",
+        "hr": "h", "hrs": "h", "hour": "h", "hours": "h",
+        "day": "D", "days": "D",
+        "µs": "us",
+    }.get(unit, unit)
+    number = float(match.group(1))
+    if match.group(2) in {"w", "week", "weeks"}:
+        number *= 7
+        unit = "D"
+    return pd.Timedelta(number, unit=unit)
+
+
 def _selected_mask(frame: pd.DataFrame, basenames: set[str]) -> pd.Series:
     return frame["filename_base"].astype(str).str.strip().isin(basenames)
 
@@ -68,8 +89,8 @@ def _shade(axis: Any, frame: pd.DataFrame, mask: pd.Series, *, label: bool) -> N
         return
     left, right = times.min(), times.max()
     if left == right:
-        left -= pd.Timedelta(minutes=5)
-        right += pd.Timedelta(minutes=5)
+        left -= pd.Timedelta(5, unit="min")
+        right += pd.Timedelta(5, unit="min")
     axis.axvspan(
         left, right, color="gold", alpha=0.17, linewidth=0, zorder=0,
         label="selected acquisition block" if label else None,
@@ -390,7 +411,7 @@ def generate_calibration_temperature_plots(
     selected_basenames: set[str],
     *,
     temperature_column: str = "sensors_int_Temperature_int",
-    synchronization_tolerance: pd.Timedelta = pd.Timedelta("30min"),
+    synchronization_tolerance: pd.Timedelta = pd.Timedelta(30, unit="min"),
 ) -> list[Path]:
     """Relate persisted calibration offsets to synchronized detector temperature."""
     calibration = pd.read_csv(calibration_data_path, low_memory=False)

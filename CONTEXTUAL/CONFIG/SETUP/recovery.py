@@ -7,7 +7,6 @@ Remote probes are read-only; only the explicit enroll-ssh command modifies autho
 from __future__ import annotations
 
 import argparse
-import ast
 import concurrent.futures
 import csv
 import datetime as dt
@@ -268,7 +267,6 @@ def inspect_secrets(report, network):
     if present.get('API_TOKEN.txt') and present.get('TERMINAL_PASSWORD.txt'):
         r = run([PYTHON, bot, '--check-config'] + (['--online'] if network else []), env=cron_env(), timeout=25)
         report.check(r.returncode == 0, 'Telegram startup configuration' + (' and read-only getMe authentication' if network else ' (offline)'), warn=True)
-    cds = HOME / '.cdsapirc'
     if present.get('.cdsapirc'):
         code = "import cdsapi; c=cdsapi.Client(quiet=True,debug=False,timeout=10,retry_max=0); "
         code += 'c.client.check_authentication()' if network else 'assert c is not None'

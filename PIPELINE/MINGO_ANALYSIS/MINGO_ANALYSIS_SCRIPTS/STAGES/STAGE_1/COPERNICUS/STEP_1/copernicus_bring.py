@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import os
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -29,7 +28,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.executio
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import (
     get_master_config_root,
     get_repo_root,
-    resolve_home_path_from_config,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selection_config import (
     datetime_in_ranges,
@@ -38,7 +36,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selectio
     resolve_selection_from_configs,
     station_is_selected,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_csv import append_status_row, mark_status_complete
 
 
 def print_banner() -> None:
@@ -285,7 +282,6 @@ def main() -> int:
     with config_file_path.open("r", encoding="utf-8") as config_file:
         config = yaml.safe_load(config_file)
 
-    max_weeks_allowed = config.get("max_weeks_allowed")
     degree_apotema = config["degree_apotema"]
 
     if len(sys.argv) < 2:
@@ -329,9 +325,6 @@ def main() -> int:
 
     ensure_directories([input_root, netcdf_root, output_root])
 
-    # status_csv_path = copernicus_root / "copernicus_status.csv"
-    # status_timestamp = append_status_row(status_csv_path)
-
     existing_days = parse_existing_days(output_root)
 
     end_day = (datetime.now() - timedelta(days=5)).date()
@@ -358,7 +351,6 @@ def main() -> int:
     if not missing_days:
         print("Copernicus data already up to date for the requested range. Nothing to do.")
         rebuild_big_csv(output_root, copernicus_root / "big_copernicus_data.csv")
-        # mark_status_complete(status_csv_path, status_timestamp)
         return 0
 
     fetch_start = missing_days[0]
@@ -484,7 +476,6 @@ def main() -> int:
 
     if not frames_ground:
         print("No data retrieved from Copernicus.")
-        # mark_status_complete(status_csv_path, status_timestamp)
         return 0
 
     df_ground_all = pd.concat(frames_ground, ignore_index=True)
@@ -522,8 +513,6 @@ def main() -> int:
         print("No new daily files were produced.")
 
     # rebuild_big_csv(output_root, copernicus_root / "big_copernicus_data.csv")
-
-    # mark_status_complete(status_csv_path, status_timestamp)
 
     print("\n--------------------------- python copernicus ends ---------------------------")
     print(

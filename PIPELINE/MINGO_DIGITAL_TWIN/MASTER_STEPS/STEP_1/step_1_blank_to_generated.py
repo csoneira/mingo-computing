@@ -12,7 +12,6 @@ from typing import Iterable, Optional
 
 import numpy as np
 import pandas as pd
-import yaml
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -21,7 +20,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 _TWIN_BOOTSTRAP_ROOT = Path(__file__).resolve().parents[2]
 if str(_TWIN_BOOTSTRAP_ROOT) not in sys.path:
     sys.path.insert(0, str(_TWIN_BOOTSTRAP_ROOT))
-from ORCHESTRATOR.lib.paths import digital_twin_root, repository_root
+from ORCHESTRATOR.lib.paths import digital_twin_root
 ROOT_DIR = digital_twin_root()
 sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
@@ -35,10 +34,8 @@ from STEP_SHARED.sim_utils import (
     build_sim_run_name,
     register_sim_run,
     resolve_param_mesh,
-    resolve_sim_run,
     reset_dir,
     save_with_metadata,
-    select_param_row,
 )
 
 
@@ -246,7 +243,6 @@ def plot_thick_time_summary(df: pd.DataFrame, pdf: PdfPages, rate_hz: float | No
     if t0_s.size == 0:
         return False
     sec_min = int(t0_s[0])
-    sec_max = int(t0_s[-1])
     counts = np.bincount(t0_s - sec_min)
     seconds = np.arange(sec_min, sec_min + len(counts))
     if len(counts) > 1:

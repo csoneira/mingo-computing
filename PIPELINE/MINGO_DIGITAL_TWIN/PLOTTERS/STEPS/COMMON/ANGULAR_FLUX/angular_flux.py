@@ -257,18 +257,12 @@ def plot_muon_flux_tt_comparison(pdf: PdfPages, sample_path: Path | None = None)
             if "Phi_gen" in df.columns:
                 phi_all = df["Phi_gen"].to_numpy(dtype=float)
                 phi_edges = np.linspace(-np.pi, np.pi, 31)
-                phi_centers = 0.5 * (phi_edges[1:] + phi_edges[:-1])
                 t0_all = df["T_thick_s"].to_numpy(dtype=float)
                 sec_min = int(np.floor(np.nanmin(t0_all)))
                 sec_max = int(np.floor(np.nanmax(t0_all)))
                 inner_mask = (np.floor(t0_all).astype(int) > sec_min) & (np.floor(t0_all).astype(int) < sec_max) & np.isfinite(t0_all)
                 valid_phi = np.isfinite(phi_all) & inner_mask
                 phi_inner = phi_all[valid_phi]
-                counts_phi, _ = np.histogram(phi_inner, bins=phi_edges)
-                valid = (counts_phi > 0)
-                phi_deg = np.degrees(phi_centers[valid])
-                counts_per_phi = counts_phi[valid].astype(float) / (duration_min * area_cm2)
-                counts_per_phi_err = np.sqrt(counts_phi[valid]) / (duration_min * area_cm2)
                 # plot phi as histogram (step) using raw phi values
                 phi_edges_deg = np.degrees(phi_edges)
                 phi_inner_deg = np.degrees(phi_inner)
@@ -326,8 +320,6 @@ def plot_muon_flux_tt_comparison(pdf: PdfPages, sample_path: Path | None = None)
                         area_mm2 = float(np.max(x_vals) - np.min(x_vals)) * float(np.max(y_vals) - np.min(y_vals))
                         if area_mm2 > 0.0:
                             area_cm2 = area_mm2 / 100.0
-                counts_per_phi = counts_phi[valid].astype(float) / (duration_min * area_cm2)
-                counts_per_phi_err = np.sqrt(counts_phi[valid]) / (duration_min * area_cm2)
                 # plot phi as histogram-step using raw values
                 phi_edges_deg = np.degrees(phi_edges)
                 phi_inner_deg = np.degrees(phi_inner)

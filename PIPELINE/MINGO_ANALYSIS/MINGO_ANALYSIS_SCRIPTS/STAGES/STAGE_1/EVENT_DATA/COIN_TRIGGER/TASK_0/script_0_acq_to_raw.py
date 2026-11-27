@@ -76,12 +76,6 @@ from analysis_functions import (
     raw_channel_rename_map,
     station_matches_file,
 )
-from plotting_functions import (
-    plot_acquisition_rate_vs_time_by_task_tt_with_histograms,
-    plot_acquisition_rate_vs_time_by_trigger_type,
-)
-
-
 task_number = 0
 STATION_CHOICES = ("0", "1", "2", "3", "4")
 TASK0_PLOT_ALIASES: tuple[str, ...] = (
@@ -532,8 +526,9 @@ _, simulated_param_hash = resolve_simulated_z_positions(
 )
 read_df.loc[:, "param_hash"] = str(simulated_param_hash) if simulated_param_hash else ""
 
-coincidence_mask = read_df["acquisition_type"] == 1
-self_trigger_mask = read_df["acquisition_type"] == 2
+acquisition_type = pd.to_numeric(read_df["acquisition_type"], errors="coerce")
+coincidence_mask = acquisition_type.eq(1)
+self_trigger_mask = acquisition_type.eq(2)
 other_trigger_mask = ~(coincidence_mask | self_trigger_mask)
 conf_time_source = read_df.loc[coincidence_mask, "datetime"]
 if conf_time_source.dropna().empty:
@@ -560,11 +555,7 @@ read_df = add_topology_task1_channel(read_df)
 
 saved_plot_paths: list[Path] = []
 figure_directory: Path | None = None
-# FINAL plot block moved out of the runtime flow: acquisition_rate_vs_time_by_trigger_type
-pass
 
-# FINAL plot block moved out of the runtime flow: acquisition_rate_vs_time_by_task_tt_with_histograms
-pass
 
 if create_debug_plots and task0_plot_enabled("debug_suite"):
     if figure_directory is None:
@@ -655,18 +646,29 @@ metadata_row = {
     "self_trigger_first_datetime": self_first,
     "self_trigger_last_datetime": self_last,
     "total_duration_seconds": int(total_duration_seconds),
+    "duration_basis": "inclusive_floored_datetime_seconds",
     "coincidence_duration_seconds": int(coincidence_duration_seconds),
     "self_trigger_duration_seconds": int(self_trigger_duration_seconds),
     "total_event_rate_hz": rate_hz(len(read_df), total_duration_seconds),
-    "coincidence_event_rate_hz": rate_hz(len(coincidence_df), coincidence_duration_seconds),
-    "self_trigger_event_rate_hz": rate_hz(len(self_trigger_df), self_trigger_duration_seconds),
-    "input_valid_line_rate_hz": rate_hz(int(written_lines), total_duration_seconds),
+    # Rates use the complete file exposure. Using each sparse class's own
+    # event-time span would bias that class's measured rate upward.
+    "coincidence_event_rate_denominator_seconds": int(total_duration_seconds),
+    "self_trigger_event_rate_denominator_seconds": int(total_duration_seconds),
+    "coincidence_event_rate_hz": rate_hz(len(coincidence_df), total_duration_seconds),
+    "self_trigger_event_rate_hz": rate_hz(len(self_trigger_df), total_duration_seconds),
+    # ``written_lines`` counts every valid row parsed, including rows beyond
+    # the optional test-mode limit. Use retained rows for a rate against the
+    # selected dataframe's duration, and keep the full parsed count separately.
+    "input_rows_used_for_rate": int(len(read_df)),
+    "input_valid_line_rate_numerator_basis": "rows_retained_in_task0_dataframe_after_selection_and_datetime_filter",
+    "input_valid_line_rate_hz": rate_hz(len(read_df), total_duration_seconds),
     "total_execution_time_minutes": round(float(execution_time_minutes), 4),
     "raw_channel_order_conf": "" if task0_conf_value is None else task0_conf_value,
     "raw_channel_swap_plane4_3_4_applied": bool(task0_channel_swap_applied),
 }
 for tt_task0_acq_value, count in read_df["tt_task0_acq"].value_counts(dropna=False).sort_index().items():
     metadata_row[f"tt_task0_acq_{int(tt_task0_acq_value)}_count"] = int(count)
+metadata_row["tt_task0_acq_count_basis"] = "all_valid_acquisition_rows_including_self_trigger"
 for tt_task0_raw_value, count in coincidence_df["tt_task0_raw"].value_counts(dropna=False).sort_index().items():
     metadata_row[f"tt_task0_raw_{int(tt_task0_raw_value)}_count"] = int(count)
 save_metadata(
@@ -682,6 +684,7 @@ trigger_type_row = {
     "param_hash": str(simulated_param_hash) if simulated_param_hash else "",
     "count_rate_denominator_seconds": int(total_duration_seconds),
     "tt_rate_numerator_basis": "acquisition_type_1_coincidence_only",
+    "tt_rate_denominator_basis": "full_valid_acquisition_file_duration_including_all_acquisition_types",
 }
 task0_acq_counts = (
     pd.to_numeric(coincidence_df["tt_task0_acq"], errors="coerce")

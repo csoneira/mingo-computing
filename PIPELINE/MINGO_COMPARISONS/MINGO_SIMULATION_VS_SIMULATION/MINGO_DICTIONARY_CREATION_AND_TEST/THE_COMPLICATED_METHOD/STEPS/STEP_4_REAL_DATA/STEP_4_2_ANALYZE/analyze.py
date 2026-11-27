@@ -4005,7 +4005,6 @@ def main() -> int:
     for plane in (1, 2, 3, 4):
         dict_df_plot[f"dict_eff{plane}_raw_from_rates"] = dict_eff_by_plane[plane]
         dict_df_plot[f"dict_eff{plane}_empirical_proxy"] = dict_eff_by_plane[plane]
-    dict_eff2_col = "dict_eff2_empirical_proxy"
 
     vector_proxy_by_plane_real, vector_proxy_meta_real = _compute_efficiency_vector_median_proxies(merged)
     vector_proxy_by_plane_dict, vector_proxy_meta_dict = _compute_efficiency_vector_median_proxies(dict_df_plot)
@@ -4317,18 +4316,11 @@ def main() -> int:
     log.info("Wrote real results: %s (%d rows)", out_csv, len(merged))
 
     flux_unc_abs_col = None
-    eff_unc_abs_col = None
     if flux_est_col is not None:
         flux_param = flux_est_col.replace("est_", "", 1)
         candidate = f"unc_{flux_param}_abs"
         if candidate in merged.columns:
             flux_unc_abs_col = candidate
-    if eff_est_col is not None:
-        eff_param = eff_est_col.replace("est_", "", 1)
-        candidate = f"unc_{eff_param}_abs"
-        if candidate in merged.columns:
-            eff_unc_abs_col = candidate
-
     eff2_plot_source_cfg = str(cfg_42.get("eff2_global_rate_eff_source", "auto")).strip().lower()
     proxy_source_aliases = {
         "raw": "empirical_proxy",

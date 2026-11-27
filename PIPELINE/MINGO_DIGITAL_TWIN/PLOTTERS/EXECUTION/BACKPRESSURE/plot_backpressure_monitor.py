@@ -501,7 +501,7 @@ def build_plot(history_df: pd.DataFrame, output_path: Path) -> None:
     ax_top_full.set_title("Pending Files — full history", fontsize=10, fontweight="bold")
 
     bar_w_full = _bar_width_days(history_df["timestamp_utc"])
-    ax_bot_full_r = _plot_mesh_panel(ax_bot_full, history_df, ts_full, bar_w_full, show_ylabel_right=True)
+    _plot_mesh_panel(ax_bot_full, history_df, ts_full, bar_w_full, show_ylabel_right=True)
     ax_bot_full.set_title("param_mesh Growth — full history", fontsize=10, fontweight="bold")
     ax_bot_full.set_xlabel("UTC Date / Time", fontsize=9)
     _apply_x_formatter(ax_bot_full, is_zoom=False)
@@ -513,7 +513,7 @@ def build_plot(history_df: pd.DataFrame, output_path: Path) -> None:
         _plot_pending_panel(ax_top_2h, df_2h, ts_2h, show_legend=True, is_zoom=True)
 
         bar_w_2h = _bar_width_days(df_2h["timestamp_utc"])
-        ax_bot_2h_r = _plot_mesh_panel(ax_bot_2h, df_2h, ts_2h, bar_w_2h, show_ylabel_right=True)
+        _plot_mesh_panel(ax_bot_2h, df_2h, ts_2h, bar_w_2h, show_ylabel_right=True)
 
         ax_bot_2h.set_xlabel("UTC Time (last 2 h)", fontsize=9)
         _apply_x_formatter(ax_bot_2h, is_zoom=True)

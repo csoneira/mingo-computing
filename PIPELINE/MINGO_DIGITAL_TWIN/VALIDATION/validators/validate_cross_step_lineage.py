@@ -13,7 +13,6 @@ import numpy as np
 import pandas as pd
 
 from .common_io import (
-    STEP_TO_INTERSTEP,
     StepArtifact,
     compute_exact_manifest_count,
     find_registry_entry,

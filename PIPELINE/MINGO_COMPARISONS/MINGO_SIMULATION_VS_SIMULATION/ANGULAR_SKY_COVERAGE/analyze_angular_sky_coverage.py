@@ -95,7 +95,6 @@ def load_and_join(basename: str, *, extra_fit_columns: list[str] | None = None) 
         efficiencies = [float(x) for x in ast.literal_eval(str(record["efficiencies"]))]
     except (ValueError, SyntaxError) as exc:
         raise ValueError(f"Could not parse efficiencies for {basename}") from exc
-    import yaml
     config = read_yaml(STEP2_CONFIG)
     generation_z = float(read_yaml(STEP1_CONFIG)["z_plane_mm"])
     bounds = config.get("active_area_bounds_mm")

@@ -3,7 +3,6 @@ last_file_test: true
 file_selection_mode: random
 process_only_qa_retry_files: false
 prioritize_other_than_qa_files: false
-self_trigger: false
 timeseries_and_fits: false
 reprocess_from_completed: true
 reprocess_from_unprocessed: false
@@ -76,6 +75,3 @@ projection_ellipse_diagnostic:
   x_max: null
   y_min: null
   y_max: null
-# Upper quantile used for the x-range of the essential total-event-charge
-# histogram grid. The plot range becomes 0 .. q(quantile) of event_charge.
-total_event_charge_histogram_upper_quantile: 0.999

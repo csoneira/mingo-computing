@@ -7,14 +7,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import sys
 from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
-import matplotlib.tri as mtri
 from matplotlib.ticker import FuncFormatter, MaxNLocator
 import numpy as np
 import pandas as pd
@@ -726,22 +724,16 @@ def _make_plots(
     contour_params = selected_params
     n_cp = len(contour_params)
 
-    # Precompute per-row mean |rel error| for coloring
-    relerr_cols_avail = [f"relerr_{p}_pct" for p in contour_params
-                         if f"relerr_{p}_pct" in val.columns]
-    if relerr_cols_avail and n_cp >= 2:
-        relerr_matrix = val[relerr_cols_avail].apply(pd.to_numeric, errors="coerce")
-        mean_abs_relerr = relerr_matrix.abs().mean(axis=1)
-
+    has_relerr_columns = any(
+        f"relerr_{parameter}_pct" in val.columns for parameter in contour_params
+    )
+    if has_relerr_columns and n_cp >= 2:
         if relerr_plot_min < 0 < relerr_plot_max:
             color_norm = mcolors.TwoSlopeNorm(
                 vmin=relerr_plot_min, vcenter=0.0, vmax=relerr_plot_max,
             )
         else:
             color_norm = mcolors.Normalize(vmin=relerr_plot_min, vmax=relerr_plot_max)
-        # For the unsigned mean, symmetric norm from 0 to max
-        abs_norm = mcolors.Normalize(vmin=0.0, vmax=relerr_plot_max)
-
         # Dictionary coordinates for background crosses
         dict_param_arrays: dict[str, pd.Series] = {}
         for p in contour_params:

@@ -87,6 +87,33 @@ def _extract_ancillary_columns(feature_space_cfg: Mapping[str, object] | None) -
     return _normalize_column_list(raw)
 
 
+def extract_ancillary_columns(feature_space_cfg: Mapping[str, object] | None) -> list[str]:
+    """Public accessor for configured ancillary column names and patterns."""
+    return _extract_ancillary_columns(feature_space_cfg)
+
+
+def resolve_ancillary_feature_space_columns(
+    *,
+    available_columns: Sequence[str],
+    feature_space_cfg: Mapping[str, object] | None,
+) -> tuple[list[str], dict]:
+    """Resolve configured ancillary columns against columns present in data."""
+    patterns = _extract_ancillary_columns(feature_space_cfg)
+    resolved, unmatched, unmatched_exclude, excluded = _resolve_glob_patterns(
+        available_columns,
+        include_patterns=patterns,
+        exclude_patterns=[],
+    )
+    return resolved, {
+        "source": "feature_space_config.ancillary_columns",
+        "used_feature_space_config": bool(patterns),
+        "include_patterns": patterns,
+        "unmatched_include_patterns": unmatched,
+        "unmatched_exclude_patterns": unmatched_exclude,
+        "excluded_columns": excluded,
+    }
+
+
 def _extract_keep_dimensions(feature_space_cfg: Mapping[str, object] | None) -> list[str]:
     if not isinstance(feature_space_cfg, Mapping):
         return []

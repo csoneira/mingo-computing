@@ -8,6 +8,8 @@ import argparse
 import datetime as dt
 import os
 import re
+import select
+import signal
 import shutil
 import subprocess
 import sys
@@ -117,58 +119,81 @@ def task_info_from_lock_name(path: Path) -> tuple[str, str] | None:
     return None
 
 
-def pipeline_running(station: str, task: str | None = None) -> bool:
-    pattern = rf"guide_raw_to_corrected.sh.*--station\s+{station}"
-    if task:
-        pattern = rf"{pattern}.*(--task|-t)\s+{task}"
+def _option_values(argv: list[str], names: set[str]) -> set[str]:
+    """Read comma- or whitespace-separated values for a CLI option."""
+    values: set[str] = set()
+    index = 0
+    while index < len(argv):
+        option, separator, inline_value = argv[index].partition("=")
+        if separator and option in names:
+            values.update(value for value in inline_value.split(",") if value)
+            index += 1
+            continue
+        if argv[index] in names:
+            index += 1
+            while index < len(argv) and not argv[index].startswith("-"):
+                values.update(value for value in argv[index].split(",") if value)
+                index += 1
+            continue
+        index += 1
+    return values
+
+
+def _all_processes() -> Iterable[tuple[int, list[str]]]:
+    """Yield readable process IDs and argv without regex or command-line substring matching."""
     try:
-        result = subprocess.run(
-            ["pgrep", "-af", pattern],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except FileNotFoundError:
-        # Fall back to assuming a process is running to avoid false positives.
-        return True
-    return result.returncode == 0 and result.stdout.strip() != ""
+        entries = Path("/proc").iterdir()
+        for entry in entries:
+            if not entry.name.isdecimal():
+                continue
+            try:
+                argv = entry.joinpath("cmdline").read_bytes().rstrip(b"\0").decode(errors="replace").split("\0")
+            except OSError:
+                continue
+            yield int(entry.name), argv
+    except OSError:
+        return
+
+
+def _guide_processes() -> Iterable[tuple[int, list[str]]]:
+    for pid, argv in _all_processes():
+        if any(Path(argument).name == "guide_raw_to_corrected.sh" for argument in argv):
+            yield pid, argv
+
+
+def _python_processes() -> Iterable[tuple[int, list[str]]]:
+    for pid, argv in _all_processes():
+        if argv and Path(argv[0]).name.startswith("python"):
+            yield pid, argv
+
+
+def _guide_matches(argv: list[str], station: str, task: str | None = None) -> bool:
+    if station not in _option_values(argv, {"--station", "-s"}):
+        return False
+    return task is None or task in _option_values(argv, {"--task", "-t"})
+
+
+def pipeline_running(station: str, task: str | None = None) -> bool:
+    return any(_guide_matches(argv, station, task) for _, argv in _guide_processes())
 
 
 def task_running(task_base: str, station: str) -> bool:
-    pattern = f"{task_base}.py {station}"
-    try:
-        result = subprocess.run(
-            ["pgrep", "-af", pattern],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except FileNotFoundError:
-        return False
-    return result.returncode == 0 and result.stdout.strip() != ""
+    script_name = f"{task_base}.py"
+    for _, argv in _python_processes():
+        for index, argument in enumerate(argv):
+            if Path(argument).name == script_name and station in argv[index + 1 :]:
+                return True
+    return False
 
 
 def pipeline_max_age(station: str, task: str | None = None) -> int | None:
     """Return the maximum elapsed time (seconds) among running pipeline procs for the station/task."""
-    pattern = rf"guide_raw_to_corrected.sh.*--station\s+{station}"
-    if task:
-        pattern = rf"{pattern}.*(--task|-t)\s+{task}"
-    try:
-        ps_out = subprocess.run(
-            ["pgrep", "-af", pattern],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except FileNotFoundError:
-        return None
-    if ps_out.returncode != 0 or not ps_out.stdout.strip():
-        return None
     max_age = None
-    for line in ps_out.stdout.strip().splitlines():
-        pid = line.split()[0]
+    for pid, argv in _guide_processes():
+        if not _guide_matches(argv, station, task):
+            continue
         ps_detail = subprocess.run(
-            ["ps", "-o", "etimes=", "-p", pid],
+            ["ps", "-o", "etimes=", "-p", str(pid)],
             capture_output=True,
             text=True,
             check=False,
@@ -184,17 +209,10 @@ def pipeline_max_age(station: str, task: str | None = None) -> int | None:
 
 
 def unpacker_running() -> bool:
-    pattern = "unpack_reprocessing_files.sh"
-    try:
-        result = subprocess.run(
-            ["pgrep", "-af", pattern],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except FileNotFoundError:
-        return True
-    return result.returncode == 0 and result.stdout.strip() != ""
+    return any(
+        any(Path(argument).name == "unpack_reprocessing_files.sh" for argument in argv)
+        for _, argv in _all_processes()
+    )
 
 
 def pid_is_alive(pid: int) -> bool:
@@ -268,56 +286,52 @@ def cleanup_dead_run_step_continuous_lock(*, dry_run: bool, logfile: Path) -> bo
     return True
 
 
-def kill_station_processes(station: str, *, min_age: dt.timedelta, logfile: Path, task: str | None = None) -> None:
-    """Kill guide_raw_to_corrected.sh processes older than min_age for a station (optionally task-scoped)."""
-    pattern = rf"guide_raw_to_corrected.sh.*--station\s+{station}"
-    if task:
-        pattern = rf"{pattern}.*(--task|-t)\s+{task}"
-    try:
-        ps_out = subprocess.run(
-            ["pgrep", "-af", pattern],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except FileNotFoundError:
-        return
-    if ps_out.returncode != 0 or not ps_out.stdout.strip():
-        return
-    lines = ps_out.stdout.strip().splitlines()
-    now_ts = dt.datetime.now(dt.timezone.utc).timestamp()
-    for line in lines:
-        parts = line.strip().split()
-        if not parts:
+def kill_station_processes(station: str, *, min_age: dt.timedelta, logfile: Path, task: str | None = None) -> bool:
+    """Gracefully stop only matching guide processes, using pidfds to avoid PID reuse."""
+    if not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
+        log_message("Cannot safely signal stale processes: this Python/Linux lacks pidfd support", logfile=logfile)
+        return False
+
+    still_running = False
+    for pid, original_argv in _guide_processes():
+        if not _guide_matches(original_argv, station, task):
             continue
-        pid = parts[0]
         try:
-            ps_detail = subprocess.run(
-                ["ps", "-o", "pid,etimes,cmd", "-p", pid],
+            pidfd = os.pidfd_open(pid)
+        except OSError:
+            continue
+        try:
+            # The open pidfd pins process identity while argv and age are checked.
+            try:
+                argv = Path(f"/proc/{pid}/cmdline").read_bytes().rstrip(b"\0").decode(errors="replace").split("\0")
+            except OSError:
+                continue
+            if not any(Path(arg).name == "guide_raw_to_corrected.sh" for arg in argv) or not _guide_matches(argv, station, task):
+                continue
+            age_result = subprocess.run(
+                ["ps", "-o", "etimes=", "-p", str(pid)],
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            if ps_detail.returncode != 0:
+            if age_result.returncode or not age_result.stdout.strip():
                 continue
-            detail_lines = ps_detail.stdout.strip().splitlines()
-            if len(detail_lines) < 2:
+            age_seconds = int(age_result.stdout.strip())
+            if age_seconds < min_age.total_seconds():
                 continue
-            fields = detail_lines[1].split(None, 2)
-            if len(fields) < 2:
-                continue
-            etimes = int(fields[1])
-        except Exception:
-            continue
-        if etimes >= min_age.total_seconds():
-            try:
-                subprocess.run(["kill", "-9", pid], check=False)
-                suffix = f"station {station}"
-                if task:
-                    suffix += f" task {task}"
-                log_message(f"Killed stale guide_raw_to_corrected.sh {suffix} pid {pid} (age {etimes}s)", logfile=logfile)
-            except Exception as exc:  # noqa: BLE001
-                log_message(f"Failed to kill pid {pid} for station {station}: {exc}", logfile=logfile)
+            signal.pidfd_send_signal(pidfd, signal.SIGTERM)
+            scope = f"station {station}" + (f" task {task}" if task else "")
+            log_message(f"Sent SIGTERM to stale guide_raw_to_corrected.sh {scope} pid {pid} (age {age_seconds}s)", logfile=logfile)
+            readable, _, _ = select.select([pidfd], [], [], 10)
+            if not readable:
+                still_running = True
+                log_message(f"Process pid {pid} did not exit within 10s; preserving its lock", logfile=logfile)
+        except (OSError, ValueError, ProcessLookupError) as exc:
+            still_running = True
+            log_message(f"Could not safely stop candidate pid {pid} for station {station}: {exc}", logfile=logfile)
+        finally:
+            os.close(pidfd)
+    return not still_running
 
 
 def lock_is_stale(lock_path: Path, *, max_age: dt.timedelta, force_age: dt.timedelta | None = None) -> tuple[bool, str]:
@@ -417,7 +431,9 @@ def main(argv: Iterable[str] | None = None) -> int:
         pipeline_info = pipeline_info_from_lock_name(lock_file)
         if args.kill_stale_processes and pipeline_info and force_threshold:
             station, task = pipeline_info
-            kill_station_processes(station, min_age=force_threshold, logfile=log_path, task=task)
+            if not kill_station_processes(station, min_age=force_threshold, logfile=log_path, task=task):
+                log_message(f"Preserving stale lock {lock_file}: matching process has not exited", logfile=log_path)
+                continue
         try:
             lock_file.unlink()
         except FileNotFoundError:

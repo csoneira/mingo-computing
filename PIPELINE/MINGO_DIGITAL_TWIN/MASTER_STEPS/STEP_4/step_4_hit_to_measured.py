@@ -9,11 +9,9 @@ import gc
 import json
 import sys
 from pathlib import Path
-from typing import List
 
 import numpy as np
 import pandas as pd
-import yaml
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -23,7 +21,7 @@ from matplotlib.patches import Rectangle
 _TWIN_BOOTSTRAP_ROOT = Path(__file__).resolve().parents[2]
 if str(_TWIN_BOOTSTRAP_ROOT) not in sys.path:
     sys.path.insert(0, str(_TWIN_BOOTSTRAP_ROOT))
-from ORCHESTRATOR.lib.paths import digital_twin_root, repository_root
+from ORCHESTRATOR.lib.paths import digital_twin_root
 ROOT_DIR = digital_twin_root()
 sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
@@ -40,22 +38,15 @@ from STEP_SHARED.sim_utils import (
     rect_bounds_to_dict,
     resolve_active_area_bounds,
     iter_input_frames,
-    latest_sim_run,
     load_step_configs,
     load_with_metadata,
     now_iso,
-    find_sim_run,
     build_sim_run_name,
     register_sim_run,
     extract_step_id_chain,
     select_next_step_id,
-    random_sim_run,
-    resolve_param_mesh,
-    resolve_sim_run,
     reset_dir,
     save_with_metadata,
-    select_param_row,
-    extract_param_set,
 )
 
 ELEMENTARY_CHARGE_FC = 1.602176634e-4
@@ -1091,12 +1082,6 @@ def main() -> None:
             raise FileNotFoundError(
                 f"No inputs found for {input_glob} under {input_run_dir}."
             )
-    def normalize_stem(path: Path) -> str:
-        name = path.name
-        if name.endswith(".chunks.json"):
-            name = name[: -len(".chunks.json")]
-        stem = Path(name).stem
-        return stem.replace(".chunks", "")
 
     if not candidates:
         raise FileNotFoundError(f"No inputs found for {input_glob} under {input_dir}.")
@@ -1108,7 +1093,6 @@ def main() -> None:
 
     input_iter = None
     upstream_meta = None
-    chunked_input = False
     step_chain = None
     step_4_id = None
     input_path = None
@@ -1117,7 +1101,7 @@ def main() -> None:
         mesh_dir = Path(__file__).resolve().parent / mesh_dir
 
     for candidate in candidates:
-        candidate_iter, candidate_meta, candidate_chunked = iter_input_frames(candidate, chunk_rows)
+        candidate_iter, candidate_meta, _ = iter_input_frames(candidate, chunk_rows)
         candidate_chain = extract_step_id_chain(candidate_meta)
         if not candidate_chain:
             continue
@@ -1135,7 +1119,6 @@ def main() -> None:
         input_path = candidate
         input_iter = candidate_iter
         upstream_meta = candidate_meta
-        chunked_input = candidate_chunked
         step_chain = candidate_chain
         step_4_id = candidate_step_4_id
         break
@@ -1161,7 +1144,6 @@ def main() -> None:
     )
     print(f"Using readout geometry ({readout_geometry_source}) with four strips per plane.")
 
-    normalized_stem = normalize_stem(input_path)
     print(f"Processing: {input_path}")
     sim_run = build_sim_run_name(step_chain + [step_4_id])
     sim_run_dir = output_dir / sim_run

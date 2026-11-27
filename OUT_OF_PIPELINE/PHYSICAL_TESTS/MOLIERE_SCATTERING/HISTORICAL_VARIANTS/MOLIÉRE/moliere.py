@@ -198,7 +198,7 @@ ax.axvline(unc, color='g', alpha = 0.5, linestyle='--', label=f'Simulated uncert
 # Labels and title
 ax.set_xlabel(f'Scattering Angle Standard Deviation ({unit})', fontsize=12)
 ax.set_ylabel('Counts', fontsize=12)
-ax.set_title(f'Multiple Coulomb Scattering of Cosmic Muons (angle)', fontsize=14)
+ax.set_title('Multiple Coulomb Scattering of Cosmic Muons (angle)', fontsize=14)
 # ax.set_xscale('log')
 # ax.set_yscale('log')
 ax.grid(True, alpha=0.3)

@@ -1,7 +1,7 @@
 """Compare TT13 closure under the configured experimental event gates."""
 
 from pathlib import Path
-import json,csv,collections,datetime as dt,math
+import json,csv,collections,math
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq

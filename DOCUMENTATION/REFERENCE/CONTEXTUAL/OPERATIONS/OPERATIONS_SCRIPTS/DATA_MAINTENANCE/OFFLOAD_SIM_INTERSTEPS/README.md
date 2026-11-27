@@ -21,8 +21,10 @@ python3 CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/OFFLOAD_SIM_IN
 Activation refuses while simulation phase locks are held, or simulation
 controller/step processes are running. It requires a separate writable
 filesystem, refuses pre-existing destination data, verifies source and copy
-before cutover, and removes the local original only after the symlink points to
-the verified copy. If interrupted, preserve and inspect any
+before cutover, places the copy with an atomic no-replace operation, and removes
+the local original only after the symlink points to the verified copy. A failed
+post-cutover check attempts to atomically restore the original path. If
+interrupted, preserve and inspect any
 `.INTERSTEPS.external-link-*` directory beside `INTERSTEPS` before recovery.
 Keep the external disk mounted before restarting simulation; a missing target
 is treated as an error, not silently replaced with local storage.

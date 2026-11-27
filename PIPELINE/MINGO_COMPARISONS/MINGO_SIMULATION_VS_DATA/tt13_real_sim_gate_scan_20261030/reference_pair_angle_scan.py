@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """TT13 closure gated on a common P1-P3 angle estimate (read-only)."""
 from pathlib import Path
-import math, json
+import math
 import numpy as np
 import pandas as pd
 ROOT=Path('/home/mingo/mingo-computing')

@@ -18,7 +18,6 @@ import pandas as pd
 import pyarrow.parquet as pq
 import yaml
 from scipy.optimize import minimize
-from scipy.special import gammaincc
 from scipy.stats import gamma
 
 REPO_ROOT = next(
@@ -700,12 +699,7 @@ def _cumulative_cubic_figure(results, cumulative_curves, station, basenames):
                          color="#d7301f", alpha=0.08, label="Nominal fit window")
             factor = float(fit["factor"])
             ineff = float(fit["inefficiency"])
-            interval = fit["window_sensitivity"]
             factor_range = fit["window_factor_range"]
-            sensitivity_pct = (
-                f"{100*float(interval[0]):.1f}–{100*float(interval[1]):.1f}%"
-                if np.all(np.isfinite(interval)) else "unavailable"
-            )
             factor_range_text = (
                 f"{float(factor_range[0]):.3f}–{float(factor_range[1]):.3f}"
                 if np.all(np.isfinite(factor_range)) else "unavailable"

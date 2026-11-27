@@ -2085,14 +2085,11 @@ def make_angle_model_position_study(
     study_triggers = tuple(str(trigger) for trigger in (triggers if triggers is not None else TRIGGERS))
     quantities = ("Theta", "Phi")
     records: list[dict] = []
-    region_cmap = plt.get_cmap("tab10")
     region_letters = ("A", "B", "C", "D")  # low to high Y
     sim_line = "#2166ac"
     sim_tt_line = "#67a9cf"
     data_line = "#b2182b"
     data_tt_line = "#ef8a62"
-    sim_eff = [d["mean_efficiency"] for d in datasets if d["source"] == "simulation"]
-
     def angle_degrees(frame: pd.DataFrame, col: str, *, circular: bool) -> np.ndarray:
         values = pd.to_numeric(frame[col], errors="coerce").to_numpy(float)
         finite = values[np.isfinite(values)]
@@ -2286,9 +2283,8 @@ def make_angle_model_position_study(
                         elif quantity == "Slowness":
                             bounds = (slow_lo, slow_hi)
                             edge_items = (data_det,)
-                        else:
-                            bounds = (charge_lo, charge_hi)
-                            edge_items = (data_tt,)
+                        else:  # display_quantities is intentionally angular/slowness only.
+                            raise ValueError(f"Unsupported quantity in complete report: {quantity}")
                         edge_values = [values_in_region(item, quantity, bounds, region)
                                        for item in edge_items]
                         edge_values = np.concatenate([v for v in edge_values if v.size]) if any(
@@ -2348,62 +2344,6 @@ def make_angle_model_position_study(
                                 spine.set_linewidth(1.4)
                             if col == 0:
                                 ax.set_ylabel("Slowness [stored units]\nProbability density", fontsize=8)
-                            continue
-                        if quantity.startswith("Qsum_P"):
-                            data_item = samples.get((data_ds["basename"], "TimTrack"))
-                            h_data, n_charge = hist_in_region(
-                                data_item, quantity, charge_edges, region["xlo"], region["xhi"],
-                                region["ylo"], region["yhi"],
-                                region["ix"] == POSITION_REGION_DIVISIONS - 1,
-                                region["iy"] == POSITION_REGION_DIVISIONS - 1)
-                            h_data_flagged, _ = hist_in_region(
-                                data_item, quantity, charge_edges, region["xlo"], region["xhi"],
-                                region["ylo"], region["yhi"],
-                                region["ix"] == POSITION_REGION_DIVISIONS - 1,
-                                region["iy"] == POSITION_REGION_DIVISIONS - 1, population="flagged")
-                            sim_hists = []
-                            sim_flagged_hists = []
-                            for dataset in datasets:
-                                if dataset["source"] != "simulation":
-                                    continue
-                                sim_item = samples.get((dataset["basename"], "TimTrack"))
-                                if sim_item is None:
-                                    continue
-                                h_sim, n_sim = hist_in_region(
-                                    sim_item, quantity, charge_edges, region["xlo"], region["xhi"],
-                                    region["ylo"], region["yhi"],
-                                    region["ix"] == POSITION_REGION_DIVISIONS - 1,
-                                    region["iy"] == POSITION_REGION_DIVISIONS - 1)
-                                if n_sim:
-                                    sim_hists.append(h_sim)
-                                h_sim_flagged, n_sim_flagged = hist_in_region(
-                                    sim_item, quantity, charge_edges, region["xlo"], region["xhi"],
-                                    region["ylo"], region["yhi"],
-                                    region["ix"] == POSITION_REGION_DIVISIONS - 1,
-                                    region["iy"] == POSITION_REGION_DIVISIONS - 1,
-                                    population="flagged")
-                                if n_sim_flagged:
-                                    sim_flagged_hists.append(h_sim_flagged)
-                            ax.stairs(h_data, charge_edges, color=data_line, lw=1.6)
-                            if np.any(h_data_flagged):
-                                ax.stairs(h_data_flagged, charge_edges, color="#e68613", lw=1.25)
-                            if sim_hists:
-                                ax.stairs(np.median(np.vstack(sim_hists), axis=0), charge_edges,
-                                          color=sim_line, lw=1.6)
-                            if sim_flagged_hists:
-                                ax.stairs(np.median(np.vstack(sim_flagged_hists), axis=0), charge_edges,
-                                          color="#762a83", lw=1.25)
-                            ax.set_xlim(charge_lo, charge_hi)
-                            if row == 0:
-                                ax.set_title(region["name"], fontsize=8, color=region["color"], fontweight="bold")
-                            ax.text(.98, .96, f"n={n_charge}", transform=ax.transAxes, ha="right", va="top",
-                                    fontsize=6, color=data_line)
-                            for spine in ax.spines.values():
-                                spine.set_edgecolor(region["color"])
-                                spine.set_linewidth(1.4)
-                            ax.grid(alpha=.15)
-                            if col == 0:
-                                ax.set_ylabel(f"Plane {quantity[-1]} Qsum [stored units]\nProbability density", fontsize=8)
                             continue
                         h_data_det, n_data_det = hist_in_region(
                             data_det, quantity, angle_edges, region["xlo"], region["xhi"],
@@ -3019,7 +2959,6 @@ def main() -> None:
     selection.insert(0, "data_station", DATA_STATION)
     selection.to_csv(OUT / "selected_efficiency_matched_simulations.csv", index=False, float_format="%.7g")
 
-    all_records = []
     retention_records = []
     zero_diagnostics = []
     essential_records = []
@@ -3130,7 +3069,6 @@ def main() -> None:
                                      median_efficiency=("mean_robust_efficiency", "median"),
                                      median_efficiency_distance=("robust_efficiency_distance", "median")))
                 task_summary.to_csv(task_dir / f"91_shape_summary__{gate}.csv", index=False, float_format="%.7g")
-                all_records.extend(task_metrics)
 
         # One combined variable figure per trigger and gate, directly in TASK_n.
         calibrated = (3, ("Tdif calibrated", "Tsum calibrated", "Qdif calibrated", "Qsum calibrated"))
@@ -3212,7 +3150,6 @@ def main() -> None:
         print(f"Wrote reduced theta/phi PDF: {simple_angle_position_pdf}")
     qsum_angle_summary = make_tt12_angle_qsum_scatter_study(datasets, OUT)
     print(f"Wrote TT12 angle/Qsum scatter-and-contour figures for {qsum_angle_summary['region'].nunique()} regions")
-    metric_frame = pd.DataFrame(all_records)
     shape_path, correlation_path = write_tdif_lineage_diagnostics(datasets, gate_ids_by_gate, OUT / "TASK_2")
     print(f"Wrote upstream strip lineage summaries: {shape_path.name}, {correlation_path.name}")
     rate_summary = make_event_rate_test(datasets, gate_ids_by_gate, OUT / "TASK_1")

@@ -26,6 +26,7 @@ from scipy.stats import norm
 from calibration_context import (
     generate_calibration_context,
     generate_calibration_temperature_plots,
+    parse_duration,
 )
 from comparison_paths import ANALYSIS_ROOT, STATIONS_ROOT
 from environment_context import REDUCED_FIELD_COLUMN, generate_environment_context
@@ -1086,7 +1087,7 @@ def time_series_setting(config: dict[str, Any], available: set[str]) -> dict[str
     if column not in available:
         raise ValueError(f"Time-series column absent from schema: {column}")
     try:
-        window = pd.Timedelta(str(raw.get("accumulation_timespan", "1min")))
+        window = parse_duration(raw.get("accumulation_timespan", "1min"))
     except ValueError as exc:
         raise ValueError("Invalid time_series.accumulation_timespan") from exc
     if window <= pd.Timedelta(0):
@@ -1415,7 +1416,7 @@ def efficiency_time_series_setting(
             "Efficiency time-series columns absent from schema: " + ", ".join(missing)
         )
     try:
-        window = pd.Timedelta(str(raw.get("accumulation_timespan", "10min")))
+        window = parse_duration(raw.get("accumulation_timespan", "10min"))
     except ValueError as exc:
         raise ValueError("Invalid efficiency_time_series.accumulation_timespan") from exc
     if window <= pd.Timedelta(0):
@@ -1662,7 +1663,7 @@ def enabled_gate_comparison_setting(
             "Enabled-gate comparison columns absent from schema: " + ", ".join(missing)
         )
     try:
-        window = pd.Timedelta(str(raw.get("accumulation_timespan", "10min")))
+        window = parse_duration(raw.get("accumulation_timespan", "10min"))
     except ValueError as exc:
         raise ValueError("Invalid enabled_gate_comparison.accumulation_timespan") from exc
     if window <= pd.Timedelta(0):
@@ -2526,12 +2527,12 @@ def write_corrected_rate_reduced_field_comparison(
     row_specs = (
         (
             "relative_uncorrected_1234_rate", "Relative uncorrected 1234 rate",
-            "R1234 / ⟨R1234⟩", "Mean-normalized uncorrected 1234 rate",
+            "R1234 / mean(R1234)", "Mean-normalized uncorrected 1234 rate",
             "Relative uncorrected rate versus reduced electric field",
         ),
         (
             "relative_corrected_1234_rate", "Relative corrected 1234 rate",
-            "Rcorr / ⟨Rcorr⟩", "Mean-normalized efficiency-corrected 1234 rate",
+            "Rcorr / mean(Rcorr)", "Mean-normalized efficiency-corrected 1234 rate",
             "Relative corrected rate versus reduced electric field",
         ),
     )
@@ -3207,7 +3208,7 @@ def plane_combination_setting(
     if missing:
         raise ValueError("Plane-combination columns absent from schema: " + ", ".join(missing))
     try:
-        window = pd.Timedelta(str(raw.get("accumulation_timespan", "10min")))
+        window = parse_duration(raw.get("accumulation_timespan", "10min"))
     except ValueError as exc:
         raise ValueError("Invalid plane_combinations.accumulation_timespan") from exc
     if window <= pd.Timedelta(0):
@@ -3846,7 +3847,6 @@ def write_angular_histogram_comparison(
     output_dir: Path,
     title: str,
 ) -> tuple[Path, int]:
-    angle_column = variable["column"]
     angle_label = variable["label"]
     angle_slug = variable["slug"]
     angle, unit = angular_values(
@@ -5141,7 +5141,7 @@ def fit_projection_time_series_setting(
             + ", ".join(missing)
         )
     try:
-        window = pd.Timedelta(str(raw.get("accumulation_timespan", "30min")))
+        window = parse_duration(raw.get("accumulation_timespan", "30min"))
     except ValueError as exc:
         raise ValueError(
             "Invalid fit_projection_time_series.accumulation_timespan"
@@ -5362,7 +5362,7 @@ def streaming_parameters(
                     if plane_efficiency_setting is not None
                     else ""
                 ),
-                pd.Timedelta("1h"),
+                pd.Timedelta(1, unit="h"),
             )
         if incompatibilities is not None:
             incompatibilities.append(

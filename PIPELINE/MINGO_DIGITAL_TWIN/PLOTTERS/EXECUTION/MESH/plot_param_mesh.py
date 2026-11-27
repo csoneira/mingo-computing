@@ -371,7 +371,6 @@ def main() -> None:
                 for j in range(n):
                     ax = axes[i, j] if n > 1 else axes
                     x = df[param_list[j]]
-                    y = df[param_list[i]]
                     # Set identical axis limits for off-diagonal plots only.  Diagonal
                     # panels are histograms; using the raw parameter range for y makes the
                     # bars nearly invisible when counts are much smaller than the value

@@ -350,7 +350,7 @@ def _reduced_field_vs_multiplexer_scatter(
     )
     relative_axis.set(
         xlabel="Reduced electric field E/N [Td]",
-        ylabel="Relative multiplexer rate (Mᵢ / ⟨Mᵢ⟩)",
+        ylabel="Relative multiplexer rate (Mi / mean(Mi))",
         title="Reduced field versus relative multiplexer rates",
     )
     relative_axis.axhline(1.0, color="0.35", linewidth=1.2, linestyle="--")

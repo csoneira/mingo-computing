@@ -16,12 +16,28 @@ if str(REPO_ROOT) not in sys.path:
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (  # noqa: E402
     _normalize_metadata_row,
+    _save_metadata_rewrite,
     normalize_metadata_file_schema,
     save_metadata,
 )
 
 
 class Step1MetadataNormalizationTests(unittest.TestCase):
+    def test_metadata_rewrite_creates_header_for_new_file(self) -> None:
+        with TemporaryDirectory() as tmp_dir:
+            csv_path = Path(tmp_dir) / "metadata.csv"
+            _save_metadata_rewrite(
+                csv_path,
+                {"filename_base": "run001", "measurement": 12.5},
+                preferred_fieldnames=None,
+                log_fn=lambda *_args, **_kwargs: None,
+            )
+
+            with csv_path.open(newline="") as handle:
+                reader = csv.DictReader(handle)
+                self.assertEqual(reader.fieldnames, ["filename_base", "measurement"])
+                self.assertEqual(next(reader), {"filename_base": "run001", "measurement": "12.5"})
+
     def test_normalize_metadata_row_flattens_vectors_and_bools(self) -> None:
         row = _normalize_metadata_row(
             {

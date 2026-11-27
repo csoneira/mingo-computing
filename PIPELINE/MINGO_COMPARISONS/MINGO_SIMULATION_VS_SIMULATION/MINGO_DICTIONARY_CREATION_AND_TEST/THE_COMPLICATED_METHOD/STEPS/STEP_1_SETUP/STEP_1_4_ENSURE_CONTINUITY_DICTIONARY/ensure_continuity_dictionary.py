@@ -11,6 +11,7 @@ import logging
 import re
 import sys
 from pathlib import Path
+from typing import Sequence
 
 import matplotlib
 matplotlib.use("Agg")
@@ -623,7 +624,7 @@ def _plot_spread_vs_feature_distance(flags: pd.DataFrame, *, param_cols: list[st
         ax_scatter.tick_params(labelsize=6)
         ax_scatter.grid(True, alpha=0.15)
         plt.setp(ax_scatter.get_xticklabels(), visible=False)
-        ax_scatter.set_ylabel(f"Median |Δ param|", fontsize=8)
+        ax_scatter.set_ylabel("Median |Δ param|", fontsize=8)
         if i == 0:
             ax_scatter.legend(loc="upper left", fontsize=6)
 

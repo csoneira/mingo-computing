@@ -153,11 +153,31 @@ declare -a date_ranges_start_epochs=()
 declare -a date_ranges_end_epochs=()
 declare -a date_ranges_display_pairs=()
 
+apply_encoded_values() {
+  local output="$1"
+  shift
+  local key encoded allowed found decoded
+  while IFS='=' read -r key encoded; do
+    [[ -n "$key" ]] || continue
+    found=false
+    for allowed in "$@"; do
+      if [[ "$key" == "$allowed" ]]; then
+        found=true
+        break
+      fi
+    done
+    [[ "$found" == true ]] || continue
+    [[ "$encoded" =~ ^[A-Za-z0-9+/]*={0,2}$ ]] || return 1
+    decoded="$(printf '%s' "$encoded" | base64 --decode)" || return 1
+    printf -v "$key" '%s' "$decoded"
+  done <<< "$output"
+}
+
 load_lab_logs_date_ranges() {
   local result
   if ! result=$(python3 - "$LAB_LOGS_CONFIG_SHARED" "$LAB_LOGS_CONFIG_STEP1" "$station" <<'PY'
 import sys
-import shlex
+import base64
 from pathlib import Path
 import os
 
@@ -188,14 +208,18 @@ try:
 except Exception:
     pass
 
-print(f"LAB_LOGS_DATE_RANGES_EPOCHS={shlex.quote(epochs)}")
-print(f"LAB_LOGS_DATE_RANGES_LABELS={shlex.quote(labels)}")
+print(f"LAB_LOGS_DATE_RANGES_EPOCHS={base64.b64encode(epochs.encode()).decode('ascii')}")
+print(f"LAB_LOGS_DATE_RANGES_LABELS={base64.b64encode(labels.encode()).decode('ascii')}")
 PY
   ); then
     return 0
   fi
 
-  eval "$result"
+  if ! apply_encoded_values "$result" LAB_LOGS_DATE_RANGES_EPOCHS LAB_LOGS_DATE_RANGES_LABELS; then
+    echo "Could not decode date-range settings; leaving the filter disabled." >&2
+    LAB_LOGS_DATE_RANGES_EPOCHS=""
+    LAB_LOGS_DATE_RANGES_LABELS=""
+  fi
   local serialized="${LAB_LOGS_DATE_RANGES_EPOCHS:-}"
   local labels="${LAB_LOGS_DATE_RANGES_LABELS:-}"
   date_ranges_start_epochs=()

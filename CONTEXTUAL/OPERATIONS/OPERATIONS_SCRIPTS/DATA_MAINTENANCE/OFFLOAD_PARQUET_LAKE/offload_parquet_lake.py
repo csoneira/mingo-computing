@@ -2,14 +2,12 @@
 """Ancillary copy/verify/offload of whole lake directories. Never changes skip/config logic."""
 import argparse
 import ctypes
-import errno
 import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
-import stat
 import sys
 import tempfile
 import time

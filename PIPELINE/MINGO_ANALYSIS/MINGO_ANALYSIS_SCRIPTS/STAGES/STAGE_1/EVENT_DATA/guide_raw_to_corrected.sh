@@ -173,8 +173,8 @@ TASK_LABELS=(
   "fit_to_corr"
 )
 
-# A separate numeric namespace for the parallel self-trigger line. Add future
-# self-trigger task N scripts at index N without changing coincidence IDs.
+# Self-trigger Tasks 1 and 2 keep a separate queue; Task 2 hands calibrated
+# events into the shared coincidence Task 3→4→5 processing chain.
 SELF_TRIGGER_TASK_SCRIPTS=(
   ""
   "$SCRIPT_DIR/SELF_TRIGGER/TASK_1_SELFTRIGGER/script_1_selftrigger_raw_to_diagnostic.py"
@@ -382,19 +382,27 @@ parse_list() {
   local default_array_name="$2"
   local out_var="$3"
 
+  if [[ ! "$default_array_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ || ! "$out_var" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
+    echo "Invalid array variable name passed to parse_list." >&2
+    return 2
+  fi
+  local -n output_ref="$out_var"
+  local -a tmp=() parts=()
+  local p
+
   # Use the provided defaults if raw is empty/all
   if [[ -z "$raw" || "$raw" == "all" ]]; then
-    eval "$out_var=(\"\${${default_array_name}[@]}\")"
+    local -n default_ref="$default_array_name"
+    output_ref=("${default_ref[@]}")
     return
   fi
 
-  local tmp=()
   IFS=', ' read -r -a parts <<<"$raw"
   for p in "${parts[@]}"; do
     [[ -z "$p" ]] && continue
     tmp+=("$p")
   done
-  eval "$out_var=(\"\${tmp[@]}\")"
+  output_ref=("${tmp[@]}")
 }
 
 ALL_STATIONS=(0 1 2 3 4)
@@ -461,7 +469,7 @@ acquire_argument_lock() {
 release_argument_lock() {
   if [[ -n "${ARG_LOCK_FD:-}" ]]; then
     flock -u "$ARG_LOCK_FD" 2>/dev/null || true
-    eval "exec ${ARG_LOCK_FD}>&-" 2>/dev/null || true
+    exec {ARG_LOCK_FD}>&- 2>/dev/null || true
     ARG_LOCK_FD=""
     if [[ -n "${ARG_LOCK_FILE:-}" ]]; then
       rm -f "$ARG_LOCK_FILE"
@@ -768,7 +776,7 @@ PY
 release_heavy_task_lock() {
   if [[ -n "${STEP1_HEAVY_TASK_LOCK_FD:-}" ]]; then
     flock -u "$STEP1_HEAVY_TASK_LOCK_FD" 2>/dev/null || true
-    eval "exec ${STEP1_HEAVY_TASK_LOCK_FD}>&-" 2>/dev/null || true
+    exec {STEP1_HEAVY_TASK_LOCK_FD}>&- 2>/dev/null || true
     STEP1_HEAVY_TASK_LOCK_FD=""
   fi
 }

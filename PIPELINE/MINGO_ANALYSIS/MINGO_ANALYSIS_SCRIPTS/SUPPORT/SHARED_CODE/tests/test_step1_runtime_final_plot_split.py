@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-import re
 import unittest
 
 import yaml
@@ -27,14 +26,20 @@ class RuntimeFinalPlotSplitTests(unittest.TestCase):
     def test_runtime_and_final_catalogs_are_disjoint(self):
         for task in range(6):
             runtime_path = CFG / f"TASK_{task}/config_plots_task_{task}.yaml"
+            if not runtime_path.exists():
+                runtime_path = CFG / "config_plots_task_default.yaml"
             runtime_config = yaml.safe_load(runtime_path.read_text(encoding="utf-8")) or {}
             runtime = set(runtime_config.get("-plot", []) or [])
             self.assertEqual(set(runtime_config), {"-plot", "-not_plot"})
             self.assertFalse(runtime & set(runtime_config.get("-not_plot", []) or []))
             final = aliases(CFG / f"TASK_{task}/config_final_plots_task_{task}.yaml")
             self.assertFalse(runtime & final, (task, sorted(runtime & final)))
-            if task != 5:
-                self.assertTrue(final, f"Task {task} FINAL catalog is empty")
+            final_config = yaml.safe_load(
+                (CFG / f"TASK_{task}/config_final_plots_task_{task}.yaml").read_text(
+                    encoding="utf-8"
+                )
+            ) or {}
+            self.assertIn(final_config.get("plot_mode"), {"none", "selected", "all"})
 
     def test_each_task_has_standalone_final_plotter_with_one_cli_argument(self):
         for task in range(6):

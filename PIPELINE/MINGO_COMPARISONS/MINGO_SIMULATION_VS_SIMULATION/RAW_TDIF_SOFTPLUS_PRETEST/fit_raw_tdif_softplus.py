@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import gc
 import math
 from pathlib import Path
 from typing import Iterable

@@ -10,7 +10,7 @@ import datetime as dt
 import re
 import subprocess
 from pathlib import Path
-from typing import Iterable, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 HEADER_MARKER = "DATAFLOW_v3 Script Header v1"
 ENCODING_RE = re.compile(r"^#.*coding[:=]\s*[-\w.]+")

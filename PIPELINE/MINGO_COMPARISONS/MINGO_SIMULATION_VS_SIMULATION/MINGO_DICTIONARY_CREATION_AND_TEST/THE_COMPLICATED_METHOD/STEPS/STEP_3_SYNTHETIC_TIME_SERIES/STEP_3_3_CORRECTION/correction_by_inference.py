@@ -7,7 +7,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import re
 import sys
 from pathlib import Path
 
@@ -1476,7 +1475,6 @@ def _plot_flux_recovery_vs_global_rate(
     # Prefer complete-curve references for simulated flux/efficiency.
     x_ref_flux = x
     y_ref_flux = true_flux
-    ref_flux_label = "Simulated flux (discretized)"
     if complete_df is not None and not complete_df.empty:
         if flux_complete_col in complete_df.columns:
             xc, _ = _time_axis(complete_df)
@@ -1484,7 +1482,6 @@ def _plot_flux_recovery_vs_global_rate(
             if len(xc) == len(yc):
                 x_ref_flux = xc
                 y_ref_flux = yc
-                ref_flux_label = "Simulated flux (complete)"
 
     # Prefer complete-curve references for global rate when available.
     x_ref_rate = x
@@ -2820,12 +2817,6 @@ def main() -> int:
         parameter_space_cols=parameter_space_cols,
     )
     _plot_tt_rate_breakdown(merged)
-    corrected_flux_col = (
-        f"corrected_{flux_col}"
-        if flux_col is not None and f"corrected_{flux_col}" in merged.columns
-        else est_flux_col
-    )
-
     out_param_space = PLOTS_DIR / "parameter_space_lower_triangle_corrected.png"
     _plot_corrected_parameter_space_lower_triangle(
         dictionary_df=dictionary_df,
