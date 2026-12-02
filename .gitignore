@@ -203,6 +203,7 @@ ARTICLES_AND_THESIS/
 !CONTEXTUAL/CONFIG/CONTENTS/environment/*.json
 !CONTEXTUAL/CONFIG/CONTENTS/secrets/manifest.json
 **/API_TOKEN.txt
+**/AUTHORIZED_USER_IDS.txt
 **/API.txt
 **/TERMINAL_PASSWORD.txt
 **/.cdsapirc

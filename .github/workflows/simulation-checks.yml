@@ -29,11 +29,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r CONTEXTUAL/CONFIG/CONTENTS/packages/python-lock.txt
 
-      - name: Run reproducible simulation unit tests
+      - name: Run repository test suites
         run: |
-          python -m pytest -q PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/tests
+          mapfile -d '' -t test_modules < <(git ls-files -z -- '*/tests/test_*.py')
+          test "${#test_modules[@]}" -gt 0
+          python -m pytest -q "${test_modules[@]}"
 
       - name: Validate recovery manifests without activating services
         run: |
-          python -m unittest discover -s CONTEXTUAL/CONFIG/SETUP/tests -v
           bash CONTEXTUAL/CONFIG/SETUP/setup.sh --dry-run

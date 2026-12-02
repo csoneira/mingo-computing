@@ -264,7 +264,7 @@ def inspect_secrets(report, network):
     if not PYTHON.is_file(): return
     bot = ROOT / 'CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/NOTIFICATIONS/TELEGRAM_BOT/mingo_analysis_bot.py'
     # --check-config never starts polling, runs handlers, or sends messages.
-    if present.get('API_TOKEN.txt') and present.get('TERMINAL_PASSWORD.txt'):
+    if present.get('API_TOKEN.txt') and present.get('AUTHORIZED_USER_IDS.txt'):
         r = run([PYTHON, bot, '--check-config'] + (['--online'] if network else []), env=cron_env(), timeout=25)
         report.check(r.returncode == 0, 'Telegram startup configuration' + (' and read-only getMe authentication' if network else ' (offline)'), warn=True)
     if present.get('.cdsapirc'):

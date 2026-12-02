@@ -59,6 +59,14 @@ ISSUE_TRIGGER_PATTERNS = [
         re.IGNORECASE,
     ),
 ]
+CONNECTIVITY_PATTERN = re.compile(
+    r"\b(?:unable to establish (?:an? )?ssh connection|"
+    r"could not resolve hostname|temporary failure in name resolution|"
+    r"network is unreachable|no route to host|"
+    r"connection (?:refused|reset|aborted|unexpectedly closed|timed out)|"
+    r"connection(?:refused|reset|aborted)error)\b",
+    re.IGNORECASE,
+)
 ISSUE_EXCLUDE_PATTERNS = [
     re.compile(r"\bno (?:new )?tracebacks found\b", re.IGNORECASE),
     re.compile(r"\bno new tracebacks\b", re.IGNORECASE),
@@ -240,7 +248,9 @@ def should_keep_issue_line(line: str) -> bool:
     for pattern in ISSUE_EXCLUDE_PATTERNS:
         if pattern.search(lowered):
             return False
-    return any(pattern.search(lowered) for pattern in ISSUE_TRIGGER_PATTERNS)
+    return bool(CONNECTIVITY_PATTERN.search(lowered)) or any(
+        pattern.search(lowered) for pattern in ISSUE_TRIGGER_PATTERNS
+    )
 
 
 def normalize_issue_signature(line: str) -> str:
@@ -252,7 +262,13 @@ def normalize_issue_signature(line: str) -> str:
     return out
 
 
+def classify_issue_category(text: str) -> str:
+    return "connectivity" if CONNECTIVITY_PATTERN.search(text) else "unclassified"
+
+
 def classify_issue_severity(text: str) -> str:
+    if classify_issue_category(text) == "connectivity":
+        return "WARN"
     lowered = text.lower()
 
     # Prefer explicit structured log levels from the line itself.
@@ -349,6 +365,7 @@ def append_issue_entries(entries: Iterable[Tuple[str, str, str, str, str, str]])
         for timestamp, log_name, severity, digest, signature, sample in entries:
             fp.write(f"{ENTRY_DIVIDER}\n")
             fp.write(f"{timestamp} | {severity} | {log_name} | HASH {digest}\n")
+            fp.write(f"CATEGORY: {classify_issue_category(sample)}\n")
             fp.write(f"SIGNATURE: {signature}\n")
             fp.write(f"SAMPLE: {sample}\n\n")
 
@@ -494,6 +511,7 @@ def update_issue_catalog(
     if entry is None:
         catalog[digest] = {
             "severity": severity,
+            "category": classify_issue_category(sample),
             "signature": signature,
             "sample": sample,
             "first_seen": now,
@@ -556,6 +574,12 @@ def main() -> None:
         signature = str(entry.get("signature", ""))
         if "cron job status failed" in signature and "[status_file=" not in signature:
             del issue_catalog[digest]
+            issue_catalog_modified = True
+        elif "category" not in entry:
+            category = classify_issue_category(str(entry.get("sample", "")))
+            entry["category"] = category
+            if category == "connectivity":
+                entry["severity"] = "WARN"
             issue_catalog_modified = True
     entries_to_write: List[Tuple[str, str, str, str]] = []
     issue_entries_to_write: List[Tuple[str, str, str, str, str, str]] = []

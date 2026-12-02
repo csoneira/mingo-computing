@@ -4,6 +4,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import os
+import subprocess
 import unittest
 import time
 
@@ -13,7 +14,9 @@ c=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(c)
 class CleanerTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
-        self.root=Path(self.tmp.name);self.rules={k:dict(enabled=False,min_age_hours=0,keep_newest=0) for k in c.CATEGORIES}
+        self.root=Path(self.tmp.name)
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        self.rules={k:dict(enabled=False,min_age_hours=0,keep_newest=0) for k in c.CATEGORIES}
         self.task=self.root/'PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2_SELFTRIGGER'
     def file(self,path,age=100):
         path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(b'payload');os.utime(path,(time.time()-age,)*2);return path
@@ -72,9 +75,18 @@ class CleanerTests(unittest.TestCase):
     def test_tracked_generated_figure_is_protected(self):
         import subprocess
         p=self.file(self.task/'PLOTS/tracked.png')
-        subprocess.run(['git','init','-q',str(self.root)],check=True)
         subprocess.run(['git','-C',str(self.root),'add',str(p)],check=True)
         self.assertFalse(self.plan('plots'))
+    def test_git_failure_refuses_to_plan_deletions(self):
+        from unittest.mock import patch
+
+        candidate = self.file(self.task/'PLOTS/protected.png')
+        failed = subprocess.CompletedProcess(['git'], 128, stdout=b'', stderr=b'index unavailable')
+        with patch.object(c.subprocess, 'run', return_value=failed):
+            with self.assertRaisesRegex(ValueError, 'Cannot verify tracked-file protection'):
+                self.plan('plots')
+        self.assertTrue(candidate.exists())
+
     def test_simulation_retains_whole_run_and_global_mesh(self):
         base=self.root/'PIPELINE/MINGO_DIGITAL_TWIN/SIMULATION_OUTPUTS/INTERSTEPS/STEP_1_TO_2'
         for run,age in [('SIM_RUN_1',100),('SIM_RUN_2',10)]:

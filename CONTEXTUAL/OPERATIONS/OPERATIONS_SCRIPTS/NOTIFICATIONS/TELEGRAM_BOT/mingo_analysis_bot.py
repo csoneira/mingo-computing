@@ -29,6 +29,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 BASE_DIR = get_repo_root()
 BOT_DIR = Path(__file__).resolve().parent
 TOKEN_PATH = BOT_DIR / "API_TOKEN.txt"
+AUTHORIZED_USERS_PATH = BOT_DIR / "AUTHORIZED_USER_IDS.txt"
 RESTART_SCRIPT = BOT_DIR / "kill_bot_and_restart.sh"
 PAGE_SIZE = 18
 MAX_DAYS = 3650.0
@@ -55,6 +56,29 @@ def load_token() -> str:
     if not token:
         raise RuntimeError("Telegram token file is empty")
     return token
+
+
+def load_authorized_user_ids(path: Path) -> frozenset[int]:
+    try:
+        values = path.read_text(encoding="utf-8").split()
+    except FileNotFoundError:
+        logging.warning("No Telegram users are authorized. Configure %s.", path)
+        return frozenset()
+    if any(not re.fullmatch(r"[1-9][0-9]*", value) for value in values):
+        raise ValueError(f"Expected positive Telegram user IDs in {path.name}.")
+    if not values:
+        logging.warning("No Telegram users are authorized. Configure %s.", path)
+    return frozenset(int(value) for value in values)
+
+
+def is_authorized(chat, user) -> bool:
+    return (
+        chat is not None
+        and chat.type == "private"
+        and user is not None
+        and user.id == chat.id
+        and user.id in AUTHORIZED_USER_IDS
+    )
 
 
 def metadata_files(station: str) -> list[Path]:
@@ -311,15 +335,19 @@ def clear_request(chat_id: int) -> None:
 
 try:
     TOKEN = load_token()
+    AUTHORIZED_USER_IDS = load_authorized_user_ids(AUTHORIZED_USERS_PATH)
 except Exception:
     if "--check-config" in sys.argv:
-        print("Telegram configuration check failed; inspect the token file privately.")
+        print("Telegram configuration check failed; inspect the token and authorized user files privately.")
         raise SystemExit(1)
     raise
 
 bot = telebot.TeleBot(TOKEN)
 
 if "--check-config" in sys.argv:
+    if not AUTHORIZED_USER_IDS:
+        print("Telegram configuration check failed; no authorized private-chat users configured.")
+        raise SystemExit(1)
     try:
         if "--online" in sys.argv:
             telebot.apihelper.CONNECT_TIMEOUT = 10
@@ -334,6 +362,8 @@ if "--check-config" in sys.argv:
 
 @bot.message_handler(commands=["start", "help"])
 def welcome(message):
+    if not is_authorized(message.chat, message.from_user):
+        return
     bot.send_message(
         message.chat.id,
         "Metadata plots are generated only when requested.\n\n"
@@ -349,6 +379,8 @@ def welcome(message):
 @bot.message_handler(commands=["restart_bot"])
 def handle_restart_bot(message):
     """Restart the polling process via the same watchdog used by cron."""
+    if not is_authorized(message.chat, message.from_user):
+        return
     chat_id = message.chat.id
     bot.send_message(chat_id, "Restart requested. The bot will reconnect shortly.")
     if not RESTART_SCRIPT.is_file():
@@ -373,6 +405,8 @@ def handle_restart_bot(message):
 @bot.message_handler(commands=["round_in_the_chamber"])
 def send_latest_chamber_file(message):
     """Send the newest regular file staged in the bot-local GUN_CHAMBER folder."""
+    if not is_authorized(message.chat, message.from_user):
+        return
     if not GUN_CHAMBER_DIR.is_dir():
         bot.send_message(message.chat.id, "The GUN_CHAMBER report folder is not available yet.")
         return
@@ -399,6 +433,8 @@ def send_latest_chamber_file(message):
 
 
 def begin_plot(message, mode: str = "cli"):
+    if not is_authorized(message.chat, message.from_user):
+        return
     chat_id = message.chat.id
     stations = [f"MINGO{idx:02d}" for idx in range(5)]
     REQUESTS[chat_id] = {
@@ -496,7 +532,11 @@ def select_option(chat_id: int, state: dict[str, object], step: str, index: int)
 
 @bot.callback_query_handler(func=lambda call: bool(call.data and call.data.startswith("pm|")))
 def plot_callback(call):
-    chat_id = call.message.chat.id if call.message else call.from_user.id
+    chat = call.message.chat if call.message else None
+    if not is_authorized(chat, call.from_user):
+        bot.answer_callback_query(call.id, "Access denied.")
+        return
+    chat_id = chat.id
     state = REQUESTS.get(chat_id)
     parts = (call.data or "").split("|")
     bot.answer_callback_query(call.id)
@@ -534,6 +574,8 @@ def plot_callback(call):
 
 @bot.message_handler(func=lambda message: message.chat.id in REQUESTS, content_types=["text"])
 def plot_prompt(message):
+    if not is_authorized(message.chat, message.from_user):
+        return
     chat_id = message.chat.id
     text = (message.text or "").strip()
     state = REQUESTS.get(chat_id)
@@ -615,6 +657,8 @@ def files_for_station(station: str) -> list[Path]:
 
 @bot.message_handler(func=lambda message: True, content_types=["text"])
 def unknown(message):
+    if not is_authorized(message.chat, message.from_user):
+        return
     bot.send_message(
         message.chat.id,
         "Available commands: /plot_metadata_gui, /plot_metadata_cli, /round_in_the_chamber, and /restart_bot. Use /help for instructions.",

@@ -13,3 +13,9 @@ are discovered automatically.
 - Multiple roots are supported. Overlapping roots do not scan a file twice.
 
 The finder does not require one config entry per cron job or file.
+
+Issue reports and the JSON issue catalog include a category. Explicit network
+and SSH connection failures use `connectivity` with `WARN` severity. Original
+messages and tracebacks remain available for diagnosis. Generic nonzero exits,
+ambiguous deployment checks, and authentication failures retain their usual
+severity. The next scan classifies existing catalog records using their samples.

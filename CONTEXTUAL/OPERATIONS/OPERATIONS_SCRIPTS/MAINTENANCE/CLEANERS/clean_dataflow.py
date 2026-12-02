@@ -184,7 +184,10 @@ def scan(root, selected, rules, now=None, keep_final=False):
             for name in files:
                 active.update(re.findall(r'mi[0-9]{13}', name))
     tracked_result = subprocess.run(['git', '-C', str(root), 'ls-files', '-z'], capture_output=True)
-    tracked = set(os.fsdecode(tracked_result.stdout).split('\0')) if tracked_result.returncode == 0 else set()
+    if tracked_result.returncode != 0:
+        detail = os.fsdecode(tracked_result.stderr).strip()
+        raise ValueError(f'Cannot verify tracked-file protection (git ls-files): {detail}')
+    tracked = set(os.fsdecode(tracked_result.stdout).split('\0'))
     return sorted((item for item in candidates if str(item[1].relative_to(root)) not in tracked
                    and not any(name in str(item[1]) for name in active)), key=lambda item: str(item[1]))
 

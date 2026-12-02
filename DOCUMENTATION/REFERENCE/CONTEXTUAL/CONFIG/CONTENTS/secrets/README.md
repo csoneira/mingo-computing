@@ -2,10 +2,11 @@
 
 See `manifest.json` for exact paths and modes. Setup verifies nonempty files,
 changes their mode to `0600` when they are present, and never prints values.
-The Telegram bot needs both its `API_TOKEN.txt` and `TERMINAL_PASSWORD.txt`
-at the tracked bot script directory. Restore them from a trusted personal
-backup or create new credentials out of band. The terminal password enables
-remote terminal mode: review whether that feature should remain enabled.
+The analysis Telegram bot reads `API_TOKEN.txt` and `AUTHORIZED_USER_IDS.txt`
+from its script directory. Put one positive numeric Telegram user ID per line
+in the allowlist. Listed operators can request reports and restart the bot from
+their own private chats. An empty or missing allowlist grants no access. Restart
+the polling process through the local watchdog after changing the allowlist.
 
 Copernicus uses `~/.cdsapirc` directly. Restore it at mode `0600` from a
 trusted secret store or create a fresh CDS API key. The former cron copy from
