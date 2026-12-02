@@ -421,7 +421,7 @@ def main() -> None:
         mesh, mesh_path = resolve_param_mesh(mesh_dir, cfg.get("param_mesh_sim_run", "latest"), cfg.get("seed"))
         mesh = mesh.copy()
         mesh["done"] = mesh.get("done", 0).fillna(0).astype(int)
-        candidates = mesh[mesh["done"] != 1].reset_index(drop=True)
+        candidates = mesh[mesh["done"] != 1]
         if candidates.empty:
             raise ValueError("No available rows in param_mesh.csv (all done).")
         start_idx = int(rng.integers(0, len(candidates)))

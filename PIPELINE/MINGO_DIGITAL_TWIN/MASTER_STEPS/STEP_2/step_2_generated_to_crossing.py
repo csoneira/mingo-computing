@@ -548,7 +548,6 @@ def main() -> None:
                 mesh_candidates = mesh[mesh["done"] != 1]
             if mesh_candidates.empty:
                 continue
-            mesh_candidates = mesh_candidates.reset_index(drop=True)
             start_idx = int(rng.integers(0, len(mesh_candidates)))
             order = list(range(start_idx, len(mesh_candidates))) + list(range(0, start_idx))
             for idx in order:

@@ -382,3 +382,38 @@ def test_step_final_discards_incomplete_staging(tmp_path):
     assert not dat.exists()
     assert not transaction.staged_path(params).exists()
     assert not journal.exists()
+
+
+def test_step9_recovers_stale_filtered_row_only_from_unique_physical_lineage(tmp_path):
+    step_ids = {f"step_{index}_id": "001" for index in range(1, 9)}
+    row = {
+        **step_ids,
+        "cos_n": 2.0,
+        "flux_cm2_min": 1.5,
+        **{f"z_p{index}": index * 10.0 for index in range(1, 5)},
+        **{f"eff_p{index}": 0.9 for index in range(1, 5)},
+        **{f"trigger_c{index}": trigger for index, trigger in enumerate(["12", "23", "34", "13"], 1)},
+    }
+    source_row = {**row, "step_2_id": "002", "trigger_c1": "124"}
+    mesh = tmp_path / "param_mesh.csv"
+    pd.DataFrame([row, source_row]).to_csv(mesh, index=False)
+    metadata = {
+        **step_ids,
+        "step_2_id": "002",
+        "param_row_id": 0,
+        "z_positions_raw_mm": [10.0, 20.0, 30.0, 40.0],
+        "upstream": {
+            "step": "STEP_3",
+            "config": {"efficiencies": [0.9] * 4},
+            "upstream": {"step": "STEP_1", "config": {"cos_n": 2, "flux_cm2_min": 1.5}},
+        },
+    }
+    assert resolve_trigger_combinations_for_input(metadata, tmp_path, None, None, ["12"]) == (
+        ["124", "23", "34", "13"], "param_mesh"
+    )
+    pd.DataFrame([row, source_row, {**source_row, "trigger_c1": "234"}]).to_csv(mesh, index=False)
+    with pytest.raises(ValueError, match="Multiple mesh rows match"):
+        resolve_trigger_combinations_for_input(metadata, tmp_path, None, None, ["12"])
+    pd.DataFrame([row, {**source_row, "flux_cm2_min": 2.0}]).to_csv(mesh, index=False)
+    with pytest.raises(ValueError, match="does not match upstream step_2_id"):
+        resolve_trigger_combinations_for_input(metadata, tmp_path, None, None, ["12"])

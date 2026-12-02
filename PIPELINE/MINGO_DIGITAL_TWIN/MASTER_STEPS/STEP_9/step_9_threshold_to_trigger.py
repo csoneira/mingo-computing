@@ -72,6 +72,59 @@ def _lineage_id(meta: dict, key: str) -> int | None:
     return int(value)
 
 
+def _recover_mesh_row_from_lineage(
+    mesh: pd.DataFrame, upstream_meta: dict, set_id: int | None
+) -> pd.Series | None:
+    step_columns = [f"step_{index}_id" for index in range(1, 9)]
+    step_ids = [_lineage_value(upstream_meta, column) for column in step_columns]
+    if any(step_id is None for step_id in step_ids) or not set(step_columns).issubset(mesh.columns):
+        return None
+
+    configs = {}
+    meta = upstream_meta
+    while isinstance(meta, dict):
+        configs[meta.get("step")] = meta.get("config") or {}
+        meta = meta.get("upstream")
+    step1 = configs.get("STEP_1", {})
+    positions = _lineage_value(upstream_meta, "z_positions_raw_mm")
+    efficiencies = configs.get("STEP_3", {}).get("efficiencies")
+    if not isinstance(positions, (list, tuple)) or len(positions) != 4:
+        return None
+    if not isinstance(efficiencies, (list, tuple)) or len(efficiencies) != 4:
+        return None
+    physics = {
+        "cos_n": step1.get("cos_n"),
+        "flux_cm2_min": step1.get("flux_cm2_min"),
+        **{f"z_p{index}": value for index, value in enumerate(positions, start=1)},
+        **{f"eff_p{index}": value for index, value in enumerate(efficiencies, start=1)},
+    }
+    if not set(physics).issubset(mesh.columns):
+        return None
+
+    matches = pd.Series(True, index=mesh.index)
+    for column, step_id in zip(step_columns, step_ids):
+        expected = build_sim_run_name([step_id])
+        matches &= mesh[column].map(
+            lambda value: pd.notna(value) and build_sim_run_name([value]) == expected
+        )
+    for column, value in physics.items():
+        try:
+            expected_value = float(value)
+        except (TypeError, ValueError):
+            return None
+        if not np.isfinite(expected_value):
+            return None
+        matches &= np.isclose(pd.to_numeric(mesh[column], errors="coerce"), expected_value, rtol=1e-9, atol=1e-12)
+    if set_id is not None:
+        if "param_set_id" not in mesh.columns:
+            return None
+        matches &= pd.to_numeric(mesh["param_set_id"], errors="coerce").eq(set_id)
+    candidates = mesh.loc[matches]
+    if len(candidates) > 1:
+        raise ValueError("Multiple mesh rows match the complete STEP 9 upstream lineage")
+    return candidates.iloc[0] if len(candidates) == 1 else None
+
+
 def _resolve_trigger_row(
     upstream_meta: dict,
     mesh_dir: Path,
@@ -96,19 +149,28 @@ def _resolve_trigger_row(
         if row_id is None and "param_set_id" in mesh.columns:
             if mesh["param_set_id"].eq(set_id).sum() > 1:
                 raise ValueError(f"param_set_id {set_id} has multiple matching rows")
-        row = select_param_row(mesh, np.random.default_rng(seed), set_id, row_id)
-        if set_id is not None:
-            mesh_set_id = row.get("param_set_id")
-            if pd.isna(mesh_set_id) or mesh_set_id != set_id:
-                raise ValueError(f"selected mesh row has param_set_id={mesh_set_id!r}")
-        for index in range(1, 9):
-            column = f"step_{index}_id"
-            step_id = _lineage_value(upstream_meta, column)
-            if step_id is not None and column in row and (
-                pd.isna(row[column])
-                or build_sim_run_name([row[column]]) != build_sim_run_name([step_id])
-            ):
-                raise ValueError(f"selected mesh row does not match upstream {column}={step_id}")
+        try:
+            row = select_param_row(mesh, np.random.default_rng(seed), set_id, row_id)
+            if set_id is not None:
+                mesh_set_id = row.get("param_set_id")
+                if pd.isna(mesh_set_id) or mesh_set_id != set_id:
+                    raise ValueError(f"selected mesh row has param_set_id={mesh_set_id!r}")
+            for index in range(1, 9):
+                column = f"step_{index}_id"
+                step_id = _lineage_value(upstream_meta, column)
+                if step_id is not None and column in row and (
+                    pd.isna(row[column])
+                    or build_sim_run_name([row[column]]) != build_sim_run_name([step_id])
+                ):
+                    raise ValueError(f"selected mesh row does not match upstream {column}={step_id}")
+        except ValueError:
+            # Older STEP 1–3 builds recorded the position in a filtered mesh.
+            # A complete, unique physical lineage can independently identify it.
+            recovered = _recover_mesh_row_from_lineage(mesh, upstream_meta, set_id)
+            if recovered is None:
+                raise
+            print(f"Recovered STEP 9 mesh lineage: recorded row {row_id}, matched row {recovered.name}")
+            row = recovered
     except (OSError, ValueError, UnicodeError) as exc:
         raise ValueError(f"Cannot resolve STEP 9 trigger lineage ({lineage}): {exc}") from exc
     return row
