@@ -931,72 +931,36 @@ def expected_file_count_for_run(
     return expected
 
 
-def build_sim_params_combo_key_set(sim_params_path: Path) -> set[str]:
-    if not sim_params_path.exists():
-        return set()
-    required_cols = {
-        "cos_n",
-        "flux_cm2_min",
-        "z_plane_1",
-        "z_plane_2",
-        "z_plane_3",
-        "z_plane_4",
-        "efficiencies",
-    }
-    try:
-        sim_params = pd.read_csv(
-            sim_params_path,
-            usecols=lambda col: col in required_cols,
-        )
-    except (OSError, pd.errors.EmptyDataError):
-        return set()
-    if sim_params.empty:
-        return set()
-    keys = build_sim_params_combo_keys(sim_params).dropna().astype(str)
-    return set(keys.tolist())
-
-
 def reconcile_mesh_done_from_sim_params(
     mesh_path: Path,
     sim_params_path: Path,
 ) -> int:
-    combo_keys = build_sim_params_combo_key_set(sim_params_path)
-    if not combo_keys:
+    try:
+        published = pd.read_csv(sim_params_path, usecols=["param_set_id"])
+    except (OSError, ValueError):
+        return 0
+    published_ids = pd.to_numeric(published["param_set_id"], errors="coerce").dropna()
+    if published_ids.empty:
         return 0
     with param_mesh_lock(mesh_path):
         try:
             mesh = pd.read_csv(mesh_path)
         except (OSError, pd.errors.EmptyDataError):
             return 0
-        if mesh.columns.duplicated().any():
-            dupes = [str(col) for col in mesh.columns[mesh.columns.duplicated(keep="first")]]
-            _log_warn(
-                "param_mesh has duplicate columns during done reconciliation; "
-                "keeping first occurrence and dropping duplicates: "
-                + ",".join(dupes)
-            )
-            mesh = mesh.loc[:, ~mesh.columns.duplicated(keep="first")].copy()
+        if "param_set_id" not in mesh.columns:
+            return 0
         if "done" not in mesh.columns:
             mesh["done"] = 0
-        mesh_keys = build_mesh_combo_keys(mesh)
-        done_raw = mesh["done"]
-        if isinstance(done_raw, pd.DataFrame):
-            done_raw = done_raw.iloc[:, 0]
-        done_flags = pd.to_numeric(done_raw, errors="coerce").fillna(0).astype(int)
-        stale_mask = (done_flags != 1) & mesh_keys.isin(combo_keys)
-        if isinstance(stale_mask, pd.DataFrame):
-            stale_mask = stale_mask.any(axis=1)
-        stale_mask = pd.Series(stale_mask, index=mesh.index).fillna(False).astype(bool)
+        identity = pd.to_numeric(mesh["param_set_id"], errors="coerce")
+        stale_mask = mesh["done"].ne(1) & identity.isin(published_ids)
         updates = int(stale_mask.sum())
-        if updates <= 0:
-            return 0
-        mesh.loc[stale_mask, "done"] = 1
-        mesh = normalize_mesh_layout(mesh)
-        write_csv_atomic(mesh, mesh_path, index=False)
+        if updates:
+            mesh.loc[stale_mask, "done"] = 1
+            write_csv_atomic(normalize_mesh_layout(mesh), mesh_path, index=False)
         return updates
 
 
-def mark_mesh_row_done(mesh_path: Path, row_index: int) -> bool:
+def mark_mesh_row_done(mesh_path: Path, param_set_id: int) -> bool:
     with param_mesh_lock(mesh_path):
         try:
             mesh = pd.read_csv(mesh_path)
@@ -1004,15 +968,21 @@ def mark_mesh_row_done(mesh_path: Path, row_index: int) -> bool:
             return False
         if "done" not in mesh.columns:
             mesh["done"] = 0
-        if row_index < 0 or row_index >= len(mesh):
+        if "param_set_id" not in mesh.columns:
             return False
+        matches = mesh.index[pd.to_numeric(mesh["param_set_id"], errors="coerce").eq(param_set_id)]
+        if len(matches) > 1:
+            raise ValueError(f"Multiple mesh rows have param_set_id={param_set_id}")
+        if len(matches) == 0:
+            return False
+        row_index = matches[0]
         current_done = pd.to_numeric(
-            pd.Series([mesh.iloc[row_index]["done"]]),
+            pd.Series([mesh.at[row_index, "done"]]),
             errors="coerce",
         ).fillna(0).astype(int).iloc[0]
         if current_done == 1:
             return False
-        mesh.iloc[row_index, mesh.columns.get_loc("done")] = 1
+        mesh.at[row_index, "done"] = 1
         mesh = normalize_mesh_layout(mesh)
         write_csv_atomic(mesh, mesh_path, index=False)
         return True
@@ -2164,7 +2134,7 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
                 ),
             )
         if existing_for_run >= expected_for_run:
-            mark_mesh_row_done(mesh_path, param_row_index)
+            mark_mesh_row_done(mesh_path, param_set_id)
             _log_info(
                 "Skipping existing output for "
                 f"param_set_id={param_set_id} "
@@ -2470,7 +2440,7 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
         if not new_param_rows and sim_params_needs_write and sim_params_df is not None:
             write_csv_atomic(sim_params_df, sim_params_path, index=False)
         if new_param_rows and existing_for_run + len(new_param_rows) >= expected_for_run:
-            if mark_mesh_row_done(mesh_path, param_row_index):
+            if mark_mesh_row_done(mesh_path, param_set_id):
                 _log_info(f"Marked mesh row done for param_set_id={param_set_id}.")
         elif sampling_failed:
             _log_warn(

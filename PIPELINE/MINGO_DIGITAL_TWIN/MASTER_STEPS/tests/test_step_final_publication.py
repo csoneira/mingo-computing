@@ -117,3 +117,20 @@ def test_parameter_hash_tracks_calibration_content_without_realization_or_path()
 
     assert hash_for(stage) == hash_for(relocated)
     assert hash_for(stage) != hash_for(changed)
+
+
+def test_mesh_completion_survives_row_pruning_and_preserves_independent_realizations(tmp_path):
+    mesh = tmp_path / "mesh.csv"
+    pd.DataFrame({
+        "param_set_id": [101, None, 103],
+        "done": [0, 0, 0],
+        "cos_n": [2.0, 2.0, 2.0],
+    }).to_csv(mesh, index=False)
+
+    assert step.mark_mesh_row_done(mesh, 103)
+    assert pd.read_csv(mesh)["done"].tolist() == [0, 0, 1]
+
+    params = tmp_path / "published.csv"
+    pd.DataFrame({"param_set_id": [101, 103]}).to_csv(params, index=False)
+    assert step.reconcile_mesh_done_from_sim_params(mesh, params) == 1
+    assert pd.read_csv(mesh)["done"].tolist() == [1, 0, 1]
