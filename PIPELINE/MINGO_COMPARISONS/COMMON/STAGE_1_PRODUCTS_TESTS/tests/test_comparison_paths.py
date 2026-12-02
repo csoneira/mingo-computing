@@ -15,7 +15,7 @@ def test_shared_stage1_tools_resolve_current_repository_layout() -> None:
     assert ANALYSIS_ROOT == REPOSITORY_ROOT / "PIPELINE" / "MINGO_ANALYSIS"
     assert STATIONS_ROOT == ANALYSIS_ROOT / "MINGO_ANALYSIS_STATIONS"
     assert DIGITAL_TWIN_ROOT == REPOSITORY_ROOT / "PIPELINE" / "MINGO_DIGITAL_TWIN"
-    assert (STATIONS_ROOT / "MINGO01").is_dir()
+    assert ANALYSIS_ROOT.is_dir()  # Station runtime directories are created by setup.
     assert DIGITAL_TWIN_ROOT.is_dir()
 
 

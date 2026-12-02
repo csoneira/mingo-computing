@@ -171,7 +171,8 @@ class RecoverySafetyTests(unittest.TestCase):
             text=True, capture_output=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('Build lightweight per-minute file-flow snapshots', result.stdout)
+        self.assertIn('usage: file_flow_realtime.py', result.stdout)
+        self.assertIn('--stations', result.stdout)
 
     def test_station_delete_filter_preserves_remote_only_secrets(self):
         with tempfile.TemporaryDirectory() as temp:
