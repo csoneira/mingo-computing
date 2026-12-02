@@ -316,3 +316,74 @@ def test_new_active_key_precedes_legacy_alias_and_warns():
         active, source = resolve_active_area_bounds(config)
     assert active == RectBounds(-1.0, 1.0, -2.0, 2.0)
     assert source == "active_area_bounds_mm"
+
+
+@pytest.mark.parametrize("index", [[10, 11], [1, 0], [10, 10]])
+def test_simulation_tags_preserve_row_positions(index):
+    active = RectBounds(-100.0, 100.0, -20.0, 20.0)
+    geometry, _ = build_readout_geometry(
+        _readout_config(x_min=-150.0, x_max=150.0),
+        legacy_active_area_bounds=active,
+    )
+    muons = _muons([0.0, 120.0], [1.5, 1.5])
+    muons.index = pd.Index(index, name="source_row")
+
+    crossed = calculate_intersections(muons, [0.0] * 4, active, 299.792458)
+    avalanche = build_avalanche(
+        crossed, [1.0] * 4, 1.0, 1.0, 0.0, np.random.default_rng(7)
+    )
+    measured = _induce(avalanche, geometry)
+
+    for output, tag in [
+        (crossed, "tt_crossing"),
+        (avalanche, "tt_avalanche"),
+        (measured, "tt_hit"),
+    ]:
+        expected = pd.Series(["1234", pd.NA], index=muons.index, dtype="string", name=tag)
+        pd.testing.assert_series_equal(output[tag], expected)
+
+
+def test_zero_plane_efficiency_produces_no_avalanche():
+    crossed = calculate_intersections(
+        _muons([0.0]), [0.0] * 4, RectBounds(-100, 100, -100, 100), 299.792458
+    )
+    avalanche = build_avalanche(
+        crossed, [0.0, 1.0, 1.0, 1.0], 1.0, 1.0, 0.0, np.random.default_rng(7)
+    )
+    assert not avalanche.loc[0, "avalanche_exists_1"]
+    assert avalanche.loc[0, "tt_avalanche"] == "234"
+
+
+def test_task4_geometry_rejects_mixed_and_partially_missing_positions():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import (
+        uniform_event_geometry,
+    )
+
+    columns = [f"z_P{plane}" for plane in range(1, 5)]
+    matched = pd.DataFrame([[0, 10, 20, 30]] * 2, columns=columns)
+    assert uniform_event_geometry(matched, "fixture") == [0, 10, 20, 30]
+    mixed = matched.copy()
+    mixed.loc[1, "z_P4"] = 31
+    with pytest.raises(ValueError, match="inconsistent"):
+        uniform_event_geometry(mixed, "fixture")
+    missing = matched.astype(float)
+    missing.loc[1, "z_P4"] = np.nan
+    with pytest.raises(ValueError, match="invalid"):
+        uniform_event_geometry(missing, "fixture")
+
+
+def test_efficiency_diagnostic_uses_angles_of_matched_four_plane_events():
+    from PIPELINE.MINGO_DIGITAL_TWIN.PLOTTERS.EXECUTION.EFFICIENCY_PROXY_AUDIT.plot_efficiency_proxy_audit import (
+        _conditional_avalanche_counts,
+    )
+
+    crossed = pd.DataFrame({"event_id": [1, 2, 3], "tt_crossing": ["1234", "123", "1234"]})
+    avalanche = pd.DataFrame({
+        "event_id": [3, 1, 2],
+        "Theta_gen": [np.pi / 3, 0.0, np.pi / 2],
+        **{f"avalanche_exists_{plane}": [True, False, True] for plane in range(1, 5)},
+    })
+    count, observed, expected = _conditional_avalanche_counts(crossed, avalanche, (0.5,) * 4)
+    assert count == 2
+    np.testing.assert_array_equal(observed, [1] * 4)
+    np.testing.assert_allclose(expected / count, [0.625] * 4)

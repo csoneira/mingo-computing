@@ -26,6 +26,7 @@ ROOT_DIR = digital_twin_root()
 sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
 
+from STEP_SHARED.sim_config_schema import validate_plane_positions
 from STEP_SHARED.sim_utils import (
     GEOMETRY_SCHEMA_VERSION,
     RectBounds,
@@ -54,7 +55,7 @@ def calculate_intersections(
     active_area_bounds: RectBounds,
     c_mm_per_ns: float,
 ) -> pd.DataFrame:
-    z_positions = list(z_positions)
+    z_positions = validate_plane_positions(tuple(z_positions))
     out = df.copy()
     crossing_array = np.full(len(out), "", dtype=object)
     crossing_mask = np.zeros(len(out), dtype=np.uint8)
@@ -93,7 +94,7 @@ def calculate_intersections(
     min_tsum[~np.isfinite(min_tsum)] = 0.0
     out[t_sum_cols] = t_sum_matrix - min_tsum[:, None]
 
-    crossing_series = pd.Series(crossing_array, dtype="string")
+    crossing_series = pd.Series(crossing_array, index=out.index, dtype="string")
     crossing_series = crossing_series.replace("", pd.NA)
     out["tt_crossing"] = crossing_series
     out["crossing_mask"] = crossing_mask
@@ -667,7 +668,7 @@ def main() -> None:
 
     print(f"Input: {input_path}")
     print(f"c_mm_per_ns: {c_mm_per_ns}")
-    z_positions = normalize_positions(tuple(z_values), normalize)
+    z_positions = normalize_positions(validate_plane_positions(z_values), normalize)
     print(f"z_positions={z_positions.tolist()}")
 
     sim_run = build_sim_run_name([step_1_id, step_2_id])

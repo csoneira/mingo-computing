@@ -1,0 +1,119 @@
+"""Exercise STEP_FINAL restart through its normal CLI entry point."""
+
+import json
+from pathlib import Path
+import sys
+
+import pandas as pd
+import pytest
+
+
+MASTER_STEPS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(MASTER_STEPS))
+
+from STEP_FINAL import publication  # noqa: E402
+from STEP_FINAL import step_final_daq_to_station_dat as step  # noqa: E402
+
+
+@pytest.mark.parametrize("registry_enabled", [False, True])
+def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch, registry_enabled):
+    out = tmp_path / "out"
+    source = tmp_path / "input"
+    run = source / ("SIM_RUN_" + "_".join(["001"] * 10))
+    run.mkdir(parents=True)
+    metadata = {"step": "STEP_1", "config": {"cos_n": 2, "flux_cm2_min": 1.0}}
+    metadata = {"step": "STEP_2", "z_positions_raw_mm": [0, 10, 20, 30], "upstream": metadata}
+    metadata = {"step": "STEP_3", "config": {"efficiencies": [0.9] * 4}, "upstream": metadata}
+    metadata = {"step": "STEP_9", "config": {"trigger_combinations": ["12"]}, "upstream": metadata}
+    metadata = {"step": "STEP_10", "simulation_run_id": "test-realization", "upstream": metadata}
+
+    chunk = run / "part.pkl"
+    pd.DataFrame({
+        "event_id": [0, 1, 2],
+        "T_thick_s": [0.0, 1.0, 2.0],
+        "X_gen": [1.0] * 3,
+        "Y_gen": [1.0] * 3,
+        "Theta_gen": [0.1] * 3,
+        "Phi_gen": [0.1] * 3,
+    }).to_pickle(chunk)
+    (run / "step_10_chunks.chunks.json").write_text(
+        json.dumps({"metadata": metadata, "chunks": [str(chunk)]})
+    )
+    mesh = {"done": 0, "cos_n": 2, "flux_cm2_min": 1.0}
+    mesh.update({f"step_{i}_id": "001" for i in range(1, 11)})
+    mesh.update({f"eff_p{i}": 0.9 for i in range(1, 5)})
+    mesh.update({f"z_p{i}": (i - 1) * 10 for i in range(1, 5)})
+    mesh_path = tmp_path / "param_mesh.csv"
+    pd.DataFrame([mesh]).to_csv(mesh_path, index=False)
+
+    physics = tmp_path / "step_physics.yaml"
+    physics.write_text("seed: 123\n")
+    (tmp_path / "step_runtime.yaml").write_text(
+        f"input_dir: {source}\noutput_dir: {out}\nparam_mesh_dir: {tmp_path}\n"
+        "param_mesh_sim_run: none\ninput_sim_run: all\ninput_collect: baseline_only\n"
+        "write_sidecars: true\ntarget_rows: 2\nfiles_per_station_conf: 2\n"
+        f"payload_sampling: sequential_random_start\nregistry_enabled: {str(registry_enabled).lower()}\n"
+    )
+    monkeypatch.setattr(step, "STRUCTURED_LOG_ENABLED", False)
+    monkeypatch.setattr(step, "SIM_IMPORT_HISTORY_DEFAULT", tmp_path / "unused-history.csv")
+    monkeypatch.setattr(step, "SIMULATED_DATA_DIR_DEFAULT", out)
+    monkeypatch.setattr(step, "SIMULATED_DATA_FILES_DIR_DEFAULT", out / "FILES")
+    monkeypatch.setattr(step, "STATIONS_STEP1_DIR_DEFAULT", tmp_path / "station")
+    monkeypatch.setattr(sys, "argv", ["step_final", "--config", str(physics), "--ignore-backpressure"])
+
+    replace = publication.os.replace
+
+    def interrupt_dat(src, dst):
+        if dst.suffix == ".dat" and dst.parent == out / "FILES":
+            raise OSError("injected DAT publication interruption")
+        return replace(src, dst)
+
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(publication.os, "replace", interrupt_dat)
+        with pytest.raises(OSError, match="injected DAT"):
+            step.main()
+    assert not list((out / "FILES").glob("*.dat"))
+    assert (out / ".step-final-publication.json").exists()
+
+    step.main()
+    dats = sorted((out / "FILES").glob("*.dat"))
+    sidecars = sorted((out / "FILES_SIDECARS").glob("*.parquet"))
+    params = pd.read_csv(out / "step_final_simulation_params.csv")
+    assert len(dats) == len(sidecars) == 2
+    assert params["file_name"].tolist() == [dat.name for dat in dats]
+    assert params["simulation_run_id"].tolist() == ["test-realization"] * 2
+    assert params["file_id"].nunique() == 2
+    assert params["param_hash"].nunique() == 1
+    assert params["param_hash_version"].tolist() == [2, 2]
+    sidecar_frames = [pd.read_parquet(sidecar) for sidecar in sidecars]
+    for dat, frame, file_id in zip(dats, sidecar_frames, params["file_id"]):
+        assert frame["file_name"].tolist() == [dat.name] * 2
+        assert frame["simulation_run_id"].tolist() == ["test-realization"] * 2
+        assert frame["file_id"].tolist() == [file_id] * 2
+    assert sidecar_frames[0]["station_datetime"].max() < sidecar_frames[1]["station_datetime"].min()
+    if registry_enabled:
+        registry = json.loads((out / "step_final_output_registry.json").read_text())
+        assert [entry["file_name"] for entry in registry["files"]] == [dat.name for dat in dats]
+        assert [entry["file_id"] for entry in registry["files"]] == params["file_id"].tolist()
+    assert pd.read_csv(mesh_path)["done"].tolist() == [1]
+    assert not (out / ".step-final-publication.json").exists()
+
+
+def test_parameter_hash_tracks_calibration_content_without_realization_or_path():
+    stage = {
+        "step": "STEP_8",
+        "simulation_run_id": "first",
+        "config": {"seed": 1, "tot_calibration_sha256": "digest-a", "tot_to_charge_calibration_path": "/source"},
+    }
+    relocated = {
+        **stage,
+        "simulation_run_id": "second",
+        "config": {**stage["config"], "seed": 2, "tot_to_charge_calibration_path": "/copy"},
+    }
+    changed = {**stage, "config": {**stage["config"], "tot_calibration_sha256": "digest-b"}}
+
+    def hash_for(meta):
+        return step.compute_physical_param_hash({"cos_n": 2}, step.lineage_physics(meta))
+
+    assert hash_for(stage) == hash_for(relocated)
+    assert hash_for(stage) != hash_for(changed)

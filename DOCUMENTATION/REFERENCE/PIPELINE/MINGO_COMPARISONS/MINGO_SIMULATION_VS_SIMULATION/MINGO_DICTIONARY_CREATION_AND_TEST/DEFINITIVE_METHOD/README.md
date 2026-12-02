@@ -45,8 +45,16 @@ The example configuration fields in `config.json` are:
 To switch to another case, change those lines. The efficiencies come from one
 explicit metadata file and 4 explicit columns. Each rate case also names one
 explicit metadata file and one explicit rate column. As long as the metadata
-contains the join key (`param_hash` for `MINGO00`, `filename_base` for real
-data), it works.
+contains `filename_base`, each measurement can be matched to its acquisition.
+The simulation parameters CSV supplies the matching `file_name`. A parameter
+hash can be shared by multiple acquisitions.
+
+The default `lut_efficiency_source` is `observed`. Applying a LUT to real data
+requires the same observed estimator in simulation and real metadata. The
+detailed LUT records the estimator specification, and Step 2 checks it before
+application. Missing measurements are excluded from observed matching. The
+optional `eff_trigger_ratio_*` diagnostics are separate measurements. Rebuild
+Step 0 and Step 1 artifacts before applying a LUT created without provenance.
 
 The paths are relative to each station directory under `PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/`.
 
@@ -55,7 +63,7 @@ The paths are relative to each station directory under `PIPELINE/MINGO_ANALYSIS/
 `step_0_load_inputs.py`
 - Reads the selected `MINGO00` efficiency metadata.
 - Reads every selected rate metadata source.
-- Merges them by `param_hash`.
+- Merges them by acquisition filename.
 - Reads the selected real-station efficiency metadata.
 - Reads every selected real-station rate metadata source.
 - Merges them by `filename_base`.

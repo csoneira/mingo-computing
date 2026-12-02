@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+from uuid import uuid4
 import json
 import sys
 from pathlib import Path
@@ -774,6 +775,7 @@ def main() -> None:
     metadata = {
         "created_at": now_iso(),
         "step": "STEP_10",
+        "simulation_run_id": uuid4().hex,
         "config": physics_cfg,
         "runtime_config": runtime_cfg,
         "sim_run": sim_run,

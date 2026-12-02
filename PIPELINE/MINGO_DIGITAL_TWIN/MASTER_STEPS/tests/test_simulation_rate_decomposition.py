@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 
 MASTER_STEPS = Path(__file__).resolve().parents[1]
@@ -28,7 +29,9 @@ from STEP_9.step_9_threshold_to_trigger import (  # noqa: E402
     GeometricRateCounter,
     apply_trigger,
     geometric_trigger_passes,
+    passes_trigger,
     prune_step9,
+    resolve_trigger_combinations_for_input,
     trigger_plane_mask,
 )
 from STEP_10.step_10_triggered_to_jitter import prune_step10  # noqa: E402
@@ -269,3 +272,113 @@ def test_aligned_rates_are_nullable_for_legacy_or_random_inputs() -> None:
     assert np.isnan(crossing_rate)
     assert np.isnan(unit_rate)
     assert "sequential_random_start" in status
+
+
+def test_step9_uses_defaults_only_without_lineage(tmp_path: Path) -> None:
+    assert resolve_trigger_combinations_for_input(
+        {"param_row_id": None}, tmp_path, None, None, ["12", "34"]
+    ) == (["12", "34"], "config_fallback")
+    with pytest.raises(ValueError, match="param_mesh.csv not found"):
+        resolve_trigger_combinations_for_input(
+            {"upstream": {"param_row_id": 0}}, tmp_path, None, None, ["12"]
+        )
+    with pytest.raises(ValueError, match="Invalid upstream param_row_id"):
+        resolve_trigger_combinations_for_input(
+            {"param_row_id": "invalid"}, tmp_path, None, None, ["12"]
+        )
+
+
+@pytest.mark.parametrize("invalid", ["12", [""], ["12x"], ["11"], ["15"], ["0"]])
+def test_step9_rejects_malformed_configured_triggers(tmp_path: Path, invalid: object) -> None:
+    with pytest.raises(ValueError, match="configured trigger_combinations"):
+        resolve_trigger_combinations_for_input({}, tmp_path, None, None, invalid)
+
+
+def test_step9_uses_declared_mesh_and_rejects_inconsistent_lineage(tmp_path: Path) -> None:
+    mesh = tmp_path / "param_mesh.csv"
+    mesh.write_text(
+        "param_set_id,step_1_id,step_9_id,trigger_c1,trigger_c2,trigger_c3,trigger_c4\n"
+        "7,001,003,123.0,23,34,13\n"
+    )
+    upstream = {"param_row_id": 0, "param_set_id": 7, "param_mesh_path": str(mesh)}
+    assert resolve_trigger_combinations_for_input(
+        upstream, tmp_path / "other", None, None, ["12"]
+    ) == (["123", "23", "34", "13"], "param_mesh")
+    with pytest.raises(ValueError, match="selected mesh row has param_set_id"):
+        resolve_trigger_combinations_for_input(
+            {**upstream, "param_set_id": 8}, tmp_path, None, None, ["12"]
+        )
+    with pytest.raises(ValueError, match="does not match upstream step_1_id"):
+        resolve_trigger_combinations_for_input(
+            {**upstream, "step_1_id": "002"}, tmp_path, None, None, ["12"]
+        )
+    mesh.write_text(mesh.read_text().replace("123.0", "bad123"))
+    with pytest.raises(ValueError, match="invalid trigger combination"):
+        resolve_trigger_combinations_for_input(upstream, tmp_path, None, None, ["12"])
+
+
+@pytest.mark.parametrize("invalid", [[], [""], ["12", ""], ["11"], ["15"]])
+def test_step9_rejects_invalid_triggers_before_evaluating_events(invalid: list[str]) -> None:
+    with pytest.raises(ValueError, match="Trigger combinations"):
+        passes_trigger("12", invalid)
+    with pytest.raises(ValueError, match="Trigger combinations"):
+        apply_trigger(pd.DataFrame(), invalid)
+    with pytest.raises(ValueError, match="Trigger combinations"):
+        geometric_trigger_passes(pd.Series(dtype=int), invalid)
+
+
+def test_step9_valid_trigger_requires_all_planes() -> None:
+    assert passes_trigger("123", ["12", "34"])
+    assert not passes_trigger("13", ["12", "34"])
+
+
+@pytest.mark.parametrize("interrupted_artifact", ["sidecar", "params", "registry", "dat"])
+def test_step_final_recovers_publication_after_interruption(tmp_path, monkeypatch, interrupted_artifact):
+    from STEP_FINAL import publication
+
+    targets = [tmp_path / name for name in ("sidecar", "params", "registry", "dat")]
+    journal = tmp_path / "journal.json"
+    real_replace = publication.os.replace
+    applied = []
+
+    def interrupted_replace(source, destination):
+        if destination.name == interrupted_artifact:
+            raise OSError("injected interruption")
+        if destination in targets:
+            applied.append(destination.name)
+        return real_replace(source, destination)
+
+    transaction = publication.FinalPublication(journal, targets)
+    with pytest.raises(OSError, match="injected interruption"):
+        with transaction.prepare():
+            for target in targets:
+                transaction.staged_path(target).write_text(target.name)
+            with monkeypatch.context() as patch:
+                patch.setattr(publication.os, "replace", interrupted_replace)
+                transaction.commit()
+    assert journal.exists()
+    assert not targets[-1].exists()
+    assert applied == [target.name for target in targets[:targets.index(tmp_path / interrupted_artifact)]]
+
+    publication.recover_publication(journal)
+    assert [target.read_text() for target in targets] == [target.name for target in targets]
+    assert not journal.exists()
+    publication.recover_publication(journal)
+
+
+def test_step_final_discards_incomplete_staging(tmp_path):
+    from STEP_FINAL.publication import FinalPublication
+
+    journal = tmp_path / "journal.json"
+    params = tmp_path / "params"
+    dat = tmp_path / "dat"
+    params.write_text("previous version")
+    transaction = FinalPublication(journal, [params, dat])
+    with pytest.raises(RuntimeError, match="preparation failed"):
+        with transaction.prepare():
+            transaction.staged_path(params).write_text("new version")
+            raise RuntimeError("preparation failed")
+    assert params.read_text() == "previous version"
+    assert not dat.exists()
+    assert not transaction.staged_path(params).exists()
+    assert not journal.exists()

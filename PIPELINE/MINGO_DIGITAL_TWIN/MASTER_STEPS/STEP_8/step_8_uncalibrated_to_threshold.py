@@ -59,6 +59,8 @@ def apply_fee(
     qback_offsets: list[list[float]],
     rng: np.random.Generator,
 ) -> pd.DataFrame:
+    if charge_conversion_model == "tot_curve_inverse" and charge_calibration is None:
+        raise ValueError("tot_curve_inverse requires a ToT calibration table")
     out = df.copy()
     for plane_idx in range(1, 5):
         for strip_idx in range(1, 5):
@@ -330,7 +332,6 @@ def main() -> None:
     output_format = str(cfg.get("output_format", "pkl")).lower()
     chunk_rows = cfg.get("chunk_rows")
     plot_sample_rows = cfg.get("plot_sample_rows")
-    threshold = float(cfg.get("charge_threshold", 0.01))
     t_fee_sigma_ns = float(cfg.get("t_fee_sigma_ns", 0.01))
     q_fee_sigma_ns = float(cfg.get("q_fee_sigma_ns", 0.0))
     q_to_time_factor = float(cfg.get("q_to_time_factor", 1.0e-5))
@@ -341,6 +342,10 @@ def main() -> None:
         raise ValueError(
             "charge_conversion_model must be 'linear_q_to_time_factor' or 'tot_curve_inverse'."
         )
+    if charge_conversion_model == "linear_q_to_time_factor" and (
+        not np.isfinite(q_to_time_factor) or q_to_time_factor <= 0
+    ):
+        raise ValueError("q_to_time_factor must be finite and positive for linear conversion.")
     charge_calibration = None
     calibration_path = None
     if charge_conversion_model == "tot_curve_inverse":
@@ -351,15 +356,36 @@ def main() -> None:
             calibration_path = Path(calibration_path)
             if not calibration_path.is_absolute():
                 calibration_path = REPO_ROOT / calibration_path
-        if calibration_path.is_file():
-            charge_calibration = TotChargeCalibration.from_csv(calibration_path)
-        else:
-            # The recovery clone lacks this scientific input. The checked-in
-            # q_to_time_factor is the documented fallback for that case.
-            print(f"WARNING: TOT calibration missing at {calibration_path}; using linear_q_to_time_factor fallback")
-            charge_conversion_model = "linear_q_to_time_factor"
+        charge_calibration = TotChargeCalibration.from_csv(calibration_path)
+        physics_cfg["tot_to_charge_calibration_path"] = str(calibration_path)
+        physics_cfg["tot_calibration_sha256"] = charge_calibration.sha256
+        physics_cfg["tot_calibration_model"] = "monotone_pchip_with_linear_upper_extrapolation_v1"
+    if "charge_threshold_fc" in cfg:
+        if "charge_threshold" in cfg:
+            raise ValueError("Configure only one of charge_threshold_fc or charge_threshold (ns).")
+        threshold_fc = float(cfg["charge_threshold_fc"])
+        if not np.isfinite(threshold_fc) or threshold_fc < 0:
+            raise ValueError("charge_threshold_fc must be finite and nonnegative.")
+        threshold = (
+            float(charge_calibration.charge_fc_to_width_ns(threshold_fc))
+            if charge_calibration is not None
+            else threshold_fc * q_to_time_factor
+        )
+    else:
+        threshold = float(cfg.get("charge_threshold", 0.01))
+    if not np.isfinite(threshold) or threshold < 0:
+        raise ValueError("Resolved charge threshold in ns must be finite and nonnegative.")
     qfront_offsets = cfg.get("qfront_offsets", [[0, 0, 0, 0]] * 4)
     qback_offsets = cfg.get("qback_offsets", [[0, 0, 0, 0]] * 4)
+    physics_cfg.update(
+        charge_conversion_model=charge_conversion_model,
+        resolved_charge_threshold_ns=threshold,
+        t_fee_sigma_ns=t_fee_sigma_ns,
+        q_fee_sigma_ns=q_fee_sigma_ns,
+        q_to_time_factor=q_to_time_factor,
+        qfront_offsets=qfront_offsets,
+        qback_offsets=qback_offsets,
+    )
     rng = np.random.default_rng(cfg.get("seed"))
 
     input_glob = cfg.get("input_glob", "**/step_7_chunks.chunks.json")

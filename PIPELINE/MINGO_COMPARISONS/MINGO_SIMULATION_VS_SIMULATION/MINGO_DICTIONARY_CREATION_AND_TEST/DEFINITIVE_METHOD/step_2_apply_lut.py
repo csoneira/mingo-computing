@@ -17,6 +17,9 @@ import numpy as np
 import pandas as pd
 
 from simple_common import (
+    lut_efficiency_definition,
+    require_efficiency_definition,
+    resolve_lut_efficiency_source,
     CANONICAL_EFF_COLUMNS,
     DEFAULT_CONFIG_PATH,
     apply_lut_fallback_matches,
@@ -435,7 +438,11 @@ def run(config_path: str | Path | None = None) -> Path:
 
     real_path = files_dir(config) / "step0_real_selected.csv"
     meta1_path = files_dir(config) / "step1_lut_meta.json"
+    if resolve_lut_efficiency_source(config) != "observed":
+        raise ValueError("Applying a LUT to empirical efficiencies requires lut_efficiency_source=observed.")
+    expected_definition = lut_efficiency_definition(config, "observed")
     real_df = pd.read_csv(real_path, low_memory=False)
+    require_efficiency_definition(real_df, expected_definition, real_path)
     meta1 = {}
     if meta1_path.exists():
         meta1 = json.loads(meta1_path.read_text(encoding="utf-8"))
@@ -463,6 +470,7 @@ def run(config_path: str | Path | None = None) -> Path:
         if not case_lut_path.exists():
             raise FileNotFoundError(f"Per-rate LUT not found for {rate_spec['name']}: {case_lut_path}")
         case_lut = pd.read_csv(case_lut_path, low_memory=False)
+        require_efficiency_definition(case_lut, expected_definition, case_lut_path)
         lut_coordinate_columns = [f"eff_lut_{idx}" for idx in range(1, 5)]
         matching_lut = case_lut.copy()
         if all(column in matching_lut.columns for column in lut_coordinate_columns):

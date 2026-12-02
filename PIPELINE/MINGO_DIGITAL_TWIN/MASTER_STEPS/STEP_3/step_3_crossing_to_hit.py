@@ -25,6 +25,7 @@ ROOT_DIR = digital_twin_root()
 sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
 
+from STEP_SHARED.sim_config_schema import validate_plane_efficiencies
 from STEP_SHARED.sim_utils import (
     ensure_dir,
     find_latest_data_path,
@@ -59,13 +60,13 @@ def normalize_efficiency_vectors(value: object) -> list[list[float]]:
     if not isinstance(value, list):
         raise ValueError("efficiencies must be a list or list of lists.")
     if len(value) == 4 and all(isinstance(v, (int, float)) for v in value):
-        return [[float(v) for v in value]]
+        return [list(validate_plane_efficiencies(value))]
     if all(isinstance(v, list) for v in value):
         vectors: list[list[float]] = []
         for vec in value:
             if len(vec) != 4 or not all(isinstance(v, (int, float)) for v in vec):
                 raise ValueError("Each efficiencies vector must contain 4 numeric values.")
-            vectors.append([float(v) for v in vec])
+            vectors.append(list(validate_plane_efficiencies(vec)))
         return vectors
     raise ValueError("efficiencies must be a 4-value list or a list of 4-value lists.")
 
@@ -86,6 +87,7 @@ def build_avalanche(
 ) -> pd.DataFrame:
     out = df.copy()
     n = len(out)
+    efficiencies = validate_plane_efficiencies(efficiencies)
     tt_array = np.full(n, "", dtype=object)
     theta_col = next((col for col in ("Theta_gen", "theta", "theta_rad") if col in out.columns), None)
     angle_path_factor = np.ones(n, dtype=float)
@@ -105,8 +107,6 @@ def build_avalanche(
         hit_mask = ~np.isnan(x_vals) & ~np.isnan(y_vals)
 
         eff = float(efficiencies[plane_idx - 1])
-        if not (0.0 < eff <= 1.0):
-            raise ValueError(f"Efficiency must be in (0,1] for plane {plane_idx}, got {eff}")
         if eff >= 1.0:
             eff = 1.0 - 1e-6
         ion_lambda = -np.log(1.0 - eff)
@@ -132,7 +132,7 @@ def build_avalanche(
 
         tt_array[avalanche_exists] = tt_array[avalanche_exists] + str(plane_idx)
 
-    tt_series = pd.Series(tt_array, dtype="string").replace("", pd.NA)
+    tt_series = pd.Series(tt_array, index=out.index, dtype="string").replace("", pd.NA)
     out["tt_avalanche"] = tt_series
     return out
 
@@ -267,7 +267,7 @@ def main() -> None:
     if runtime_path is not None and not runtime_path.is_absolute():
         runtime_path = Path(__file__).resolve().parent / runtime_path
 
-    physics_cfg, runtime_cfg, cfg, runtime_path = load_step_configs(config_path, runtime_path)
+    physics_cfg, runtime_cfg, cfg, runtime_path = load_step_configs(config_path, runtime_path, step=3)
 
     input_dir = Path(cfg["input_dir"])
     if not input_dir.is_absolute():
@@ -422,7 +422,9 @@ def main() -> None:
             required = ["eff_p1", "eff_p2", "eff_p3", "eff_p4"]
             if not all(col in candidate_param_row.index for col in required):
                 raise ValueError("param_mesh.csv is missing eff_p1..eff_p4 required for efficiencies.")
-            candidate_efficiencies = [float(candidate_param_row[col]) for col in required]
+            candidate_efficiencies = list(validate_plane_efficiencies(
+                [float(candidate_param_row[col]) for col in required]
+            ))
 
         input_path = candidate
         input_iter = candidate_iter

@@ -31,6 +31,9 @@ from simple_common import (
     parse_time_bound,
     plots_dir,
     resolve_efficiency_spec,
+    resolve_lut_efficiency_source,
+    lut_efficiency_definition,
+    EFFICIENCY_DEFINITION_COLUMN,
     resolve_rate_specs,
     resolve_selected_z_vector,
     resolve_station_metadata_path,
@@ -70,15 +73,6 @@ def _parse_simulated_efficiencies(value: object) -> list[float]:
 
 def _read_header(path: Path) -> set[str]:
     return set(pd.read_csv(path, nrows=0).columns)
-
-
-def _resolve_lut_efficiency_source(config: dict[str, Any]) -> str:
-    source = str(config.get("lut_efficiency_source", "simulated")).strip().lower()
-    if source == "metadata":
-        source = "observed"
-    if source not in {"simulated", "observed"}:
-        raise ValueError("lut_efficiency_source must be 'simulated', 'observed', or 'metadata'.")
-    return source
 
 
 def _first_available_column(header: set[str], requested: str) -> str | None:
@@ -137,12 +131,9 @@ def _build_metadata_bundle(
     eff_path = resolve_station_metadata_path(config, station_name, eff_spec["metadata_relative_path"])
     eff_header = _read_header(eff_path)
     available_eff_columns = [column for column in eff_spec["columns"] if column in eff_header]
-    if require_efficiency_columns and not available_eff_columns:
-        log.warning(
-            "Configured empirical-efficiency columns are unavailable in %s; "
-            "they will be derived from trigger-rate columns when possible.",
-            eff_path,
-        )
+    if require_efficiency_columns and len(available_eff_columns) != 4:
+        missing = sorted(set(eff_spec["columns"]) - set(available_eff_columns))
+        raise ValueError(f"{eff_path} is missing observed efficiency columns: {missing}")
     path_requests.setdefault(eff_path, set()).update([join_key, *available_eff_columns])
     path_to_label[eff_path] = "efficiency"
 
@@ -211,7 +202,7 @@ def _build_metadata_bundle(
     }
 
 
-def _fill_empirical_efficiencies(dataframe: pd.DataFrame, rate_specs: list[dict[str, Any]]) -> pd.DataFrame:
+def _add_trigger_ratio_efficiencies(dataframe: pd.DataFrame, rate_specs: list[dict[str, Any]]) -> pd.DataFrame:
     result = dataframe.copy()
     for column in CANONICAL_EFF_COLUMNS:
         if column not in result.columns:
@@ -232,14 +223,14 @@ def _fill_empirical_efficiencies(dataframe: pd.DataFrame, rate_specs: list[dict[
         return result
 
     numerator = pd.to_numeric(result[numerator_column], errors="coerce")
-    for efficiency_column, missing_plane_rate_name in zip(CANONICAL_EFF_COLUMNS, denominator_rate_names):
+    for plane, missing_plane_rate_name in enumerate(denominator_rate_names, start=1):
         missing_plane_column = canonical_rate_by_unprefixed_name.get(missing_plane_rate_name)
         if missing_plane_column not in result.columns:
             continue
         missing_plane_rate = pd.to_numeric(result[missing_plane_column], errors="coerce")
         denominator = numerator + missing_plane_rate
         derived = numerator.div(denominator.where(denominator > 0))
-        result[efficiency_column] = pd.to_numeric(result[efficiency_column], errors="coerce").fillna(derived)
+        result[f"eff_trigger_ratio_{plane}"] = derived
     return result
 
 
@@ -349,7 +340,7 @@ def _build_training_dataframe(
     lower_limits: dict[int, float],
     upper_limits: dict[int, float],
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
-    lut_efficiency_source = _resolve_lut_efficiency_source(config)
+    lut_efficiency_source = resolve_lut_efficiency_source(config)
     training = config.get("training", {})
     if not isinstance(training, dict):
         training = {}
@@ -363,24 +354,31 @@ def _build_training_dataframe(
     flux_column = str(training.get("simulated_flux_column", "flux_cm2_min"))
     num_events_column = str(training.get("num_events_column", "selected_rows"))
     simulated_efficiency_column = str(training.get("simulated_efficiency_column", "efficiencies"))
-    sim_columns = ["param_hash", *z_columns, flux_column, num_events_column, simulated_efficiency_column]
-    sim_df = pd.read_csv(sim_params_path, usecols=sim_columns, low_memory=False)
+    sim_columns = ["file_name", "param_hash", *z_columns, flux_column, num_events_column, simulated_efficiency_column]
+    identity_columns = [
+        name for name in ("simulation_run_id", "file_id")
+        if name in _read_header(sim_params_path)
+    ]
+    sim_df = pd.read_csv(sim_params_path, usecols=[*sim_columns, *identity_columns], low_memory=False)
+    sim_df["filename_base"] = sim_df["file_name"].astype("string").str.removesuffix(".dat")
+    if sim_df["filename_base"].isna().any() or sim_df["filename_base"].duplicated().any():
+        raise ValueError("Simulation parameters must identify each acquisition by a unique file_name.")
     rows_before_merge = int(len(sim_df))
 
     metadata_df, metadata_meta = _build_metadata_bundle(
         config,
         station_name=station_name,
-        join_key="param_hash",
+        join_key="filename_base",
         metadata_agg=str(training.get("metadata_agg", "latest")),
         timestamp_column=str(training.get("timestamp_column", "execution_timestamp")),
         eff_spec=eff_spec,
         rate_specs=rate_specs,
         require_efficiency_columns=lut_efficiency_source == "observed",
     )
-    dataframe = sim_df.merge(metadata_df, on="param_hash", how="inner")
+    dataframe = sim_df.merge(metadata_df, on="filename_base", how="inner", validate="one_to_one")
     rows_after_merge = int(len(dataframe))
     if dataframe.empty:
-        raise ValueError("Training param_hash merge produced no rows.")
+        raise ValueError("Training acquisition filename merge produced no rows.")
 
     # Training geometry is authoritative in the simulation parameter table.
     for idx, column in enumerate(z_columns, start=1):
@@ -391,7 +389,7 @@ def _build_training_dataframe(
     dataframe["sim_flux_cm2_min"] = pd.to_numeric(dataframe[flux_column], errors="coerce")
     dataframe["num_events"] = pd.to_numeric(dataframe[num_events_column], errors="coerce")
 
-    dataframe = _fill_empirical_efficiencies(dataframe, rate_specs)
+    dataframe = _add_trigger_ratio_efficiencies(dataframe, rate_specs)
     coordinate_source_columns = SIMULATED_EFF_COLUMNS if lut_efficiency_source == "simulated" else CANONICAL_EFF_COLUMNS
     dataframe[LUT_EFF_COLUMNS] = dataframe[coordinate_source_columns].apply(pd.to_numeric, errors="coerce")
 
@@ -431,11 +429,16 @@ def _build_training_dataframe(
     if dataframe.empty:
         raise ValueError("No training rows remain after filtering.")
 
+    dataframe[EFFICIENCY_DEFINITION_COLUMN] = lut_efficiency_definition(config, lut_efficiency_source)
     keep_columns = [
+        "filename_base",
         "param_hash",
+        *identity_columns,
+        EFFICIENCY_DEFINITION_COLUMN,
         *CANONICAL_Z_COLUMNS,
         *SIMULATED_EFF_COLUMNS,
         *CANONICAL_EFF_COLUMNS,
+        *[col for col in dataframe if col.startswith("eff_trigger_ratio_")],
         *LUT_EFF_COLUMNS,
         *_rate_output_columns(rate_specs),
         "sim_flux_cm2_min",
@@ -533,7 +536,7 @@ def _build_real_dataframe(
             equal_nan=False,
         )
     metadata_df["selected_z_vector_match"] = selected_match
-    metadata_df = _fill_empirical_efficiencies(metadata_df, rate_specs)
+    metadata_df = _add_trigger_ratio_efficiencies(metadata_df, rate_specs)
 
     valid = metadata_df["selected_z_vector_match"].fillna(False).to_numpy(dtype=bool)
     valid &= np.isfinite(metadata_df[CANONICAL_EFF_COLUMNS].to_numpy()).all(axis=1)
@@ -554,8 +557,11 @@ def _build_real_dataframe(
     if metadata_df.empty:
         raise ValueError("No real-data rows remain after filtering.")
 
+    metadata_df[EFFICIENCY_DEFINITION_COLUMN] = lut_efficiency_definition(config, "observed")
     keep_columns = [
         "filename_base",
+        EFFICIENCY_DEFINITION_COLUMN,
+        *[col for col in metadata_df if col.startswith("eff_trigger_ratio_")],
         "file_timestamp_utc",
         "execution_timestamp_utc",
         *CANONICAL_Z_COLUMNS,
@@ -620,7 +626,7 @@ def run_training_selection(config_path: str | Path | None = None) -> Path:
             "selected_z_positions": list(selected_z_vector),
             "z_selection": z_meta,
             "efficiency": eff_spec,
-            "lut_efficiency_source": _resolve_lut_efficiency_source(config),
+            "lut_efficiency_source": resolve_lut_efficiency_source(config),
             "lut_coordinate_columns": LUT_EFF_COLUMNS,
             "rates": public_rate_specs,
             "training": training_meta,
@@ -628,7 +634,7 @@ def run_training_selection(config_path: str | Path | None = None) -> Path:
             "training_output_csv": str(training_path),
         },
     )
-    log.info("Selected LUT efficiency source: %s", _resolve_lut_efficiency_source(config))
+    log.info("Selected LUT efficiency source: %s", resolve_lut_efficiency_source(config))
     log.info("Selected LUT coordinate columns: %s", ", ".join(LUT_EFF_COLUMNS))
     log.info("Wrote training selection to %s", training_path)
     return training_path

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 from typing import Iterable
@@ -25,10 +26,9 @@ ROOT_DIR = digital_twin_root()
 sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
 
+from STEP_SHARED.sim_config_schema import validate_trigger_combinations
 from STEP_SHARED.sim_utils import (
     ensure_dir,
-    extract_param_row_id,
-    extract_param_set,
     find_latest_data_path,
     find_sim_run_dir,
     iter_input_frames,
@@ -55,18 +55,72 @@ def normalize_tt(series: pd.Series) -> pd.Series:
     return tt
 
 
-def _normalize_trigger_value(value: object) -> str | None:
-    if value is None or pd.isna(value):
+def _lineage_value(meta: dict, key: str) -> object:
+    while isinstance(meta, dict):
+        if meta.get(key) is not None:
+            return meta[key]
+        meta = meta.get("upstream")
+    return None
+
+
+def _lineage_id(meta: dict, key: str) -> int | None:
+    value = _lineage_value(meta, key)
+    if value is None:
         return None
-    text = str(value).strip()
-    if not text or text.lower() in {"nan", "<na>"}:
+    if not re.fullmatch(r"[0-9]+", str(value)):
+        raise ValueError(f"Invalid upstream {key} {value!r}")
+    return int(value)
+
+
+def _resolve_trigger_row(
+    upstream_meta: dict,
+    mesh_dir: Path,
+    mesh_sim_run: str | None,
+    seed: int | None,
+) -> pd.Series | None:
+    row_id = _lineage_id(upstream_meta, "param_row_id")
+    set_id = _lineage_id(upstream_meta, "param_set_id")
+    declared_mesh = _lineage_value(upstream_meta, "param_mesh_path")
+    if row_id is None and set_id is None:
+        if declared_mesh is not None:
+            raise ValueError("Upstream param_mesh_path is present without a parameter row or set ID")
         return None
-    if text.endswith(".0"):
-        text = text[:-2]
-    text = "".join(ch for ch in text if ch.isdigit())
-    if not text or set(text) == {"0"}:
-        return None
-    return text
+
+    lineage = f"param_row_id={row_id}, param_set_id={set_id}"
+    try:
+        if declared_mesh is not None:
+            if not isinstance(declared_mesh, str) or Path(declared_mesh).name != "param_mesh.csv":
+                raise ValueError(f"Invalid upstream param_mesh_path {declared_mesh!r}")
+            mesh_dir, mesh_sim_run = Path(declared_mesh).parent, None
+        mesh, _ = resolve_param_mesh(mesh_dir, mesh_sim_run, seed)
+        if row_id is None and "param_set_id" in mesh.columns:
+            if mesh["param_set_id"].eq(set_id).sum() > 1:
+                raise ValueError(f"param_set_id {set_id} has multiple matching rows")
+        row = select_param_row(mesh, np.random.default_rng(seed), set_id, row_id)
+        if set_id is not None:
+            mesh_set_id = row.get("param_set_id")
+            if pd.isna(mesh_set_id) or mesh_set_id != set_id:
+                raise ValueError(f"selected mesh row has param_set_id={mesh_set_id!r}")
+        for index in range(1, 9):
+            column = f"step_{index}_id"
+            step_id = _lineage_value(upstream_meta, column)
+            if step_id is not None and column in row and (
+                pd.isna(row[column])
+                or build_sim_run_name([row[column]]) != build_sim_run_name([step_id])
+            ):
+                raise ValueError(f"selected mesh row does not match upstream {column}={step_id}")
+    except (OSError, ValueError, UnicodeError) as exc:
+        raise ValueError(f"Cannot resolve STEP 9 trigger lineage ({lineage}): {exc}") from exc
+    return row
+
+
+def _triggers_from_row(row: pd.Series) -> list[str]:
+    columns = ["trigger_c1", "trigger_c2", "trigger_c3", "trigger_c4"]
+    missing = [column for column in columns if column not in row]
+    source = f"param_mesh.csv row {row.name}"
+    if missing:
+        raise ValueError(f"{source} is missing trigger columns: {', '.join(missing)}")
+    return validate_trigger_combinations([row[column] for column in columns], source)
 
 
 def resolve_trigger_combinations_for_input(
@@ -74,30 +128,29 @@ def resolve_trigger_combinations_for_input(
     mesh_dir: Path,
     mesh_sim_run: str | None,
     seed: int | None,
-    fallback_triggers: list[str],
+    fallback_triggers: object,
 ) -> tuple[list[str], str]:
-    param_row_id = extract_param_row_id(upstream_meta)
-    param_set_id, _ = extract_param_set(upstream_meta)
-    if param_row_id is None and param_set_id is None:
-        return fallback_triggers, "config_fallback"
-    try:
-        mesh, _ = resolve_param_mesh(mesh_dir, mesh_sim_run, seed)
-        param_row = select_param_row(mesh, np.random.default_rng(seed), param_set_id, param_row_id)
-    except Exception:
-        return fallback_triggers, "config_fallback"
+    triggers, source, _ = _resolve_trigger_configuration(
+        upstream_meta, mesh_dir, mesh_sim_run, seed, fallback_triggers
+    )
+    return triggers, source
 
-    trigger_cols = ["trigger_c1", "trigger_c2", "trigger_c3", "trigger_c4"]
-    if not all(col in param_row.index for col in trigger_cols):
-        return fallback_triggers, "config_fallback"
 
-    resolved: list[str] = []
-    for col in trigger_cols:
-        trig = _normalize_trigger_value(param_row.get(col))
-        if trig and trig not in resolved:
-            resolved.append(trig)
-    if not resolved:
-        return fallback_triggers, "config_fallback"
-    return resolved, "param_mesh"
+def _resolve_trigger_configuration(
+    upstream_meta: dict,
+    mesh_dir: Path,
+    mesh_sim_run: str | None,
+    seed: int | None,
+    fallback_triggers: object,
+) -> tuple[list[str], str, str | None]:
+    row = _resolve_trigger_row(upstream_meta, mesh_dir, mesh_sim_run, seed)
+    if row is None:
+        triggers = validate_trigger_combinations(fallback_triggers, "configured trigger_combinations")
+        return triggers, "config_fallback", None
+    step_id = row.get("step_9_id")
+    if "step_9_id" in row and (pd.isna(step_id) or not str(step_id).strip()):
+        raise ValueError(f"param_mesh.csv row {row.name} is missing its step_9_id")
+    return _triggers_from_row(row), "param_mesh", None if step_id is None else str(step_id)
 
 
 CROSSING_MASK_COLUMN = "crossing_mask"
@@ -120,6 +173,7 @@ def geometric_trigger_passes(
     crossing_masks: pd.Series, triggers: List[str],
 ) -> pd.Series:
     """Evaluate the configured trigger using geometry only (unit efficiency)."""
+    triggers = validate_trigger_combinations(triggers, "Trigger combinations")
     numeric = pd.to_numeric(crossing_masks, errors="coerce")
     if numeric.isna().any():
         raise ValueError("crossing_mask contains missing or non-numeric values")
@@ -191,11 +245,13 @@ class GeometricRateCounter:
         }
 
 
+def _matches_validated_trigger(tt_value: str, triggers: List[str]) -> bool:
+    return any(all(ch in tt_value for ch in trigger) for trigger in triggers)
+
+
 def passes_trigger(tt_value: str, triggers: List[str]) -> bool:
-    for trig in triggers:
-        if all(ch in tt_value for ch in trig):
-            return True
-    return False
+    validated = validate_trigger_combinations(triggers, "Trigger combinations")
+    return _matches_validated_trigger(tt_value, validated)
 
 
 def apply_trigger(
@@ -203,6 +259,7 @@ def apply_trigger(
     triggers: List[str],
     rate_counter: GeometricRateCounter | None = None,
 ) -> pd.DataFrame:
+    triggers = validate_trigger_combinations(triggers, "Trigger combinations")
     out = df.copy()
     if rate_counter is not None:
         out = rate_counter.annotate(out, triggers)
@@ -225,7 +282,7 @@ def apply_trigger(
         tt_array = [tt + str(plane_idx) if active else tt for tt, active in zip(tt_array, plane_active)]
 
     tt_series = normalize_tt(pd.Series(tt_array, index=out.index))
-    keep_mask = tt_series.apply(lambda val: passes_trigger(val, triggers))
+    keep_mask = tt_series.apply(lambda val: _matches_validated_trigger(val, triggers))
     if _UNIT_TRIGGER_PASS_COLUMN in out.columns:
         incompatible = keep_mask & ~out[_UNIT_TRIGGER_PASS_COLUMN]
         if incompatible.any():
@@ -357,7 +414,7 @@ def main() -> None:
     chunk_rows = cfg.get("chunk_rows")
     plot_sample_rows = cfg.get("plot_sample_rows")
     rng = np.random.default_rng(cfg.get("seed"))
-    configured_triggers = [str(t) for t in cfg.get("trigger_combinations", [])]
+    configured_triggers = cfg.get("trigger_combinations")
 
     input_glob = cfg.get("input_glob", "**/step_8_chunks.chunks.json")
     input_sim_run = cfg.get("input_sim_run", "latest")
@@ -418,15 +475,35 @@ def main() -> None:
         candidate_chain = extract_step_id_chain(candidate_meta)
         if not candidate_chain:
             continue
-        candidate_step_9_id = select_next_step_id(
-            output_dir,
-            mesh_dir,
-            cfg.get("param_mesh_sim_run", "none"),
-            "step_9_id",
-            candidate_chain,
-            cfg.get("seed"),
-            physics_cfg.get("step_9_id"),
-        )
+        try:
+            candidate_triggers, candidate_trigger_source, mesh_step_id = _resolve_trigger_configuration(
+                candidate_meta,
+                mesh_dir,
+                cfg.get("param_mesh_sim_run", "none"),
+                cfg.get("seed"),
+                configured_triggers,
+            )
+            requested_step_id = physics_cfg.get("step_9_id")
+            if mesh_step_id is not None:
+                if requested_step_id not in (None, "", "auto") and (
+                    build_sim_run_name([requested_step_id]) != build_sim_run_name([mesh_step_id])
+                ):
+                    raise ValueError(
+                        f"Configured step_9_id={requested_step_id} conflicts with "
+                        f"the lineage mesh step_9_id={mesh_step_id}"
+                    )
+                requested_step_id = mesh_step_id
+            candidate_step_9_id = select_next_step_id(
+                output_dir,
+                mesh_dir,
+                cfg.get("param_mesh_sim_run", "none"),
+                "step_9_id",
+                candidate_chain,
+                cfg.get("seed"),
+                requested_step_id,
+            )
+        except ValueError as exc:
+            raise ValueError(f"STEP 9 input {candidate}: {exc}") from exc
         if candidate_step_9_id is None:
             continue
         input_path = candidate
@@ -434,19 +511,13 @@ def main() -> None:
         upstream_meta = candidate_meta
         step_chain = candidate_chain
         step_9_id = candidate_step_9_id
+        triggers, trigger_source = candidate_triggers, candidate_trigger_source
         break
 
     if input_path is None or input_iter is None or upstream_meta is None or step_chain is None or step_9_id is None:
         print("Skipping STEP_9: all step_9_id combinations already exist.")
         return
 
-    triggers, trigger_source = resolve_trigger_combinations_for_input(
-        upstream_meta,
-        mesh_dir,
-        cfg.get("param_mesh_sim_run", "none"),
-        cfg.get("seed"),
-        configured_triggers,
-    )
     print(f"Processing: {input_path}")
     print(f"Resolved triggers ({trigger_source}): {triggers}")
     sim_run = build_sim_run_name(step_chain + [step_9_id])

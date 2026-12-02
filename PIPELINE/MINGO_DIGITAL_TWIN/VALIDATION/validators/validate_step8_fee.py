@@ -10,6 +10,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.tot_charge_calibration import (
+    TotChargeCalibration,
+)
+
 from .common_io import StepArtifact, load_frame
 from .common_report import RESULT_COLUMNS, ResultBuilder
 
@@ -112,7 +116,26 @@ def run(
         return rb.to_frame().reindex(columns=RESULT_COLUMNS)
 
     cfg = art8.metadata.get("config") or {}
-    threshold = float(cfg.get("charge_threshold", 0.01))
+    threshold = float(cfg.get("resolved_charge_threshold_ns", cfg.get("charge_threshold", 0.01)))
+    calibration = None
+    if cfg.get("charge_conversion_model") == "tot_curve_inverse":
+        calibration_path = cfg.get("tot_to_charge_calibration_path")
+        expected_digest = cfg.get("tot_calibration_sha256")
+        if not calibration_path or not expected_digest or not Path(calibration_path).is_file():
+            rb.add(
+                test_id="step8_calibration_provenance",
+                test_name="Recorded nonlinear calibration is available",
+                metric_name="verified",
+                metric_value=0,
+                status="SKIP",
+                notes="Calibration file or digest unavailable for this artifact.",
+            )
+            return rb.to_frame().reindex(columns=RESULT_COLUMNS)
+        calibration = TotChargeCalibration.from_csv(calibration_path)
+        if calibration.sha256 != expected_digest:
+            raise ValueError(f"STEP 8 calibration digest mismatch: {calibration_path}")
+    q_fee_sigma = float(cfg.get("q_fee_sigma_ns", 0.0))
+    noise_margin = 6.0 * q_fee_sigma
     t_fee_sigma = float(cfg.get("t_fee_sigma_ns", 0.03))
     q_to_time = float(cfg.get("q_to_time_factor", 1e-5))
     qfront_offsets = np.asarray(cfg.get("qfront_offsets", [[0] * 4] * 4), dtype=float)
@@ -145,7 +168,7 @@ def run(
 
                 q8v = merged[q8].to_numpy(dtype=float)
                 q7v = merged[q7].to_numpy(dtype=float)
-                nonzero_mask = q7v != 0
+                nonzero_mask = np.isfinite(q7v) & (q7v != 0)
                 if not nonzero_mask.any():
                     continue
 
@@ -156,19 +179,26 @@ def run(
                 else:
                     offset = 0.0
 
-                expected = q7v[nonzero_mask] * q_to_time + offset
+                converted = (
+                    calibration.charge_fc_to_width_ns(q7v[nonzero_mask])
+                    if calibration is not None
+                    else q7v[nonzero_mask] * q_to_time
+                )
+                expected = converted + offset
                 observed = q8v[nonzero_mask]
-                expected_q_collect.append(expected)
+                expected_q_collect.append(np.where(converted < threshold, 0.0, expected))
                 observed_q_collect.append(observed)
 
-                below = expected < threshold
-                above = ~below
-                if below.any():
-                    below_thr_not_zero += int((np.abs(observed[below]) > 1e-12).sum())
-                if above.any():
-                    above_thr_mismatch += int((np.abs(observed[above] - expected[above]) > 1e-9).sum())
-
-                q_nonzero_below_thr += int(((observed > 0) & (observed < threshold - 1e-12)).sum())
+                below = converted + noise_margin < threshold
+                above = converted - noise_margin >= threshold
+                below_thr_not_zero += int((np.abs(observed[below]) > 1e-12).sum())
+                above_thr_mismatch += int(
+                    (np.abs(observed[above] - expected[above]) > noise_margin + 1e-9).sum()
+                )
+                # Only channels surviving thresholding receive the pedestal.
+                q_nonzero_below_thr += int(
+                    ((observed != 0) & (observed - offset < threshold - 1e-12)).sum()
+                )
 
     delta_t = np.concatenate(delta_t_list) if delta_t_list else np.array([])
     expected_q = np.concatenate(expected_q_collect) if expected_q_collect else np.array([])

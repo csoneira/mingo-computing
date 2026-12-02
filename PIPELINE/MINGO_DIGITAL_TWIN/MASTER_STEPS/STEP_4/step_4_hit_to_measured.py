@@ -362,7 +362,7 @@ def induce_signal(
             )
         tt_array[plane_detected] = tt_array[plane_detected] + str(plane_idx)
 
-    out["tt_hit"] = pd.Series(tt_array, dtype="string").replace("", pd.NA)
+    out["tt_hit"] = pd.Series(tt_array, index=out.index, dtype="string").replace("", pd.NA)
     return out
 
 

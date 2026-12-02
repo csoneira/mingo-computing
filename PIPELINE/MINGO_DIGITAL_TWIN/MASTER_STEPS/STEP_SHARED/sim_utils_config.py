@@ -10,6 +10,8 @@ import time
 import pandas as pd
 import yaml
 
+from .sim_config_schema import validate_simulation_config
+
 
 def load_global_home_path() -> str:
     """Load home_path from the repository-wide CONTEXTUAL/CONFIG/config_paths.yaml."""
@@ -27,6 +29,8 @@ def load_global_home_path() -> str:
 def load_step_configs(
     physics_path: Path,
     runtime_path: Optional[Path] = None,
+    *,
+    step: int | None = None,
 ) -> Tuple[Dict, Dict, Dict, Path]:
     if not physics_path.exists():
         raise FileNotFoundError(f"Physics config not found: {physics_path}")
@@ -43,10 +47,12 @@ def load_step_configs(
         raise FileNotFoundError(f"Runtime config not found: {runtime_path}")
 
     with physics_path.open("r") as handle:
-        physics_cfg = yaml.safe_load(handle) or {}
+        physics_cfg = yaml.safe_load(handle)
     with runtime_path.open("r") as handle:
-        runtime_cfg = yaml.safe_load(handle) or {}
+        runtime_cfg = yaml.safe_load(handle)
 
+    physics_cfg = {} if physics_cfg is None else physics_cfg
+    runtime_cfg = {} if runtime_cfg is None else runtime_cfg
     if not isinstance(physics_cfg, dict) or not isinstance(runtime_cfg, dict):
         raise ValueError("Both physics and runtime configs must be YAML mappings.")
 
@@ -59,6 +65,10 @@ def load_step_configs(
 
     merged_cfg = dict(runtime_cfg)
     merged_cfg.update(physics_cfg)
+    try:
+        validate_simulation_config(merged_cfg, step=step)
+    except ValueError as exc:
+        raise ValueError(f"Invalid simulation configuration ({physics_path}, {runtime_path}): {exc}") from exc
     return physics_cfg, runtime_cfg, merged_cfg, runtime_path
 
 

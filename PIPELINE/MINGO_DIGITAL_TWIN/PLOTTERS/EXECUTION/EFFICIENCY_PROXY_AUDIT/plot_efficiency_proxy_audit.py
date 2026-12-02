@@ -121,39 +121,39 @@ def _existing_run_inputs(sim_run_glob: str) -> list[RunInputs]:
     return runs
 
 
-def _conditional_avalanche_counts(df2: pd.DataFrame, df3: pd.DataFrame) -> tuple[int, np.ndarray]:
-    tt2 = _normalize_tt_values(df2["tt_crossing"])
-    if len(df2) == len(df3) and np.array_equal(df2["event_id"].to_numpy(), df3["event_id"].to_numpy()):
-        cross1234_mask = tt2 == "1234"
-        cross1234_count = int(cross1234_mask.sum())
-        avalanche_counts = np.zeros(4, dtype=np.int64)
-        if cross1234_count > 0:
-            for plane in range(1, 5):
-                avalanche_counts[plane - 1] = int(
-                    pd.to_numeric(df3.loc[cross1234_mask, f"avalanche_exists_{plane}"], errors="coerce")
-                    .fillna(0)
-                    .astype(int)
-                    .sum()
-                )
-        return cross1234_count, avalanche_counts
+AVALANCHE_REFERENCE_COLUMN = "step3_expected_avalanche_on_cross1234"
+AVALANCHE_OBSERVED_COLUMN = "step3_cond_avalanche_on_cross1234"
 
-    left = df2[["event_id", "tt_crossing"]].copy()
-    right = df3[
-        ["event_id", "avalanche_exists_1", "avalanche_exists_2", "avalanche_exists_3", "avalanche_exists_4"]
-    ].copy()
-    merged = left.merge(right, on="event_id", how="inner", sort=False)
-    cross1234_mask = _normalize_tt_values(merged["tt_crossing"]) == "1234"
-    cross1234_count = int(cross1234_mask.sum())
-    avalanche_counts = np.zeros(4, dtype=np.int64)
-    if cross1234_count > 0:
-        for plane in range(1, 5):
-            avalanche_counts[plane - 1] = int(
-                pd.to_numeric(merged.loc[cross1234_mask, f"avalanche_exists_{plane}"], errors="coerce")
-                .fillna(0)
-                .astype(int)
-                .sum()
-            )
-    return cross1234_count, avalanche_counts
+
+def _conditional_avalanche_counts(
+    df2: pd.DataFrame,
+    df3: pd.DataFrame,
+    efficiencies: tuple[float, float, float, float],
+) -> tuple[int, np.ndarray, np.ndarray]:
+    crossed = df2.loc[_normalize_tt_values(df2["tt_crossing"]) == "1234", ["event_id"]]
+    flag_columns = [f"avalanche_exists_{plane}" for plane in range(1, 5)]
+    matched = crossed.merge(
+        df3[["event_id", "Theta_gen", *flag_columns]],
+        on="event_id",
+        validate="one_to_one",
+        how="left",
+    )
+    theta = pd.to_numeric(matched["Theta_gen"], errors="coerce").to_numpy(dtype=float)
+    if not np.isfinite(theta).all() or matched[flag_columns].isna().any().any():
+        raise ValueError("Missing STEP 3 angle or avalanche flag for a four-plane crossing")
+    counts = matched[flag_columns].to_numpy(dtype=bool).sum(axis=0)
+    # Match the clipping and the efficiency=1 convention currently used by STEP 3.
+    angle_factor = 1.0 / np.clip(np.abs(np.cos(theta)), 1e-3, None)
+    eff = np.asarray(efficiencies, dtype=float)
+    eff = np.where(eff == 1.0, 1.0 - 1e-6, eff)
+    probabilities = -np.expm1(angle_factor[:, None] * np.log1p(-eff))
+    return len(matched), counts, probabilities.sum(axis=0)
+
+
+def _reference_for(column: str) -> str:
+    if column == AVALANCHE_OBSERVED_COLUMN:
+        return AVALANCHE_REFERENCE_COLUMN
+    return "configured_eff"
 
 
 def _compute_run_rows(run: RunInputs) -> list[dict]:
@@ -162,6 +162,7 @@ def _compute_run_rows(run: RunInputs) -> list[dict]:
     step9_counts: Counter[str] = Counter()
     cross1234_count = 0
     avalanche_counts = np.zeros(4, dtype=np.int64)
+    expected_avalanche_counts = np.zeros(4, dtype=float)
 
     step2_chunks = _iter_chunk_paths(run.step2_manifest)
     step3_chunks = _iter_chunk_paths(run.step3_manifest)
@@ -181,9 +182,12 @@ def _compute_run_rows(run: RunInputs) -> list[dict]:
         step2_counts.update(_tt_counts(tt2))
         step3_counts.update(_tt_counts(tt3))
 
-        chunk_cross1234, chunk_avalanche_counts = _conditional_avalanche_counts(df2, df3)
+        chunk_cross1234, chunk_avalanche_counts, chunk_expected = _conditional_avalanche_counts(
+            df2, df3, run.configured_efficiencies
+        )
         cross1234_count += chunk_cross1234
         avalanche_counts += chunk_avalanche_counts
+        expected_avalanche_counts += chunk_expected
 
     for step9_chunk in step9_chunks:
         df9 = pd.read_pickle(step9_chunk)
@@ -201,6 +205,10 @@ def _compute_run_rows(run: RunInputs) -> list[dict]:
                 "step2_geometry_proxy": _plane_proxy(step2_counts, plane),
                 "step3_cond_avalanche_on_cross1234": (
                     float("nan") if cross1234_count <= 0 else float(avalanche_counts[plane - 1]) / float(cross1234_count)
+                ),
+                AVALANCHE_REFERENCE_COLUMN: (
+                    expected_avalanche_counts[plane - 1] / cross1234_count
+                    if cross1234_count else float("nan")
                 ),
                 "step3_proxy": _plane_proxy(step3_counts, plane),
                 "step9_trigger_proxy": _plane_proxy(step9_counts, plane),
@@ -233,7 +241,7 @@ def _plot_overview(pdf: PdfPages, summary: dict) -> None:
         "",
         "Interpretation:",
         "  If the ceiling appears already in STEP 2, it is geometric acceptance/systematic, not an avalanche bug.",
-        "  If STEP 3 conditional avalanche tracks the configured efficiency but STEP 3 / STEP 9 proxies do not,",
+        "  If STEP 3 conditional avalanche tracks the angle-averaged expectation but STEP 3 / STEP 9 proxies do not,",
         "  then the empirical proxy is mixing geometry/trigger selection with true plane efficiency.",
         "",
         "Note:",
@@ -247,7 +255,7 @@ def _plot_overview(pdf: PdfPages, summary: dict) -> None:
 
 
 def _scatter_grid(df: pd.DataFrame, pdf: PdfPages) -> None:
-    fig, axes = plt.subplots(4, len(STAGE_COLUMNS), figsize=(4.2 * len(STAGE_COLUMNS), 13), sharex=True)
+    fig, axes = plt.subplots(4, len(STAGE_COLUMNS), figsize=(4.2 * len(STAGE_COLUMNS), 13), sharex="col")
     if len(STAGE_COLUMNS) == 1:
         axes = np.array([[axes]])
     for row_idx, plane in enumerate(range(1, 5)):
@@ -255,7 +263,8 @@ def _scatter_grid(df: pd.DataFrame, pdf: PdfPages) -> None:
         plane_df = plane_df.sort_values("configured_eff")
         for col_idx, (column, title) in enumerate(STAGE_COLUMNS):
             ax = axes[row_idx, col_idx]
-            x = plane_df["configured_eff"].to_numpy(dtype=float)
+            reference = _reference_for(column)
+            x = plane_df[reference].to_numpy(dtype=float)
             y = plane_df[column].to_numpy(dtype=float)
             flux = plane_df["flux_cm2_min"].to_numpy(dtype=float)
             valid = np.isfinite(x) & np.isfinite(y)
@@ -285,9 +294,9 @@ def _scatter_grid(df: pd.DataFrame, pdf: PdfPages) -> None:
             if col_idx == 0:
                 ax.set_ylabel(f"Plane {plane}")
             if row_idx == 3:
-                ax.set_xlabel("Configured efficiency")
+                ax.set_xlabel("Angle-averaged expectation" if reference == AVALANCHE_REFERENCE_COLUMN else "Configured efficiency")
             ax.grid(alpha=0.20)
-            corr = plane_df["configured_eff"].corr(plane_df[column])
+            corr = plane_df[_reference_for(column)].corr(plane_df[column])
             ax.text(
                 0.03,
                 0.96,
@@ -301,7 +310,7 @@ def _scatter_grid(df: pd.DataFrame, pdf: PdfPages) -> None:
             if row_idx == 0 and col_idx == len(STAGE_COLUMNS) - 1 and np.isfinite(flux[valid]).any():
                 colorbar = fig.colorbar(sc, ax=ax, fraction=0.046, pad=0.04)
                 colorbar.set_label("flux_cm2_min")
-    fig.suptitle("Configured efficiency vs stagewise proxy")
+    fig.suptitle("Efficiency references and stagewise observables")
     fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.97))
     pdf.savefig(fig, dpi=150)
     plt.close(fig)
@@ -323,7 +332,7 @@ def _high_eff_delta_plots(df: pd.DataFrame, pdf: PdfPages, high_eff_threshold: f
             continue
         x = plane_df["configured_eff"].to_numpy(dtype=float)
         for column, label in STAGE_COLUMNS:
-            y = plane_df[column].to_numpy(dtype=float) - x
+            y = (plane_df[column] - plane_df[_reference_for(column)]).to_numpy(dtype=float)
             ax.plot(
                 x,
                 y,
@@ -336,7 +345,7 @@ def _high_eff_delta_plots(df: pd.DataFrame, pdf: PdfPages, high_eff_threshold: f
         ax.axhline(0.0, linestyle="--", linewidth=1.0, color="gray", alpha=0.8)
         ax.set_title(f"Plane {plane}")
         ax.set_xlabel("Configured efficiency")
-        ax.set_ylabel("proxy - configured")
+        ax.set_ylabel("observed − reference")
         ax.grid(alpha=0.20)
         ax.legend(loc="lower left", fontsize=8)
     fig.suptitle(f"High-efficiency regime (configured_eff >= {high_eff_threshold:.2f})")
@@ -360,10 +369,10 @@ def _summary_json(df: pd.DataFrame, processed_runs: int, available_step3_dirs: i
             "high_eff_run_count": int(len(high_df)),
         }
         for column, _ in STAGE_COLUMNS:
-            corr = plane_df["configured_eff"].corr(plane_df[column])
+            corr = plane_df[_reference_for(column)].corr(plane_df[column])
             plane_summary[f"{column}_corr"] = None if pd.isna(corr) else float(corr)
             if len(high_df) > 0:
-                delta = high_df[column] - high_df["configured_eff"]
+                delta = high_df[column] - high_df[_reference_for(column)]
                 plane_summary[f"{column}_high_eff_median"] = float(np.nanmedian(high_df[column].to_numpy(dtype=float)))
                 plane_summary[f"{column}_high_eff_delta_median"] = float(np.nanmedian(delta.to_numpy(dtype=float)))
             else:

@@ -117,6 +117,29 @@ def resolve_efficiency_spec(config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+EFFICIENCY_DEFINITION_COLUMN = "lut_efficiency_definition"
+
+
+def resolve_lut_efficiency_source(config: dict[str, Any]) -> str:
+    source = str(config.get("lut_efficiency_source", "observed")).strip().lower()
+    if source in {"metadata", "observed"}:
+        return "observed"
+    if source == "simulated":
+        return source
+    raise ValueError("lut_efficiency_source must be 'observed', 'metadata', or 'simulated'.")
+
+
+def lut_efficiency_definition(config: dict[str, Any], source: str) -> str:
+    if source == "simulated":
+        return "intrinsic_rpc"
+    return json.dumps({"source": "observed", "spec": resolve_efficiency_spec(config)}, sort_keys=True)
+
+
+def require_efficiency_definition(frame: pd.DataFrame, expected: str, artifact: Path) -> None:
+    if EFFICIENCY_DEFINITION_COLUMN not in frame or not frame[EFFICIENCY_DEFINITION_COLUMN].eq(expected).all():
+        raise ValueError(f"{artifact} has missing or incompatible efficiency provenance. Rebuild the input and LUT.")
+
+
 def resolve_rate_specs(config: dict[str, Any]) -> list[dict[str, Any]]:
     raw_rates = config.get("rates")
     if raw_rates is None:

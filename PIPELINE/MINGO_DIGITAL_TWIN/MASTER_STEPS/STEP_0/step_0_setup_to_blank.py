@@ -27,6 +27,7 @@ sys.path.append(str(DIGITAL_TWIN_ROOT))
 sys.path.append(str(MASTER_STEPS_ROOT))
 sys.path.append(str(REPO_ROOT))
 
+from STEP_SHARED.sim_config_schema import validate_plane_positions, validate_trigger_combinations
 from STEP_SHARED.sim_utils import (
     ensure_dir,
     list_station_config_files,
@@ -442,6 +443,8 @@ def _collect_z_positions(
     unique_geoms = all_geoms.dropna().drop_duplicates().reset_index(drop=True)
     non_zero = (unique_geoms[geom_cols] != 0).any(axis=1)
     unique_geoms = unique_geoms[non_zero].reset_index(drop=True)
+    for positions in unique_geoms.itertuples(index=False, name=None):
+        validate_plane_positions(positions)
     return unique_geoms
 
 
@@ -476,6 +479,9 @@ def _collect_geometry_trigger_rows(
     combined = combined.dropna().drop_duplicates().reset_index(drop=True)
     geom_non_zero = (combined[["P1", "P2", "P3", "P4"]] != 0).any(axis=1)
     combined = combined[geom_non_zero].reset_index(drop=True)
+    for row in combined.itertuples(index=False, name=None):
+        validate_plane_positions(row[:4])
+        validate_trigger_combinations(row[4:], "station geometry triggers C1–C4")
     return combined
 
 
@@ -872,7 +878,7 @@ def main() -> None:
     if runtime_path is not None and not runtime_path.is_absolute():
         runtime_path = Path(__file__).resolve().parent / runtime_path
 
-    physics_cfg, runtime_cfg, cfg, runtime_path = load_step_configs(config_path, runtime_path)
+    physics_cfg, runtime_cfg, cfg, runtime_path = load_step_configs(config_path, runtime_path, step=0)
     run_provenance = execution_provenance(REPO_ROOT, "simulation_scripts")
     force_from_cfg = _as_bool(cfg.get("force", False), default=False)
     force_append = args.force or force_from_cfg

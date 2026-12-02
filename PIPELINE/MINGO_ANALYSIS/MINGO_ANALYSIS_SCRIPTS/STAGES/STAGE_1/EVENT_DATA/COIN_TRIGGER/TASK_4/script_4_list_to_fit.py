@@ -101,6 +101,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import (
     load_simulated_efficiencies,
+    uniform_event_geometry,
     resolve_simulated_z_positions,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
@@ -5589,17 +5590,8 @@ save_filename = f"list_events_{save_filename_suffix}.txt"
 is_simulated_file = basename_no_ext.startswith("mi00")
 used_input_file = False
 z_source = "unset"
-z_positions_from_task3 = None
-z_columns = [f"z_P{i}" for i in range(1, 5)]
-if all(col in working_df.columns for col in z_columns):
-    z_frame = working_df[z_columns].apply(pd.to_numeric, errors="coerce")
-    valid_z_rows = z_frame.dropna(how="any")
-    if not valid_z_rows.empty:
-        z_positions_from_task3 = valid_z_rows.iloc[0].to_numpy(dtype=float)
-        if (valid_z_rows.nunique(dropna=True) > 1).any():
-            print("Warning: Inconsistent z_P* values in TASK_3 parquet; using first valid row.")
-    else:
-        print("Warning: TASK_3 parquet has z_P* columns but no fully valid row.")
+task3_geometry = uniform_event_geometry(working_df, f"{basename_no_ext} TASK_3 parquet")
+z_positions_from_task3 = None if task3_geometry is None else np.asarray(task3_geometry, dtype=float)
 
 if z_positions_from_task3 is not None and not np.all(z_positions_from_task3 == 0):
     z_positions = z_positions_from_task3

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ast
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ import tempfile
 from collections import defaultdict
 from datetime import datetime, timedelta, date, timezone
 from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 import pandas as pd
@@ -61,6 +63,9 @@ from STEP_SHARED.sim_utils import (
     random_sim_run,
     write_csv_atomic,
 )
+
+
+from STEP_FINAL.publication import FinalPublication, recover_publication
 
 
 def _log_ts() -> str:
@@ -184,6 +189,53 @@ def compute_param_hash(values: dict[str, object]) -> str:
     payload = {key: _normalize_hash_value(values.get(key)) for key in PARAM_HASH_FIELDS}
     payload_json = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
+
+
+def lineage_physics(meta: dict) -> dict:
+    physics = {}
+    while isinstance(meta, dict):
+        step = meta.get("step")
+        config = meta.get("config")
+        if isinstance(step, str) and isinstance(config, dict):
+            physics[step] = {
+                key: value for key, value in config.items()
+                if key != "seed" and not re.fullmatch(r"step_\d+_id", key)
+            }
+            if config.get("tot_calibration_sha256"):
+                physics[step].pop("tot_to_charge_calibration_path", None)
+        meta = meta.get("upstream")
+    return physics
+
+
+def compute_physical_param_hash(values: dict, physics: dict) -> str:
+    payload = {
+        "parameters": values,
+        "upstream_physics": physics,
+        "version": 2,
+    }
+    encoded = json.dumps(_normalize_hash_value(payload), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def realization_id_for_inputs(input_paths: list[Path], baseline_meta: dict) -> str:
+    if len(input_paths) == 1 and baseline_meta.get("simulation_run_id"):
+        return str(baseline_meta["simulation_run_id"])
+    baseline_physics = lineage_physics(baseline_meta)
+    identities = []
+    for path in input_paths:
+        metadata = baseline_meta if len(input_paths) == 1 else load_input_meta(path)
+        if lineage_physics(metadata) != baseline_physics:
+            raise ValueError(f"STEP_FINAL cannot combine sources with different physics: {path}")
+        run_id = metadata.get("simulation_run_id")
+        if not run_id:
+            # Older manifests predate UUIDs. Keep their derived IDs distinct
+            # from native realization IDs and stable across publication retries.
+            fingerprint = json.dumps([str(path), metadata], sort_keys=True, default=str)
+            run_id = "legacy-" + hashlib.sha256(fingerprint.encode()).hexdigest()
+        identities.append(str(run_id))
+    if len(set(identities)) == 1:
+        return identities[0]
+    return "combined-" + hashlib.sha256(json.dumps(sorted(set(identities))).encode()).hexdigest()
 
 
 def ensure_param_hash_column(df: pd.DataFrame) -> pd.DataFrame:
@@ -1389,6 +1441,8 @@ def write_sidecar_atomic(
     param_date: str,
     sample_start_index: int | None,
     station_datetimes: list[datetime],
+    simulation_run_id: str | None = None,
+    file_id: str | None = None,
 ) -> pd.DataFrame:
     if rows_written <= 0:
         raise ValueError("Cannot write a sidecar for an empty .dat output.")
@@ -1412,6 +1466,8 @@ def write_sidecar_atomic(
     )
     sidecar_df["file_name"] = dat_output_path.name
     sidecar_df["param_hash"] = param_hash
+    sidecar_df["simulation_run_id"] = simulation_run_id
+    sidecar_df["file_id"] = file_id
     sidecar_df["param_set_id"] = int(param_set_id)
     sidecar_df["param_date"] = str(param_date)
     sidecar_df["sample_start_index"] = sample_start_index
@@ -1481,6 +1537,27 @@ def main() -> None:
         _log_warn("Plot-only requested; STEP_FINAL does not generate plots. Skipping.")
         return
 
+    config_path = Path(args.config)
+    if not config_path.is_absolute():
+        config_path = Path(__file__).resolve().parent / config_path
+    runtime_path = Path(args.runtime_config) if args.runtime_config else None
+    if runtime_path is not None and not runtime_path.is_absolute():
+        runtime_path = Path(__file__).resolve().parent / runtime_path
+
+    physics_cfg, runtime_cfg, cfg, runtime_path = load_step_configs(config_path, runtime_path)
+
+    output_dir = Path(cfg.get("output_dir", "../../SIMULATION_OUTPUTS/SIMULATED_DATA"))
+    if not output_dir.is_absolute():
+        output_dir = Path(__file__).resolve().parent / output_dir
+    ensure_dir(output_dir)
+    journal = output_dir / ".step-final-publication.json"
+    with (output_dir / ".step-final-publication.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        recover_publication(journal)
+        _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, cfg, output_dir, journal)
+
+
+def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, cfg, output_dir, journal):
     backpressure_config_path = Path(args.backpressure_config).expanduser()
     if not backpressure_config_path.is_absolute():
         backpressure_config_path = (Path(__file__).resolve().parent / backpressure_config_path).resolve()
@@ -1550,27 +1627,10 @@ def main() -> None:
             f"overlap_u_p={backpressure_snapshot['overlap_u_p']}"
         )
 
-    config_path = Path(args.config)
-    if not config_path.is_absolute():
-        config_path = Path(__file__).resolve().parent / config_path
-    runtime_path = Path(args.runtime_config) if args.runtime_config else None
-    if runtime_path is not None and not runtime_path.is_absolute():
-        runtime_path = Path(__file__).resolve().parent / runtime_path
-
-    physics_cfg, runtime_cfg, cfg, runtime_path = load_step_configs(config_path, runtime_path)
-
-    _log_info(
-        "Loaded configs: "
-        f"physics={config_path}, "
-        f"runtime={runtime_path if runtime_path else 'auto'}"
-    )
-
+    _log_info(f"Loaded configs: physics={config_path}, runtime={runtime_path}")
     input_dir = Path(cfg["input_dir"])
     if not input_dir.is_absolute():
         input_dir = Path(__file__).resolve().parent / input_dir
-    output_dir = Path(cfg.get("output_dir", "../../SIMULATION_OUTPUTS/SIMULATED_DATA"))
-    if not output_dir.is_absolute():
-        output_dir = Path(__file__).resolve().parent / output_dir
     dat_output_dir = output_dir / "FILES"
     write_sidecars = parse_bool(cfg.get("write_sidecars"), True)
     sidecar_output_dir_value = cfg.get("sidecar_output_dir")
@@ -1773,20 +1833,21 @@ def main() -> None:
         raise ValueError("config files_per_station_conf must be a positive integer.")
     sim_params_path = output_dir / "step_final_simulation_params.csv"
 
-    try:
-        _, mesh_path_for_reconcile = resolve_param_mesh(
-            mesh_dir,
-            cfg.get("param_mesh_sim_run", "none"),
-            cfg.get("seed"),
-        )
-        reconciled = reconcile_mesh_done_from_sim_params(
-            mesh_path_for_reconcile,
-            sim_params_path,
-        )
-        if reconciled > 0:
-            _log_info(f"Reconciled done flags from existing STEP_FINAL outputs: updated_rows={reconciled}")
-    except FileNotFoundError as exc:
-        _log_warn(f"Skipping done reconciliation: {exc}")
+    if target_files == 1 and not subsample_rows:
+        try:
+            _, mesh_path_for_reconcile = resolve_param_mesh(
+                mesh_dir,
+                cfg.get("param_mesh_sim_run", "none"),
+                cfg.get("seed"),
+            )
+            reconciled = reconcile_mesh_done_from_sim_params(
+                mesh_path_for_reconcile,
+                sim_params_path,
+            )
+            if reconciled > 0:
+                _log_info(f"Reconciled done flags from existing STEP_FINAL outputs: updated_rows={reconciled}")
+        except FileNotFoundError as exc:
+            _log_warn(f"Skipping done reconciliation: {exc}")
 
     for sim_run in sim_runs:
         try:
@@ -2046,6 +2107,8 @@ def main() -> None:
         step1_cfg = find_upstream_config(baseline_meta, "STEP_1") or {}
         step3_cfg = find_upstream_config(baseline_meta, "STEP_3") or {}
         step9_cfg = find_upstream_config(baseline_meta, "STEP_9") or {}
+        simulation_run_id = realization_id_for_inputs(input_paths, baseline_meta)
+        upstream_physics = lineage_physics(baseline_meta)
         total_rows: int
         if payload_sampling == "sequential_random_start":
             try:
@@ -2119,16 +2182,30 @@ def main() -> None:
         ensure_dir(sim_dir)
         dir_used_names = used_output_names[sim_dir]
         next_start = datetime.combine(base_time.date(), datetime.min.time())
+        if existing_for_run and sim_params_df is not None and {
+            "param_set_id", "last_event_datetime"
+        }.issubset(sim_params_df.columns):
+            previous_rows = sim_params_df.loc[sim_param_ids == int(param_set_id)]
+            previous_end = pd.to_datetime(previous_rows["last_event_datetime"], errors="coerce").max()
+            if pd.notna(previous_end):
+                next_start = max(next_start, previous_end.to_pydatetime() + timedelta(seconds=1))
         new_param_rows: list[dict] = []
         sampling_failed = False
         skipped_subsample_rows_due_short: list[int] = []
         target_short_warned = False
 
+        remaining_previous_files = existing_for_run
         for subfile_index, plan in enumerate(file_plans):
             file_kind = str(plan["kind"])
             requested_for_file = int(plan["requested_rows"])
             desired_rows = requested_for_file
             sample_start_index: int | None = None
+            eligible_for_resume = expected_file_count_for_run(
+                [plan], payload_sampling, total_rows, allow_reuse_when_short
+            )
+            if remaining_previous_files and eligible_for_resume:
+                remaining_previous_files -= 1
+                continue
 
             try:
                 if payload_sampling == "sequential_random_start":
@@ -2201,180 +2278,177 @@ def main() -> None:
                 "z_plane_4": z_vals[3],
                 "efficiencies": step3_cfg.get("efficiencies", []),
                 "trigger_combinations": step9_cfg.get("trigger_combinations", []),
-                "requested_rows": requested_for_file,
-                "sample_start_index": sample_start_index,
             }
-            param_hash = compute_param_hash(hash_payload)
-            rows_written, last_time, station_datetimes = write_with_timestamps(
-                payloads,
-                out_path,
-                start_time,
-                rate_hz,
-                rng,
-                offsets_s=thick_offsets,
-                param_hash=param_hash,
-                truncate_at_day_end=truncate_at_day_end,
-            )
-
-            if rows_written == 0:
-                out_path.unlink(missing_ok=True)
-                if write_sidecars:
-                    (sidecar_output_dir / f"sidecar_{out_path.stem}.parquet").unlink(
-                        missing_ok=True
-                    )
-                _log_warn(f"Skipping empty output {out_name}; no rows fit before midnight.")
-                continue
-
-            if rows_written < len(payloads):
-                _log_warn(
-                    f"Cut {out_name} at midnight: wrote {rows_written}/{len(payloads)} rows."
+            param_hash = compute_physical_param_hash(hash_payload, upstream_physics)
+            file_id = uuid4().hex
+            sidecar_file_name = f"sidecar_{out_path.stem}.parquet" if write_sidecars else None
+            sidecar_file_path = sidecar_output_dir / sidecar_file_name if sidecar_file_name else None
+            publication_targets = [sim_params_path]
+            if sidecar_file_path is not None:
+                publication_targets.insert(0, sidecar_file_path)
+            if registry_enabled:
+                publication_targets.append(registry_path)
+            publication_targets.append(out_path)
+            with FinalPublication(journal, publication_targets).prepare() as publication:
+                rows_written, last_time, station_datetimes = write_with_timestamps(
+                    payloads,
+                    publication.staged_path(out_path),
+                    start_time,
+                    rate_hz,
+                    rng,
+                    offsets_s=thick_offsets,
+                    param_hash=param_hash,
+                    truncate_at_day_end=truncate_at_day_end,
                 )
-            sidecar_file_name: str | None = None
-            sidecar_file_path: Path | None = None
-            sidecar_rows = 0
-            sidecar_columns: list[str] = []
-            if write_sidecars:
-                sidecar_file_name = f"sidecar_{out_path.stem}.parquet"
-                sidecar_file_path = sidecar_output_dir / sidecar_file_name
-                try:
+
+                if rows_written == 0:
+                    _log_warn(f"Skipping empty output {out_name}; no rows fit before midnight.")
+                    continue
+
+                if rows_written < len(payloads):
+                    _log_warn(
+                        f"Cut {out_name} at midnight: wrote {rows_written}/{len(payloads)} rows."
+                    )
+                sidecar_rows = 0
+                sidecar_columns: list[str] = []
+                if sidecar_file_path is not None:
                     sidecar_df = write_sidecar_atomic(
                         selected_source_rows=selected_source_rows,
                         rows_written=rows_written,
                         dat_output_path=out_path,
-                        sidecar_output_path=sidecar_file_path,
+                        sidecar_output_path=publication.staged_path(sidecar_file_path),
                         param_hash=param_hash,
                         param_set_id=int(param_set_id),
                         param_date=str(param_date),
                         sample_start_index=sample_start_index,
                         station_datetimes=station_datetimes,
+                        simulation_run_id=simulation_run_id,
+                        file_id=file_id,
                     )
-                except Exception as exc:
-                    out_path.unlink(missing_ok=True)
-                    sidecar_file_path.unlink(missing_ok=True)
-                    raise RuntimeError(
-                        "STEP_FINAL sidecar generation failed; removed the just-written "
-                        f"station file {out_path} to avoid an inconsistent output pair."
-                    ) from exc
-                sidecar_rows = len(sidecar_df)
-                sidecar_columns = list(sidecar_df.columns)
-                _log_info(
-                    f"Saved sidecar {sidecar_file_path} "
-                    f"(rows={sidecar_rows}, columns={len(sidecar_columns)})"
+                    sidecar_rows = len(sidecar_df)
+                    sidecar_columns = list(sidecar_df.columns)
+                selected_rows = rows_written
+                trigger_time_span_seconds = (
+                    float((last_time - start_time).total_seconds())
+                    if last_time is not None
+                    else 0.0
                 )
-            selected_rows = rows_written
-            trigger_time_span_seconds = (
-                float((last_time - start_time).total_seconds())
-                if last_time is not None
-                else 0.0
-            )
-            trigger_rate_hz = (
-                float(rows_written - 1) / trigger_time_span_seconds
-                if rows_written > 1 and trigger_time_span_seconds > 0
-                else 0.0
-            )
-            (
-                particle_crossing_rate_hz,
-                trigger_rate_unit_efficiency_hz,
-                geometric_rate_status,
-            ) = aligned_geometric_rates(
-                selected_source_rows,
-                rows_written,
-                trigger_time_span_seconds,
-                payload_sampling,
-            )
-            if geometric_rate_status != "available":
-                _log_warn(
-                    f"Geometrical rates unavailable for {out_name}: "
-                    f"{geometric_rate_status}."
+                trigger_rate_hz = (
+                    float(rows_written - 1) / trigger_time_span_seconds
+                    if rows_written > 1 and trigger_time_span_seconds > 0
+                    else 0.0
                 )
-            next_start = (
-                last_time + timedelta(seconds=1)
-                if last_time is not None
-                else start_time + timedelta(seconds=1)
-            )
+                (
+                    particle_crossing_rate_hz,
+                    trigger_rate_unit_efficiency_hz,
+                    geometric_rate_status,
+                ) = aligned_geometric_rates(
+                    selected_source_rows,
+                    rows_written,
+                    trigger_time_span_seconds,
+                    payload_sampling,
+                )
+                if geometric_rate_status != "available":
+                    _log_warn(
+                        f"Geometrical rates unavailable for {out_name}: "
+                        f"{geometric_rate_status}."
+                    )
+                next_start = (
+                    last_time + timedelta(seconds=1)
+                    if last_time is not None
+                    else start_time + timedelta(seconds=1)
+                )
 
-            registry_entry = {
-                "file_name": out_name,
-                "file_path": str(out_path.relative_to(output_dir)),
-                "created_at": now_iso(),
-                "step": "STEP_FINAL",
-                "config": physics_cfg,
-                "runtime_config": runtime_cfg,
-                "param_set_id": int(param_set_id),
-                "param_date": str(param_date),
-                "source_dataset": [str(path) for path in input_paths],
-                "param_mesh": str(mesh_path),
-                "start_time": start_time.isoformat(),
-                "rate_hz": rate_hz,
-                "trigger_rate_hz": trigger_rate_hz,
-                "particle_crossing_rate_hz": particle_crossing_rate_hz,
-                "trigger_rate_unit_efficiency_hz": trigger_rate_unit_efficiency_hz,
-                "geometric_rate_status": geometric_rate_status,
-                "target_rows": requested_for_file,
-                "requested_rows": requested_for_file,
-                "selected_rows": selected_rows,
-                "subfile_kind": file_kind,
-                "subfile_index": subfile_index,
-                "sample_start_index": sample_start_index,
-                "total_source_rows": total_rows,
-                "input_collect": input_collect,
-                "thick_time_mode": "offset" if thick_offsets is not None else "poisson",
-                "baseline_meta": baseline_meta,
-                "sidecar_file_name": sidecar_file_name,
-                "sidecar_file_path": str(sidecar_file_path) if sidecar_file_path else None,
-                "sidecar_rows": sidecar_rows,
-                "sidecar_columns": sidecar_columns,
-                "sim_run_configs": {
-                    "STEP_10_TO_FINAL": collect_sim_run_configs(input_dir),
-                },
-            }
-            if registry_enabled:
-                registry["files"].append(registry_entry)
-                save_output_registry(registry_path, registry)
+                registry_entry = {
+                    "file_name": out_name,
+                    "file_path": str(out_path.relative_to(output_dir)),
+                    "simulation_run_id": simulation_run_id,
+                    "file_id": file_id,
+                    "param_hash": param_hash,
+                    "param_hash_version": 2,
+                    "created_at": now_iso(),
+                    "step": "STEP_FINAL",
+                    "config": physics_cfg,
+                    "runtime_config": runtime_cfg,
+                    "param_set_id": int(param_set_id),
+                    "param_date": str(param_date),
+                    "source_dataset": [str(path) for path in input_paths],
+                    "param_mesh": str(mesh_path),
+                    "start_time": start_time.isoformat(),
+                    "rate_hz": rate_hz,
+                    "trigger_rate_hz": trigger_rate_hz,
+                    "particle_crossing_rate_hz": particle_crossing_rate_hz,
+                    "trigger_rate_unit_efficiency_hz": trigger_rate_unit_efficiency_hz,
+                    "geometric_rate_status": geometric_rate_status,
+                    "target_rows": requested_for_file,
+                    "requested_rows": requested_for_file,
+                    "selected_rows": selected_rows,
+                    "subfile_kind": file_kind,
+                    "subfile_index": subfile_index,
+                    "sample_start_index": sample_start_index,
+                    "total_source_rows": total_rows,
+                    "input_collect": input_collect,
+                    "thick_time_mode": "offset" if thick_offsets is not None else "poisson",
+                    "baseline_meta": baseline_meta,
+                    "sidecar_file_name": sidecar_file_name,
+                    "sidecar_file_path": str(sidecar_file_path) if sidecar_file_path else None,
+                    "sidecar_rows": sidecar_rows,
+                    "sidecar_columns": sidecar_columns,
+                    "sim_run_configs": {
+                        "STEP_10_TO_FINAL": collect_sim_run_configs(input_dir),
+                    },
+                }
+                if registry_enabled:
+                    registry["files"].append(registry_entry)
+                    save_output_registry(publication.staged_path(registry_path), registry)
 
-            row = {
-                "file_name": out_name,
-                "param_hash": param_hash,
-                "param_set_id": int(param_set_id),
-                "param_date": str(param_date),
-                "execution_time": now_iso(),
-                "cos_n": step1_cfg.get("cos_n"),
-                "flux_cm2_min": step1_cfg.get("flux_cm2_min"),
-                "z_plane_1": z_vals[0],
-                "z_plane_2": z_vals[1],
-                "z_plane_3": z_vals[2],
-                "z_plane_4": z_vals[3],
-                "efficiencies": json.dumps(step3_cfg.get("efficiencies", [])),
-                "trigger_combinations": json.dumps(step9_cfg.get("trigger_combinations", [])),
-                "original_rows": total_rows,
-                "requested_rows": requested_for_file,
-                "selected_rows": selected_rows,
-                "particle_crossing_rate_hz": particle_crossing_rate_hz,
-                "trigger_rate_unit_efficiency_hz": trigger_rate_unit_efficiency_hz,
-                "trigger_rate_hz": trigger_rate_hz,
-                "sample_start_index": sample_start_index,
-                "sidecar_file_name": sidecar_file_name,
-            }
-            new_param_rows.append(row)
+                row = {
+                    "file_name": out_name,
+                    "simulation_run_id": simulation_run_id,
+                    "file_id": file_id,
+                    "param_hash": param_hash,
+                    "param_hash_version": 2,
+                    "param_set_id": int(param_set_id),
+                    "param_date": str(param_date),
+                    "execution_time": now_iso(),
+                    "cos_n": step1_cfg.get("cos_n"),
+                    "flux_cm2_min": step1_cfg.get("flux_cm2_min"),
+                    "z_plane_1": z_vals[0],
+                    "z_plane_2": z_vals[1],
+                    "z_plane_3": z_vals[2],
+                    "z_plane_4": z_vals[3],
+                    "efficiencies": json.dumps(step3_cfg.get("efficiencies", [])),
+                    "trigger_combinations": json.dumps(step9_cfg.get("trigger_combinations", [])),
+                    "original_rows": total_rows,
+                    "requested_rows": requested_for_file,
+                    "selected_rows": selected_rows,
+                    "particle_crossing_rate_hz": particle_crossing_rate_hz,
+                    "trigger_rate_unit_efficiency_hz": trigger_rate_unit_efficiency_hz,
+                    "trigger_rate_hz": trigger_rate_hz,
+                    "sample_start_index": sample_start_index,
+                    "sidecar_file_name": sidecar_file_name,
+                    "last_event_datetime": last_time.isoformat(),
+                }
+                new_param_rows.append(row)
 
-            # Write CSV immediately after each file so that a crash
-            # mid-batch does not lose rows for already-written files.
-            if sim_params_df is not None:
-                df_params = sim_params_df
-                drop_cols = [
-                    col
-                    for col in ("file_path", "input_sim_run", "subfile_kind", "subfile_index")
-                    if col in df_params.columns
-                ]
-                if drop_cols:
-                    df_params = df_params.drop(columns=drop_cols)
-                for nr in new_param_rows:
-                    df_params = df_params[df_params["file_name"] != nr["file_name"]]
-                df_params = pd.concat([df_params, pd.DataFrame(new_param_rows)], ignore_index=True)
-            else:
-                df_params = pd.DataFrame(new_param_rows)
-            df_params = order_simulation_parameter_columns(df_params)
-            write_csv_atomic(df_params, sim_params_path, index=False)
+                # Stage the parameter index before exposing the station file.
+                if sim_params_df is not None:
+                    df_params = sim_params_df
+                    drop_cols = [
+                        col
+                        for col in ("file_path", "input_sim_run", "subfile_kind", "subfile_index")
+                        if col in df_params.columns
+                    ]
+                    if drop_cols:
+                        df_params = df_params.drop(columns=drop_cols)
+                    for nr in new_param_rows:
+                        df_params = df_params[df_params["file_name"] != nr["file_name"]]
+                    df_params = pd.concat([df_params, pd.DataFrame(new_param_rows)], ignore_index=True)
+                else:
+                    df_params = pd.DataFrame(new_param_rows)
+                df_params = order_simulation_parameter_columns(df_params)
+                write_csv_atomic(df_params, publication.staged_path(sim_params_path), index=False)
+                publication.commit()
 
             _log_info(
                 f"Saved {out_path} (param_set_id={param_set_id}, "
@@ -2395,7 +2469,7 @@ def main() -> None:
 
         if not new_param_rows and sim_params_needs_write and sim_params_df is not None:
             write_csv_atomic(sim_params_df, sim_params_path, index=False)
-        if new_param_rows:
+        if new_param_rows and existing_for_run + len(new_param_rows) >= expected_for_run:
             if mark_mesh_row_done(mesh_path, param_row_index):
                 _log_info(f"Marked mesh row done for param_set_id={param_set_id}.")
         elif sampling_failed:

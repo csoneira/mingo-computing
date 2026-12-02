@@ -18,6 +18,10 @@ import numpy as np
 import pandas as pd
 
 from simple_common import (
+    EFFICIENCY_DEFINITION_COLUMN,
+    lut_efficiency_definition,
+    require_efficiency_definition,
+    resolve_lut_efficiency_source,
     CANONICAL_EFF_COLUMNS,
     DEFAULT_CONFIG_PATH,
     assign_efficiency_bins,
@@ -369,11 +373,9 @@ def run(config_path: str | Path | None = None) -> Path:
     meta_path = files_dir(config) / "step1_lut_meta.json"
 
     training_df = pd.read_csv(training_path, low_memory=False)
-    efficiency_source = str(config.get("lut_efficiency_source", "simulated")).strip().lower()
-    if efficiency_source == "metadata":
-        efficiency_source = "observed"
-    if efficiency_source not in {"simulated", "observed"}:
-        raise ValueError("lut_efficiency_source must be 'simulated', 'observed', or 'metadata'.")
+    efficiency_source = resolve_lut_efficiency_source(config)
+    efficiency_definition = lut_efficiency_definition(config, efficiency_source)
+    require_efficiency_definition(training_df, efficiency_definition, training_path)
     source_columns = SIMULATED_EFF_COLUMNS if efficiency_source == "simulated" else CANONICAL_EFF_COLUMNS
     missing_source_columns = [column for column in source_columns if column not in training_df.columns]
     if missing_source_columns:
@@ -433,6 +435,7 @@ def run(config_path: str | Path | None = None) -> Path:
 
         flux_cells.to_csv(flux_cells_path, index=False)
         reference_curve.to_csv(reference_curve_path, index=False)
+        lut_df[EFFICIENCY_DEFINITION_COLUMN] = efficiency_definition
         lut_df.to_csv(detailed_lut_path, index=False)
         line_table.to_csv(line_table_path, index=False)
         simple_case_lut = lut_df[LUT_EFF_COLUMNS + ["scale_factor"]].rename(

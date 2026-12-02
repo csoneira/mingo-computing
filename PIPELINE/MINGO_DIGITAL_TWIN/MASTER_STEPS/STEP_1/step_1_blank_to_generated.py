@@ -25,6 +25,7 @@ ROOT_DIR = digital_twin_root()
 sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
 
+from STEP_SHARED.sim_config_schema import validate_angular_exponent
 from STEP_SHARED.sim_utils import (
     ensure_dir,
     find_sim_run,
@@ -45,6 +46,15 @@ def build_time_rng(seed: Optional[int]) -> np.random.Generator:
     return np.random.default_rng(int(seed) + 1)
 
 
+def _validate_thick_rate(rate_hz: float | None, drop_last_second: bool) -> float:
+    """An omitted rate selects untimed generation when no second is dropped."""
+    if rate_hz is None and not drop_last_second:
+        return 0.0
+    if rate_hz is None or not np.isfinite(rate_hz) or rate_hz <= 0:
+        raise ValueError(f"thick_rate_hz must be finite and positive, got {rate_hz!r}.")
+    return float(rate_hz)
+
+
 def generate_muon_sample(
     n_tracks: int,
     xlim: float,
@@ -58,12 +68,10 @@ def generate_muon_sample(
 ) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     time_rng = build_time_rng(seed)
-    exponent = 1.0 / (cos_n + 1.0)
+    exponent = 1.0 / (validate_angular_exponent(cos_n) + 1.0)
 
-    if thick_rate_hz and thick_rate_hz > 0:
-        t_thick_s = generate_thick_times(n_tracks, float(thick_rate_hz), time_rng)
-    else:
-        t_thick_s = np.zeros(n_tracks, dtype=float)
+    rate_hz = _validate_thick_rate(thick_rate_hz, drop_last_second)
+    t_thick_s = generate_thick_times(n_tracks, rate_hz, time_rng)
 
     x_out = np.empty(n_tracks)
     y_out = np.empty(n_tracks)
@@ -111,9 +119,13 @@ def generate_muon_batches(
 ) -> Iterable[pd.DataFrame]:
     rng = np.random.default_rng(seed)
     time_rng = build_time_rng(seed)
-    exponent = 1.0 / (cos_n + 1.0)
+    exponent = 1.0 / (validate_angular_exponent(cos_n) + 1.0)
 
-    thick_seq = ThickSecondSequencer(float(thick_rate_hz or 0.0), time_rng)
+    rate_hz = _validate_thick_rate(thick_rate_hz, drop_last_second)
+    thick_seq = ThickSecondSequencer(rate_hz, time_rng)
+    pending_second = None
+    pending_batches: list[pd.DataFrame] = []
+    emitted_rows = False
 
     filled = 0
     while filled < n_tracks:
@@ -124,10 +136,7 @@ def generate_muon_batches(
         y_out = (rand[:, 1] * 2 - 1) * ylim
         phi_out = rand[:, 3] * (2 * np.pi) - np.pi
         theta_out = np.arccos(rand[:, 4] ** exponent)
-        if thick_rate_hz and thick_rate_hz > 0:
-            t_thick_s = thick_seq.next(n_batch)
-        else:
-            t_thick_s = np.zeros(n_batch, dtype=float)
+        t_thick_s = thick_seq.next(n_batch)
         df = pd.DataFrame({
             "event_id": np.arange(filled, filled + n_batch, dtype=np.int64),
             "X_gen": x_out,
@@ -138,11 +147,26 @@ def generate_muon_batches(
             "T0_ns": np.zeros(n_batch, dtype=float),
             "T_thick_s": t_thick_s,
         })
-        if drop_last_second and filled + n_batch >= n_tracks and len(df) > 0:
-            last_second = df["T_thick_s"].max()
-            df = df[df["T_thick_s"] != last_second].reset_index(drop=True)
-        yield df
         filled += n_batch
+        if not drop_last_second:
+            yield df
+            continue
+        last_second = t_thick_s[-1]
+        if pending_batches and last_second > pending_second:
+            yield from pending_batches
+            pending_batches.clear()
+            emitted_rows = True
+        pending_second = last_second
+        pending_batches.append(df)
+
+    if pending_batches:
+        # Only the first pending batch can contain rows before the final
+        # second. All later pending batches belong entirely to that second.
+        first_pending = pending_batches[0]
+        split = first_pending["T_thick_s"].searchsorted(pending_second)
+        if split or not emitted_rows:
+            # A zero-row batch still gives the streaming writers the schema.
+            yield first_pending.iloc[:split]
 
 
 def prune_step1(df: pd.DataFrame) -> pd.DataFrame:
@@ -268,17 +292,22 @@ def plot_thick_time_summary(df: pd.DataFrame, pdf: PdfPages, rate_hz: float | No
     return True
 
 
+def _validate_flux(value: float) -> float:
+    if not np.isfinite(value) or value <= 0:
+        raise ValueError(f"flux_cm2_min must be finite and positive, got {value!r}.")
+    return float(value)
+
+
 def normalize_flux_values(value: object) -> list[float]:
     if value is None:
         return [1.0]
     if isinstance(value, (int, float)):
-        return [float(value)]
+        return [_validate_flux(value)]
     if isinstance(value, list):
         if not value:
             return [1.0]
-        if not all(isinstance(v, (int, float)) for v in value):
-            raise ValueError("flux_cm2_min must be a number or list of numbers.")
-        return [float(v) for v in value]
+        if all(isinstance(v, (int, float)) for v in value):
+            return [_validate_flux(v) for v in value]
     raise ValueError("flux_cm2_min must be a number or list of numbers.")
 
 
@@ -421,7 +450,7 @@ def main() -> None:
     if is_random_value(flux_cfg):
         if param_row is None or "flux_cm2_min" not in param_row:
             raise ValueError("flux_cm2_min is random but not found in param_mesh.csv.")
-        flux_cm2_min = float(param_row["flux_cm2_min"])
+        flux_cm2_min = _validate_flux(float(param_row["flux_cm2_min"]))
         flux_idx = None
         flux_candidates = []
     else:
@@ -433,7 +462,7 @@ def main() -> None:
     if is_random_value(cos_cfg):
         if param_row is None or "cos_n" not in param_row:
             raise ValueError("cos_n is random but not found in param_mesh.csv.")
-        cos_n = float(param_row["cos_n"])
+        cos_n = validate_angular_exponent(float(param_row["cos_n"]))
         cos_idx = None
         cos_candidates = []
     else:
@@ -462,6 +491,9 @@ def main() -> None:
         print(f"cos_n candidates: {len(cos_candidates)} (selected index {cos_idx})")
     if param_set_id is not None:
         print(f"param_set_id: {param_set_id} (date {param_date})")
+    area_cm2 = (2.0 * float(cfg["xlim_mm"])) * (2.0 * float(cfg["ylim_mm"])) / 100.0
+    drop_last_second = True
+    rate_hz = _validate_thick_rate(flux_cm2_min * area_cm2 / 60.0, drop_last_second)
     if args.plot_only:
         sim_run = find_sim_run(output_dir, physics_cfg_run, None)
         if sim_run is None:
@@ -494,11 +526,6 @@ def main() -> None:
         f"Step 1 config: n_tracks={cfg['n_tracks']}, xlim={cfg['xlim_mm']}, "
         f"ylim={cfg['ylim_mm']}, z_plane={cfg['z_plane_mm']}, c={cfg.get('c_mm_per_ns', 299.792458)}"
     )
-    flux_cm2_min = float(physics_cfg_run.get("flux_cm2_min", 1.0))
-    area_cm2 = (2.0 * float(cfg["xlim_mm"])) * (2.0 * float(cfg["ylim_mm"])) / 100.0
-    rate_per_min = flux_cm2_min * area_cm2
-    rate_hz = rate_per_min / 60.0
-    drop_last_second = True
     print(
         f"Step 1 timing: flux={flux_cm2_min} count/cm^2/min, area_cm2={area_cm2:.2f}, "
         f"rate_hz={rate_hz:.4f}"

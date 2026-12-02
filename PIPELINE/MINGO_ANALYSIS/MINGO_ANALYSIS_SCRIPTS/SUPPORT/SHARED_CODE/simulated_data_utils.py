@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 import json
+import math
 from pathlib import Path
 from typing import Optional, Tuple, List
 
@@ -114,19 +115,19 @@ def load_simulated_z_positions(
         return None
     if "param_hash" not in sim_params.columns:
         return None
-    matches = sim_params[sim_params["param_hash"] == param_hash]
+    columns = [f"z_plane_{plane}" for plane in range(1, 5)]
+    if not set(columns).issubset(sim_params.columns):
+        return None
+    matches = sim_params.loc[sim_params["param_hash"] == param_hash, columns].drop_duplicates()
+    if len(matches) > 1:
+        raise ValueError(f"Conflicting geometries for param_hash={param_hash}")
     if matches.empty:
         return None
-    row = matches.iloc[0]
     try:
-        return [
-            float(row["z_plane_1"]),
-            float(row["z_plane_2"]),
-            float(row["z_plane_3"]),
-            float(row["z_plane_4"]),
-        ]
-    except (KeyError, TypeError, ValueError):
+        positions = [float(value) for value in matches.iloc[0]]
+    except (TypeError, ValueError):
         return None
+    return positions if all(math.isfinite(value) for value in positions) else None
 
 
 def load_simulated_efficiencies(
@@ -141,28 +142,40 @@ def load_simulated_efficiencies(
     matches = sim_params[sim_params["param_hash"] == param_hash]
     if matches.empty:
         return None
-    row = matches.iloc[0]
-    raw_efficiencies = row.get("efficiencies")
-    if raw_efficiencies is None:
-        return None
-    if isinstance(raw_efficiencies, str):
+    vectors = set()
+    for raw in matches["efficiencies"]:
         try:
-            parsed = json.loads(raw_efficiencies)
-        except json.JSONDecodeError:
-            return None
-    elif isinstance(raw_efficiencies, (list, tuple)):
-        parsed = list(raw_efficiencies)
-    else:
-        return None
-    if len(parsed) < 4:
-        return None
-    out: List[float] = []
-    for value in parsed[:4]:
-        try:
-            out.append(float(value))
+            parsed = json.loads(raw) if isinstance(raw, str) else raw
+            if len(parsed) != 4:
+                return None
+            vector = tuple(float(value) for value in parsed)
         except (TypeError, ValueError):
             return None
-    return out
+        if not all(math.isfinite(value) for value in vector):
+            return None
+        vectors.add(vector)
+    if len(vectors) > 1:
+        raise ValueError(f"Conflicting efficiencies for param_hash={param_hash}")
+    return list(vectors.pop())
+
+
+def uniform_event_geometry(frame: pd.DataFrame, source: str) -> Optional[List[float]]:
+    columns = [f"z_P{plane}" for plane in range(1, 5)]
+    present = set(columns) & set(frame.columns)
+    if not present:
+        return None
+    if len(present) != 4:
+        raise ValueError(f"{source}: incomplete z_P* detector geometry columns.")
+    raw_values = frame[columns]
+    if raw_values.isna().all().all():
+        return None
+    values = raw_values.apply(pd.to_numeric, errors="coerce")
+    if not values.map(math.isfinite).all().all():
+        raise ValueError(f"{source}: invalid z_P* detector geometry values.")
+    distinct = values.drop_duplicates()
+    if len(distinct) > 1:
+        raise ValueError(f"{source}: inconsistent z_P* detector geometry.")
+    return distinct.iloc[0].tolist()
 
 
 def load_simulated_z_positions_for_file(
@@ -178,6 +191,8 @@ def load_simulated_z_positions_for_file(
     matches = sim_params[sim_params["file_name"] == file_name]
     if matches.empty:
         return None, None
+    if len(matches) > 1:
+        raise ValueError(f"Multiple simulation parameter records for {file_name}")
     row = matches.iloc[0]
     param_hash = _normalize_param_hash(row.get("param_hash"))
     try:
@@ -189,7 +204,7 @@ def load_simulated_z_positions_for_file(
         ]
     except (KeyError, TypeError, ValueError):
         return None, param_hash
-    return z_positions, param_hash
+    return (z_positions if all(math.isfinite(value) for value in z_positions) else None), param_hash
 
 
 def resolve_simulated_z_positions(
@@ -204,6 +219,10 @@ def resolve_simulated_z_positions(
         return None, None
     if sim_params_path is None:
         sim_params_path = SIM_PARAMS_DEFAULT
+
+    file_z, file_hash = load_simulated_z_positions_for_file(basename_no_ext, sim_params_path)
+    if file_z is not None:
+        return file_z, file_hash or _normalize_param_hash(param_hash)
 
     best_hash: Optional[str] = None
 
@@ -230,14 +249,7 @@ def resolve_simulated_z_positions(
                     return z_positions, dat_hash
                 # Hash found but no matching CSV row — fall through.
 
-    # Fallback: look up by file_name in the simulation params CSV.
-    z_positions, fallback_hash = load_simulated_z_positions_for_file(
-        basename_no_ext,
-        sim_params_path,
-    )
-    resolved_hash = best_hash or _normalize_param_hash(fallback_hash)
-    if z_positions is not None:
-        return z_positions, resolved_hash
+    resolved_hash = best_hash or file_hash
     if resolved_hash:
         return None, resolved_hash
     return None, None
