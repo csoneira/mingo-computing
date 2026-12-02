@@ -8941,6 +8941,29 @@ def fit_per_channel_polynomial_slewing_model(
     *,
     context_label: str,
 ) -> tuple[dict[str, object], dict[str, object]]:
+    """Fit the charge-dependent, per-strip part of the Task 2 timing response.
+
+    Modeling decision (2026-12-02): do not add a free per-strip time intercept
+    here. The preceding T_sum calibration estimates/applies the collective
+    additive strip timing offsets; this fit is intended to capture the
+    charge-dependent slope. Its centered basis sets the slewing correction to
+    zero at the calibration sample's mean charge coordinate. An additive
+    ordinate is mathematically independent of the slope, but in this
+    pair-difference fit it would add another set of parameters on top of the
+    T_sum calibration. Historical comparisons at matched HV and charge
+    coverage show no measurable correlation between T_sum-offset changes and
+    slope changes, and event-held-out tests found only a small (~0.6-0.7%)
+    residual-width gain from free strip offsets. We therefore tested that
+    option diagnostically and did not adopt it in production.
+
+    Slopes remain comparable across files when the charge coordinate,
+    centering convention, fit selection, HV and charge coverage are comparable.
+    This is not a claim that slopes are invariant under changed detector
+    operating conditions or extrapolations beyond the observed charge range.
+    See the Task 2 slewing notebook dated 2026-12-02 for the evidence and
+    limitations. This docstring records the model rationale; it does not alter
+    the fit.
+    """
     degree = _task2_slewing_per_channel_degree()
     diagnostics: dict[str, object] = {
         "context": context_label,
@@ -11846,12 +11869,12 @@ FILTER_METADATA_ALLOWED_COLUMNS = {
 filter_metrics: dict[str, float] = {
     name: 0.0 for name in FILTER_METRIC_NAMES if name != "data_purity_percentage"
 }
-STRIP_COMPONENT_PATTERN = re.compile(r"^[QT]\d+_(Q|T)_(sum|dif)_\d+$")
+STRIP_COMPONENT_PATTERN = re.compile(r"^(?:p[1-4]_s[1-4]_[qt](?:sum|dif)|[QT]\d+_(?:Q|T)_(?:sum|dif)_\d+)$")
 STRIP_FAMILY_PATTERNS: dict[str, re.Pattern[str]] = {
-    "Q_sum": re.compile(r"^Q\d+_Q_sum_\d+$"),
-    "Q_dif": re.compile(r"^Q\d+_Q_dif_\d+$"),
-    "T_sum": re.compile(r"^T\d+_T_sum_\d+$"),
-    "T_dif": re.compile(r"^T\d+_T_dif_\d+$"),
+    "Q_sum": re.compile(r"^(?:p[1-4]_s[1-4]_qsum|Q\d+_Q_sum_\d+)$"),
+    "Q_dif": re.compile(r"^(?:p[1-4]_s[1-4]_qdif|Q\d+_Q_dif_\d+)$"),
+    "T_sum": re.compile(r"^(?:p[1-4]_s[1-4]_tsum|T\d+_T_sum_\d+)$"),
+    "T_dif": re.compile(r"^(?:p[1-4]_s[1-4]_tdif|T\d+_T_dif_\d+)$"),
 }
 TASK2_ONE_STRIP_PATTERNS: tuple[str, ...] = ("1000", "0100", "0010", "0001")
 TASK2_STRIP_KEYS: tuple[tuple[int, int], ...] = tuple(
@@ -16821,7 +16844,6 @@ if task2_slewing_enabled and (
     calibration_time_pair_residuals_df = _apply_slewing_qsum_coordinate_transform(
         calibration_time_pair_residuals_df,
     )
-    _save_tsum_pair_residuals(calibration_time_pair_residuals_df)
     plot_slewing_pair_delta_t_qsum1_qsum2_contours(calibration_time_pair_residuals_df)
     plot_slewing_delta_t_vs_qsum2_by_qsum1_bins(calibration_time_pair_residuals_df)
     _plot_slewing_fit_requested_now = task2_plot_requested(
@@ -16864,6 +16886,23 @@ if task2_slewing_enabled and (
                 slewing_river_config["application_mask"],
                 context_label="canonical calibration_df",
             )
+            if save_time_slewing_pair_residuals:
+                # Read back the applied times on the exact pre-slewing pair rows.
+                # Keep the fit population fixed before any post-slewing strip veto.
+                paired = calibration_time_pair_residuals_df
+                for side in (1, 2):
+                    after_times = np.full(len(paired), np.nan)
+                    for (plane, strip), positions in paired.groupby(
+                        [f"plane{side}", f"strip{side}"]
+                    ).indices.items():
+                        base = f"p{plane}_s{strip}_tsum"
+                        column = f"{base}_cal" if f"{base}_cal" in calibration_df else base
+                        event_ids = paired["row_index"].iloc[positions]
+                        after_times[positions] = calibration_df.loc[event_ids, column].to_numpy()
+                    paired[f"T_sum_{side}_after"] = after_times
+                paired["residual_after"] = (
+                    paired["T_sum_2_after"] - paired["T_sum_1_after"] - paired["travel_time"]
+                )
             per_channel_slewing_diagnostics["calibration_application"] = calibration_per_channel_slewing_diagnostics
             slewing_applied_to_calibration_df = bool(
                 calibration_per_channel_slewing_diagnostics.get("working_df_hits_corrected", 0)
@@ -16920,6 +16959,7 @@ if task2_slewing_enabled and (
                     "calibration subsample",
                     calibration_slewing_diagnostics,
                 )
+    _save_tsum_pair_residuals(calibration_time_pair_residuals_df)
     if slewing_correction:
         if apply_slewing_correction_from_pair_fit:
             print(

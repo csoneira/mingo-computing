@@ -680,8 +680,29 @@ move_step1_outputs_to_unprocessed() {
     fi
 }
 
-hld_input_directory="${UNPACKER_ROOT}/system/devices/TRB3/mingo${station_code}/data/daqData/rawData/dat" # <--------------------------------------------
-asci_output_directory="${UNPACKER_ROOT}/system/devices/TRB3/mingo${station_code}/data/daqData/asci" # <--------------------------------------------
+daq_workspace="${UNPACKER_ROOT}/system/devices/TRB3/mingo${station_code}/data/daqData"
+hld_input_directory="${daq_workspace}/rawData/dat"
+asci_output_directory="${daq_workspace}/asci"
+
+if [[ "$station_code" == 01 ]]; then
+    workspace_lock="${DATAFLOW_ROOT}/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/LOCKS/cron/unpacker_workspace_mingo01.lock"
+    mkdir -p -- "$(dirname -- "$workspace_lock")" || exit 1
+    exec {workspace_fd}>>"$workspace_lock" || exit 1
+    if ! flock -sn "$workspace_fd"; then
+        log_info "MINGO01 workspace cutover in progress; leaving the queue for the next run."
+        exit 0
+    fi
+    if [[ -L "$daq_workspace" ]]; then
+        if ! mountpoint -q /home/data || [[ ! -d "$daq_workspace" ]]; then
+            log_error "MINGO01 unpacker workspace is unavailable on /home/data."
+            exit 1
+        fi
+    elif [[ -e "${daq_workspace}.pre-offload" ]]; then
+        log_error "MINGO01 workspace cutover was interrupted; rerun offload_mingo01_workspace.sh."
+        exit 1
+    fi
+fi
+
 dest_directory="$stage0_to_1_directory"
 
 route_dat_outputs() {

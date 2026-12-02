@@ -106,8 +106,12 @@ log_warn() {
   emit_structured_log "WARN" "$*"
 }
 
-home_disk_usage_percent() {
-  df -P /home 2>/dev/null | awk 'NR==2 {gsub("%","",$5); print $5}'
+intersteps_disk_usage_percent() {
+  local target="${INTERSTEPS_DIR}"
+  if [[ ! -e "${target}" && ! -L "${target}" ]]; then
+    target="$(dirname "${target}")"
+  fi
+  df -P -- "${target}" 2>/dev/null | awk 'NR==2 {gsub("%","",$5); print $5}'
 }
 
 mark_intersteps_reset_needed() {
@@ -123,7 +127,7 @@ maybe_handle_intersteps_reset_after_disk_pressure() {
   local enqueue_fd processing_fd final_fd
 
   SIM_INTERSTEPS_RESET_PENDING=0
-  usage="$(home_disk_usage_percent || true)"
+  usage="$(intersteps_disk_usage_percent || true)"
   if [[ -z "${usage}" || ! "${usage}" =~ ^[0-9]+$ ]]; then
     log_warn "intersteps_reset status=skipped reason=unknown_disk_usage"
     return 0
@@ -681,9 +685,10 @@ run_stage() {
   if "$@"; then
     log_info "stage=${stage} status=ok"
     return 0
+  else
+    rc=$?
   fi
 
-  rc=$?
   log_warn "stage=${stage} status=failed rc=${rc}"
   return "${rc}"
 }
@@ -698,9 +703,10 @@ run_stage_to_detail_log() {
   if "$@" >> "${SIM_CYCLE_DETAIL_LOG_PATH}" 2>&1; then
     log_info "stage=${stage} status=ok detail_log=${SIM_CYCLE_DETAIL_LOG_PATH}"
     return 0
+  else
+    rc=$?
   fi
 
-  rc=$?
   log_warn "stage=${stage} status=failed rc=${rc} detail_log=${SIM_CYCLE_DETAIL_LOG_PATH}"
   tail -n 40 "${SIM_CYCLE_DETAIL_LOG_PATH}" 2>/dev/null || true
   return "${rc}"
@@ -893,7 +899,9 @@ run_processing_phase() {
     log_info "stage=step_final status=skipped reason=disabled_by_config"
   fi
 
-  if ! run_stage "prune_mesh_done_rows" /usr/bin/env python3 "${MAINTENANCE_CLI}" prune-mesh; then
+  if [[ ! -f "${PARAM_MESH_PATH}" ]]; then
+    log_info "stage=prune_mesh_done_rows status=skipped reason=missing_param_mesh"
+  elif ! run_stage "prune_mesh_done_rows" /usr/bin/env python3 "${MAINTENANCE_CLI}" prune-mesh; then
     log_warn "stage=prune_mesh_done_rows status=non_fatal_failure"
   fi
 
@@ -906,7 +914,9 @@ run_processing_phase() {
   cleanup_consumed_intermediates || log_warn "stage=cascade_cleanup status=non_fatal_failure"
 
   if [[ "${post_sanitize_enabled}" == "1" ]]; then
-    if [[ -f "${MAINTENANCE_CLI}" ]]; then
+    if [[ ! -f "${PARAM_MESH_PATH}" ]]; then
+      log_info "stage=sanitize status=skipped reason=missing_param_mesh"
+    elif [[ -f "${MAINTENANCE_CLI}" ]]; then
       if ! run_stage "sanitize" /usr/bin/env python3 "${MAINTENANCE_CLI}" sanitize-runs --apply --min-age-seconds "${post_sanitize_min_age_s}"; then
         log_warn "stage=sanitize status=non_fatal_failure"
       fi
