@@ -26,6 +26,7 @@ sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
 sys.path.append(str(REPO_ROOT))
 
+from STEP_SHARED.sim_utils_io import sim_run_has_data
 from STEP_SHARED.sim_utils import (
     ensure_dir,
     find_latest_data_path,
@@ -477,7 +478,7 @@ def main() -> None:
     print(f"Processing: {input_path}")
     sim_run = build_sim_run_name(step_chain + [step_8_id])
     sim_run_dir = output_dir / sim_run
-    if not args.force and sim_run_dir.exists():
+    if not args.force and sim_run_has_data(sim_run_dir):
         print(f"SIM_RUN {sim_run} already exists; skipping (use --force to regenerate).")
         return
 

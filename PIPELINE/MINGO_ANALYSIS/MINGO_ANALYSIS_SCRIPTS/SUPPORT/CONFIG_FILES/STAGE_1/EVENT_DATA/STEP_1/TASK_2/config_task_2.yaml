@@ -61,7 +61,7 @@ slewing_per_channel_outside_domain: clip
 slewing_per_channel_curve_max_points_per_channel: 30000
 slewing_relative_tsum_vs_qsum_qsum_clip_left: 0
 slewing_relative_tsum_vs_qsum_qsum_clip_right: 50
-joined_analysis_files: 3
+joined_analysis_files: 1
 joined_analysis_time_tolerance_hours: 24
 time_window_filtering: false
 # All hard filters defining and evolving calibration_df live only in:

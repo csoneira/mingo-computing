@@ -55,6 +55,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_c
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     atomic_write_parquet,
+    stamp_acquisition_exposure,
     add_topology_task1_channel,
     build_step1_cli_parser,
     build_step1_filtered_print,
@@ -517,6 +518,7 @@ if read_df.empty:
 left_limit_time = pd.to_datetime("1-1-2000", format="%d-%m-%Y")
 right_limit_time = pd.to_datetime("1-1-2200", format="%d-%m-%Y")
 read_df = read_df.loc[read_df["datetime"].between(left_limit_time, right_limit_time)].copy()
+read_df = stamp_acquisition_exposure(read_df, basis="task0_parsed_acquisition_span")
 read_df = read_df.rename(columns=raw_channel_rename_map())
 read_df = read_df.rename(columns={"column_6": "acquisition_type"})
 _, simulated_param_hash = resolve_simulated_z_positions(

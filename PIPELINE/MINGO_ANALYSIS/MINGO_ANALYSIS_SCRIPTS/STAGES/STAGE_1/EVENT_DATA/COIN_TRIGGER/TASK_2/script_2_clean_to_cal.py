@@ -89,7 +89,7 @@ import numpy as np
 import pandas as pd
 import yaml
 from scipy.constants import c
-from scipy.interpolate import CubicSpline
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.tot_charge_calibration import TotChargeCalibration
 from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import OptimizeWarning, curve_fit
 from scipy.special import gammainc
@@ -168,6 +168,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     add_topology_task2_strip,
     add_trigger_type_total_offender_threshold_metadata,
     build_events_per_second_metadata,
+    acquisition_exposure_intervals,
+    stamp_acquisition_exposure,
     build_step1_cli_parser,
     build_step1_filtered_print,
     canonicalize_step1_columns,
@@ -182,7 +184,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     load_step1_task_plot_catalog,
     normalize_tt_label,
     prune_redundant_count_metadata,
-    replicate_joined_metadata_rows,
     resolve_step1_effective_task_config,
     save_metadata,
     select_exact_minimum_vertex_cover,
@@ -6822,19 +6823,6 @@ def scatter_2d_and_fit_new(xdat, ydat, title, x_label, y_label, name_of_file):
         plt.close()
     return coeffs
 
-def interpolate_fast_charge(width):
-        """
-        Interpolates the Fast Charge for given Width values using cubic spline interpolation.
-        Parameters:
-        - width (float or np.ndarray): The Width value(s) to interpolate in ns.
-        Returns:
-        - float or np.ndarray: The interpolated Fast Charge value(s) in fC.
-        """
-        width = np.asarray(width)  # Ensure input is a NumPy array
-        # Keep zero values unchanged
-        result = np.where(width == 0, 0, cs(width))
-        return result
-
 
 def summary(vector):
     # The T_sum calibration sample is defined upstream. Do not trim it again
@@ -10607,6 +10595,8 @@ joined_analysis_files = _coerce_positive_int_config(
     config.get("joined_analysis_files"),
     default=1,
 )
+if joined_analysis_files != 1:
+    raise ValueError("Per-acquisition scientific metadata requires joined_analysis_files: 1.")
 joined_analysis_time_tolerance_hours = _coerce_positive_float_config(
     config.get("joined_analysis_time_tolerance_hours"),
     default=8.0,
@@ -12303,7 +12293,7 @@ if is_simulated_file:
     if simulated_param_hash:
         print(f"Simulated param_hash resolved: {simulated_param_hash}")
     else:
-        print("Warning: Simulated param_hash missing; default z_positions will be used.")
+        print("Warning: Simulated param_hash missing; checking acquisition geometry.")
 
 analysis_date = datetime.now().strftime("%Y-%m-%d")
 print(f"Analysis date and time: {analysis_date}")
@@ -12363,6 +12353,7 @@ joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     joined_frame = add_topology_task1_channel(joined_frame)
@@ -12379,6 +12370,11 @@ for joined_record in joined_input_records:
 if not joined_frames:
     sys.exit("No Task 2 input dataframes were loaded.")
 working_df = pd.concat(joined_frames, ignore_index=True, sort=False)
+recorded_exposure = acquisition_exposure_intervals(working_df)
+if "acquisition_exposure_basis" in working_df.columns:
+    global_variables["acquisition_exposure_basis"] = "|".join(
+        sorted(working_df["acquisition_exposure_basis"].dropna().astype(str).unique())
+    )
 
 # Task 2 consumes Task-1 accepted endpoint values. Preserve the incoming raw
 # endpoints under an explicit name and retain Task-1's own accepted columns.
@@ -12829,11 +12825,7 @@ if simulated_z_positions is not None:
     print(f"Using simulated z_positions from param_hash={simulated_param_hash}")
     z_source = "simulated_param_hash"
 elif basename_no_ext.startswith("mi00"):
-    print("Warning: Simulated file missing param_hash; using default z_positions.")
-    found_matching_conf = False
-    z_positions = np.array([0, 150, 300, 450])  # In mm
-    current_conf_number = None
-    z_source = "simulated_default_missing_param_hash"
+    raise ValueError(f"{basename_no_ext}: no authoritative simulation geometry is available.")
 elif exists_input_file:
     used_input_file = True
     selection_result = select_input_file_configuration(
@@ -14342,20 +14334,7 @@ if apply_charge_side:
 
     if calibrate_charge_ns_to_fc and charge_test is not None:
 
-        # Load calibration
-        tot_to_charge_cal_path = str(get_repo_root() / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/ANCILLARY/CALIBRATIONS_AND_LUTS/TOT_TO_CHARGE_CAL/tot_to_charge_calibration.csv")
-        FEE_calibration_df = pd.read_csv(tot_to_charge_cal_path)
-        FEE_calibration = {
-            "Width": FEE_calibration_df['Width'].tolist(),
-            "Fast Charge": FEE_calibration_df['Fast_Charge'].tolist() }
-        FEE_calibration = pd.DataFrame(FEE_calibration)
-
-        width_table = FEE_calibration['Width'].to_numpy()
-        fast_charge_table = FEE_calibration['Fast Charge'].to_numpy()
-        # Create a cubic spline interpolator
-        cs = CubicSpline(width_table, fast_charge_table, bc_type='natural')
-
-
+        charge_calibration = TotChargeCalibration.from_csv(tot_to_charge_cal_path)
 
         # --- Calibrate and store new columns in working_df ---
         for plane in range(1, 5):
@@ -14367,7 +14346,7 @@ if apply_charge_side:
                         raw = charge_test[col]
                         mask = (raw != 0) & np.isfinite(raw)
                         charge_test[col_fC] = 0.0  # initialize
-                        charge_test.loc[mask, col_fC] = interpolate_fast_charge(raw[mask])
+                        charge_test.loc[mask, col_fC] = charge_calibration.width_ns_to_charge_fc(raw[mask])
 
         if create_plots:
 
@@ -18743,7 +18722,7 @@ metadata_deep_fiter_csv_path = save_metadata(
 )
 print(f"Metadata (deep_fiter) CSV updated at: {metadata_deep_fiter_csv_path}")
 
-noise_control_events_per_second_meta = build_events_per_second_metadata(working_df)
+noise_control_events_per_second_meta = build_events_per_second_metadata(working_df, exposure_intervals=recorded_exposure)
 try:
     noise_control_rate_denominator_seconds = int(
         noise_control_events_per_second_meta.get("events_per_second_total_seconds", 0) or 0
@@ -18914,7 +18893,7 @@ print(f"Metadata (activation) CSV updated at: {metadata_activation_csv_path}")
 # Specific metadata ------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
-global_variables.update(build_events_per_second_metadata(working_df))
+global_variables.update(build_events_per_second_metadata(working_df, exposure_intervals=recorded_exposure))
 ensure_global_count_keys(("tt_task1_clean", "tt_task2_cal", "transferred_task2_clean_to_cal"))
 add_normalized_count_metadata(
     global_variables,
@@ -19119,22 +19098,3 @@ _prof["execution_timestamp"] = execution_timestamp
 _prof["param_hash"] = param_hash_value
 _prof["total_s"] = round(time.perf_counter() - _prof_t0, 2)
 save_metadata(csv_path_profiling, _prof)
-replicate_joined_metadata_rows(
-    [
-        csv_path,
-        csv_path_specific,
-        csv_path_rate_histogram,
-        csv_path_activation,
-        csv_path_trigger_type,
-        csv_path_calibration,
-        csv_path_filter,
-        csv_path_deep_fiter,
-        csv_path_noise_control,
-        csv_path_naive_efficiency,
-        csv_path_status,
-        csv_path_profiling,
-    ],
-    primary_filename_base=filename_base,
-    joined_input_records=joined_input_records,
-    log_fn=print,
-)

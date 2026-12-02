@@ -122,6 +122,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     add_trigger_type_total_offender_threshold_metadata,
     apply_step1_periodic_plot_gate,
     build_events_per_second_metadata,
+    acquisition_exposure_intervals,
+    stamp_acquisition_exposure,
     build_step1_cli_parser,
     build_step1_filtered_print,
     canonicalize_step1_columns,
@@ -137,7 +139,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     load_step1_task_config_bundle,
     normalize_tt_label,
     prune_redundant_count_metadata,
-    replicate_joined_metadata_rows,
     resolve_step1_effective_task_config,
     save_metadata,
     select_joined_analysis_file_names,
@@ -2981,6 +2982,8 @@ config["_plot_task_number"] = task_number
 file_selection_mode = str(config.get("file_selection_mode", "new")).strip().lower()
 process_only_qa_retry_files = bool(config.get("process_only_qa_retry_files", False))
 joined_analysis_files = coerce_positive_int_config(config.get("joined_analysis_files"), default=1)
+if joined_analysis_files != 1:
+    raise ValueError("Per-acquisition scientific metadata requires joined_analysis_files: 1.")
 joined_analysis_time_tolerance_hours = coerce_nonnegative_float_config(
     config.get("joined_analysis_time_tolerance_hours"),
     default=5.0,
@@ -5082,7 +5085,7 @@ if is_simulated_file:
         print(f"Simulated param_hash resolved: {simulated_param_hash}")
         global_variables["param_hash"] = simulated_param_hash
     else:
-        print("Warning: Simulated param_hash missing; default z_positions will be used.")
+        print("Warning: Simulated param_hash missing; checking acquisition geometry.")
 
 reprocessing_values: dict[str, object] = {}
 
@@ -5169,6 +5172,7 @@ joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     crosstalk_thresholds, missing_crosstalk_widths = load_task3_crosstalk_thresholds(
@@ -5196,6 +5200,11 @@ for joined_record in joined_input_records:
 if not joined_frames:
     sys.exit("No Task 3 input dataframes were loaded.")
 working_df = pd.concat(joined_frames, ignore_index=True, sort=False)
+recorded_exposure = acquisition_exposure_intervals(working_df)
+if "acquisition_exposure_basis" in working_df.columns:
+    global_variables["acquisition_exposure_basis"] = "|".join(
+        sorted(working_df["acquisition_exposure_basis"].dropna().astype(str).unique())
+    )
 joined_analysis_active = len(joined_input_records) > 1
 if joined_analysis_active:
     print(
@@ -5369,10 +5378,7 @@ if simulated_z_positions is not None:
     print(f"Using simulated z_positions from param_hash={simulated_param_hash}")
     z_source = "simulated_param_hash"
 elif is_simulated_file:
-    print("Warning: Simulated file missing param_hash; using default z_positions.")
-    found_matching_conf = False
-    z_positions = np.array([0, 150, 300, 450])  # In mm
-    z_source = "simulated_default_missing_param_hash"
+    raise ValueError(f"{basename_no_ext}: no authoritative simulation geometry is available.")
 elif exists_input_file:
     used_input_file = True
     selection_result = select_input_file_configuration(
@@ -7772,7 +7778,7 @@ if status_execution_date is not None:
     )
 
 filter_metrics["data_purity_percentage"] = round(float(data_purity_percentage), 4)
-filter_events_per_second_meta = build_events_per_second_metadata(working_df)
+filter_events_per_second_meta = build_events_per_second_metadata(working_df, exposure_intervals=recorded_exposure)
 try:
     filter_rate_denominator_seconds = int(
         filter_events_per_second_meta.get("events_per_second_total_seconds", 0) or 0
@@ -7960,7 +7966,7 @@ print(f"Metadata (pattern) CSV updated at: {metadata_pattern_csv_path}")
 # Specific metadata ------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
-global_variables.update(build_events_per_second_metadata(working_df))
+global_variables.update(build_events_per_second_metadata(working_df, exposure_intervals=recorded_exposure))
 tot_charge_calibration = TotChargeCalibration.from_csv(
     default_tot_charge_calibration_path(get_repo_root())
 )
@@ -8233,21 +8239,3 @@ _prof["execution_timestamp"] = execution_timestamp
 _prof["param_hash"] = param_hash_value
 _prof["total_s"] = round(time.perf_counter() - _prof_t0, 2)
 save_metadata(csv_path_profiling, _prof)
-replicate_joined_metadata_rows(
-    [
-        csv_path,
-        csv_path_specific,
-        csv_path_pattern,
-        csv_path_rate_histogram,
-        csv_path_activation,
-        csv_path_trigger_type,
-        csv_path_filter,
-        csv_path_deep_fiter,
-        csv_path_noise_control,
-        csv_path_status,
-        csv_path_profiling,
-    ],
-    primary_filename_base=filename_base,
-    joined_input_records=joined_input_records,
-    log_fn=print,
-)

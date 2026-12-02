@@ -108,6 +108,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     add_trigger_type_total_offender_threshold_metadata,
     build_step1_raw_input_dataframe,
     build_events_per_second_metadata,
+    acquisition_exposure_intervals,
+    stamp_acquisition_exposure,
     build_step1_cli_parser,
     build_step1_filtered_print,
     canonicalize_step1_columns,
@@ -124,7 +126,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     load_step1_task_plot_catalog,
     normalize_tt_label,
     prune_redundant_count_metadata,
-    replicate_joined_metadata_rows,
     resolve_step1_effective_task_config,
     save_metadata as _save_metadata,
     should_write_step1_metadata,
@@ -2530,6 +2531,8 @@ save_removed_channel_values = _coerce_config_bool(
     default=True,
 )
 joined_analysis_files = coerce_positive_int_config(config.get("joined_analysis_files"), default=1)
+if joined_analysis_files != 1:
+    raise ValueError("Per-acquisition scientific metadata requires joined_analysis_files: 1.")
 joined_analysis_time_tolerance_hours = coerce_nonnegative_float_config(
     config.get("joined_analysis_time_tolerance_hours"),
     default=5.0,
@@ -4033,6 +4036,7 @@ for joined_record in joined_input_records:
     )
     if joined_is_task0_raw_parquet:
         joined_frame = pd.read_parquet(joined_path)
+        joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
         joined_frame = canonicalize_step1_columns(joined_frame)
         joined_frame = add_topology_task1_channel(joined_frame)
         if limit:
@@ -4065,6 +4069,11 @@ if joined_frames:
     working_df = pd.concat(joined_frames, ignore_index=True, sort=False)
 else:
     working_df = pd.DataFrame()
+recorded_exposure = acquisition_exposure_intervals(working_df)
+if "acquisition_exposure_basis" in working_df.columns:
+    global_variables["acquisition_exposure_basis"] = "|".join(
+        sorted(working_df["acquisition_exposure_basis"].dropna().astype(str).unique())
+    )
 joined_analysis_active = len(joined_input_records) > 1
 if joined_analysis_active:
     print(
@@ -4180,13 +4189,10 @@ if is_simulated_file:
     if simulated_param_hash:
         print(f"Simulated param_hash resolved: {simulated_param_hash}")
     else:
-        print("Warning: Simulated param_hash missing; default z_positions will be used.")
+        print("Warning: Simulated param_hash missing; checking acquisition geometry.")
 
 if is_simulated_file and simulated_z_positions is None:
-    print("Warning: Simulated file missing param_hash; using default z_positions.")
-    found_matching_conf = False
-    z_positions = np.array([0, 150, 300, 450])  # In mm
-    z_source = "simulated_default_missing_param_hash"
+    raise ValueError(f"{basename_no_ext}: no authoritative simulation geometry is available.")
 elif simulated_z_positions is not None:
     z_positions = np.array(simulated_z_positions, dtype=float)
     found_matching_conf = True
@@ -5594,7 +5600,7 @@ metadata_deep_fiter_csv_path = save_metadata(
 )
 print(f"Metadata (deep_fiter) CSV updated at: {metadata_deep_fiter_csv_path}")
 
-events_per_second_meta = build_events_per_second_metadata(working_df)
+events_per_second_meta = build_events_per_second_metadata(working_df, exposure_intervals=recorded_exposure)
 try:
     noise_control_rate_denominator_seconds = int(
         events_per_second_meta.get("events_per_second_total_seconds", 0) or 0
@@ -5979,41 +5985,7 @@ _prof["s_finalize_s"] = round(time.perf_counter() - _finalize_stage_t0, 2)
 _prof["filename_base"] = filename_base
 _prof["execution_timestamp"] = execution_timestamp
 _prof["param_hash"] = param_hash_value
-_metadata_paths = [
-    csv_path,
-    csv_path_specific,
-    csv_path_pattern,
-    csv_path_rate_histogram,
-    csv_path_activation,
-    csv_path_trigger_type,
-    csv_path_filter,
-    csv_path_deep_fiter,
-    csv_path_noise_control,
-    csv_path_status,
-]
-_metadata_replicated_t0 = time.perf_counter()
-for _metadata_path in _metadata_paths:
-    _metadata_enabled, _metadata_type, _ = should_write_step1_metadata(_metadata_path)
-    if not _metadata_enabled:
-        continue
-    _replicate_t0 = time.perf_counter()
-    replicate_joined_metadata_rows(
-        [_metadata_path],
-        primary_filename_base=filename_base,
-        joined_input_records=joined_input_records,
-        log_fn=print,
-    )
-    _metadata_type = _metadata_type or Path(_metadata_path).stem
-    _replicate_key = f"s_metadata_{_metadata_type}_replicate_s"
-    _prof[_replicate_key] = round(
-        float(_prof.get(_replicate_key, 0.0)) + time.perf_counter() - _replicate_t0,
-        3,
-    )
-_prof["s_metadata_replicate_s"] = round(time.perf_counter() - _metadata_replicated_t0, 3)
-_prof["s_metadata_total_s"] = round(
-    float(_prof.get("s_metadata_write_s", 0.0)) + _prof["s_metadata_replicate_s"],
-    3,
-)
+_prof["s_metadata_total_s"] = float(_prof.get("s_metadata_write_s", 0.0))
 _prof["total_s"] = round(time.perf_counter() - _prof_t0, 2)
 _profile_write_t0 = time.perf_counter()
 _save_metadata(csv_path_profiling, _prof)

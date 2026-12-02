@@ -26,6 +26,7 @@ sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
 
 from STEP_SHARED.sim_config_schema import validate_plane_efficiencies
+from STEP_SHARED.sim_utils_io import sim_run_has_data
 from STEP_SHARED.sim_utils import (
     ensure_dir,
     find_latest_data_path,
@@ -407,7 +408,7 @@ def main() -> None:
                 sim_run_candidate = build_sim_run_name(
                     [candidate_step_1_id, candidate_step_2_id, step_3_id_candidate]
                 )
-                if not (output_dir / sim_run_candidate).exists():
+                if not sim_run_has_data(output_dir / sim_run_candidate):
                     candidate_param_row = row
                     break
             if candidate_param_row is None:
@@ -465,7 +466,7 @@ def main() -> None:
 
     sim_run = build_sim_run_name([step_1_id, step_2_id, step_3_id])
     sim_run_dir = output_dir / sim_run
-    if not args.force and sim_run_dir.exists():
+    if not args.force and sim_run_has_data(sim_run_dir):
         print(f"SIM_RUN {sim_run} already exists; skipping (use --force to regenerate).")
         return
     sim_run, sim_run_dir, config_hash, upstream_hash, _ = register_sim_run(

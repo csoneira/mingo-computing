@@ -10,7 +10,7 @@ from typing import Dict, Iterable, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from .sim_utils_io import param_mesh_lock, write_csv_atomic
+from .sim_utils_io import param_mesh_lock, sim_run_has_data, write_csv_atomic
 from .sim_utils_metadata import build_sim_run_name
 from .sim_utils_registry import _upstream_fingerprint, latest_sim_run, random_sim_run
 
@@ -214,7 +214,7 @@ def select_next_step_id(
         step_id = candidates[idx]
         sim_run = build_sim_run_name(list(prefix_ids) + [step_id])
         existing_dir = output_dir / sim_run
-        if not existing_dir.exists():
+        if not sim_run_has_data(existing_dir):
             return step_id
         # A run directory can survive a mesh reset and reuse the same step IDs.
         # For STEP_10, only regard it as complete if it was made from this exact

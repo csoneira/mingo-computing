@@ -65,7 +65,7 @@ from STEP_SHARED.sim_utils import (
 )
 
 
-from STEP_FINAL.publication import FinalPublication, recover_publication
+from STEP_SHARED.publication import FinalPublication, recover_publication
 
 
 def _log_ts() -> str:
@@ -998,10 +998,10 @@ def collect_input_row_counts(
             total = 0
             input_iter, _, _ = iter_input_frames(path, chunk_rows)
             for chunk in input_iter:
+                require_payload_channels(chunk.columns)
                 total += len(chunk)
         except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError) as exc:
-            _log_warn(f"Skipping unreadable input {path}: {exc}")
-            continue
+            raise ValueError(f"Invalid STEP_FINAL input {path}: {exc}") from exc
         row_counts.append(total)
         _log_info(f"Input rows: {path} -> {total}")
     if not row_counts:
@@ -1011,24 +1011,22 @@ def collect_input_row_counts(
     return row_counts, total_rows
 
 
-def build_payload(row_dict: dict) -> str:
-    plane_order = [4, 3, 2, 1]
-    field_order = [
-        ("T_front", "T_F"),
-        ("T_back", "T_B"),
-        ("Q_front", "Q_F"),
-        ("Q_back", "Q_B"),
-    ]
-    strip_order = [1, 2, 3, 4]
+PAYLOAD_CHANNELS = tuple(
+    f"{field}_{plane}_s{strip}"
+    for plane in (4, 3, 2, 1)
+    for field in ("T_front", "T_back", "Q_front", "Q_back")
+    for strip in (1, 2, 3, 4)
+)
 
-    parts: list[str] = []
-    for plane_idx in plane_order:
-        for prefix, _ in field_order:
-            for strip_idx in strip_order:
-                col = f"{prefix}_{plane_idx}_s{strip_idx}"
-                val = float(row_dict.get(col, 0.0))
-                parts.append(format_value(val))
-    return " ".join(parts)
+
+def require_payload_channels(columns) -> None:
+    missing = set(PAYLOAD_CHANNELS).difference(columns)
+    if missing:
+        raise ValueError(f"STEP_FINAL input is missing detector channels: {', '.join(sorted(missing))}")
+
+
+def build_payload(row_dict: dict) -> str:
+    return " ".join(format_value(float(row_dict[column])) for column in PAYLOAD_CHANNELS)
 
 
 SIDECAR_REQUIRED_SOURCE_COLUMNS = (
@@ -1132,6 +1130,7 @@ def sample_payloads(
         try:
             input_iter, _, _ = iter_input_frames(path, chunk_rows)
             for chunk in input_iter:
+                require_payload_channels(chunk.columns)
                 has_thick = "T_thick_s" in chunk.columns
                 if use_thick is None:
                     use_thick = has_thick
@@ -1160,8 +1159,7 @@ def sample_payloads(
                                 offsets = [0.0] * target_rows
                             offsets[pick] = thick_time or 0.0
         except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError) as exc:
-            _log_warn(f"Skipping unreadable input during sampling {path}: {exc}")
-            continue
+            raise ValueError(f"Invalid STEP_FINAL input {path}: {exc}") from exc
     return reservoir, pd.DataFrame(reservoir_source_rows), seen, offsets
 
 
@@ -1193,6 +1191,7 @@ def sample_payloads_sequential(
             try:
                 input_iter, _, _ = iter_input_frames(path, chunk_rows)
                 for chunk in input_iter:
+                    require_payload_channels(chunk.columns)
                     if chunk.empty:
                         continue
                     has_thick = "T_thick_s" in chunk.columns
@@ -1211,8 +1210,7 @@ def sample_payloads_sequential(
                                 base_offsets_raw = []
                             base_offsets_raw.append(float(row_dict.get("T_thick_s", 0.0)) or 0.0)
             except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError) as exc:
-                _log_warn(f"Skipping unreadable input during sequential sampling {path}: {exc}")
-                continue
+                raise ValueError(f"Invalid STEP_FINAL input {path}: {exc}") from exc
 
         if not base_payloads:
             raise RuntimeError("No payload rows were collected for sequential sampling.")
@@ -1295,6 +1293,7 @@ def sample_payloads_sequential(
         try:
             input_iter, _, _ = iter_input_frames(path, chunk_rows)
             for chunk in input_iter:
+                require_payload_channels(chunk.columns)
                 if chunk.empty:
                     continue
                 has_thick = "T_thick_s" in chunk.columns
@@ -1304,6 +1303,8 @@ def sample_payloads_sequential(
                     raise ValueError("Inconsistent T_thick_s presence across input chunks.")
 
                 chunk_len = len(chunk)
+                if remaining_take == 0:
+                    continue
                 if remaining_skip >= chunk_len:
                     remaining_skip -= chunk_len
                     source_row_cursor += chunk_len
@@ -1328,13 +1329,8 @@ def sample_payloads_sequential(
                         offsets.append(float(row_dict.get("T_thick_s", 0.0)) or 0.0)
                 remaining_take -= take
                 source_row_cursor += chunk_len
-                if remaining_take == 0:
-                    break
-            if remaining_take == 0:
-                break
         except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError) as exc:
-            _log_warn(f"Skipping unreadable input during sequential sampling {path}: {exc}")
-            continue
+            raise ValueError(f"Invalid STEP_FINAL input {path}: {exc}") from exc
 
     if remaining_take != 0:
         raise RuntimeError(
@@ -2259,7 +2255,7 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
             if registry_enabled:
                 publication_targets.append(registry_path)
             publication_targets.append(out_path)
-            with FinalPublication(journal, publication_targets).prepare() as publication:
+            with FinalPublication(journal, publication_targets, consumable_last=True).prepare() as publication:
                 rows_written, last_time, station_datetimes = write_with_timestamps(
                     payloads,
                     publication.staged_path(out_path),

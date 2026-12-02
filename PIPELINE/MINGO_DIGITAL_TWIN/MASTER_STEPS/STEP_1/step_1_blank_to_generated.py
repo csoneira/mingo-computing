@@ -26,6 +26,7 @@ sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
 
 from STEP_SHARED.sim_config_schema import validate_angular_exponent
+from STEP_SHARED.sim_utils_io import find_latest_data_path, new_chunk_directory, prepare_frame_publication, sim_run_has_data, write_frame_atomic, write_text_atomic
 from STEP_SHARED.sim_utils import (
     ensure_dir,
     find_sim_run,
@@ -433,7 +434,7 @@ def main() -> None:
             if not step_1_id_candidate:
                 continue
             sim_run_candidate = build_sim_run_name([step_1_id_candidate])
-            if not (output_dir / sim_run_candidate).exists():
+            if not sim_run_has_data(output_dir / sim_run_candidate):
                 param_row = row
                 break
         if param_row is None:
@@ -476,7 +477,7 @@ def main() -> None:
     if n_tracks <= 0:
         raise ValueError(f"n_tracks must be positive, got {n_tracks}.")
     cfg["n_tracks"] = n_tracks
-    output_name = f"{cfg.get('output_basename', 'muon_sample')}_{n_tracks}.{output_format}"
+    output_name = f"{output_base}_{n_tracks}.{output_format}"
 
     physics_cfg_run = dict(physics_cfg)
     physics_cfg_run["flux_cm2_min"] = flux_cm2_min
@@ -514,7 +515,7 @@ def main() -> None:
             raise ValueError("step_1_id is missing in param_mesh.csv.")
         sim_run = build_sim_run_name([step_1_id])
         sim_run_dir = output_dir / sim_run
-        if not args.force and sim_run_dir.exists():
+        if not args.force and sim_run_has_data(sim_run_dir):
             print(f"SIM_RUN {sim_run} already exists; skipping (use --force to regenerate).")
             return
         sim_run, sim_run_dir, config_hash, upstream_hash, _ = register_sim_run(
@@ -541,63 +542,14 @@ def main() -> None:
             return
         plot_sample_rows = cfg.get("plot_sample_rows")
         def load_latest_from_dir(target_dir: Path) -> pd.DataFrame | None:
-            chunk_dirs = sorted(
-                target_dir.glob(f"{output_base}_*/chunks"),
-                key=lambda p: p.stat().st_mtime,
-            )
-            if chunk_dirs:
-                chunk_dir = chunk_dirs[-1]
-                part_files = sorted(
-                    list(chunk_dir.glob("part_*.pkl")) + list(chunk_dir.glob("part_*.csv")),
-                    key=lambda p: p.stat().st_mtime,
-                )
-                if not part_files:
-                    raise FileNotFoundError(f"No part files found in {chunk_dir}")
-                for part_path in reversed(part_files):
-                    try:
-                        if part_path.suffix == ".csv":
-                            df_local = pd.read_csv(part_path)
-                        else:
-                            df_local = pd.read_pickle(part_path)
-                    except Exception:
-                        continue
-                    print(f"Plot-only: using chunk file {part_path.name}")
-                    if plot_sample_rows:
-                        sample_n = len(df_local) if plot_sample_rows is True else int(plot_sample_rows)
-                        sample_n = min(sample_n, len(df_local))
-                        df_local = df_local.sample(n=sample_n, random_state=0)
-                    return df_local
-            chunk_candidates = sorted(
-                target_dir.glob(f"{output_base}_*.chunks.json"),
-                key=lambda p: p.stat().st_mtime,
-            )
-            if chunk_candidates:
-                chunk_manifest = chunk_candidates[-1]
-                manifest = json.loads(chunk_manifest.read_text())
-                chunks = manifest.get("chunks", [])
-                if not chunks:
-                    raise FileNotFoundError(f"No chunks listed in {chunk_manifest}")
-                last_chunk = Path(chunks[-1])
-                print(f"Plot-only: using chunk manifest {chunk_manifest.name}")
-                if last_chunk.suffix == ".csv":
-                    df_local = pd.read_csv(last_chunk)
-                else:
-                    df_local = pd.read_pickle(last_chunk)
-                if plot_sample_rows:
-                    sample_n = len(df_local) if plot_sample_rows is True else int(plot_sample_rows)
-                    sample_n = min(sample_n, len(df_local))
-                    df_local = df_local.sample(n=sample_n, random_state=0)
-                return df_local
-            data_candidates = []
-            data_candidates.extend(target_dir.glob(f"{output_base}_*.pkl"))
-            data_candidates.extend(target_dir.glob(f"{output_base}_*.csv"))
-            data_candidates = sorted(data_candidates, key=lambda p: p.stat().st_mtime)
-            if not data_candidates:
+            latest = find_latest_data_path(target_dir)
+            if latest is None:
                 return None
-            output_path_local = data_candidates[-1]
-            print(f"Plot-only: using output file {output_path_local.name}")
-            df_local, _ = load_with_metadata(output_path_local)
-            return df_local
+            frame, _ = load_with_metadata(latest)
+            if plot_sample_rows:
+                sample_n = len(frame) if plot_sample_rows is True else int(plot_sample_rows)
+                frame = frame.sample(n=min(sample_n, len(frame)), random_state=0)
+            return frame
 
         df = load_latest_from_dir(sim_run_dir)
         if df is None:
@@ -637,25 +589,24 @@ def main() -> None:
             total_rows = 0
             header_written = False
             last_full_batch = None
-            for batch in generate_muon_batches(
-                n_tracks=int(cfg["n_tracks"]),
-                xlim=float(cfg["xlim_mm"]),
-                ylim=float(cfg["ylim_mm"]),
-                z_plane=float(cfg["z_plane_mm"]),
-                cos_n=cos_n,
-                seed=cfg.get("seed"),
-                thick_rate_hz=rate_hz,
-                drop_last_second=drop_last_second,
-                batch_size=int(chunk_rows),
-            ):
-                total_rows += len(batch)
-                batch_out = prune_step1(batch)
-                batch_out.to_csv(output_path, mode="a", index=False, header=not header_written)
-                header_written = True
-                last_full_batch = batch_out
-            metadata["row_count"] = total_rows
-            meta_path = output_path.with_suffix(output_path.suffix + ".meta.json")
-            meta_path.write_text(json.dumps(metadata, indent=2))
+            with prepare_frame_publication(output_path, metadata) as staged_path:
+                for batch in generate_muon_batches(
+                    n_tracks=int(cfg["n_tracks"]),
+                    xlim=float(cfg["xlim_mm"]),
+                    ylim=float(cfg["ylim_mm"]),
+                    z_plane=float(cfg["z_plane_mm"]),
+                    cos_n=cos_n,
+                    seed=cfg.get("seed"),
+                    thick_rate_hz=rate_hz,
+                    drop_last_second=drop_last_second,
+                    batch_size=int(chunk_rows),
+                ):
+                    total_rows += len(batch)
+                    batch_out = prune_step1(batch)
+                    batch_out.to_csv(staged_path, mode="a", index=False, header=not header_written)
+                    header_written = True
+                    last_full_batch = batch_out
+                metadata["row_count"] = total_rows
             df = None
             generated_rows = total_rows
             if not args.no_plots:
@@ -678,8 +629,7 @@ def main() -> None:
                 else:
                     print("Chunked CSV mode enabled; skipping plots to limit memory usage.")
         elif stream_pkl:
-            chunks_dir = output_path.with_suffix("") / "chunks"
-            ensure_dir(chunks_dir)
+            chunks_dir = new_chunk_directory(sim_run_dir, output_path.stem)
             chunks = []
             total_rows = 0
             last_full_batch = None
@@ -698,7 +648,7 @@ def main() -> None:
             ):
                 chunk_path = chunks_dir / f"part_{idx:04d}.pkl"
                 batch_out = prune_step1(batch)
-                batch_out.to_pickle(chunk_path)
+                write_frame_atomic(batch_out, chunk_path, "pkl")
                 chunks.append(str(chunk_path))
                 total_rows += len(batch_out)
                 last_full_batch = batch_out
@@ -709,7 +659,7 @@ def main() -> None:
                 "metadata": metadata,
             }
             manifest_path = output_path.with_suffix(".chunks.json")
-            manifest_path.write_text(json.dumps(manifest, indent=2))
+            write_text_atomic(manifest_path, json.dumps(manifest, indent=2))
             df = None
             metadata["row_count"] = total_rows
             generated_rows = total_rows

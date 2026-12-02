@@ -18,7 +18,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.backends.backend_pdf import PdfPages
-from scipy.stats import chi2 as chi2_dist
 
 
 SCRIPT_PATH = Path(__file__).resolve()
@@ -361,8 +360,8 @@ def render_task4_chi2_four_plane_histogram_to_pdf(
     tt_column: str,
     value_column: str,
     output_path: Path,
-    title: str = "Task 4 Chi2 Four-Plane Histogram (TIM-TH 1234)",
-    x_label: str = "Chi2",
+    title: str = "Task 4 empirical four-plane residual statistic (TIM-TH 1234)",
+    x_label: str = "Standardized residual sum of squares",
     y_label: str = "Density",
     x_limit: Tuple[float, float] = DEFAULT_PANEL_XLIM,
     y_limit: Tuple[float, float] = DEFAULT_PANEL_YLIM,
@@ -374,11 +373,8 @@ def render_task4_chi2_four_plane_histogram_to_pdf(
     vertical_alpha: float = DEFAULT_VERTICAL_ALPHA,
     legend_location: str = DEFAULT_LEGEND_LOC,
     grid_alpha: float = DEFAULT_PANEL_GRID_ALPHA,
-    expected_ndf: int = 12,
     bin_count: int = 100,
     value_max: float = 100.0,
-    reference_fit_hi: float = 6.0,
-    reference_fit_total: float = 300.0,
 ) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -391,7 +387,7 @@ def render_task4_chi2_four_plane_histogram_to_pdf(
 
     if four_plane_values.size == 0:
         fig, ax = plt.subplots(figsize=(8, 5))
-        ax.text(0.5, 0.5, "No TIM-TH 1234 chi2 values available.", ha="center", va="center")
+        ax.text(0.5, 0.5, "No TIM-TH 1234 residual statistics available.", ha="center", va="center")
         ax.axis("off")
         pdf = PdfPages(output_path)
         pdf_save_rasterized_page(pdf, fig)
@@ -412,31 +408,6 @@ def render_task4_chi2_four_plane_histogram_to_pdf(
             linewidth=0.5,
             label="Measured",
         )
-
-        fit_x = np.linspace(0.0, float(value_max), 400)
-        fit_y = chi2_dist.pdf(fit_x, df=int(expected_ndf))
-        ax.plot(
-            fit_x,
-            fit_y,
-            color=fit_color,
-            linestyle=fit_linestyle,
-            linewidth=float(fit_linewidth),
-            label=f"chi2 PDF (ndf={int(expected_ndf)})",
-        )
-
-        try:
-            fit_hi_numeric = float(reference_fit_hi)
-        except (TypeError, ValueError):
-            fit_hi_numeric = float("nan")
-        if np.isfinite(fit_hi_numeric):
-            ax.axvline(
-                fit_hi_numeric,
-                color=fit_color,
-                linestyle=":",
-                linewidth=1.2,
-                alpha=float(vertical_alpha),
-                label=f"Reference fit hi ({fit_hi_numeric:g})",
-            )
 
         ax.set_xlim(*x_limit)
         ax.set_ylim(*y_limit)
@@ -522,7 +493,7 @@ def render_task4_chi2_four_plane_histogram(
     # ax.set_yscale("log", nonpositive="clip")
     ax.set_ylim(bottom=0.8)
     ax.set_title(title)
-    ax.set_xlabel("Chi2")
+    ax.set_xlabel("Standardized residual sum of squares")
     ax.set_ylabel("Counts")
     ax.grid(True, alpha=DEFAULT_PANEL_GRID_ALPHA)
     ax.legend(loc=DEFAULT_LEGEND_LOC)
@@ -726,9 +697,9 @@ def _plot_station_page(
     colorbar = fig.colorbar(mesh, ax=ax_hist, pad=0.01)
     colorbar.set_label(f"{plotted_unit_label} (log color)")
 
-    ax_hist.set_title(f"{station} | Chi2 four-plane histogram rate over file time")
+    ax_hist.set_title(f"{station} | Four-plane residual-statistic rate over file time")
     ax_hist.set_xlabel("Basename timestamp")
-    ax_hist.set_ylabel("Chi2 bin")
+    ax_hist.set_ylabel("Standardized residual sum-of-squares bin")
     ax_hist.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d\n%H:%M"))
     ax_hist.grid(False)
 

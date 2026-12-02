@@ -22,7 +22,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.executio
     execution_provenance,
 )
 
-from .sim_utils_io import now_iso
+from .sim_utils_io import now_iso, sim_run_has_data
 
 
 def _json_fingerprint(payload: Dict) -> str:
@@ -246,9 +246,12 @@ def latest_sim_run(output_dir: Path) -> str:
     if not registry_path.exists():
         raise FileNotFoundError("sim_run_registry.json not found in input_dir.")
     registry = json.loads(registry_path.read_text())
-    runs = registry.get("runs", [])
+    runs = [
+        entry for entry in registry.get("runs", [])
+        if entry.get("sim_run") and sim_run_has_data(output_dir / entry["sim_run"])
+    ]
     if not runs:
-        raise FileNotFoundError("No SIM_RUN entries found in input_dir registry.")
+        raise FileNotFoundError("No published SIM_RUN artifacts found in input_dir registry.")
     runs_sorted = sorted(runs, key=lambda r: r.get("created_at", ""))
     return runs_sorted[-1]["sim_run"]
 
@@ -261,10 +264,10 @@ def random_sim_run(output_dir: Path, seed: Optional[int] = None) -> str:
     runs = [
         entry.get("sim_run")
         for entry in registry.get("runs", [])
-        if entry.get("sim_run")
+        if entry.get("sim_run") and sim_run_has_data(output_dir / entry["sim_run"])
     ]
     if not runs:
-        raise FileNotFoundError("No SIM_RUN entries found in input_dir registry.")
+        raise FileNotFoundError("No published SIM_RUN artifacts found in input_dir registry.")
     runs_sorted = sorted(runs)
     rng = random.Random(seed)
     return rng.choice(runs_sorted)

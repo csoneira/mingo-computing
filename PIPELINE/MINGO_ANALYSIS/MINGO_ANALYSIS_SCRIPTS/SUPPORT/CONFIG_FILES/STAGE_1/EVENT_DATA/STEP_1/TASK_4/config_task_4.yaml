@@ -12,7 +12,7 @@ create_plots: false
 # task_3_filter references; this task has no separate filter overlay CSV.
 use_filter_parameter_config: false
 keep_all_columns_output: true
-joined_analysis_files: 3
+joined_analysis_files: 1
 joined_analysis_time_tolerance_hours: 5
 save_rejected_rows: false
 create_reject_plots: false

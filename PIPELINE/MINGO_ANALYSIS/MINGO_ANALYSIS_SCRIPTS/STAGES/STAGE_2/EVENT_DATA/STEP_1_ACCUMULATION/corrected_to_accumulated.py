@@ -84,7 +84,7 @@ from scipy.stats import poisson
 from scipy.optimize import minimize, curve_fit, nnls
 from scipy.special import gamma
 from scipy.ndimage import gaussian_filter1d
-from scipy.interpolate import CubicSpline
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.tot_charge_calibration import TotChargeCalibration
 import pyarrow as pa
 
 
@@ -442,29 +442,7 @@ tot_to_charge_cal_path = (
     / "TOT_TO_CHARGE_CAL"
     / "tot_to_charge_calibration.csv"
 )
-FEE_calibration_df = pd.read_csv(tot_to_charge_cal_path)
-FEE_calibration = {
-    "Width": FEE_calibration_df['Width'].tolist(),
-    "Fast Charge": FEE_calibration_df['Fast_Charge'].tolist() }
-FEE_calibration = pd.DataFrame(FEE_calibration)
-
-width_table = FEE_calibration['Width'].to_numpy()
-fast_charge_table = FEE_calibration['Fast Charge'].to_numpy()
-# Create a cubic spline interpolator
-cs = CubicSpline(width_table, fast_charge_table, bc_type='natural')
-
-def interpolate_fast_charge(width):
-    """
-    Interpolates the Fast Charge for given Width values using cubic spline interpolation.
-    Parameters:
-    - width (float or np.ndarray): The Width value(s) to interpolate in ns.
-    Returns:
-    - float or np.ndarray: The interpolated Fast Charge value(s) in fC.
-    """
-    width = np.asarray(width)  # Ensure input is a NumPy array
-    # Keep zero values unchanged
-    result = np.where(width == 0, 0, cs(width))
-    return result
+interpolate_fast_charge = TotChargeCalibration.from_csv(tot_to_charge_cal_path).width_ns_to_charge_fc
 
 
 # -----------------------------------------------------------------------------

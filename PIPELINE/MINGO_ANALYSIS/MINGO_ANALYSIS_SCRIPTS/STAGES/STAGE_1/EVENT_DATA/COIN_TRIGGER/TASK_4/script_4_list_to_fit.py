@@ -112,6 +112,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     add_normalized_count_metadata,
     add_trigger_type_total_offender_threshold_metadata,
     build_events_per_second_metadata,
+    ACQUISITION_EXPOSURE_COLUMNS,
+    acquisition_exposure_intervals,
+    stamp_acquisition_exposure,
     build_step1_cli_parser,
     build_step1_filtered_print,
     canonicalize_step1_columns,
@@ -128,7 +131,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     load_step1_task_plot_catalog,
     normalize_tt_label,
     prune_redundant_count_metadata,
-    replicate_joined_metadata_rows,
     resolve_step1_effective_task_config,
     save_metadata,
     select_joined_analysis_file_names,
@@ -945,7 +947,7 @@ def normalize_task4_event_component_blocks(
     *,
     apply_changes: bool,
 ) -> dict[str, int]:
-    """Zero the full Task 4 event block when any atomic event component is zero."""
+    """Zero an event block with missing components or no charge or slowness."""
     event_cols = [col for col in TASK4_EVENT_ATOMIC_COLUMNS if col in df_input.columns]
     if not event_cols:
         return {
@@ -960,7 +962,10 @@ def normalize_task4_event_component_blocks(
             for col in event_cols
         ]
     )
-    any_zero = np.any(block_values == 0.0, axis=1)
+    any_zero = ~np.isfinite(block_values).all(axis=1)
+    for col in ("event_charge", "s"):
+        if col in event_cols:
+            any_zero |= block_values[:, event_cols.index(col)] == 0.0
     all_zero = np.all(block_values == 0.0, axis=1)
     partial_zero = any_zero & ~all_zero
 
@@ -1304,7 +1309,7 @@ def compute_timtrack_gaussian_sigma_chi2(
     quantile: float = 0.99,
     output_col: str = "tim_th_chi_sigmafit_1234",
 ) -> None:
-    """Build a 1234-only chi2 using Gaussian-fit residual sigmas from timtrack residual columns."""
+    """Compute an empirical sum of squared standardized TimTrack residuals."""
     sigma_tt_col = get_task4_tt_column(sigma_source_df)
     target_tt_col = get_task4_tt_column(target_df)
     if sigma_tt_col is None or target_tt_col is None:
@@ -1455,8 +1460,8 @@ def _detached_vectorized(
         pdot = np.einsum('npi,ni->np', pts_c, d)            # (n_g, n_pl)
         proj = pdot[:, :, np.newaxis] * d[:, np.newaxis, :] # (n_g, n_pl, 3)
         res  = pts_c - proj
-        res_td = res[:, :, 0] / tdiff_to_x
-        res_y  = res[:, :, 1]
+        res_td = (x_b - (xz0[:, None] + d[:, 0:1] * z_sel / d[:, 2:3])) / tdiff_to_x
+        res_y = y_b - (yz0[:, None] + d[:, 1:2] * z_sel / d[:, 2:3])
         chi2   = np.einsum('npi,npi->n', res, res) / _sx2sy2sz2
         return d, xz0, yz0, chi2, res_td, res_y
 
@@ -1480,7 +1485,10 @@ def _detached_vectorized(
         chi2  = np.sum((res / anc_sts) ** 2, axis=1)
         return k, b, chi2, res, rdist
 
-    q_pos   = det_Q > 0                                              # (n, nplan) bool
+    q_pos = (
+        (det_Q > 0) & np.isfinite(det_Q) & np.isfinite(det_Tdif)
+        & np.isfinite(det_Y) & np.isfinite(det_Tsum)
+    )
     bitmask = (q_pos * (1 << np.arange(nplan))).sum(axis=1).astype(np.int32)
 
     for bm in np.unique(bitmask):
@@ -1516,7 +1524,7 @@ def _detached_vectorized(
         # --- Slowness ---
         k_slow, b_slow, chi2_slow, res_slow, _ = _batch_slowness(xz0, yz0, d, z_sel, Tsum_g)
         slow_res['det_s']         [g_idx] = k_slow
-        slow_res['det_s_ordinate'][g_idx] = b_slow
+        slow_res['det_s_ordinate'][g_idx] = Tsum_g[:, 0] + b_slow - k_slow * z_sel[0] / d[:, 2] - 0.5 * lenx * ss
         slow_res['det_chi2_tsum'] [g_idx] = chi2_slow
         for k_pl, pid in enumerate(plane_ids):
             slow_res[f'det_res_tsum_{pid}'][g_idx] = res_slow[:, k_pl]
@@ -1643,6 +1651,30 @@ def plot_ts_err_with_hist(df, base_cols, time_col, title):
     plt.close()
 
 
+def combine_fit_estimates(detached, timtrack, detached_valid, timtrack_valid, *, circular=False):
+    """Average two valid estimates or retain the sole valid result."""
+    use_detached = detached_valid & np.isfinite(detached)
+    use_timtrack = timtrack_valid & np.isfinite(timtrack)
+    both = use_detached & use_timtrack
+    combined = np.where(use_detached, detached, np.where(use_timtrack, timtrack, np.nan))
+    error = np.full(combined.shape, np.nan)
+    difference = detached[both] - timtrack[both]
+    if circular:
+        difference = np.angle(np.exp(1j * difference))
+    error[both] = difference / 2.0
+    combined[both] = timtrack[both] + error[both]
+    if circular:
+        combined[both] = np.angle(np.exp(1j * combined[both]))
+    return combined, error
+
+
+def timtrack_solution_converged(parameters, distance, iterations, cut):
+    return (
+        iterations > 0 and np.isfinite(distance) and distance <= cut
+        and np.isfinite(parameters).all()
+    )
+
+
 def fmahd(npar, vin1, vin2, merr): # Mahalanobis distance
     merr_diag = np.diag(merr) if merr.ndim > 1 else merr
     acc = 0.0
@@ -1653,7 +1685,7 @@ def fmahd(npar, vin1, vin2, merr): # Mahalanobis distance
             return float("inf")
         if m > 0.0:
             acc += d * d / m
-        elif m < 0.0:
+        else:
             return float("inf")
     if not np.isfinite(acc):
         return float("inf")
@@ -1669,13 +1701,13 @@ def solve_only(matrix, rhs):
     try:
         return np.linalg.solve(matrix, rhs)
     except np.linalg.LinAlgError:
-        return np.linalg.pinv(matrix) @ rhs
+        return np.full_like(rhs, np.nan, dtype=float)
 
 def solve_and_covdiag(matrix, rhs):
     """Solve matrix @ x = rhs and return (x, diag(inv(matrix))) with one factorization.
 
     Fast path computes inverse once and reuses it for both the linear solve and
-    covariance-diagonal extraction. Fallback uses pinv once.
+    covariance-diagonal extraction. Unidentifiable systems report failure.
     """
     try:
         inv_matrix = np.linalg.inv(matrix)
@@ -1683,8 +1715,7 @@ def solve_and_covdiag(matrix, rhs):
         inv_diag = np.diag(inv_matrix)
         return sol, inv_diag
     except np.linalg.LinAlgError:
-        matrix_pinv = np.linalg.pinv(matrix)
-        return matrix_pinv @ rhs, np.diag(matrix_pinv)
+        return np.full_like(rhs, np.nan, dtype=float), np.full_like(rhs, np.nan, dtype=float)
 
 def _accumulate_mk_va(npar, vs, ydat, tsdat, tddat, zi, w_arr, ss, lenx, sc_val, fixed_speed_flag, mk, va):
     """In-place TimTrack accumulator: adds one plane contribution into mk and va.
@@ -1716,9 +1747,13 @@ def _accumulate_mk_va(npar, vs, ydat, tsdat, tddat, zi, w_arr, ss, lenx, sc_val,
     g2_0 = ss
     g2_1 = sszi
 
-    # vdmg terms simplify exactly for this linearised model
+    # Timing uses m - f(p) + J p for a direct parameter update.
     vd0 = ydat
     vd1 = tsdat - th
+    if fixed_speed_flag:
+        vd1 -= S0 * zi * kzi
+    else:
+        vd1 += S0 * zi * (XP * XP + YP * YP) * kzi
     vd2 = tddat
 
     # g0 contribution (weight w0)
@@ -1827,6 +1862,10 @@ def _accumulate_mk_va_dynamic_g1(
     for plane_idx in plane_idx_arr:
         zi = z_pos_arr[plane_idx]
         vd1 = ts_row[plane_idx] - half_lenx_ss
+        if fixed_speed_flag:
+            vd1 -= S0 * zi * kzi
+        else:
+            vd1 += S0 * zi * (XP * XP + YP * YP) * kzi
 
         g1_1 = kzi * S0 * XP * zi
         g1_3 = kzi * S0 * YP * zi
@@ -1908,6 +1947,10 @@ def _build_loo_single_step_system(
         tsdat = ts_row[plane_idx]
         tddat = td_row[plane_idx]
         vd1 = tsdat - half_lenx_ss
+        if fixed_speed_flag:
+            vd1 -= S0 * zi * kzi
+        else:
+            vd1 += S0 * zi * (XP * XP + YP * YP) * kzi
 
         # g0 contribution (weight w0)
         mk[2, 2] += w0
@@ -2052,7 +2095,7 @@ def apply_task4_final_filter(
         for col in required_nonzero_cols:
             col_values = pd.to_numeric(working[col], errors="coerce").to_numpy(dtype=float, copy=False)
             finite_mask = np.isfinite(col_values)
-            nonzero_col_mask = finite_mask & (col_values != 0.0)
+            nonzero_col_mask = finite_mask & ((col_values != 0.0) if col in {"event_charge", "s"} else True)
             nonzero_mask &= nonzero_col_mask
             zero_or_invalid = ~nonzero_col_mask
             zero_count_per_row += zero_or_invalid.astype(int)
@@ -2065,8 +2108,8 @@ def apply_task4_final_filter(
         final_mask &= ~nonzero_fail
         fail_reason_parts[nonzero_fail] = np.where(
             fail_reason_parts[nonzero_fail] == "",
-            "required_nonzero_violation",
-            fail_reason_parts[nonzero_fail] + ";required_nonzero_violation",
+            "required_fit_component_invalid",
+            fail_reason_parts[nonzero_fail] + ";required_fit_component_invalid",
         )
         for col in required_nonzero_cols:
             summary[f"rows_failed_primary_zero_{col}"] = int(
@@ -4518,6 +4561,8 @@ config["_plot_task_number"] = task_number
 file_selection_mode = str(config.get("file_selection_mode", "new")).strip().lower()
 process_only_qa_retry_files = bool(config.get("process_only_qa_retry_files", False))
 joined_analysis_files = coerce_positive_int_config(config.get("joined_analysis_files"), default=1)
+if joined_analysis_files != 1:
+    raise ValueError("Per-acquisition scientific metadata requires joined_analysis_files: 1.")
 joined_analysis_time_tolerance_hours = coerce_nonnegative_float_config(
     config.get("joined_analysis_time_tolerance_hours"),
     default=5.0,
@@ -5296,6 +5341,7 @@ joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     if "event_id" not in joined_frame.columns:
@@ -5311,6 +5357,11 @@ for joined_record in joined_input_records:
 if not joined_frames:
     sys.exit("No Task 4 input dataframes were loaded.")
 working_df = pd.concat(joined_frames, ignore_index=True, sort=False)
+recorded_exposure = acquisition_exposure_intervals(working_df)
+if "acquisition_exposure_basis" in working_df.columns:
+    global_variables["acquisition_exposure_basis"] = "|".join(
+        sorted(working_df["acquisition_exposure_basis"].dropna().astype(str).unique())
+    )
 if working_df.empty:
     print("No coincidence nor self-trigger events.")
     sys.exit(1)
@@ -5604,10 +5655,7 @@ elif simulated_z_positions is not None:
     print(f"Using simulated z_positions from param_hash={simulated_param_hash}")
     z_source = "simulated_param_hash"
 elif is_simulated_file:
-    print("Warning: Simulated file missing param_hash; using default z_positions.")
-    found_matching_conf = False
-    z_positions = np.array([0, 150, 300, 450])  # In mm
-    z_source = "simulated_default_missing_param_hash"
+    raise ValueError(f"{basename_no_ext}: no authoritative simulation geometry is available.")
 elif exists_input_file:
     used_input_file = True
     selection_result = select_input_file_configuration(
@@ -5882,7 +5930,8 @@ timtrack_results = [
     "tim_timtrack_iterations", "tim_timtrack_conv_distance", 'tim_timtrack_converged'
 ]
 
-missing_tim_cols = {col: 0.0 for col in timtrack_results if col not in working_df.columns}
+missing_tim_cols = {col: np.nan for col in timtrack_results if col not in working_df.columns or not run_timtrack_fit}
+working_df = working_df.drop(columns=list(missing_tim_cols), errors="ignore")
 if missing_tim_cols:
     working_df = pd.concat([working_df, pd.DataFrame(missing_tim_cols, index=working_df.index)], axis=1)
 
@@ -5969,7 +6018,7 @@ for iteration in range(repeat + 1):
     event_charge_arr = np.zeros(n_rows, dtype=float)
     timtrack_iterations_arr = np.zeros(n_rows, dtype=np.int32)
     timtrack_conv_distance_arr = np.full(n_rows, np.nan, dtype=float)
-    timtrack_converged_arr = np.zeros(n_rows, dtype=np.int8)
+    timtrack_converged_arr = np.full(n_rows, np.nan, dtype=float)
     if "tt_task3_list" in working_df.columns:
         tt_task3_list_arr = pd.to_numeric(
             working_df["tt_task3_list"],
@@ -6121,15 +6170,16 @@ for iteration in range(repeat + 1):
             vs0 = vs
             vs, merr_diag = _solve_fn(mk, va)
             dist = _fmahd_fn(npar, vs, vs0, merr_diag)
+            if not np.isfinite(dist):
+                break
         _tt_mainfit_timtrack_iterations_total += int(istp)
         _tt_main_fit_s += time.perf_counter() - _tt_t
 
-        if istp >= _iter_max_f or dist >= _cocut_f:
-            timtrack_converged_arr[pos] = 1
         timtrack_iterations_arr[pos] = istp
         timtrack_conv_distance_arr[pos] = dist
-        if not np.isfinite(dist):
-            timtrack_converged_arr[pos] = 1
+        converged = timtrack_solution_converged(vs, dist, istp, _cocut_f)
+        timtrack_converged_arr[pos] = float(converged)
+        if not converged:
             continue
 
         vsf = vs
@@ -6152,9 +6202,9 @@ for iteration in range(repeat + 1):
             ndat += nvar
             zi = _z_pos_arr[plane_idx]
             xfit = X0 + XP * zi
-            yr = (Y0 + YP * zi) - _y_row[plane_idx]
-            tsr = (ts_base + S0 * kz * zi) - _ts_row[plane_idx]
-            tdr = (ss * xfit) - _td_row[plane_idx]
+            yr = _y_row[plane_idx] - (Y0 + YP * zi)
+            tsr = _ts_row[plane_idx] - (ts_base + S0 * kz * zi)
+            tdr = _td_row[plane_idx] - ss * xfit
 
             res_ystr += yr
             res_tsum += tsr
@@ -6217,9 +6267,11 @@ for iteration in range(repeat + 1):
                         vs_loo = _solve_only_fn(mk_loo, va_loo)
                         _tt_loo_refits_total += 1
                         _tt_loo_timtrack_iterations_total += 1
-                        y_res = vs_loo[2] - _y_row[plane_idx_ref]
-                        ts_res = (vs_loo[4] + _half_lenx_ss) - _ts_row[plane_idx_ref]
-                        td_res = (vs_loo[0] * ss) - _td_row[plane_idx_ref]
+                        if not np.isfinite(vs_loo).all():
+                            continue
+                        y_res = _y_row[plane_idx_ref] - vs_loo[2]
+                        ts_res = _ts_row[plane_idx_ref] - (vs_loo[4] + _half_lenx_ss)
+                        td_res = _td_row[plane_idx_ref] - vs_loo[0] * ss
 
                         if plane_idx_ref < 4:
                             ext_res_ystr_arr[pos, plane_idx_ref] = y_res
@@ -6233,7 +6285,10 @@ for iteration in range(repeat + 1):
                         ts_ref = _ts_row[plane_idx_ref]
                         td_ref = _td_row[plane_idx_ref]
 
-                        vs = vsf
+                        vs = vsf.copy()
+                        vs[0] += XP * z_ref
+                        vs[2] += YP * z_ref
+                        vs[4] += S0 * kz * z_ref
                         istp_loo = 0
                         dist_loo = d0
                         while dist_loo > _tt_loo_cocut_f and istp_loo < _tt_loo_iter_max_f:
@@ -6262,14 +6317,16 @@ for iteration in range(repeat + 1):
                             vs0 = vs
                             vs, merr_diag = _solve_fn(mk_loo, va_loo)
                             dist_loo = _fmahd_fn(npar, vs, vs0, merr_diag)
+                            if not np.isfinite(dist_loo):
+                                break
 
                         _tt_loo_refits_total += 1
                         _tt_loo_timtrack_iterations_total += int(istp_loo)
-                        if not np.isfinite(dist_loo):
+                        if not timtrack_solution_converged(vs, dist_loo, istp_loo, _tt_loo_cocut_f):
                             continue
-                        y_res = vs[2] - y_ref
-                        ts_res = (vs[4] + _half_lenx_ss) - ts_ref
-                        td_res = (vs[0] * ss) - td_ref
+                        y_res = y_ref - vs[2]
+                        ts_res = ts_ref - (vs[4] + _half_lenx_ss)
+                        td_res = td_ref - vs[0] * ss
 
                         if plane_idx_ref < 4:
                             ext_res_ystr_arr[pos, plane_idx_ref] = y_res
@@ -6347,14 +6404,17 @@ for p in range(1, 5):
     if f"charge_{p}" not in working_df.columns:
         working_df[f"charge_{p}"] = working_df.get(f"tim_charge_{p}", 0)
 
-if "event_charge" not in working_df.columns:
-    working_df["event_charge"] = working_df.get("tim_event_charge", 0)
+# Event charge is a detector observable in either fitting mode.
+_charge_hit_mask = (
+    (_tt_Q > 0) & np.isfinite(_tt_Q) & np.isfinite(_tt_Y)
+    & np.isfinite(_tt_Tsum) & np.isfinite(_tt_Tdif)
+)
+working_df["event_charge"] = np.where(_charge_hit_mask, _tt_Q, 0.0).sum(axis=1)
 if "timtrack_iterations" not in working_df.columns:
     working_df["timtrack_iterations"] = working_df.get("tim_timtrack_iterations", 0)
 if "timtrack_conv_distance" not in working_df.columns:
-    working_df["timtrack_conv_distance"] = working_df.get("tim_timtrack_conv_distance", 0)
-if "timtrack_converged" not in working_df.columns:
-    working_df["timtrack_converged"] = working_df.get("tim_timtrack_converged", 0)
+    working_df["timtrack_conv_distance"] = working_df.get("tim_timtrack_conv_distance", np.nan)
+working_df["timtrack_converged"] = working_df["tim_timtrack_converged"]
 
 for p in range(1, 5):
     if f"tim_res_ystr_{p}" not in working_df.columns:
@@ -6401,45 +6461,30 @@ if create_plots and "tt_task3_list" in working_df.columns and "datetime" in work
 
 #%%
 
-# Combine detached and TimTrack estimates ------------------------------------
-combined_core_vars = ["x", "y", "theta", "phi", "s", "t0"]
+# Combine estimates only when the corresponding method returned a valid fit.
+combined_core_vars = ("x", "y", "theta", "phi", "s", "t0")
+fit_values = {
+    prefix: {
+        name: pd.to_numeric(working_df[f"{prefix}_{name}"], errors="coerce").to_numpy(dtype=float)
+        if f"{prefix}_{name}" in working_df else np.full(len(working_df), np.nan)
+        for name in combined_core_vars
+    }
+    for prefix in ("det", "tim")
+}
+det_fit_valid = run_detached_fit & np.isfinite(list(fit_values["det"].values())).all(axis=0)
+tim_fit_valid = (
+    run_timtrack_fit
+    & working_df["timtrack_converged"].eq(1).to_numpy()
+    & np.isfinite(list(fit_values["tim"].values())).all(axis=0)
+)
 combined_columns = {}
-for base in combined_core_vars:
-    det_col = f"det_{base}"
-    tim_col = f"tim_{base}"
-    det_vals = (
-        pd.to_numeric(working_df[det_col], errors="coerce").to_numpy(dtype=float, copy=False)
-        if det_col in working_df
-        else np.full(len(working_df), np.nan, dtype=float)
+for name in combined_core_vars:
+    avg, error = combine_fit_estimates(
+        fit_values["det"][name], fit_values["tim"][name],
+        det_fit_valid, tim_fit_valid, circular=name == "phi",
     )
-    tim_vals = (
-        pd.to_numeric(working_df[tim_col], errors="coerce").to_numpy(dtype=float, copy=False)
-        if tim_col in working_df
-        else np.full(len(working_df), np.nan, dtype=float)
-    )
-    det_finite = np.isfinite(det_vals)
-    tim_finite = np.isfinite(tim_vals)
-    both_finite = det_finite & tim_finite
-    if base == "phi":
-        avg = np.full(len(working_df), np.nan, dtype=float)
-        err = np.full(len(working_df), np.nan, dtype=float)
-        # Handle angular wrap: diff in [-pi, pi], average with wrap-aware mid-point
-        diff = np.angle(np.exp(1j * (det_vals - tim_vals)))
-        avg[both_finite] = np.angle(np.exp(1j * (tim_vals[both_finite] + diff[both_finite] / 2.0)))
-        err[both_finite] = diff[both_finite] / 2.0
-        avg[det_finite & ~tim_finite] = det_vals[det_finite & ~tim_finite]
-        avg[tim_finite & ~det_finite] = tim_vals[tim_finite & ~det_finite]
-        combined_columns[base] = avg
-        combined_columns[f"{base}_err"] = err
-    else:
-        combined_vals = np.full(len(working_df), np.nan, dtype=float)
-        combined_errs = np.full(len(working_df), np.nan, dtype=float)
-        combined_vals[both_finite] = 0.5 * (det_vals[both_finite] + tim_vals[both_finite])
-        combined_errs[both_finite] = 0.5 * (det_vals[both_finite] - tim_vals[both_finite])
-        combined_vals[det_finite & ~tim_finite] = det_vals[det_finite & ~tim_finite]
-        combined_vals[tim_finite & ~det_finite] = tim_vals[tim_finite & ~det_finite]
-        combined_columns[base] = combined_vals
-        combined_columns[f"{base}_err"] = combined_errs
+    combined_columns[name] = avg
+    combined_columns[f"{name}_err"] = error
 
 residual_sets = [
     ("res_ystr", "det_res_ystr_", "tim_res_ystr_"),
@@ -6462,15 +6507,9 @@ for base, det_prefix, tim_prefix in residual_sets:
             if tim_col in working_df
             else np.full(len(working_df), np.nan, dtype=float)
         )
-        det_finite = np.isfinite(det_vals)
-        tim_finite = np.isfinite(tim_vals)
-        both_finite = det_finite & tim_finite
-        combined_vals = np.full(len(working_df), np.nan, dtype=float)
-        combined_errs = np.full(len(working_df), np.nan, dtype=float)
-        combined_vals[both_finite] = 0.5 * (det_vals[both_finite] + tim_vals[both_finite])
-        combined_errs[both_finite] = 0.5 * (det_vals[both_finite] - tim_vals[both_finite])
-        combined_vals[det_finite & ~tim_finite] = det_vals[det_finite & ~tim_finite]
-        combined_vals[tim_finite & ~det_finite] = tim_vals[tim_finite & ~det_finite]
+        combined_vals, combined_errs = combine_fit_estimates(
+            det_vals, tim_vals, det_fit_valid, tim_fit_valid,
+        )
         combined_columns[f"{base}_{p}"] = combined_vals
         combined_columns[f"{base}_{p}_err"] = combined_errs
 
@@ -6926,10 +6965,6 @@ valid_track = (
     & np.isfinite(vy)
     & np.isfinite(vz)
     & (vz > 0.0) # upward track => no planes
-    & (x0_avg != 0.0)
-    & (y0_avg != 0.0)
-    & (theta_av != 0.0)
-    & (phi_av != 0.0)
 )
 
 if np.any(valid_track):
@@ -7923,8 +7958,7 @@ if run_timtrack_fit and {"tim_timtrack_iterations", "tim_timtrack_conv_distance"
         itermax_reached_mask = attempted_mask & (tim_timtrack_iterations_arr >= float(iter_max))
         timtrack_converged_on_cocut_mask = (
             attempted_mask
-            & np.isfinite(tim_timtrack_conv_distance_arr)
-            & (tim_timtrack_conv_distance_arr <= float(cocut))
+            & working_df["tim_timtrack_converged"].eq(1).to_numpy()
         )
         itermax_runout_mask = itermax_reached_mask & (~timtrack_converged_on_cocut_mask)
 
@@ -8046,6 +8080,7 @@ task4_pass_filter_cols = [
 
 columns_to_keep = (
     tt_columns_present
+    + list(ACQUISITION_EXPOSURE_COLUMNS)
     + param_hash_cols
     + upstream_offender_count_cols
     + task4_filter_input_columns
@@ -8054,7 +8089,7 @@ columns_to_keep = (
     + [
         # New definitions
         'x', 'x_err', 'y', 'y_err', 'theta', 'theta_err', 'phi', 'phi_err', 's', 's_err',
-        'tim_th_chi_sigmafit_1234', 'xp', 'yp',
+        'tim_th_chi_sigmafit_1234', 'xp', 'yp', 't0', 'timtrack_converged',
 
         # Final per-plane detector observables and hit positions
         *[
@@ -8277,7 +8312,7 @@ print(f"Metadata (execution) CSV updated at: {metadata_execution_csv_path}")
 # Specific metadata ------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
-global_variables.update(build_events_per_second_metadata(working_df))
+global_variables.update(build_events_per_second_metadata(working_df, exposure_intervals=recorded_exposure))
 ensure_global_count_keys(("tt_task3_list", "tt_task4_fit", "list_to_tt_task4_fit"))
 chi2_four_plane_bins = np.linspace(0.0, 100.0, 100)
 chi2_four_plane_values = np.array([], dtype=float)
@@ -8302,7 +8337,8 @@ if "tim_th_chi_sigmafit_1234" in working_df.columns:
         chi2_four_plane_values = chi2_series[np.isfinite(chi2_series) & (chi2_series >= 0.0)]
 chi2_four_plane_plot_values = chi2_four_plane_values[chi2_four_plane_values < 100.0]
 chi2_four_plane_hist_counts, _ = np.histogram(chi2_four_plane_plot_values, bins=chi2_four_plane_bins)
-global_variables["chi2_four_plane_ndf"] = int(global_variables.get("tim_th_chi_sigmafit_1234_ndf", 12))
+global_variables["chi2_four_plane_ndf"] = ""
+global_variables["chi2_four_plane_statistic"] = "empirical_standardized_residual_sum_of_squares"
 global_variables["chi2_four_plane_hist_n"] = int(chi2_four_plane_values.size)
 global_variables["chi2_four_plane_hist_plot_lt_100_n"] = int(chi2_four_plane_plot_values.size)
 global_variables["chi2_four_plane_hist_min"] = float(chi2_four_plane_bins[0])
@@ -8310,16 +8346,6 @@ global_variables["chi2_four_plane_hist_max"] = float(chi2_four_plane_bins[-1])
 global_variables["chi2_four_plane_hist_bin_count"] = int(chi2_four_plane_hist_counts.size)
 for idx, bin_count in enumerate(chi2_four_plane_hist_counts):
     global_variables[f"chi2_four_plane_bin_{idx:03d}_count"] = int(bin_count)
-
-_chi2_fit_metric_map = (
-    ("tim_th_chi_sigmafit_1234_reference_fit_hi", "chi2_four_plane_reference_fit_hi"),
-    ("tim_th_chi_sigmafit_1234_reference_fit_total", "chi2_four_plane_reference_fit_total"),
-    ("tim_th_chi_sigmafit_1234_unexplained_events_0_12", "chi2_four_plane_unexplained_events_0_12"),
-    ("tim_th_chi_sigmafit_1234_signed_difference_0_12", "chi2_four_plane_signed_difference_0_12"),
-)
-for source_key, target_key in _chi2_fit_metric_map:
-    if source_key in global_variables:
-        global_variables[target_key] = global_variables[source_key]
 
 add_normalized_count_metadata(
     global_variables,
@@ -8611,21 +8637,3 @@ _prof["execution_timestamp"] = execution_timestamp
 _prof["param_hash"] = param_hash_value
 _prof["total_s"] = round(time.perf_counter() - _prof_t0, 2)
 save_metadata(csv_path_profiling, _prof)
-replicate_joined_metadata_rows(
-    [
-        csv_path,
-        csv_path_specific,
-        csv_path_rate_histogram,
-        csv_path_chi2_four_plane,
-        csv_path_efficiency,
-        csv_path_robust_efficiency,
-        csv_path_trigger_type,
-        csv_path_filter,
-        csv_path_deep_fiter,
-        csv_path_status,
-        csv_path_profiling,
-    ],
-    primary_filename_base=filename_base,
-    joined_input_records=joined_input_records,
-    log_fn=print,
-)

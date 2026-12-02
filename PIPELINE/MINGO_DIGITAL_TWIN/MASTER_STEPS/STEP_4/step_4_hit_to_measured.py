@@ -26,6 +26,7 @@ ROOT_DIR = digital_twin_root()
 sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
 
+from STEP_SHARED.sim_utils_io import new_chunk_directory, sim_run_has_data, write_frame_atomic, write_text_atomic
 from STEP_SHARED.sim_utils import (
     ensure_dir,
     find_latest_data_path,
@@ -1147,7 +1148,7 @@ def main() -> None:
     print(f"Processing: {input_path}")
     sim_run = build_sim_run_name(step_chain + [step_4_id])
     sim_run_dir = output_dir / sim_run
-    if not args.force and sim_run_dir.exists():
+    if not args.force and sim_run_has_data(sim_run_dir):
         print(f"SIM_RUN {sim_run} already exists; skipping (use --force to regenerate).")
         return
     print("Inducing strip signals...")
@@ -1241,8 +1242,7 @@ def main() -> None:
     debug_rng = np.random.default_rng()
 
     if chunk_rows:
-        chunks_dir = sim_run_dir / (out_stem if out_stem.endswith("_chunks") else f"{out_stem}_chunks")
-        ensure_dir(chunks_dir)
+        chunks_dir = new_chunk_directory(sim_run_dir, out_stem)
         chunk_paths = []
         buffer_full = []
         buffer_plot = []
@@ -1253,12 +1253,7 @@ def main() -> None:
         def flush_chunk(out_df: pd.DataFrame, plot_df: pd.DataFrame) -> None:
             nonlocal full_chunks, last_plot_df
             chunk_path = chunks_dir / f"part_{full_chunks:04d}.{output_format}"
-            if output_format == "csv":
-                out_df.to_csv(chunk_path, index=False)
-            elif output_format == "pkl":
-                out_df.to_pickle(chunk_path)
-            else:
-                raise ValueError(f"Unsupported output_format: {output_format}")
+            write_frame_atomic(out_df, chunk_path, output_format)
             chunk_paths.append(str(chunk_path))
             full_chunks += 1
             last_plot_df = plot_df
@@ -1304,7 +1299,7 @@ def main() -> None:
             "metadata": metadata,
         }
         manifest_path = sim_run_dir / f"{out_stem}.chunks.json"
-        manifest_path.write_text(json.dumps(manifest, indent=2))
+        write_text_atomic(manifest_path, json.dumps(manifest, indent=2))
         print("Signal induction complete.")
         print(f"Saved data: {manifest_path}")
 

@@ -14,7 +14,7 @@ stratos_save: false
 create_plots: false
 weighted_by_charge_for_plane_tsum_and_tdif: true
 keep_all_columns_output: false
-joined_analysis_files: 3
+joined_analysis_files: 1
 joined_analysis_time_tolerance_hours: 10
 removed_marker: x
 removed_marker_size: 10

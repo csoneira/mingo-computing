@@ -57,6 +57,22 @@ def write_csv_atomic(df: pd.DataFrame, path: Path, *, index: bool = False) -> No
             tmp_path.unlink()
 
 
+def _sync_directory(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _sync_directory(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def write_text_atomic(path: Path, text: str, *, encoding: str = "utf-8") -> None:
     ensure_dir(path.parent)
     fd, tmp_name = tempfile.mkstemp(
@@ -67,27 +83,91 @@ def write_text_atomic(path: Path, text: str, *, encoding: str = "utf-8") -> None
     os.close(fd)
     tmp_path = Path(tmp_name)
     try:
-        tmp_path.write_text(text, encoding=encoding)
+        with tmp_path.open("w", encoding=encoding) as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp_path, path)
+        _sync_directory(path.parent)
     finally:
         if tmp_path.exists():
             tmp_path.unlink()
 
 
+class IncompleteArtifactError(RuntimeError):
+    """A declared simulation product could not be read in full."""
+
+
+def new_chunk_directory(output_dir: Path, name: str) -> Path:
+    ensure_dir(output_dir)
+    return Path(tempfile.mkdtemp(prefix=f".{name}-", dir=output_dir))
+
+
+def write_frame_atomic(frame: pd.DataFrame, path: Path, output_format: str) -> None:
+    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    os.close(fd)
+    temporary = Path(name)
+    try:
+        if output_format == "csv":
+            frame.to_csv(temporary, index=False)
+        elif output_format == "pkl":
+            frame.to_pickle(temporary)
+        else:
+            raise ValueError(f"Unsupported output_format: {output_format}")
+        with temporary.open("rb") as handle:
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        _sync_directory(path.parent)
+        _sync_directory(path.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _publication_journal(path: Path) -> Path:
+    return path.with_name(f".{path.name}.publication.json")
+
+
+def _require_published(path: Path) -> None:
+    if _publication_journal(path).exists():
+        raise IncompleteArtifactError(f"Unfinished publication for {path}")
+
+
+@contextmanager
+def prepare_frame_publication(path: Path, metadata: Dict):
+    from .publication import FinalPublication, recover_publication
+
+    meta_path = path.with_suffix(path.suffix + ".meta.json")
+    journal = _publication_journal(path)
+    with param_mesh_lock(path):
+        recover_publication(journal)
+        with FinalPublication(journal, [meta_path, path]).prepare() as publication:
+            yield publication.staged_path(path)
+            write_text_atomic(publication.staged_path(meta_path), json.dumps(metadata, indent=2))
+            publication.commit()
+
+
+def sim_run_has_data(path: Path) -> bool:
+    return any(path.glob("*.chunks.json")) or any(
+        item.is_file() and item.suffix in {".csv", ".pkl"} and not _publication_journal(item).exists()
+        for item in path.glob("*") if not item.name.startswith(".")
+    )
+
+
 def load_with_metadata(path: Path) -> Tuple[pd.DataFrame, Dict]:
-    if path.suffix == ".pkl":
-        df = pd.read_pickle(path)
-        meta = df.attrs.get("metadata", {})
+    if path.name.endswith(".chunks.json"):
+        frames, metadata, _ = iter_input_frames(path, None)
+        chunks = list(frames)
+        return (pd.concat(chunks, ignore_index=True) if chunks else pd.DataFrame()), metadata
+    if path.suffix not in {".pkl", ".csv"}:
+        raise ValueError(f"Unsupported input format: {path.suffix}")
+    with param_mesh_lock(path):
+        _require_published(path)
+        df = pd.read_pickle(path) if path.suffix == ".pkl" else pd.read_csv(path)
+        meta = df.attrs.get("metadata", {}) if path.suffix == ".pkl" else {}
         meta_path = path.with_suffix(path.suffix + ".meta.json")
-        if meta_path.exists():
+        if not meta and meta_path.exists():
             meta = json.loads(meta_path.read_text())
         return df, meta
-    if path.suffix == ".csv":
-        df = pd.read_csv(path)
-        meta_path = path.with_suffix(path.suffix + ".meta.json")
-        meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
-        return df, meta
-    raise ValueError(f"Unsupported input format: {path.suffix}")
 
 
 def iter_input_frames(path: Path, chunk_rows: Optional[int]) -> Tuple[Iterable[pd.DataFrame], Dict, bool]:
@@ -95,33 +175,65 @@ def iter_input_frames(path: Path, chunk_rows: Optional[int]) -> Tuple[Iterable[p
         manifest_path = path
     else:
         manifest_path = path.with_suffix(".chunks.json")
-    if manifest_path.exists():
+    if path.name.endswith(".chunks.json") or manifest_path.exists():
         manifest = json.loads(manifest_path.read_text())
         meta = manifest.get("metadata", {})
-        chunk_paths = manifest.get("chunks", [])
+        chunk_paths = manifest["chunks"]
+        expected = manifest.get("row_count", meta.get("row_count"))
+        if "version" in manifest and expected is None:
+            raise IncompleteArtifactError(f"Missing row_count in {manifest_path}")
+        if not isinstance(chunk_paths, list) or not all(isinstance(item, str) for item in chunk_paths):
+            raise IncompleteArtifactError(f"Invalid chunk list in {manifest_path}")
+        if len(set(chunk_paths)) != len(chunk_paths):
+            raise IncompleteArtifactError(f"Duplicate chunks in {manifest_path}")
+        if expected is not None and (type(expected) is not int or expected < 0):
+            raise IncompleteArtifactError(f"Invalid row_count in {manifest_path}: {expected!r}")
 
         def _iter() -> Iterable[pd.DataFrame]:
+            total_rows = 0
             for chunk_path in chunk_paths:
                 chunk_file = Path(chunk_path)
                 try:
                     if chunk_file.suffix == ".csv":
-                        yield pd.read_csv(chunk_file)
+                        frame = pd.read_csv(chunk_file)
                     elif chunk_file.suffix == ".pkl":
-                        yield pd.read_pickle(chunk_file)
+                        frame = pd.read_pickle(chunk_file)
                     else:
                         raise ValueError(f"Unsupported chunk format: {chunk_file.suffix}")
-                except (FileNotFoundError, OSError) as exc:
-                    # Transient cleanup/race conditions can remove chunks between
-                    # manifest read and chunk open; skip and continue processing.
-                    print(f"[WARN] Skipping missing/unreadable chunk {chunk_file}: {exc}")
-                    continue
+                    if not isinstance(frame, pd.DataFrame):
+                        raise TypeError("Expected a DataFrame")
+                except Exception as exc:
+                    raise IncompleteArtifactError(
+                        f"Cannot read declared chunk {chunk_file} in {manifest_path}: {exc}"
+                    ) from exc
+                total_rows += len(frame)
+                yield frame
+            if expected is not None and total_rows != expected:
+                raise IncompleteArtifactError(
+                    f"{manifest_path}: expected {expected} rows, read {total_rows}"
+                )
 
         return _iter(), meta, True
 
     if chunk_rows and path.suffix == ".csv":
         meta_path = path.with_suffix(path.suffix + ".meta.json")
-        meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
-        return pd.read_csv(path, chunksize=int(chunk_rows)), meta, True
+        with param_mesh_lock(path):
+            _require_published(path)
+            meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+            # Opening the reader under the lock pins this published data generation.
+            reader = pd.read_csv(path, chunksize=int(chunk_rows))
+
+        def _stream() -> Iterable[pd.DataFrame]:
+            with reader:
+                count = 0
+                for frame in reader:
+                    count += len(frame)
+                    yield frame
+                expected = meta.get("row_count")
+                if expected is not None and count != expected:
+                    raise IncompleteArtifactError(f"{path}: expected {expected} rows, read {count}")
+
+        return _stream(), meta, True
 
     df, meta = load_with_metadata(path)
     return [df], meta, False
@@ -129,13 +241,16 @@ def iter_input_frames(path: Path, chunk_rows: Optional[int]) -> Tuple[Iterable[p
 
 def find_latest_data_path(root_dir: Path) -> Optional[Path]:
     """Return the most recently modified data file under root_dir."""
-    candidates = list(root_dir.rglob("*.pkl"))
-    if candidates:
-        return max(candidates, key=lambda p: p.stat().st_mtime)
-    candidates = list(root_dir.rglob("*.csv"))
-    if candidates:
-        return max(candidates, key=lambda p: p.stat().st_mtime)
-    return None
+    candidates = []
+    for manifest_path in root_dir.rglob("*.chunks.json"):
+        chunks = json.loads(manifest_path.read_text())["chunks"]
+        if chunks:
+            candidates.append(Path(chunks[-1]))
+    candidates.extend(
+        path for pattern in ("*.pkl", "*.csv") for path in root_dir.rglob(pattern)
+        if not path.name.startswith(("part_", ".")) and not _publication_journal(path).exists()
+    )
+    return max(candidates, key=lambda path: path.stat().st_mtime, default=None)
 
 
 def find_sim_run_dir(path: Path) -> Optional[Path]:
@@ -155,8 +270,7 @@ def write_chunked_output(
     metadata: Dict,
 ) -> Tuple[Path, Optional[pd.DataFrame], int]:
     chunks_dir_name = out_stem if out_stem.endswith("_chunks") else f"{out_stem}_chunks"
-    chunks_dir = output_dir / chunks_dir_name
-    ensure_dir(chunks_dir)
+    chunks_dir = new_chunk_directory(output_dir, chunks_dir_name)
 
     chunk_paths: List[str] = []
     buffer: List[pd.DataFrame] = []
@@ -167,12 +281,7 @@ def write_chunked_output(
     def flush_chunk(chunk_df: pd.DataFrame) -> None:
         nonlocal full_chunks, last_chunk
         chunk_path = chunks_dir / f"part_{full_chunks:04d}.{output_format}"
-        if output_format == "csv":
-            chunk_df.to_csv(chunk_path, index=False)
-        elif output_format == "pkl":
-            chunk_df.to_pickle(chunk_path)
-        else:
-            raise ValueError(f"Unsupported output_format: {output_format}")
+        write_frame_atomic(chunk_df, chunk_path, output_format)
         chunk_paths.append(str(chunk_path))
         full_chunks += 1
         last_chunk = chunk_df
@@ -209,20 +318,15 @@ def write_chunked_output(
         "metadata": metadata,
     }
     manifest_path = output_dir / f"{out_stem}.chunks.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2))
+    write_text_atomic(manifest_path, json.dumps(manifest, indent=2))
     return manifest_path, last_chunk, row_count
 
 
 def save_with_metadata(df: pd.DataFrame, path: Path, metadata: Dict, output_format: str) -> None:
-    meta_path = path.with_suffix(path.suffix + ".meta.json")
-    meta_path.write_text(json.dumps(metadata, indent=2))
     if output_format == "pkl":
         df.attrs["metadata"] = metadata
-        df.to_pickle(path)
-    elif output_format == "csv":
-        df.to_csv(path, index=False)
-    else:
-        raise ValueError(f"Unsupported output_format: {output_format}")
+    with prepare_frame_publication(path, metadata) as staged_path:
+        write_frame_atomic(df, staged_path, output_format)
 
 
 def reset_dir(path: Path) -> None:

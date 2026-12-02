@@ -915,6 +915,7 @@ RATE_HISTOGRAM_REQUIRED_COLUMNS = frozenset(
         "count_rate_denominator_seconds",
         "events_per_second_total_seconds",
         "events_per_second_global_rate",
+        "acquisition_exposure_basis",
     }
 )
 EVENTS_PER_SECOND_RATE_HZ_RE = re.compile(r"^events_per_second_(\d+)_rate_hz$")
@@ -3052,39 +3053,82 @@ def save_metadata(
     return metadata_path
 
 
+ACQUISITION_EXPOSURE_COLUMNS = (
+    "acquisition_start_utc",
+    "acquisition_end_utc",
+    "acquisition_exposure_basis",
+)
+
+
+def stamp_acquisition_exposure(frame: pd.DataFrame, *, basis: str) -> pd.DataFrame:
+    """Preserve available DAQ bounds before event selection, including legacy inputs."""
+    start_col, end_col, basis_col = ACQUISITION_EXPOSURE_COLUMNS
+    seen = [column in frame for column in (start_col, end_col)]
+    if not any(seen):
+        times = pd.to_datetime(frame["datetime"], errors="coerce", utc=True)
+        return frame.assign(**{start_col: times.min(), end_col: times.max(), basis_col: basis})
+    if not all(seen):
+        raise ValueError("Acquisition exposure has only one interval endpoint.")
+    return frame
+
+
+def acquisition_exposure_intervals(frame: pd.DataFrame) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """Return disjoint inclusive recorded-second intervals without bridging acquisition gaps."""
+    start_col, end_col, _ = ACQUISITION_EXPOSURE_COLUMNS
+    if not all(column in frame for column in (start_col, end_col)):
+        return []
+    pairs = frame[[start_col, end_col]].drop_duplicates()
+    starts = pd.to_datetime(pairs[start_col], errors="coerce", utc=True).dt.floor("s")
+    ends = pd.to_datetime(pairs[end_col], errors="coerce", utc=True).dt.floor("s")
+    if starts.isna().any() or ends.isna().any() or (ends < starts).any():
+        raise ValueError("Invalid acquisition exposure interval.")
+    intervals = []
+    for start, end in sorted(zip(starts, ends)):
+        if intervals and (start - intervals[-1][1]).total_seconds() <= 1:
+            intervals[-1] = (intervals[-1][0], max(end, intervals[-1][1]))
+        else:
+            intervals.append((start, end))
+    return intervals
+
+
 def build_events_per_second_metadata(
     df: pd.DataFrame,
     time_columns: Tuple[str, ...] = ("datetime", "Time"),
+    *,
+    exposure_intervals: list[tuple[pd.Timestamp, pd.Timestamp]] | None = None,
 ) -> Dict[str, object]:
     metadata = {column: 0 for column in EVENTS_PER_SECOND_COLUMNS}
-    if df is None or df.empty:
+    if df is None:
         return metadata
 
     time_col = next((col for col in time_columns if col in df.columns), None)
     if time_col is not None:
-        times = pd.to_datetime(df[time_col], errors="coerce")
+        times = pd.to_datetime(df[time_col], errors="coerce", utc=True)
     elif isinstance(df.index, pd.DatetimeIndex):
-        times = pd.Series(df.index)
+        times = pd.Series(pd.to_datetime(df.index, utc=True))
     else:
-        return metadata
+        times = pd.Series([], dtype="datetime64[ns, UTC]")
+    times = times.dropna().dt.floor("s")
 
-    times = pd.Series(times).dropna()
-    if times.empty:
+    intervals = exposure_intervals
+    if intervals is None:
+        intervals = acquisition_exposure_intervals(df)
+        if not intervals and not times.empty:
+            intervals = [(times.min(), times.max())]
+    if not intervals:
         return metadata
+    if not times.empty:
+        covered = np.zeros(len(times), dtype=bool)
+        for start, end in intervals:
+            covered |= times.between(start, end).to_numpy()
+        if not covered.all():
+            raise ValueError("Event timestamp outside its acquisition exposure.")
 
-    times = times.dt.floor("s")
-    start_time = times.min()
-    end_time = times.max()
-    if pd.isna(start_time) or pd.isna(end_time):
-        return metadata
-
-    # Do not materialize one timestamp per second: a malformed or widely
-    # separated pair of events could otherwise allocate an enormous range.
     events_per_observed_second = times.value_counts()
-    total_seconds = int((end_time - start_time).total_seconds()) + 1
+    total_seconds = sum(int((end - start).total_seconds()) + 1 for start, end in intervals)
     total_events = int(events_per_observed_second.sum())
     metadata["events_per_second_total_seconds"] = total_seconds
-    metadata["events_per_second_global_rate"] = round(total_events / total_seconds, 6) if total_seconds > 0 else 0
+    metadata["events_per_second_global_rate"] = round(total_events / total_seconds, 6)
 
     # Every unobserved second in the inclusive span is a zero-event second.
     metadata["events_per_second_0_count"] = max(

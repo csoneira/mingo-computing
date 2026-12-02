@@ -27,6 +27,7 @@ sys.path.append(str(ROOT_DIR))
 sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
 
 from STEP_SHARED.sim_config_schema import validate_plane_positions
+from STEP_SHARED.sim_utils_io import iter_input_frames, new_chunk_directory, sim_run_has_data, write_frame_atomic, write_text_atomic
 from STEP_SHARED.sim_utils import (
     GEOMETRY_SCHEMA_VERSION,
     RectBounds,
@@ -557,7 +558,7 @@ def main() -> None:
                     continue
                 sim_run_candidate = build_sim_run_name([step_1_id, step_2_id_candidate])
                 print(f"[DEBUG] mesh(random) check: sim_run_candidate={sim_run_candidate} exists={(output_dir / sim_run_candidate).exists()} (output_dir={output_dir})")
-                if not (output_dir / sim_run_candidate).exists():
+                if not sim_run_has_data(output_dir / sim_run_candidate):
                     param_row = row
                     step_2_id = step_2_id_candidate
                     break
@@ -636,7 +637,7 @@ def main() -> None:
                         continue
                     sim_run_candidate = build_sim_run_name([step_1_candidate, step_2_candidate])
                     print(f"[DEBUG] mesh(fixed) check: sim_run_candidate={sim_run_candidate} exists={(output_dir / sim_run_candidate).exists()} (output_dir={output_dir})")
-                    if not (output_dir / sim_run_candidate).exists():
+                    if not sim_run_has_data(output_dir / sim_run_candidate):
                         param_row = row
                         param_row_id = int(row_idx)
                         step_1_id = step_1_candidate
@@ -672,7 +673,7 @@ def main() -> None:
 
     sim_run = build_sim_run_name([step_1_id, step_2_id])
     sim_run_dir = output_dir / sim_run
-    if not args.force and sim_run_dir.exists():
+    if not args.force and sim_run_has_data(sim_run_dir):
         print(f"SIM_RUN {sim_run} already exists; skipping (use --force to regenerate).")
         return
     sim_run, sim_run_dir, config_hash, upstream_hash, _ = register_sim_run(
@@ -709,8 +710,7 @@ def main() -> None:
             raise ValueError("Chunked input requires output_format=csv or pkl.")
 
         out_stem = f"{out_stem_base}_chunks"
-        chunks_dir = sim_run_dir / out_stem
-        ensure_dir(chunks_dir)
+        chunks_dir = new_chunk_directory(sim_run_dir, out_stem)
         chunk_paths = []
         buffer = []
         buffered_rows = 0
@@ -721,10 +721,7 @@ def main() -> None:
         def flush_chunk(chunk_df: pd.DataFrame) -> None:
             nonlocal full_chunks, last_full_chunk
             chunk_path = chunks_dir / f"part_{full_chunks:04d}.{output_format}"
-            if output_format == "csv":
-                chunk_df.to_csv(chunk_path, index=False)
-            else:
-                chunk_df.to_pickle(chunk_path)
+            write_frame_atomic(chunk_df, chunk_path, output_format)
             chunk_paths.append(str(chunk_path))
             full_chunks += 1
             last_full_chunk = chunk_df
@@ -739,29 +736,9 @@ def main() -> None:
                 buffer = [remainder] if not remainder.empty else []
                 buffered_rows = len(remainder)
 
-        if stream_csv:
-            chunk_iter = (pd.read_csv(input_path, chunksize=int(chunk_rows)), None)
-        else:
-            chunk_iter = (manifest.get("chunks", []), "pkl")
-
-        processed_chunks = 0
-        skipped_chunks = 0
-        for item in chunk_iter[0]:
-            processed_chunks += 1
-            if chunk_iter[1] == "pkl":
-                print(f"Processing chunk {processed_chunks}/{len(manifest.get('chunks', []))}")
-            else:
-                print(f"Processing chunk {processed_chunks}")
-            if chunk_iter[1] == "pkl":
-                chunk_path = Path(item)
-                try:
-                    chunk_df = pd.read_pickle(chunk_path)
-                except (FileNotFoundError, OSError) as exc:
-                    skipped_chunks += 1
-                    print(f"[WARN] Skipping missing/unreadable chunk {chunk_path}: {exc}")
-                    continue
-            else:
-                chunk_df = item
+        source = input_path if stream_csv else chunk_manifest
+        input_frames, _, _ = iter_input_frames(source, chunk_rows)
+        for processed_chunks, chunk_df in enumerate(input_frames, start=1):
             geom_chunk = calculate_intersections(chunk_df, z_positions, active_area_bounds, c_mm_per_ns)
             if "tt_crossing" in geom_chunk.columns:
                 geom_chunk = geom_chunk[geom_chunk["tt_crossing"].notna()].reset_index(drop=True)
@@ -773,8 +750,6 @@ def main() -> None:
                 maybe_flush_buffer()
             if processed_chunks % 10 == 0:
                 print(f"Chunks processed: {processed_chunks}, rows kept so far: {total_rows:,}")
-        if skipped_chunks:
-            print(f"[WARN] STEP_2 skipped {skipped_chunks} missing/unreadable chunks.")
 
         if buffered_rows > 0:
             flush_chunk(pd.concat(buffer, ignore_index=True))
@@ -789,7 +764,7 @@ def main() -> None:
             "metadata": metadata,
         }
         manifest_path = sim_run_dir / f"{out_stem}.chunks.json"
-        manifest_path.write_text(json.dumps(manifest_out, indent=2))
+        write_text_atomic(manifest_path, json.dumps(manifest_out, indent=2))
 
         if not args.no_plots:
             if plot_sample_rows and last_full_chunk is not None:

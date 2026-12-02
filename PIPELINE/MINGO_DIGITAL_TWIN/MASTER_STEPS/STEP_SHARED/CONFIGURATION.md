@@ -40,3 +40,15 @@ Step 10 manifests, Step Final derives a legacy identifier from the available
 metadata. Use the acquisition filename or file ID to associate measured
 metadata with an individual file. The acquisition header retains its original
 layout, so physical event line numbering stays consistent.
+
+## Intermediate artifact completeness
+
+Chunk manifests are the publication boundary. Writers place each attempt's
+chunks in a separate directory and atomically publish the manifest after the
+input is exhausted and its declared row count is verified. Consumers should
+follow the manifest paths. Single-file data and metadata use a recoverable
+journal. Readers reject a single-file artifact while its journal is present.
+
+Step Final requires the 64 DAQ channel columns on every input chunk. A zero
+measurement is valid. Missing channels and incomplete manifests invalidate the
+input, including chunks beyond the selected sample window.

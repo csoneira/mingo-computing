@@ -99,6 +99,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     add_trigger_type_total_offender_threshold_metadata,
     apply_step1_task_parameter_overrides,
     build_events_per_second_metadata,
+    acquisition_exposure_intervals,
+    stamp_acquisition_exposure,
     build_step1_cli_parser,
     build_step1_filtered_print,
     canonicalize_step1_columns,
@@ -114,7 +116,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     load_step1_task_plot_catalog,
     normalize_tt_label,
     prune_redundant_count_metadata,
-    replicate_joined_metadata_rows,
     resolve_step1_effective_task_config,
     save_metadata,
     select_joined_analysis_file_names,
@@ -1287,6 +1288,8 @@ task5_gate_config_path = Path(config_file_path).with_name(
 file_selection_mode = str(config.get("file_selection_mode", "new")).strip().lower()
 process_only_qa_retry_files = bool(config.get("process_only_qa_retry_files", False))
 joined_analysis_files = coerce_positive_int_config(config.get("joined_analysis_files"), default=1)
+if joined_analysis_files != 1:
+    raise ValueError("Per-acquisition scientific metadata requires joined_analysis_files: 1.")
 joined_analysis_time_tolerance_hours = coerce_nonnegative_float_config(
     config.get("joined_analysis_time_tolerance_hours"),
     default=5.0,
@@ -1983,6 +1986,7 @@ joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     joined_frame = _ensure_task5_internal_event_aliases(joined_frame)
@@ -2009,6 +2013,11 @@ for joined_record in joined_input_records:
 if not joined_frames:
     sys.exit("No Task 5 input dataframes were loaded.")
 working_df = pd.concat(joined_frames, ignore_index=True, sort=False)
+recorded_exposure = acquisition_exposure_intervals(working_df)
+if "acquisition_exposure_basis" in working_df.columns:
+    global_variables["acquisition_exposure_basis"] = "|".join(
+        sorted(working_df["acquisition_exposure_basis"].dropna().astype(str).unique())
+    )
 joined_analysis_active = len(joined_input_records) > 1
 if joined_analysis_active:
     print(
@@ -2703,9 +2712,7 @@ if simulated_z_positions is not None:
     found_matching_conf = True
     print(f"Using simulated z_positions from param_hash={simulated_param_hash}")
 elif is_simulated_file:
-    print("Warning: Simulated file missing param_hash; using default z_positions.")
-    found_matching_conf = False
-    z_positions = np.array([0, 150, 300, 450])  # In mm
+    raise ValueError(f"{basename_no_ext}: no authoritative simulation geometry is available.")
 elif exists_input_file:
     used_input_file = True
     selection_result = select_input_file_configuration(
@@ -2977,10 +2984,7 @@ if simulated_z_positions is not None:
     print(f"Using simulated z_positions from param_hash={simulated_param_hash}")
     z_source = "simulated_param_hash"
 elif is_simulated_file:
-    print("Warning: Simulated file missing param_hash; using default z_positions.")
-    found_matching_conf = False
-    z_positions = np.array([0, 150, 300, 450])  # In mm
-    z_source = "simulated_default_missing_param_hash"
+    raise ValueError(f"{basename_no_ext}: no authoritative simulation geometry is available.")
 elif exists_input_file:
     selection_result = select_input_file_configuration(
         input_file,
@@ -3295,7 +3299,7 @@ print(f"Metadata (execution) CSV updated at: {metadata_execution_csv_path}")
 # Specific metadata ------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
-global_variables.update(build_events_per_second_metadata(working_df))
+global_variables.update(build_events_per_second_metadata(working_df, exposure_intervals=recorded_exposure))
 ensure_global_count_keys(("tt_task4_fit", "tt_task5_post", "transferred_task5_fit_to_post"))
 add_normalized_count_metadata(
     global_variables,
@@ -3452,18 +3456,3 @@ _prof["execution_timestamp"] = execution_timestamp
 _prof["param_hash"] = param_hash_value
 _prof["total_s"] = round(time.perf_counter() - _prof_t0, 2)
 save_metadata(csv_path_profiling, _prof)
-replicate_joined_metadata_rows(
-    [
-        csv_path,
-        csv_path_specific,
-        csv_path_rate_histogram,
-        csv_path_trigger_type,
-        csv_path_filter,
-        csv_path_deep_fiter,
-        csv_path_status,
-        csv_path_profiling,
-    ],
-    primary_filename_base=filename_base,
-    joined_input_records=joined_input_records,
-    log_fn=print,
-)

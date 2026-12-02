@@ -11,7 +11,7 @@ import pytest
 MASTER_STEPS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(MASTER_STEPS))
 
-from STEP_FINAL import publication  # noqa: E402
+from STEP_SHARED import publication  # noqa: E402
 from STEP_FINAL import step_final_daq_to_station_dat as step  # noqa: E402
 
 
@@ -29,6 +29,7 @@ def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch,
 
     chunk = run / "part.pkl"
     pd.DataFrame({
+        **{channel: [0.0] * 3 for channel in step.PAYLOAD_CHANNELS},
         "event_id": [0, 1, 2],
         "T_thick_s": [0.0, 1.0, 2.0],
         "X_gen": [1.0] * 3,

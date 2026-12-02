@@ -391,18 +391,13 @@ def parse_efficiencies(value: object) -> tuple[float, float, float, float] | Non
         return None
 
 
-def sidecar_param_hash(sidecar_df: pd.DataFrame) -> str | None:
-    if "param_hash" not in sidecar_df.columns:
+def unique_artifact_value(frame: pd.DataFrame, column: str, source: str) -> str | None:
+    if column not in frame.columns or frame[column].isna().all():
         return None
-    hashes = sidecar_df["param_hash"].dropna().astype(str).unique()
-    if len(hashes) == 0:
-        return None
-    if len(hashes) > 1:
-        print(
-            "[WARN] Sidecar contains more than one param_hash; using the first unique value.",
-            file=sys.stderr,
-        )
-    return str(hashes[0])
+    values = frame[column].dropna().astype(str).unique()
+    if frame[column].isna().any() or len(values) != 1:
+        raise ValueError(f"{source} has inconsistent {column}.")
+    return str(values[0])
 
 
 def load_simulation_metadata(
@@ -412,7 +407,11 @@ def load_simulation_metadata(
     sidecar_df: pd.DataFrame,
 ) -> SimulationMetadata:
     """Read STEP_FINAL registry CSV and recover the four plane efficiencies for this file."""
-    sidecar_hash = sidecar_param_hash(sidecar_df)
+    file_name = f"{core}.dat"
+    declared_name = unique_artifact_value(sidecar_df, "file_name", "sidecar")
+    if declared_name != file_name:
+        raise ValueError(f"Sidecar file_name {declared_name!r} does not match {file_name}.")
+    sidecar_hash = unique_artifact_value(sidecar_df, "param_hash", "sidecar")
     if not params_csv.exists():
         print(f"[WARN] STEP_FINAL simulation params CSV not found: {params_csv}", file=sys.stderr)
         return SimulationMetadata(
@@ -432,42 +431,18 @@ def load_simulation_metadata(
             efficiencies=None,
         )
 
-    matches = pd.DataFrame()
-    if sidecar_hash and "param_hash" in params.columns:
-        matches = params.loc[params["param_hash"].astype(str) == sidecar_hash].copy()
-
-    file_name = f"{core}.dat"
-    if matches.empty and "file_name" in params.columns:
-        matches = params.loc[params["file_name"].astype(str) == file_name].copy()
-    if matches.empty and "sidecar_file_name" in params.columns:
-        sidecar_file_name = f"sidecar_{core}.parquet"
-        matches = params.loc[params["sidecar_file_name"].astype(str) == sidecar_file_name].copy()
-
-    if matches.empty:
-        print(
-            "[WARN] No matching row found in STEP_FINAL simulation params CSV for "
-            f"file_name={file_name} and param_hash={sidecar_hash}.",
-            file=sys.stderr,
-        )
-        return SimulationMetadata(
-            file_name=file_name,
-            param_hash=sidecar_hash,
-            param_set_id=None,
-            efficiencies=None,
-        )
-
-    if len(matches) > 1:
-        if "file_name" in matches.columns:
-            file_matches = matches.loc[matches["file_name"].astype(str) == file_name]
-            if not file_matches.empty:
-                matches = file_matches
-        if len(matches) > 1:
-            print(
-                "[WARN] Multiple STEP_FINAL simulation params rows match this file; using the first row.",
-                file=sys.stderr,
-            )
+    if "file_name" not in params.columns:
+        raise ValueError(f"{params_csv} has no acquisition file_name column.")
+    matches = params.loc[params["file_name"].astype(str) == file_name]
+    if len(matches) != 1:
+        raise ValueError(f"Expected exactly one parameter record for {file_name}; found {len(matches)}.")
 
     row = matches.iloc[0]
+    for column in ("param_hash", "file_id", "simulation_run_id"):
+        actual = unique_artifact_value(sidecar_df, column, "sidecar")
+        registered = row.get(column)
+        if pd.notna(registered) and actual != str(registered):
+            raise ValueError(f"Sidecar and parameter record disagree on {column} for {file_name}.")
     row_file_name = str(row["file_name"]) if "file_name" in row.index and not pd.isna(row["file_name"]) else file_name
     row_hash = str(row["param_hash"]) if "param_hash" in row.index and not pd.isna(row["param_hash"]) else sidecar_hash
     param_set_id = row["param_set_id"] if "param_set_id" in row.index else None
@@ -513,17 +488,15 @@ def coerce_event_id(df: pd.DataFrame, source_name: str) -> pd.DataFrame:
     if EVENT_ID_COLUMN not in df.columns:
         raise KeyError(f"{source_name} does not contain '{EVENT_ID_COLUMN}'.")
     out = df.copy()
-    out[EVENT_ID_COLUMN] = pd.to_numeric(out[EVENT_ID_COLUMN], errors="coerce")
-    out = out.loc[out[EVENT_ID_COLUMN].notna()].copy()
-    out[EVENT_ID_COLUMN] = out[EVENT_ID_COLUMN].astype(np.int64)
-    duplicate_count = int(out[EVENT_ID_COLUMN].duplicated().sum())
-    if duplicate_count:
-        print(
-            f"[WARN] {source_name}: dropping {duplicate_count} duplicate event_id row(s), "
-            "keeping the last occurrence.",
-            file=sys.stderr,
-        )
-        out = out.drop_duplicates(subset=[EVENT_ID_COLUMN], keep="last")
+    values = pd.to_numeric(out[EVENT_ID_COLUMN], errors="coerce")
+    if (
+        values.isna().any() or (~np.isfinite(values)).any()
+        or (values % 1 != 0).any() or (values < 0).any() or (values >= 2**63).any()
+    ):
+        raise ValueError(f"{source_name} contains invalid or nonintegral event_id values.")
+    out[EVENT_ID_COLUMN] = values.astype(np.int64)
+    if out[EVENT_ID_COLUMN].duplicated().any():
+        raise ValueError(f"{source_name} contains duplicate event_id values.")
     return out
 
 
@@ -2399,6 +2372,12 @@ def main() -> int:
     step_df = pd.read_parquet(input_path, engine="pyarrow")
     sidecar_df = pd.read_parquet(sidecar_path, engine="pyarrow")
 
+    for column in ("file_name", "file_id", "simulation_run_id"):
+        observed = unique_artifact_value(step_df, column, "reconstructed artifact")
+        expected = unique_artifact_value(sidecar_df, column, "sidecar")
+        if observed is not None and observed != expected:
+            raise ValueError(f"Reconstructed artifact and sidecar disagree on {column}.")
+
     metadata = load_simulation_metadata(
         params_csv=args.simulation_params_csv.expanduser().resolve(),
         core=core,
@@ -2430,6 +2409,9 @@ def main() -> int:
 
     step_sel = coerce_event_id(step_df.loc[:, step_keep], "STEP_1_TO_2 file")
     sidecar_sel = coerce_event_id(sidecar_df.loc[:, sidecar_keep], "sidecar file")
+
+    if not step_sel[EVENT_ID_COLUMN].isin(sidecar_sel[EVENT_ID_COLUMN]).all():
+        raise ValueError(f"{input_path.name} contains event IDs absent from {sidecar_path.name}.")
 
     merged = step_sel.merge(
         sidecar_sel,

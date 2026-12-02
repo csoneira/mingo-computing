@@ -334,7 +334,7 @@ def test_step9_valid_trigger_requires_all_planes() -> None:
 
 @pytest.mark.parametrize("interrupted_artifact", ["sidecar", "params", "registry", "dat"])
 def test_step_final_recovers_publication_after_interruption(tmp_path, monkeypatch, interrupted_artifact):
-    from STEP_FINAL import publication
+    from STEP_SHARED import publication
 
     targets = [tmp_path / name for name in ("sidecar", "params", "registry", "dat")]
     journal = tmp_path / "journal.json"
@@ -367,7 +367,7 @@ def test_step_final_recovers_publication_after_interruption(tmp_path, monkeypatc
 
 
 def test_step_final_discards_incomplete_staging(tmp_path):
-    from STEP_FINAL.publication import FinalPublication
+    from STEP_SHARED.publication import FinalPublication
 
     journal = tmp_path / "journal.json"
     params = tmp_path / "params"
