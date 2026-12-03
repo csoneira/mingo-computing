@@ -105,6 +105,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
     resolve_simulated_z_positions,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (reference_plane_charge, slopes_from_angles)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -284,46 +285,14 @@ def save_plot_figure(
 def _resolve_task4_total_event_charge_series(
     df: pd.DataFrame,
 ) -> tuple[pd.Series | None, str | None]:
-    for charge_column in ("event_charge", "tim_event_charge"):
-        if charge_column not in df.columns:
-            continue
-        candidate = pd.to_numeric(df[charge_column], errors="coerce")
-        if candidate.notna().sum() > 0 and (candidate > 0).any():
-            return candidate.astype(float), charge_column
-
-    plane_sum_columns = [
-        column_name
-        for column_name in ("p1_qsum", "p2_qsum", "p3_qsum", "p4_qsum")
-        if column_name in df.columns
-    ]
-    if plane_sum_columns:
-        candidate = (
-            df.loc[:, plane_sum_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
-        )
-        if candidate.notna().sum() > 0 and (candidate > 0).any():
-            return candidate, "+".join(plane_sum_columns)
-
-    strip_columns = [
-        column_name
-        for column_name in df.columns
-        if re.fullmatch(r"p[1-4]_s[1-4]_qsum", str(column_name))
-    ]
-    if strip_columns:
-        candidate = (
-            df.loc[:, strip_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
-        )
-        if candidate.notna().sum() > 0 and (candidate > 0).any():
-            return candidate, "+".join(strip_columns)
-
-    return None, None
+    return resolve_complete_event_charge(
+        df,
+        total_columns=("event_charge", "tim_event_charge"),
+        component_groups=(
+            tuple(f"p{p}_qsum" for p in range(1, 5)),
+            tuple(f"p{p}_s{s}_qsum" for p in range(1, 5) for s in range(1, 5)),
+        ),
+    )
 
 
 def _coerce_config_bool(value: object, default: bool = False) -> bool:
@@ -8541,6 +8510,7 @@ if _task4_charge_source is not None:
 if _task4_charge_series is not None:
     working_df["event_charge"] = _task4_charge_series.astype(float)
 else:
+    working_df["event_charge"] = np.nan
     print("[WARN] TASK_4 could not persist a usable event_charge column.")
 
 # Ensure no figure handles remain open before persistence/final move.

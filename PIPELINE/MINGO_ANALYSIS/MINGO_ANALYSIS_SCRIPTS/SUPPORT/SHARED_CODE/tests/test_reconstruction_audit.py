@@ -18,7 +18,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
     acquisition_event_uniform, active_timing_strips, aggregate_strip_times,
     gaussian_timing_fit, reference_plane_charge, slopes_from_angles,
     timing_graph_offsets, timing_truth_residuals, summarize_equivalent_crt_ps,
-    validate_tsum_offset_matrix,
+    validate_tsum_offset_matrix, resolve_complete_event_charge,
 )
 
 
@@ -243,3 +243,37 @@ def test_task2_tsum_calibration_rejects_disconnected_graph():
     matrix = calculate(pd.DataFrame(connected, columns=pairs.columns))
     np.testing.assert_allclose(matrix, np.array(list(offsets.values())).reshape(4, 4), atol=1e-12)
     assert metadata["tsum_calibration_connected_components"] == 1
+
+
+def test_charge_recovery_does_not_invent_zero_for_missing_components():
+    frame = pd.DataFrame({
+        "p1_qsum": [10., 10., 0., 10.],
+        "p2_qsum": [20., np.nan, 0., np.inf],
+        "p3_qsum": [0., 0., 0., 0.],
+        "p4_qsum": [0., 0., 0., 0.],
+    }, index=[9, 2, 8, 3])
+    groups = (tuple(f"p{p}_qsum" for p in range(1, 5)),)
+    result, source = resolve_complete_event_charge(frame, total_columns=(), component_groups=groups)
+    assert result.index.equals(frame.index)
+    np.testing.assert_allclose(result, [30., np.nan, 0., np.nan], equal_nan=True)
+    assert source == "+".join(groups[0])
+    assert resolve_complete_event_charge(
+        frame.drop(columns="p4_qsum"), total_columns=(), component_groups=groups
+    ) == (None, None)
+
+
+def test_charge_recovery_prefers_more_complete_local_source_and_sanitizes_infinity():
+    frame = pd.DataFrame({"event_charge": [99., np.inf, np.nan], "other": [1., 2., 3.]})
+    result, source = resolve_complete_event_charge(
+        frame, total_columns=("event_charge", "other"), component_groups=()
+    )
+    assert source == "other" and result.tolist() == [1., 2., 3.]
+    result, source = resolve_complete_event_charge(
+        frame, total_columns=("event_charge",), component_groups=()
+    )
+    np.testing.assert_allclose(result, [99., np.nan, np.nan], equal_nan=True)
+    frame["event_charge"] = 0.
+    result, source = resolve_complete_event_charge(
+        frame, total_columns=("event_charge",), component_groups=()
+    )
+    assert source == "event_charge" and result.tolist() == [0., 0., 0.]

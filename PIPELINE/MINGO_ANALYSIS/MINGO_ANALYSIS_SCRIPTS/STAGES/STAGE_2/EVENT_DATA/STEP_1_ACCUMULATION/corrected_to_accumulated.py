@@ -35,6 +35,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_a
     acquisition_coverage_days,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import set_station
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import align_event_values
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_selection import select_latest_candidate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.event_output_schema import (
@@ -160,46 +161,16 @@ def _charge_series_is_usable(series: pd.Series) -> bool:
 def _derive_charge_event_from_dataframe(
     dataframe: pd.DataFrame,
 ) -> tuple[pd.Series | None, str | None]:
-    for column_name in ("charge_event", "tim_charge_event"):
-        if column_name not in dataframe.columns:
-            continue
-        series = pd.to_numeric(dataframe[column_name], errors="coerce")
-        if _charge_series_is_usable(series):
-            return series.astype(float), column_name
-
-    plane_sum_columns = [
-        column_name
-        for column_name in dataframe.columns
-        if STEP2_PLANE_Q_SUM_COLUMN_RE.fullmatch(str(column_name))
-    ]
-    if plane_sum_columns:
-        plane_sum_series = (
-            dataframe.loc[:, plane_sum_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
-        )
-        if _charge_series_is_usable(plane_sum_series):
-            return plane_sum_series, "+".join(plane_sum_columns)
-
-    strip_q_columns = [
-        column_name
-        for column_name in dataframe.columns
-        if STEP2_STRIP_Q_COLUMN_RE.fullmatch(str(column_name))
-    ]
-    if strip_q_columns:
-        strip_q_series = (
-            dataframe.loc[:, strip_q_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
-        )
-        if _charge_series_is_usable(strip_q_series):
-            return strip_q_series, "+".join(strip_q_columns)
-
-    return None, None
+    return resolve_complete_event_charge(
+        dataframe,
+        total_columns=("charge_event", "tim_charge_event"),
+        component_groups=(
+            tuple(f"P{p}_Q_sum_final" for p in range(1, 5)),
+            tuple(f"Q_P{p}s{s}" for p in range(1, 5) for s in range(1, 5)),
+            tuple(f"p{p}_qsum" for p in range(1, 5)),
+            tuple(f"p{p}_s{s}_qsum" for p in range(1, 5) for s in range(1, 5)),
+        ),
+    )
 
 
 def _load_charge_event_from_task4_listed(
@@ -223,38 +194,36 @@ def _load_charge_event_from_task4_listed(
         candidate_path = task4_input_root / subdir_name / f"listed_{basename_no_ext}.parquet"
         if not candidate_path.exists():
             continue
-        try:
-            task4_df = pd.read_parquet(
-                candidate_path,
-                columns=["event_id", *TASK4_CHARGE_SUM_COLUMNS],
-            )
-        except Exception as exc:
-            print(f"Warning: could not load Task 4 charge fallback {candidate_path}: {exc}")
+        # Current listed artifacts use canonical plane names; old ones use
+        # P*_Q_sum_final. Try complete schemas, never partial totals.
+        task4_df = None
+        for charge_columns in (
+            tuple(f"p{p}_qsum" for p in range(1, 5)), TASK4_CHARGE_SUM_COLUMNS
+        ):
+            try:
+                task4_df = pd.read_parquet(candidate_path, columns=["event_id", *charge_columns])
+                break
+            except Exception as exc:
+                print(f"Warning: could not load Task 4 charge fallback {candidate_path}: {exc}")
+        if task4_df is None:
             continue
         if "event_id" not in task4_df.columns:
             continue
 
-        present_charge_columns = [
-            column_name
-            for column_name in TASK4_CHARGE_SUM_COLUMNS
-            if column_name in task4_df.columns
-        ]
-        if not present_charge_columns:
-            continue
-
-        charge_lookup = task4_df.loc[:, ["event_id", *present_charge_columns]].copy()
-        charge_lookup["charge_event"] = (
-            charge_lookup.loc[:, present_charge_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
+        candidate, _ = resolve_complete_event_charge(
+            task4_df, total_columns=(), component_groups=(
+                tuple(f"p{p}_qsum" for p in range(1, 5)), TASK4_CHARGE_SUM_COLUMNS,
+            )
         )
-        charge_lookup = charge_lookup.loc[:, ["event_id", "charge_event"]]
+        if candidate is None:
+            continue
+        charge_lookup = pd.DataFrame({
+            "event_id": task4_df["event_id"], "charge_event": candidate,
+        })
         aligned = align_event_values(
             event_ids, charge_lookup, "charge_event", source=candidate_path
         )
-        if _charge_series_is_usable(aligned):
+        if np.isfinite(aligned.to_numpy(dtype=float)).any():
             return aligned.astype(float), str(candidate_path)
 
     return None, None
@@ -852,6 +821,7 @@ if charge_event_series is not None:
     df["charge_event"] = charge_event_series
     print(f"Recovered charge_event for STEP_2 input using: {charge_event_source}")
 else:
+    df["charge_event"] = np.nan
     print("[WARN] charge_event could not be reconstructed before STEP_2 accumulation.")
 
 

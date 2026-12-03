@@ -90,6 +90,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
     load_qa_reprocessing_context_for_file,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import resolve_simulated_z_positions
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -189,46 +190,14 @@ except Exception:  # pragma: no cover - pyarrow is already required for parquet 
 def _derive_event_charge_from_dataframe(
     dataframe: pd.DataFrame,
 ) -> tuple[pd.Series | None, str | None]:
-    for column_name in ("event_charge", "tim_event_charge"):
-        if column_name not in dataframe.columns:
-            continue
-        series = pd.to_numeric(dataframe[column_name], errors="coerce")
-        if _charge_series_is_usable(series):
-            return series.astype(float), column_name
-
-    plane_sum_columns = [
-        column_name
-        for column_name in dataframe.columns
-        if TASK5_PLANE_Q_SUM_COLUMN_RE.fullmatch(str(column_name))
-    ]
-    if plane_sum_columns:
-        plane_sum_series = (
-            dataframe.loc[:, plane_sum_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
-        )
-        if _charge_series_is_usable(plane_sum_series):
-            return plane_sum_series, "+".join(plane_sum_columns)
-
-    strip_q_columns = [
-        column_name
-        for column_name in dataframe.columns
-        if TASK5_STRIP_Q_COLUMN_RE.fullmatch(str(column_name))
-    ]
-    if strip_q_columns:
-        strip_q_series = (
-            dataframe.loc[:, strip_q_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
-        )
-        if _charge_series_is_usable(strip_q_series):
-            return strip_q_series, "+".join(strip_q_columns)
-
-    return None, None
+    return resolve_complete_event_charge(
+        dataframe,
+        total_columns=("event_charge", "tim_event_charge"),
+        component_groups=(
+            tuple(f"p{p}_qsum" for p in range(1, 5)),
+            tuple(f"p{p}_s{s}_qsum" for p in range(1, 5) for s in range(1, 5)),
+        ),
+    )
 
 
 def _ensure_task5_internal_event_aliases(dataframe: pd.DataFrame) -> pd.DataFrame:
@@ -358,27 +327,18 @@ def _load_event_charge_from_task4_listed(
         if "event_id" not in task4_df.columns:
             continue
 
-        present_charge_columns = [
-            column_name
-            for column_name in TASK4_CHARGE_SUM_COLUMNS
-            if column_name in task4_df.columns
-        ]
-        if not present_charge_columns:
-            continue
-
-        charge_lookup = task4_df.loc[:, ["event_id", *present_charge_columns]].copy()
-        charge_lookup["event_charge"] = (
-            charge_lookup.loc[:, present_charge_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
+        candidate, _ = resolve_complete_event_charge(
+            task4_df, total_columns=(), component_groups=(TASK4_CHARGE_SUM_COLUMNS,)
         )
-        charge_lookup = charge_lookup.loc[:, ["event_id", "event_charge"]]
+        if candidate is None:
+            continue
+        charge_lookup = pd.DataFrame({
+            "event_id": task4_df["event_id"], "event_charge": candidate,
+        })
         aligned = align_event_values(
             event_ids, charge_lookup, "event_charge", source=candidate_path
         )
-        if _charge_series_is_usable(aligned):
+        if np.isfinite(aligned.to_numpy(dtype=float)).any():
             return aligned.astype(float), str(candidate_path)
 
     return None, None
@@ -2008,6 +1968,7 @@ for joined_record in joined_input_records:
         joined_frame["event_charge"] = event_charge_series
         print(f"Recovered event_charge for TASK_5 using: {event_charge_source}")
     else:
+        joined_frame["event_charge"] = np.nan
         print(f"[WARN] event_charge could not be reconstructed in TASK_5 for {joined_record['file_name']}.")
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]

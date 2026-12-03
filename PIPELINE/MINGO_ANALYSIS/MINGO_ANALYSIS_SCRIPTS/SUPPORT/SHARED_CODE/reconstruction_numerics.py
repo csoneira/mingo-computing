@@ -114,6 +114,38 @@ def acquisition_event_uniform(file_name, event_ids):
     return ((key ^ (key >> 31)) >> 11).astype(float) / 2**53
 
 
+def resolve_complete_event_charge(frame, *, total_columns, component_groups):
+    """Select the most complete local total-charge representation.
+
+    All required components must exist and be finite per row; zero is a
+    measurement, not a substitute for missing charge. Prefer a single source
+    with maximal finite coverage, then one with positive measurements over
+    an equally complete all-zero legacy placeholder, then declared order.
+    Never combine incompatible charge definitions row by row.
+    """
+    best, source, best_score = None, None, (0, False)
+
+    def consider(candidate, label):
+        nonlocal best, source, best_score
+        values = pd.to_numeric(candidate, errors="coerce").astype(float)
+        values = values.where(np.isfinite(values))
+        score = (int(values.notna().sum()), bool((values > 0).any()))
+        if score > best_score:
+            best, source, best_score = values, label, score
+
+    for column in total_columns:
+        if column in frame.columns:
+            consider(frame[column], column)
+    for columns in component_groups:
+        columns = list(columns)
+        if not columns or not all(column in frame.columns for column in columns):
+            continue
+        values = frame.loc[:, columns].apply(pd.to_numeric, errors="coerce").astype(float)
+        values = values.where(np.isfinite(values))
+        consider(values.sum(axis=1, min_count=len(columns)), "+".join(columns))
+    return best, source
+
+
 def reference_plane_charge(frame, excluded_plane):
     columns = [f"p{i}_qsum" for i in range(1, 5) if i != excluded_plane]
     if not all(c in frame for c in columns):
