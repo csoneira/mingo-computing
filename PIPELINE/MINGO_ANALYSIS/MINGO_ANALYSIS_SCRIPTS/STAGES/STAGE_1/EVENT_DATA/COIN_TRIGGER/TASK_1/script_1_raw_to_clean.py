@@ -104,6 +104,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_move_file,
     atomic_write_parquet,
     reconstruction_input_metadata,
+    require_event_ids,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_topology_task1_channel,
@@ -4039,6 +4040,7 @@ for joined_record in joined_input_records:
     )
     if joined_is_task0_raw_parquet:
         joined_frame = pd.read_parquet(joined_path)
+        require_event_ids(joined_frame, source=joined_path)
         joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
         source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
         joined_frame = canonicalize_step1_columns(joined_frame)

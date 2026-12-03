@@ -10,6 +10,10 @@ import pandas as pd
 import pytest
 from scipy.special import ndtri
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
+    align_event_values, require_event_ids,
+)
+
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
     acquisition_event_uniform, active_timing_strips, aggregate_strip_times,
     gaussian_timing_fit, reference_plane_charge, slopes_from_angles,
@@ -132,3 +136,49 @@ def test_r53_weighted_timing_graph_downweights_imprecise_edge():
     offsets, components = timing_graph_offsets(["A","B","C"], edges, errors)
     assert components == 1
     assert np.max(np.abs(offsets)) < .001
+
+
+@pytest.mark.parametrize("frame", [
+    pd.DataFrame({"q": [1.0]}),
+    pd.DataFrame({"event_id": [1, 1]}),
+    pd.DataFrame({"event_id": [1.0, 2.0]}),
+    pd.DataFrame({"event_id": [True, False]}),
+    pd.DataFrame({"event_id": [1, -2]}),
+    pd.DataFrame({"event_id": pd.Series([1, None], dtype="Int64")}),
+    pd.DataFrame({"event_id": pd.Series([2**63], dtype="uint64")}),
+])
+def test_event_identity_rejects_missing_or_invalid_ids(frame):
+    with pytest.raises(ValueError, match="event_id"):
+        require_event_ids(frame, source="test acquisition")
+
+
+def test_event_identity_and_charge_alignment_preserve_sparse_ids_and_index():
+    target = pd.Series([9, 2, 4], index=[70, 20, 50], dtype="int64")
+    lookup = pd.DataFrame({"event_id": [2, 9], "event_charge": [12.0, 99.0]})
+    aligned = align_event_values(target, lookup, "event_charge", source="listed")
+    assert aligned.index.equals(target.index)
+    np.testing.assert_allclose(aligned, [99.0, 12.0, np.nan], equal_nan=True)
+    with pytest.raises(ValueError, match="duplicate event_id"):
+        align_event_values(target, pd.concat([lookup, lookup]), "event_charge", source="listed")
+    with pytest.raises(ValueError, match="duplicate event_id"):
+        align_event_values(pd.Series([9, 9]), lookup, "event_charge", source="listed")
+    empty = pd.DataFrame({"event_id": pd.Series(dtype="int64")})
+    assert require_event_ids(empty, source="empty acquisition").empty
+
+
+def test_source_tt_min_charge_requires_every_trigger_plane():
+    compute = load_function(3, "compute_source_tt_min_charge", tt_value_to_planes=lambda _: [1, 2, 3])
+    incomplete = pd.DataFrame({"p1_qsum": [10.0], "p2_qsum": [20.0]})
+    assert compute(incomplete, 123).isna().all()
+    complete = incomplete.assign(p3_qsum=5.0)
+    assert compute(complete, 123).tolist() == [5.0]
+    assert compute(complete.assign(p3_qsum=np.nan), 123).isna().all()
+
+
+def test_coincidence_input_boundaries_require_original_event_ids():
+    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    for task in range(1, 6):
+        path, = scripts.glob(f"STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+        source = path.read_text()
+        assert "require_event_ids(joined_frame, source=joined_path)" in source
+        assert "current row order for" not in source

@@ -60,6 +60,37 @@ def atomic_write_parquet(frame, destination, **kwargs):
     return destination
 
 
+def require_event_ids(frame: pd.DataFrame, *, source: str | Path) -> pd.Series:
+    """Validate acquisition-local identity; never invent IDs from filtered row order."""
+    guidance = "Reprocess from the acquisition artifact that preserves original event IDs."
+    if "event_id" not in frame.columns:
+        raise ValueError(f"{source}: missing event_id. {guidance}")
+    ids = frame["event_id"]
+    if (
+        not isinstance(ids, pd.Series)
+        or not pd.api.types.is_integer_dtype(ids.dtype)
+        or ids.isna().any()
+        or (ids < 0).any()
+        or (ids > np.iinfo(np.int64).max).any()
+    ):
+        raise ValueError(f"{source}: event_id must contain nonnegative int64-compatible integers. {guidance}")
+    if ids.duplicated().any():
+        raise ValueError(f"{source}: duplicate event_id within acquisition. {guidance}")
+    return ids
+
+
+def align_event_values(
+    event_ids: pd.Series, lookup: pd.DataFrame, value_column: str, *, source: str | Path
+) -> pd.Series:
+    """Perform a one-to-one acquisition-local lookup, retaining target order and index."""
+    target_ids = require_event_ids(
+        event_ids.rename("event_id").to_frame(), source=f"{source} (target IDs)"
+    )
+    source_ids = require_event_ids(lookup, source=source)
+    values = pd.Series(lookup[value_column].to_numpy(), index=source_ids.to_numpy())
+    return target_ids.map(values).rename(value_column)
+
+
 def reconstruction_input_metadata(frame):
     """Retain exposure and per-stage provenance even after all rows are removed."""
     inherited = dict(frame.attrs)

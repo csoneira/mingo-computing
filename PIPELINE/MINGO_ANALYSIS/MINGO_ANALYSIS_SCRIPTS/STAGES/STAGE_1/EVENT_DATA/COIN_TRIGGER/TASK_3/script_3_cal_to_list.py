@@ -119,6 +119,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_move_file,
     atomic_write_parquet,
     reconstruction_input_metadata,
+    require_event_ids,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_topology_task3_plane,
@@ -1030,8 +1031,8 @@ def compute_source_tt_min_charge(df: pd.DataFrame, source_tt: object) -> pd.Seri
     if not planes:
         return pd.Series(np.nan, index=df.index, dtype=float)
 
-    cols = [f"p{plane}_qsum" for plane in planes if f"p{plane}_qsum" in df.columns]
-    if not cols:
+    cols = [f"p{plane}_qsum" for plane in planes]
+    if not all(column in df.columns for column in cols):
         return pd.Series(np.nan, index=df.index, dtype=float)
 
     charge_df = df.loc[:, cols].apply(pd.to_numeric, errors="coerce")
@@ -5176,6 +5177,7 @@ joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    require_event_ids(joined_frame, source=joined_path)
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
@@ -5196,12 +5198,6 @@ for joined_record in joined_input_records:
             "Warning: Task-2 crosstalk width unavailable for "
             f"{joined_record['basename_no_ext']} ({missing_labels}); using the legacy zero threshold there."
         )
-    if "event_id" not in joined_frame.columns:
-        print(
-            "Warning: 'event_id' missing in Task 3 input; reconstructing from "
-            f"current row order for {joined_record['file_name']}."
-        )
-        joined_frame.insert(0, "event_id", np.arange(len(joined_frame), dtype=np.int64))
     uniform = acquisition_event_uniform(joined_record["basename_no_ext"], joined_frame["event_id"])
     for plane in range(1, 5):
         joined_frame[f"__strip_uniform_{plane}"] = uniform[:, plane - 1]

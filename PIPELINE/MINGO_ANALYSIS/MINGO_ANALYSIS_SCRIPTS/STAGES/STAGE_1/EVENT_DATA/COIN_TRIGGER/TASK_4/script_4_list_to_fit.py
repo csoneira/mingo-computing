@@ -111,6 +111,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_move_file,
     atomic_write_parquet,
     reconstruction_input_metadata,
+    require_event_ids,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_trigger_type_total_offender_threshold_metadata,
@@ -5339,16 +5340,11 @@ joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    require_event_ids(joined_frame, source=joined_path)
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
-    if "event_id" not in joined_frame.columns:
-        print(
-            "Warning: 'event_id' missing in Task 4 input; reconstructing from "
-            f"current row order for {joined_record['file_name']}."
-        )
-        joined_frame.insert(0, "event_id", np.arange(len(joined_frame), dtype=np.int64))
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
     joined_frames.append(joined_frame)

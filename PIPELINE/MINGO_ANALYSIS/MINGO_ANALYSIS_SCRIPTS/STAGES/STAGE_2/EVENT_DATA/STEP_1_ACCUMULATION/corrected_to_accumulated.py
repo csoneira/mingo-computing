@@ -35,6 +35,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_a
     acquisition_coverage_days,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import set_station
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import align_event_values
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_selection import select_latest_candidate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.event_output_schema import (
     classify_angular_regions,
@@ -250,13 +251,9 @@ def _load_charge_event_from_task4_listed(
             .astype(float)
         )
         charge_lookup = charge_lookup.loc[:, ["event_id", "charge_event"]]
-        charge_lookup = charge_lookup.drop_duplicates(subset=["event_id"], keep="last")
-
-        aligned = pd.DataFrame({"event_id": event_ids}).merge(
-            charge_lookup,
-            on="event_id",
-            how="left",
-        )["charge_event"]
+        aligned = align_event_values(
+            event_ids, charge_lookup, "charge_event", source=candidate_path
+        )
         if _charge_series_is_usable(aligned):
             return aligned.astype(float), str(candidate_path)
 
@@ -277,7 +274,7 @@ def resolve_charge_event_series(
         return _load_charge_event_from_task4_listed(
             station_root,
             basename_no_ext,
-            pd.to_numeric(dataframe["event_id"], errors="coerce"),
+            dataframe["event_id"],
         )
 
     return None, None
