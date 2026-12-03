@@ -22,6 +22,7 @@ Created on Thu Jun 20 09:15:33 2024
 
 
 import sys
+import json
 from pathlib import Path
 
 CURRENT_PATH = Path(__file__).resolve()
@@ -31,6 +32,7 @@ if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import (
     TRANSPORT, accepted_topology, accumulate, geographic_phi, prepare_task5_input, write_stage2_csv,
+    acquisition_coverage_days,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import set_station
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_selection import select_latest_candidate
@@ -5405,7 +5407,8 @@ stripped_sources = [normalise_basename(name) for name in used_files_names]
 sources_comment = "# source_basenames=" + ";".join(stripped_sources)
 execution_comment = "# execution_date=" + execution_time
 
-write_stage2_csv(pivoted, save_path, (sources_comment, execution_comment), float_format="%.5g")
+coverage_comment = "# acquisition_coverage_days=" + json.dumps(acquisition_coverage_days(source_time_intervals), separators=(",", ":"))
+write_stage2_csv(pivoted, save_path, (sources_comment, execution_comment, coverage_comment), float_format="%.5g")
 
 print(f"Accumulated CSV saved as {save_filename}. Path is {save_path}")
 

@@ -399,18 +399,37 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
     frames: List[pd.DataFrame] = []
     output_schema = load_output_schema()
     output_value_columns = list(output_schema["value_columns"])
+    authoritative = {}
     for csv_file in sorted(csv_files):
+        metadata = parse_metadata(csv_file)
+        if "acquisition_coverage_days" in metadata:
+            coverage = json.loads(metadata["acquisition_coverage_days"])
+            names = set(split_metadata_values(metadata.get("source_basenames")))
+            if (not isinstance(coverage, dict) or len(coverage) != 1
+                    or set(next(iter(coverage.values()))) != names or not names):
+                raise ValueError("Invalid day-scoped acquisition coverage record")
+            execution = pd.to_datetime(metadata.get("execution_date"), errors="coerce", utc=True)
+            if pd.isna(execution):
+                raise ValueError("Acquisition coverage record missing valid execution date")
+            execution = execution.tz_convert(None)
+            for name in names:
+                authoritative[name] = max(execution, authoritative.get(name, execution))
         dataframe = read_with_metadata(csv_file, output_value_columns)
         if dataframe.empty:
             continue
         frames.append(dataframe)
 
-    if not frames:
-        return pd.DataFrame()
+    def empty_result():
+        result = pd.DataFrame(columns=["Time", *output_value_columns])
+        result.attrs["authoritative_empty"] = bool(authoritative)
+        result.attrs["execution_dates"] = [t.strftime("%Y-%m-%d %H:%M:%S") for t in authoritative.values()]
+        return result
 
-    # Resolve source versions across the day, including bins removed by a newer
-    # acquisition contribution because its exposure was explicitly excluded.
-    latest = {}
+    if not frames:
+        return empty_result()
+
+    # Coverage records include days and sources that contribute no rows.
+    latest = dict(authoritative)
     for frame in frames:
         if TRANSPORT not in frame or frame["execution_date"].isna().all():
             continue
@@ -430,6 +449,20 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
                 frame.at[index, TRANSPORT] = json.dumps(kept, separators=(",", ":"))
 
     combined = pd.concat(frames, ignore_index=True)
+    # A legacy aggregate can be discarded only when all its sources have
+    # newer authoritative replacements. Partial overlap is not resolvable.
+    if authoritative:
+        legacy = combined[TRANSPORT].isna() if TRANSPORT in combined else pd.Series(True,index=combined.index)
+        discard = []
+        for index, row in combined.loc[legacy].iterrows():
+            names = set(row["source_basenames"])
+            newer = {name for name in names if name in authoritative and
+                     (pd.isna(row["execution_date"]) or authoritative[name] > row["execution_date"])}
+            if newer and newer != names:
+                raise ValueError("Legacy aggregate partially superseded by authoritative coverage")
+            if newer:
+                discard.append(index)
+        combined = combined.drop(index=discard)
     combined = combined.dropna(subset=["Time"]).sort_values("Time").reset_index(
         drop=True
     )
@@ -456,7 +489,7 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
         merged_rows.extend(resolve_time_group(group, value_columns, width=output_schema["time_bin_delta"]))
 
     if not merged_rows:
-        return pd.DataFrame(columns=["Time", *value_columns])
+        return empty_result()
 
     merged = pd.DataFrame(merged_rows)
 
@@ -563,9 +596,23 @@ def main() -> int:
             continue
 
         if merged.empty:
-            skipped_empty_merge += 1
-            if args.verbose:
-                print("  ! Skipped: nothing to merge.")
+            if not merged.attrs.get("authoritative_empty", False):
+                skipped_empty_merge += 1
+                if args.verbose:
+                    print("  ! Skipped: no authoritative replacement.")
+                continue
+            # A header-only output is a valid replacement: old rates must
+            # not survive complete invalidation of the day's acquisitions.
+            print("  Day invalidated by authoritative acquisition coverage records.")
+            if not args.dry_run:
+                output_parent.mkdir(parents=True, exist_ok=True)
+                write_stage2_csv(pd.DataFrame(columns=[output_time_column,*output_value_columns,*output_extra_columns]),
+                                 output_path, (
+                    f"# source_basenames={format_header_values(day_basenames)}",
+                    f"# execution_date={format_header_values(merged.attrs.get('execution_dates', []))}",
+                    "# authoritative_empty=true",
+                ))
+                processed_days += 1
             continue
 
         exec_dates: List[str] = []

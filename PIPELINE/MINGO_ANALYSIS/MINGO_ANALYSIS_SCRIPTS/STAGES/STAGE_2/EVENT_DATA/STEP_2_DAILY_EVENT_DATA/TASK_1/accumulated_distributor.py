@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -67,11 +68,13 @@ def collect_header_lines(path: Path) -> List[str]:
     return header_lines
 
 
-def load_dataframe(path: Path) -> pd.DataFrame:
+def load_dataframe(path: Path, *, allow_empty: bool = False) -> pd.DataFrame:
     df = pd.read_csv(path, comment="#")
     if "Time" not in df.columns:
         raise ValueError("Column 'Time' not present.")
     df["Time"] = pd.to_datetime(df["Time"], errors="coerce")
+    if df.empty and allow_empty:
+        return df
     if df["Time"].isna().all():
         raise ValueError("No valid timestamps in 'Time' column.")
     df = df.dropna(subset=["Time"]).sort_values("Time").reset_index(drop=True)
@@ -106,10 +109,24 @@ def split_and_place_file(
     dry_run: bool = False,
 ) -> Tuple[List[Path], Path]:
     header_lines = collect_header_lines(source_file)
-    df = load_dataframe(source_file)
+    prefix = "# acquisition_coverage_days="
+    coverage_headers = [line for line in header_lines if line.startswith(prefix)]
+    if len(coverage_headers) > 1:
+        raise ValueError("Duplicate acquisition coverage metadata.")
+    coverage = json.loads(coverage_headers[0][len(prefix):]) if coverage_headers else None
+    if coverage is not None and (not isinstance(coverage, dict) or not coverage):
+        raise ValueError("Empty or invalid acquisition coverage metadata.")
+    df = load_dataframe(source_file, allow_empty=coverage is not None)
 
     df["date_bucket"] = df["Time"].dt.date
-    grouped = df.groupby("date_bucket", sort=True)
+    groups = dict(tuple(df.groupby("date_bucket", sort=True)))
+    if coverage is not None:
+        declared_days = {pd.Timestamp(day).date() for day in coverage}
+        if not set(groups) <= declared_days:
+            raise ValueError("Accumulated data outside declared coverage days.")
+        for day in declared_days:
+            groups.setdefault(day, df.iloc[:0].copy())
+    grouped = sorted(groups.items())
 
     base_name = source_file.name
     stripped_name = base_name.replace("accumulated_", "", 1)
@@ -130,7 +147,16 @@ def split_and_place_file(
 
 
         destination_path = target_dir / target_name
-        write_split_file(header_lines, group.drop(columns=["date_bucket"]), destination_path, dry_run=dry_run)
+        day_headers = header_lines
+        if coverage is not None:
+            day_key = date_bucket.strftime("%Y-%m-%d")
+            names = coverage[day_key]
+            if not isinstance(names, list) or not names or not all(isinstance(n,str) and n for n in names):
+                raise ValueError("Invalid acquisition identities in coverage metadata.")
+            day_headers = [line for line in header_lines if not line.startswith((prefix, "# source_basenames="))]
+            day_headers += ["# source_basenames=" + ";".join(names),
+                            prefix + json.dumps({day_key:names}, separators=(",", ":"))]
+        write_split_file(day_headers, group.drop(columns=["date_bucket"]), destination_path, dry_run=dry_run)
         created_files.append(destination_path)
 
     archive_path = archive_dir / base_name

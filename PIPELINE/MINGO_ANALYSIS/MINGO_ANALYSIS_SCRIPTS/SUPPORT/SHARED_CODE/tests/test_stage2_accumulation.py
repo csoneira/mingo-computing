@@ -143,3 +143,30 @@ def test_latest_acquisition_does_not_restore_deliberately_excluded_minute(tmp_pa
     assert result.Time.tolist() == [at(60)]
     assert result[COUNT + KEY].tolist() == [1]
     assert result[LIVE].tolist() == [1]
+
+
+def test_r47_fully_excluded_acquisition_reaches_daily_join(tmp_path):
+    import json
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_2.EVENT_DATA.STEP_2_DAILY_EVENT_DATA.TASK_1.accumulated_distributor import split_and_place_file
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import acquisition_coverage_days, write_stage2_csv
+    inputs = [("A", source("A", [59,60], 59,60))]
+    coverage = acquisition_coverage_days({n: intervals for n, (_, intervals) in inputs})
+    assert coverage == {"2026-01-01":["A"]}
+    destination = tmp_path / "daily"
+    archive = tmp_path / "archive"
+    for name, day, excluded in (("original",1,[]), ("replacement",2,[(at(59),at(60))])):
+        path = tmp_path / f"accumulated_{name}.csv"
+        result = accumulate_sources(inputs, excluded)
+        write_stage2_csv(result,path,("# source_basenames=A",f"# execution_date=2026-01-0{day}",
+                                     "# acquisition_coverage_days=" + json.dumps(coverage)))
+        created,_ = split_and_place_file(path,destination,archive)
+        assert len(created) == 1
+    merged = merge_day_files(list(destination.rglob("*.csv")))
+    assert merged.empty
+    assert merged.attrs["authoritative_empty"]
+
+
+def test_r47_coverage_includes_fully_excluded_calendar_day():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import acquisition_coverage_days
+    assert acquisition_coverage_days({"A":[(at(86399),at(86400))]}) == {
+        "2026-01-01":["A"],"2026-01-02":["A"]}

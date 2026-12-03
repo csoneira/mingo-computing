@@ -94,6 +94,18 @@ def recorded_intervals(intervals):
     ])
 
 
+def acquisition_coverage_days(sources):
+    """Original recorded-day coverage, before exclusion (including empty replacements)."""
+    days = {}
+    for source, intervals in sources.items():
+        for start, stop in recorded_intervals(intervals):
+            first = pd.Timestamp(start, unit="s").normalize()
+            last = pd.Timestamp(stop - 1, unit="s").normalize()
+            for day in pd.date_range(first, last, freq="D"):
+                days.setdefault(day.strftime("%Y-%m-%d"), set()).add(source)
+    return {day: sorted(names) for day, names in sorted(days.items())}
+
+
 def exclude_intervals(intervals, exclusions):
     remaining = list(intervals)
     for lower, upper in exclusions:
