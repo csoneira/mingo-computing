@@ -590,6 +590,34 @@ def detect_uncertainty_lut_param_names(
     return params
 
 
+def require_predictive_uncertainty_definition(lut_df: pd.DataFrame) -> None:
+    """Refuse historical, truncated LUTs at predictive inference boundaries."""
+    if ("uncertainty_definition" not in lut_df
+            or lut_df.empty
+            or not lut_df["uncertainty_definition"].eq("abs_true_relative_untrimmed_v1").all()):
+        raise ValueError("Rebuild validation and uncertainty LUT: predictive error definition is missing or obsolete.")
+
+
+def true_relative_uncertainty_bounds(estimate, uncertainty_pct):
+    """Invert an absolute true-relative error bound for positive parameters.
+
+    For q >= 1 no finite upper bound exists. Negative/nonfinite estimates and
+    invalid uncertainty values have no supported interval.
+    """
+    est, q = np.broadcast_arrays(np.asarray(estimate, dtype=float),
+                                 np.asarray(uncertainty_pct, dtype=float) / 100.)
+    valid = np.isfinite(est) & (est > 0) & np.isfinite(q) & (q >= 0)
+    lower = np.full(est.shape, np.nan)
+    upper = np.full(est.shape, np.nan)
+    np.divide(est, 1 + q, out=lower, where=valid)
+    bounded = valid & (q < 1)
+    np.divide(est, 1 - q, out=upper, where=bounded)
+    upper[valid & ~bounded] = np.inf
+    # Legacy symmetric error bars are conservative for bounded intervals.
+    radius = np.where(bounded, np.maximum(est - lower, upper - est), np.nan)
+    return lower, upper, radius
+
+
 def interpolate_uncertainty_columns(
     query_df: pd.DataFrame,
     lut_df: pd.DataFrame,

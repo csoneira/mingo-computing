@@ -88,7 +88,11 @@ def _aggregate_latest_per_key(dataframe: pd.DataFrame, key: str, timestamp_colum
     work = dataframe.copy()
     if timestamp_column in work.columns:
         work["_exec_dt"] = parse_execution_timestamp(work[timestamp_column])
-        work = work.sort_values([key, "_exec_dt"], na_position="last", kind="mergesort")
+        invalid = work["_exec_dt"].isna()
+        if invalid.any():
+            log.warning("Ignoring %d records with invalid execution timestamps.", int(invalid.sum()))
+        work = work.loc[~invalid].copy()
+        work = work.sort_values([key, "_exec_dt"], kind="mergesort")
         work = work.groupby(key).tail(1).drop(columns=["_exec_dt"])
     return work.groupby(key, sort=False).tail(1).reset_index(drop=True)
 
@@ -184,7 +188,20 @@ def _build_metadata_bundle(
         subset = subset[[join_key, rate_column_name]]
         if timestamp_column not in bundle.columns and timestamp_column in rate_df.columns:
             subset[timestamp_column] = rate_df[timestamp_column]
-        bundle = bundle.merge(subset, on=join_key, how="left")
+        if timestamp_column in rate_df.columns:
+            source_execution = f"{rate_column_name}__execution_timestamp"
+            subset[source_execution] = rate_df[timestamp_column]
+            # Same-task metadata must refer to the same execution. Cross-task
+            # timestamps are retained for downstream lineage validation.
+            eff_task = next((p for p in eff_path.parts if p.startswith("TASK_")), None)
+            rate_task = next((p for p in rate_path.parts if p.startswith("TASK_")), None)
+            if eff_task is not None and eff_task == rate_task and timestamp_column in bundle:
+                check = bundle[[join_key, timestamp_column]].merge(
+                    subset[[join_key, source_execution]], on=join_key, validate="one_to_one")
+                if not parse_execution_timestamp(check[timestamp_column]).eq(
+                    parse_execution_timestamp(check[source_execution])).all():
+                    raise ValueError(f"Incompatible same-task metadata executions: {eff_path}, {rate_path}")
+        bundle = bundle.merge(subset, on=join_key, how="left", validate="one_to_one")
         rate_sources_meta.append(
             {
                 "name": rate_spec["name"],
@@ -434,6 +451,7 @@ def _build_training_dataframe(
         "filename_base",
         "param_hash",
         *identity_columns,
+        *[col for col in dataframe if col == str(training.get("timestamp_column", "execution_timestamp")) or col.endswith("__execution_timestamp")],
         EFFICIENCY_DEFINITION_COLUMN,
         *CANONICAL_Z_COLUMNS,
         *SIMULATED_EFF_COLUMNS,
@@ -564,6 +582,7 @@ def _build_real_dataframe(
         *[col for col in metadata_df if col.startswith("eff_trigger_ratio_")],
         "file_timestamp_utc",
         "execution_timestamp_utc",
+        *[col for col in metadata_df if col.endswith("__execution_timestamp")],
         *CANONICAL_Z_COLUMNS,
         *CANONICAL_EFF_COLUMNS,
         *_rate_output_columns(rate_specs),

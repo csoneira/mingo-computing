@@ -163,6 +163,8 @@ try:
     from uncertainty_lut import (  # noqa: E402
         detect_uncertainty_lut_param_names,
         interpolate_uncertainty_columns,
+        require_predictive_uncertainty_definition,
+        true_relative_uncertainty_bounds,
         load_uncertainty_lut_table,
     )
     from estimate_parameters import (  # noqa: E402
@@ -4141,6 +4143,7 @@ def main() -> int:
         )
 
     lut_df = load_uncertainty_lut_table(lut_path)
+    require_predictive_uncertainty_definition(lut_df)
     lut_params = detect_uncertainty_lut_param_names(
         lut_df,
         lut_meta_path if lut_meta_path.exists() else None,
@@ -4162,13 +4165,15 @@ def main() -> int:
         est_col = f"est_{pname}"
         unc_pct_col = f"unc_{pname}_pct"
         unc_abs_col = f"unc_{pname}_abs"
+        lower_col = f"unc_{pname}_lower"
+        upper_col = f"unc_{pname}_upper"
         if est_col in merged.columns and unc_pct_col in merged.columns:
             est_v = pd.to_numeric(merged[est_col], errors="coerce").to_numpy(dtype=float)
             up = pd.to_numeric(merged[unc_pct_col], errors="coerce").to_numpy(dtype=float)
-            abs_unc = np.abs(est_v) * np.abs(up) / 100.0
-            merged[unc_abs_col] = np.where(np.isfinite(abs_unc), abs_unc, np.nan)
+            lower, upper, radius = true_relative_uncertainty_bounds(est_v, up)
+            merged[lower_col], merged[upper_col], merged[unc_abs_col] = lower, upper, radius
         else:
-            merged[unc_abs_col] = np.nan
+            merged[lower_col] = merged[upper_col] = merged[unc_abs_col] = np.nan
 
     flux_param = next((c for c in param_columns if "flux" in str(c).lower()), None)
     flux_est_col = _find_estimated_parameter_column(merged, flux_param) if flux_param else None

@@ -33,3 +33,21 @@ def test_overlaps_count_once_and_gaps_are_excluded():
     metadata = build_events_per_second_metadata(merged)
     assert metadata["events_per_second_total_seconds"] == 8
     assert metadata["events_per_second_global_rate"] == pytest.approx(9 / 8)
+
+
+def test_rate_histogram_overflow_conserves_exposure_and_counts():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
+        extract_rate_histogram_metadata, add_normalized_count_metadata,
+    )
+    seconds = pd.date_range("2026-01-01", periods=5, freq="s", tz="UTC")
+    counts = [0,20,40,41,60]
+    frame = pd.DataFrame({"datetime": seconds.repeat(counts)})
+    m = build_events_per_second_metadata(frame, exposure_intervals=[(seconds[0], seconds[-1])])
+    assert m["events_per_second_overflow_seconds"] == 2
+    assert m["events_per_second_overflow_events"] == 101
+    assert sum(m[f"events_per_second_{i}_count"] for i in range(41)) + m["events_per_second_overflow_seconds"] == 5
+    assert sum(i*m[f"events_per_second_{i}_count"] for i in range(41)) + m["events_per_second_overflow_events"] == 161
+    add_normalized_count_metadata(m, 5)
+    extracted = extract_rate_histogram_metadata(m)
+    assert extracted["events_per_second_overflow_events"] == 101
+    assert extracted["events_per_second_overflow_seconds"] == 2

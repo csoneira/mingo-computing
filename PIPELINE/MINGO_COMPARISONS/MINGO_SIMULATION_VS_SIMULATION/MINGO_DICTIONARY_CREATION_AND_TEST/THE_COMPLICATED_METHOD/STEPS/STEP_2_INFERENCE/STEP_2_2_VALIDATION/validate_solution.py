@@ -324,10 +324,10 @@ def main() -> int:
         t = pd.to_numeric(val[true_col], errors="coerce")
         e = pd.to_numeric(val[est_col], errors="coerce")
         err = (e - t)
-        err = err.where(err.abs() > 1e-10, 0.0)
+        err = err.where(np.isfinite(err)).mask(err.abs().le(1e-10), 0.0)
         val[f"error_{pname}"] = err
         relerr = (e - t) / t.replace({0: np.nan}) * 100.0
-        relerr = relerr.where(relerr.abs() > 1e-10, 0.0)
+        relerr = relerr.where(np.isfinite(relerr)).mask(relerr.abs().le(1e-10), 0.0)
         val[f"relerr_{pname}_pct"] = relerr
         val[f"abs_relerr_{pname}_pct"] = relerr.abs()
 
@@ -454,7 +454,10 @@ def main() -> int:
             col = f"abs_relerr_{pname}_pct"
             if col not in scope_df.columns:
                 continue
-            s = pd.to_numeric(scope_df[col], errors="coerce").dropna()
+            raw = pd.to_numeric(scope_df[col], errors="coerce")
+            s = raw.loc[np.isfinite(raw)]
+            summary[f"{scope_name}_valid_relative_error_{pname}_count"] = int(len(s))
+            summary[f"{scope_name}_undefined_relative_error_{pname}_count"] = int(len(raw) - len(s))
             if s.empty:
                 continue
             summary[f"{scope_name}_median_abs_relerr_{pname}_pct"] = float(s.median())

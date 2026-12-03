@@ -32,6 +32,9 @@ from simple_common import (
     write_json,
 )
 
+from flux_response import (MATCHED_FLUX, resolve_response_model,
+                           require_response_model, require_matching_calibration, invert_reference_response)
+
 log = logging.getLogger("definitive_method.step3")
 
 
@@ -71,9 +74,12 @@ def _plot_rate_to_flux_calibration(
 ) -> None:
     fig, ax = plt.subplots(figsize=(9.5, 8.5))
     x = pd.to_numeric(reference_curve["reference_rate_median"], errors="coerce")
-    y = pd.to_numeric(reference_curve["flux_bin_center"], errors="coerce")
+    y = pd.to_numeric(reference_curve["reference_flux"], errors="coerce")
     ax.scatter(x, y, s=42, alpha=0.85, color="#1f77b4", label="Reference points")
-    if not line_table.empty:
+    if "reference_flux" in line_table.columns:
+        knots = line_table.sort_values("reference_rate_median")
+        ax.plot(knots.reference_rate_median, knots.reference_flux, color="#d62728", label="Matched-flux inverse")
+    elif not line_table.empty:
         line = line_table.iloc[0]
         x_dense = _build_padded_fit_domain(x)
         if x_dense.size:
@@ -212,7 +218,7 @@ def _plot_all_rate_case_summary(
         )
 
         cal_x = pd.to_numeric(reference_curve["reference_rate_median"], errors="coerce")
-        cal_y = pd.to_numeric(reference_curve["flux_bin_center"], errors="coerce")
+        cal_y = pd.to_numeric(reference_curve["reference_flux"], errors="coerce")
         calibration_axis.scatter(
             cal_x,
             cal_y,
@@ -221,7 +227,10 @@ def _plot_all_rate_case_summary(
             s=28,
             edgecolors="none",
         )
-        if not line_table.empty:
+        if "reference_flux" in line_table.columns:
+            knots = line_table.sort_values("reference_rate_median")
+            calibration_axis.plot(knots.reference_rate_median, knots.reference_flux, color=color, label=label)
+        elif not line_table.empty:
             line = line_table.iloc[0]
             x_dense = _build_padded_fit_domain(cal_x)
             if x_dense.size:
@@ -276,6 +285,7 @@ def run(config_path: str | Path | None = None) -> Path:
     config = load_config(config_path)
     ensure_output_dirs(config)
     rate_specs = resolve_rate_specs(config)
+    response_model = resolve_response_model(config)
     apply_plot_moving_average, moving_average_kernel = _resolve_plot_moving_average(config)
 
     summary: list[dict[str, object]] = []
@@ -289,7 +299,7 @@ def run(config_path: str | Path | None = None) -> Path:
 
         step2_path = case_files_dir / "step2_real_with_lut.csv"
         reference_curve_path = case_files_dir / "step1_reference_curve.csv"
-        line_path = case_files_dir / "step1_rate_to_flux_lines.csv"
+        line_path = reference_curve_path if response_model == MATCHED_FLUX else case_files_dir / "step1_rate_to_flux_lines.csv"
         meta1_path = case_files_dir / "step1_lut_meta.json"
         output_path = case_files_dir / "step3_real_with_flux.csv"
         meta_path = case_files_dir / "step3_flux_meta.json"
@@ -310,10 +320,21 @@ def run(config_path: str | Path | None = None) -> Path:
         reference_curve = pd.read_csv(reference_curve_path, low_memory=False)
         line_table = pd.read_csv(line_path, low_memory=False)
 
-        dataframe["corrected_flux_cm2_min"], dataframe["corrected_flux_assignment_method"] = apply_rate_to_flux_lines(
-            pd.to_numeric(dataframe["corrected_rate_to_perfect_hz"], errors="coerce"),
-            line_table,
-        )
+        require_response_model(dataframe, response_model)
+        require_response_model(reference_curve, response_model)
+        require_response_model(line_table, response_model)
+        rates = pd.to_numeric(dataframe["corrected_rate_to_perfect_hz"], errors="coerce")
+        if response_model == MATCHED_FLUX:
+            require_matching_calibration(dataframe, reference_curve)
+            flux, method = invert_reference_response(rates, reference_curve)
+            inferred = pd.to_numeric(dataframe["inferred_flux_cm2_min"], errors="coerce")
+            if not np.allclose(flux, inferred, equal_nan=True, rtol=1e-9, atol=1e-12):
+                raise ValueError("Matched-flux closure failed: rebuild Step 2 with current reference curve.")
+            dataframe["corrected_flux_cm2_min"] = flux
+            dataframe["corrected_flux_assignment_method"] = method.where(
+                flux.notna(), dataframe["lut_match_method"])
+        else:
+            dataframe["corrected_flux_cm2_min"], dataframe["corrected_flux_assignment_method"] = apply_rate_to_flux_lines(rates, line_table)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         dataframe.to_csv(output_path, index=False)
         last_output_path = output_path

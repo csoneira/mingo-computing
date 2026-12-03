@@ -636,9 +636,9 @@ def build_rate_to_flux_lines(reference_table: pd.DataFrame) -> pd.DataFrame:
         reference_table.groupby("flux_bin_index", dropna=False)
         .agg(
             reference_rate_median=("reference_rate_median", "median"),
-            flux_bin_center=("flux_bin_center", "median"),
+            reference_flux=("reference_flux", "median"),
         )
-        .dropna(subset=["reference_rate_median", "flux_bin_center"])
+        .dropna(subset=["reference_rate_median", "reference_flux"])
         .reset_index(drop=True)
         .sort_values("reference_rate_median")
         .reset_index(drop=True)
@@ -647,7 +647,7 @@ def build_rate_to_flux_lines(reference_table: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
 
     x_values = curve["reference_rate_median"].to_numpy(dtype=float)
-    y_values = curve["flux_bin_center"].to_numpy(dtype=float)
+    y_values = curve["reference_flux"].to_numpy(dtype=float)
     if len(curve) == 1 or np.unique(np.round(x_values, decimals=12)).size < 2:
         slope = 0.0
         intercept = float(np.mean(y_values))

@@ -40,6 +40,9 @@ from simple_common import (
     write_json,
 )
 
+from flux_response import (MATCHED_FLUX, RESPONSE_MODEL_COLUMN, resolve_response_model,
+                           build_matched_flux_response)
+
 log = logging.getLogger("definitive_method.step1")
 SIMULATED_EFF_COLUMNS = [f"sim_eff_{idx}" for idx in range(1, 5)]
 LUT_EFF_COLUMNS = [f"eff_lut_{idx}" for idx in range(1, 5)]
@@ -57,7 +60,12 @@ def _distance_to_perfect(dataframe: pd.DataFrame, eff_columns: list[str]) -> pd.
 
 def _aggregate_flux_cells(dataframe: pd.DataFrame, flux_bin_count: int) -> tuple[pd.DataFrame, np.ndarray]:
     work = dataframe.copy()
-    work["flux_bin_index"], flux_edges = assign_flux_bins(work["sim_flux_cm2_min"], flux_bin_count)
+    flux = pd.to_numeric(work["sim_flux_cm2_min"], errors="coerce")
+    rate = pd.to_numeric(work["rate_hz"], errors="coerce")
+    if not (np.isfinite(flux) & flux.gt(0) & np.isfinite(rate) & rate.gt(0)).all():
+        raise ValueError("Flux-response calibration requires finite positive flux and rate.")
+    work["response_per_flux"] = rate / flux
+    work["flux_bin_index"], flux_edges = assign_flux_bins(flux, flux_bin_count)
     work = work.dropna(subset=["flux_bin_index"]).copy()
     work["flux_bin_index"] = work["flux_bin_index"].astype(int)
 
@@ -66,6 +74,7 @@ def _aggregate_flux_cells(dataframe: pd.DataFrame, flux_bin_count: int) -> tuple
         .agg(
             support_rows=("rate_hz", "size"),
             rate_median=("rate_hz", "median"),
+            response_median=("response_per_flux", "median"),
             rate_q25=("rate_hz", q25),
             rate_q75=("rate_hz", q75),
             flux_median=("sim_flux_cm2_min", "median"),
@@ -93,38 +102,31 @@ def _fit_reference_polynomial(
     *,
     requested_degree: int,
 ) -> tuple[np.ndarray, int, float]:
-    if len(x) == 0:
-        raise ValueError("Cannot fit a reference polynomial with zero points.")
-    requested_degree = int(requested_degree)
-    if requested_degree == 2:
-        used_degree = 2 if len(x) >= 2 else 0
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    if x.size == 0 or x.shape != y.shape or not (np.isfinite(x) & np.isfinite(y)).all():
+        raise ValueError("Reference fit requires paired finite observations.")
+    degree = int(requested_degree)
+    if degree < 0:
+        raise ValueError("Reference polynomial degree must be nonnegative.")
+    if degree == 0:
+        coeffs = np.asarray([float(np.median(y))])
     else:
-        used_degree = max(0, min(requested_degree, len(x) - 1))
-    if used_degree == 0:
-        coeffs = np.asarray([float(np.nanmedian(y))], dtype=float)
-    elif used_degree == 2:
-        # For degree-2 fits, intentionally use only a*x^2 + c, with no linear term.
-        z = np.asarray(x, dtype=float) ** 2
-        design = np.column_stack([z, np.ones(len(x), dtype=float)])
-        try:
-            ac_coeffs, *_ = np.linalg.lstsq(design, y, rcond=None)
-            quad_coeff = float(ac_coeffs[0])
-            intercept = float(ac_coeffs[1])
-            coeffs = np.asarray([quad_coeff, 0.0, intercept], dtype=float)
-        except (np.linalg.LinAlgError, ValueError):
-            coeffs = np.asarray([float(np.nanmedian(y))], dtype=float)
-            used_degree = 0
-    else:
-        numpy_exceptions = getattr(np, "exceptions", None)
-        rank_warning = getattr(numpy_exceptions, "RankWarning", RuntimeWarning)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", rank_warning)
-            coeffs = np.asarray(np.polyfit(x, y, used_degree), dtype=float)
+        # Degree two preserves the existing a*x^2+c convention.
+        design = (np.column_stack([x**2, np.ones_like(x)]) if degree == 2
+                  else np.vander(x, N=degree + 1))
+        if np.linalg.matrix_rank(design) != design.shape[1]:
+            raise ValueError("Reference extrapolation is rank deficient; select more distinct efficiency distances.")
+        if np.linalg.cond(design) > 1e10:
+            raise ValueError("Reference extrapolation is ill conditioned.")
+        fit, _, rank, _ = np.linalg.lstsq(design, y, rcond=None)
+        if rank != design.shape[1]:
+            raise ValueError("Reference extrapolation is rank deficient.")
+        coeffs = np.asarray([fit[0], 0.0, fit[1]]) if degree == 2 else fit
     reference_rate = float(np.polyval(coeffs, 0.0))
-    if not np.isfinite(reference_rate):
-        reference_rate = 0.0
-    reference_rate = max(reference_rate, 0.0)
-    return coeffs, used_degree, reference_rate
+    if not np.isfinite(reference_rate) or reference_rate <= 0:
+        raise ValueError("Reference extrapolation did not produce a positive finite rate.")
+    return coeffs, degree, reference_rate
 
 
 def _build_reference_curve(
@@ -148,11 +150,17 @@ def _build_reference_curve(
         .copy()
     )
 
+    # Normalize each cell's rate to the same actual representative flux before
+    # comparing efficiencies. This assumes a linear rate response at fixed physics.
+    reference_cells["reference_flux"] = reference_cells.groupby("flux_bin_index")["flux_median"].transform("median")
+    reference_cells["measured_rate_median"] = reference_cells["rate_median"]
+    reference_cells["rate_median"] = reference_cells["response_median"] * reference_cells["reference_flux"]
     if mode == "median_top_k_closest":
         reference_curve = (
             reference_cells.groupby("flux_bin_index", dropna=False)
             .agg(
                 flux_bin_center=("flux_bin_center", "median"),
+                reference_flux=("reference_flux", "median"),
                 reference_rate_median=("rate_median", "median"),
                 reference_rate_q25=("rate_median", q25),
                 reference_rate_q75=("rate_median", q75),
@@ -191,6 +199,7 @@ def _build_reference_curve(
             {
                 "flux_bin_index": int(flux_bin_index),
                 "flux_bin_center": float(pd.to_numeric(subset["flux_bin_center"], errors="coerce").median()),
+                "reference_flux": float(subset["reference_flux"].iloc[0]),
                 "reference_rate_median": float(reference_rate),
                 "reference_rate_q25": float(pd.to_numeric(subset["rate_median"], errors="coerce").quantile(0.25)),
                 "reference_rate_q75": float(pd.to_numeric(subset["rate_median"], errors="coerce").quantile(0.75)),
@@ -218,15 +227,16 @@ def _build_lut_table(
     efficiency_bin_width: float,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     merged = aggregated_cells.merge(
-        reference_curve[["flux_bin_index", "reference_rate_median"]],
+        reference_curve[["flux_bin_index", "reference_flux", "reference_rate_median"]],
         on="flux_bin_index",
         how="inner",
     )
     if merged.empty:
         raise ValueError("Reference-curve merge produced no supported flux cells.")
-    merged["cell_scale_factor"] = pd.to_numeric(merged["reference_rate_median"], errors="coerce") / pd.to_numeric(
-        merged["rate_median"], errors="coerce"
-    )
+    reference_response = merged["reference_rate_median"] / merged["reference_flux"]
+    merged["cell_scale_factor"] = reference_response / merged["response_median"]
+    if not (np.isfinite(merged["cell_scale_factor"]) & merged["cell_scale_factor"].gt(0)).all():
+        raise ValueError("Invalid flux-normalized correction factor.")
     empirical_grouped = assign_efficiency_bins(merged, LUT_EFF_COLUMNS, efficiency_bin_width, suffix="__lookup")
     lookup_group_columns = [f"{column}__lookup" for column in LUT_EFF_COLUMNS]
     lut = (
@@ -336,7 +346,7 @@ def _plot_reference_asymptote(
         )
         ax.set_title(
             f"Flux bin {int(flux_bin_index)}\n"
-            f"center ~ {float(ref_row['flux_bin_center']):.3f}, cells = {int(ref_row['reference_cell_count'])}"
+            f"reference flux {float(ref_row['reference_flux']):.3f}, cells = {int(ref_row['reference_cell_count'])}"
         )
         ax.set_xlabel("Distance to perfect (selected LUT efficiency space)")
         ax.set_ylabel("Rate [Hz]")
@@ -358,6 +368,9 @@ def _build_case_inputs(training_df: pd.DataFrame, rate_spec: dict[str, Any], eff
     case_df = case_df.loc[np.isfinite(case_df["rate_hz"]) & (case_df["rate_hz"] > 0.0)].copy()
     if case_df.empty:
         raise ValueError(f"No positive-rate training rows remain for {rate_spec['name']}.")
+    coordinates = case_df[LUT_EFF_COLUMNS].to_numpy(dtype=float)
+    if not (np.isfinite(coordinates).all() and (coordinates >= 0).all() and (coordinates <= 1).all()):
+        raise ValueError("Training efficiency coordinates must be finite probabilities.")
     case_df = assign_efficiency_bins(case_df, LUT_EFF_COLUMNS, efficiency_bin_width, suffix="")
     return case_df
 
@@ -399,6 +412,8 @@ def run(config_path: str | Path | None = None) -> Path:
     reference_top_k_per_flux_bin = int(lut_config.get("reference_top_k_per_flux_bin", 5))
     min_flux_bins_per_lut_entry = int(lut_config.get("min_flux_bins_per_lut_entry", 1))
 
+    response_model = resolve_response_model(config)
+    response_cases = []
     combined_lut: pd.DataFrame | None = None
     case_meta_rows: list[dict[str, Any]] = []
 
@@ -410,6 +425,35 @@ def run(config_path: str | Path | None = None) -> Path:
 
         case_training = _build_case_inputs(training_df, rate_spec, efficiency_bin_width)
         aggregated_cells, flux_edges = _aggregate_flux_cells(case_training, flux_bin_count)
+        if response_model == MATCHED_FLUX:
+            response_lut, reference_curve, response_meta = build_matched_flux_response(
+                aggregated_cells, reference_mode=reference_curve_mode,
+                top_k=reference_top_k_per_flux_bin, degree=reference_asymptote_polynomial_degree,
+                fit_reference=_fit_reference_polynomial, min_knots=min_flux_bins_per_lut_entry)
+            response_lut[EFFICIENCY_DEFINITION_COLUMN] = efficiency_definition
+            response_path = case_files_dir / "step1_response_curves.csv"
+            reference_path = case_files_dir / "step1_reference_curve.csv"
+            aggregated_cells.to_csv(case_files_dir / "step1_flux_cells.csv", index=False)
+            response_lut.to_csv(response_path, index=False)
+            reference_curve.to_csv(reference_path, index=False)
+            fig, ax = plt.subplots(figsize=(8, 6))
+            for _, group in response_lut.groupby(LUT_EFF_COLUMNS):
+                ax.plot(group.flux_median, group.rate_median, color="0.6", alpha=.35)
+            ax.plot(reference_curve.reference_flux, reference_curve.reference_rate_median,
+                    color="black", marker="o", label="Reference response")
+            ax.set(xlabel="Generated flux [cm^-2 min^-1]", ylabel="Rate [Hz]")
+            ax.legend()
+            fig.tight_layout()
+            fig.savefig(plot_path, dpi=180)
+            plt.close(fig)
+            case_meta = {"rate_name": rate_spec["name"], "rate_slug": rate_spec["slug"],
+                         "response_model": response_model, "training_rows_used": len(case_training),
+                         "response_curves_file": str(response_path),
+                         "reference_curve_file": str(reference_path), **response_meta}
+            write_json(case_files_dir / "step1_lut_meta.json", case_meta)
+            case_meta_rows.append(case_meta)
+            response_cases.append(response_lut.assign(rate_case=rate_spec["slug"]))
+            continue
         reference_cells, reference_curve = _build_reference_curve(
             aggregated_cells,
             reference_curve_mode=reference_curve_mode,
@@ -433,6 +477,9 @@ def run(config_path: str | Path | None = None) -> Path:
         line_table_path = case_files_dir / "step1_rate_to_flux_lines.csv"
         case_meta_path = case_files_dir / "step1_lut_meta.json"
 
+        reference_curve[RESPONSE_MODEL_COLUMN] = response_model
+        lut_df[RESPONSE_MODEL_COLUMN] = response_model
+        line_table[RESPONSE_MODEL_COLUMN] = response_model
         flux_cells.to_csv(flux_cells_path, index=False)
         reference_curve.to_csv(reference_curve_path, index=False)
         lut_df[EFFICIENCY_DEFINITION_COLUMN] = efficiency_definition
@@ -486,6 +533,16 @@ def run(config_path: str | Path | None = None) -> Path:
         else:
             combined_lut = combined_lut.merge(simple_case_lut, on=LUT_EFF_COLUMNS, how="outer")
 
+    if response_model == MATCHED_FLUX:
+        if not response_cases:
+            raise ValueError("No matched-flux response curves produced.")
+        combined_path = files_dir(config) / "step1_combined_response_lut.csv"
+        pd.concat(response_cases, ignore_index=True).to_csv(combined_path, index=False)
+        write_json(meta_path, {"response_model": response_model,
+            "source_training_file": str(training_path), "combined_lut_file": str(combined_path),
+            "rate_cases": case_meta_rows, "step0_meta": meta0})
+        return combined_path
+
     if combined_lut is None or combined_lut.empty:
         raise ValueError("No LUT rows were produced for any rate case.")
 
@@ -493,6 +550,7 @@ def run(config_path: str | Path | None = None) -> Path:
     four_plane_source = "scale_factor__tt_task5_post_1234_rate_hz"
     if four_plane_source in combined_lut.columns and "scale_factor__four_plane_robust_hz" not in combined_lut.columns:
         combined_lut["scale_factor__four_plane_robust_hz"] = combined_lut[four_plane_source]
+    combined_lut[RESPONSE_MODEL_COLUMN] = response_model
     combined_lut.to_csv(combined_lut_path, index=False)
 
     write_json(
