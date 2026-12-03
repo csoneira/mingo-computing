@@ -133,3 +133,33 @@ def test_step1_step2_step3_pipeline_closure(tmp_path, monkeypatch):
     np.testing.assert_allclose(out.corrected_flux_cm2_min.iloc[:3],[1,2,2.5])
     assert np.isnan(out.corrected_flux_cm2_min.iloc[3])
     assert out.corrected_flux_assignment_method.iloc[3] == "outside_rate_support"
+
+
+def test_r48_paired_nonlinear_knots_do_not_invent_median_coordinate():
+    from flux_response import paired_response_knots
+    data = pd.DataFrame({"sim_flux_cm2_min":[1.,3.,3.], "rate_hz":[1.,8.,10.],
+                         **{c:.8 for c in EFF_COLS}})
+    knots = paired_response_knots(data)
+    assert knots.flux_median.tolist() == [1.,3.]
+    assert knots.rate_median.tolist() == [1.,9.]
+    assert knots.support_rows.tolist() == [1,2]
+
+
+def test_r49_zero_count_is_observation_not_missing():
+    from step_1_build_lut import _build_case_inputs
+    from step_2_apply_lut import _prepare_case_real_dataframe
+    spec = {"name":"rate", "canonical_rate_column":"rate"}
+    data = pd.DataFrame({"rate":[0.,5.,np.nan], **{c:.8 for c in RAW+EFF_COLS}})
+    assert _build_case_inputs(data,spec,.05).rate_hz.tolist() == [0.,5.]
+    prepared, meta = _prepare_case_real_dataframe(data,spec,efficiency_bin_width=.05)
+    assert prepared.rate_hz.tolist() == [0.,5.]
+    assert meta["zero_rate_row_count"] == 1
+    lut, ref, _ = build([(1.,[1,2,3],[10,18,24]),(.8,[1,2,3],[0,5,8])])
+    out = apply(query([0.]),lut,ref)
+    assert out.inferred_flux_cm2_min.iloc[0] == 1.
+    assert out.corrected_rate_to_perfect_hz.iloc[0] == 10.
+    assert np.isnan(out.lut_scale_factor.iloc[0])
+    lut, ref, _ = build([(1.,[1,2,3],[10,18,24]),(.8,[1,2,3],[2,5,8])])
+    out = apply(query([0.]),lut,ref)
+    assert out.lut_match_method.iloc[0] == "outside_rate_support"
+    assert np.isnan(out.inferred_flux_cm2_min.iloc[0])

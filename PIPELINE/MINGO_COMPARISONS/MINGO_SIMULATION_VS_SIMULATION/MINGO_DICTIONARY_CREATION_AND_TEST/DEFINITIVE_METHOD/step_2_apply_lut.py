@@ -420,9 +420,9 @@ def _prepare_case_real_dataframe(
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     work = real_df.copy()
     work["rate_hz"] = pd.to_numeric(work[rate_spec["canonical_rate_column"]], errors="coerce")
-    work = work.loc[np.isfinite(work["rate_hz"]) & (work["rate_hz"] > 0.0)].copy()
+    work = work.loc[np.isfinite(work["rate_hz"]) & (work["rate_hz"] >= 0.0)].copy()
     if work.empty:
-        raise ValueError(f"No positive-rate real rows remain for {rate_spec['name']}.")
+        raise ValueError(f"No valid nonnegative-rate real rows remain for {rate_spec['name']}.")
 
     for column in CANONICAL_EFF_COLUMNS:
         work[column] = pd.to_numeric(work[column], errors="coerce")
@@ -430,7 +430,9 @@ def _prepare_case_real_dataframe(
 
     return work, {
         "input_row_count": int(len(real_df)),
-        "positive_rate_row_count": int(len(work)),
+        "positive_rate_row_count": int((work["rate_hz"] > 0).sum()),
+        "zero_rate_row_count": int((work["rate_hz"] == 0).sum()),
+        "valid_rate_row_count": int(len(work)),
     }
 
 

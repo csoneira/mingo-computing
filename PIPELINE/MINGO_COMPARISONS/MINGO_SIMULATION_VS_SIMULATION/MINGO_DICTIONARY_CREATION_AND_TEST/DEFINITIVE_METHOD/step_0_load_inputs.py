@@ -422,13 +422,13 @@ def _build_training_dataframe(
     selected_z_match_rows = int(np.count_nonzero(selected_z_match))
     valid &= selected_z_match
 
-    rate_positive_masks = []
+    rate_valid_masks = []
     for rate_spec in rate_specs:
         rate_column = rate_spec["canonical_rate_column"]
         rate_values = pd.to_numeric(dataframe[rate_column], errors="coerce")
-        rate_positive_masks.append(np.isfinite(rate_values) & (rate_values > 0.0))
-    if rate_positive_masks:
-        valid &= np.column_stack(rate_positive_masks).any(axis=1)
+        rate_valid_masks.append(np.isfinite(rate_values) & (rate_values >= 0.0))
+    if rate_valid_masks:
+        valid &= np.column_stack(rate_valid_masks).any(axis=1)
     dataframe = dataframe.loc[valid].copy()
 
     min_events = training.get("min_events")
@@ -558,13 +558,13 @@ def _build_real_dataframe(
 
     valid = metadata_df["selected_z_vector_match"].fillna(False).to_numpy(dtype=bool)
     valid &= np.isfinite(metadata_df[CANONICAL_EFF_COLUMNS].to_numpy()).all(axis=1)
-    rate_positive_masks = []
+    rate_valid_masks = []
     for rate_spec in rate_specs:
         rate_column = rate_spec["canonical_rate_column"]
         rate_values = pd.to_numeric(metadata_df[rate_column], errors="coerce")
-        rate_positive_masks.append(np.isfinite(rate_values) & (rate_values > 0.0))
-    if rate_positive_masks:
-        valid &= np.column_stack(rate_positive_masks).any(axis=1)
+        rate_valid_masks.append(np.isfinite(rate_values) & (rate_values >= 0.0))
+    if rate_valid_masks:
+        valid &= np.column_stack(rate_valid_masks).any(axis=1)
     metadata_df = metadata_df.loc[valid].copy()
 
     metadata_df, eff_limit_meta = apply_observed_efficiency_limits(

@@ -56,6 +56,19 @@ def _valid_curve(flux, rate):
             and (np.diff(flux) > 0).all() and (np.diff(rate) > 0).all())
 
 
+def paired_response_knots(training):
+    """Keep actual generated flux coordinates; pool only repeated flux values."""
+    work = training[[*EFF_COLS, "sim_flux_cm2_min", "rate_hz"]].copy()
+    flux = pd.to_numeric(work["sim_flux_cm2_min"], errors="coerce")
+    rate = pd.to_numeric(work["rate_hz"], errors="coerce")
+    if not (np.isfinite(flux) & (flux > 0) & np.isfinite(rate) & (rate >= 0)).all():
+        raise ValueError("Response knots require positive flux and nonnegative finite rates.")
+    work["sim_flux_cm2_min"], work["rate_hz"] = flux, rate
+    return (work.groupby([*EFF_COLS, "sim_flux_cm2_min"], dropna=False, as_index=False)
+            .agg(rate_median=("rate_hz", "median"), support_rows=("rate_hz", "size"))
+            .rename(columns={"sim_flux_cm2_min": "flux_median"}))
+
+
 def _curve_records(cells, min_knots=2):
     curves = {}
     rejected = {"insufficient_flux_support": 0, "noninvertible_response": 0}

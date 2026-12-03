@@ -41,7 +41,7 @@ from simple_common import (
 )
 
 from flux_response import (MATCHED_FLUX, RESPONSE_MODEL_COLUMN, resolve_response_model,
-                           build_matched_flux_response)
+                           build_matched_flux_response, paired_response_knots)
 
 log = logging.getLogger("definitive_method.step1")
 SIMULATED_EFF_COLUMNS = [f"sim_eff_{idx}" for idx in range(1, 5)]
@@ -62,8 +62,8 @@ def _aggregate_flux_cells(dataframe: pd.DataFrame, flux_bin_count: int) -> tuple
     work = dataframe.copy()
     flux = pd.to_numeric(work["sim_flux_cm2_min"], errors="coerce")
     rate = pd.to_numeric(work["rate_hz"], errors="coerce")
-    if not (np.isfinite(flux) & flux.gt(0) & np.isfinite(rate) & rate.gt(0)).all():
-        raise ValueError("Flux-response calibration requires finite positive flux and rate.")
+    if not (np.isfinite(flux) & flux.gt(0) & np.isfinite(rate) & rate.ge(0)).all():
+        raise ValueError("Flux-response calibration requires finite positive flux and nonnegative rate.")
     work["response_per_flux"] = rate / flux
     work["flux_bin_index"], flux_edges = assign_flux_bins(flux, flux_bin_count)
     work = work.dropna(subset=["flux_bin_index"]).copy()
@@ -365,9 +365,9 @@ def _plot_reference_asymptote(
 def _build_case_inputs(training_df: pd.DataFrame, rate_spec: dict[str, Any], efficiency_bin_width: float) -> pd.DataFrame:
     case_df = training_df.copy()
     case_df["rate_hz"] = pd.to_numeric(case_df[rate_spec["canonical_rate_column"]], errors="coerce")
-    case_df = case_df.loc[np.isfinite(case_df["rate_hz"]) & (case_df["rate_hz"] > 0.0)].copy()
+    case_df = case_df.loc[np.isfinite(case_df["rate_hz"]) & (case_df["rate_hz"] >= 0.0)].copy()
     if case_df.empty:
-        raise ValueError(f"No positive-rate training rows remain for {rate_spec['name']}.")
+        raise ValueError(f"No valid nonnegative-rate training rows remain for {rate_spec['name']}.")
     coordinates = case_df[LUT_EFF_COLUMNS].to_numpy(dtype=float)
     if not (np.isfinite(coordinates).all() and (coordinates >= 0).all() and (coordinates <= 1).all()):
         raise ValueError("Training efficiency coordinates must be finite probabilities.")
@@ -427,7 +427,7 @@ def run(config_path: str | Path | None = None) -> Path:
         aggregated_cells, flux_edges = _aggregate_flux_cells(case_training, flux_bin_count)
         if response_model == MATCHED_FLUX:
             response_lut, reference_curve, response_meta = build_matched_flux_response(
-                aggregated_cells, reference_mode=reference_curve_mode,
+                paired_response_knots(case_training), reference_mode=reference_curve_mode,
                 top_k=reference_top_k_per_flux_bin, degree=reference_asymptote_polynomial_degree,
                 fit_reference=_fit_reference_polynomial, min_knots=min_flux_bins_per_lut_entry)
             response_lut[EFFICIENCY_DEFINITION_COLUMN] = efficiency_definition
