@@ -181,6 +181,18 @@ def accumulate(frame, sources, *, time_column, width, output_columns, group_colu
             raise ValueError(f"{source}: events outside recorded exposure in bin {timestamp}")
         for (group, region), count in events.groupby(["_output_group", "region"]).size().items():
             contribution["counts"][group_columns[group, region]] = int(count)
+        # Retain sampling populations without assuming they share a physical
+        # live time or changing the configured inclusive rate.
+        source_types = events.get("acquisition_type", pd.Series(pd.NA, index=events.index))
+        codes = pd.to_numeric(source_types, errors="coerce")
+        labels = codes.where(np.isfinite(codes) & codes.between(-128, 127) & (codes % 1 == 0)).astype("Int64")
+        labels = labels.astype("string").fillna("unknown")
+        by_type = {}
+        for (code, group, region), count in events.groupby(
+            [labels, "_output_group", "region"]
+        ).size().items():
+            by_type.setdefault(str(code), {})[group_columns[group, region]] = int(count)
+        contribution["counts_by_acquisition_type"] = by_type
         if "charge_event" in events:
             charge = pd.to_numeric(events["charge_event"], errors="coerce")
             charge = charge[np.isfinite(charge)]

@@ -223,3 +223,17 @@ def test_stage2_charge_recovery_is_applied_to_every_acquisition(tmp_path):
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
              and isinstance(node.func, ast.Name) and node.func.id == "prepare_accumulation_source"]
     assert len(calls) == 2  # reference and multiple-file paths
+
+
+def test_stage2_preserves_coincidence_selftrigger_and_unknown_counts():
+    import json
+
+    events, coverage = source("mixed", [0, 0, 0, 1], 0, 1)
+    events["acquisition_type"] = [1, 2, np.nan, 2]
+    frame = accumulate_sources([("mixed", (events, coverage))])
+    contribution = json.loads(frame[TRANSPORT].iat[0])["mixed"]
+    assert contribution["counts_by_acquisition_type"] == {
+        "1": {KEY: 1}, "2": {KEY: 2}, "unknown": {KEY: 1},
+    }
+    assert frame[COUNT + KEY].iat[0] == 4
+    assert frame[LIVE].iat[0] == 2
