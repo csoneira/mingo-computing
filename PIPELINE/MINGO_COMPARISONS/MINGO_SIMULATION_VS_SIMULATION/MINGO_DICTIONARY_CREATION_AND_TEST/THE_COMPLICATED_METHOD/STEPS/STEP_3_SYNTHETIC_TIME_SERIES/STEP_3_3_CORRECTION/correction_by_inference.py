@@ -2705,6 +2705,7 @@ def main() -> int:
             f"unc_{pname}_lower",
             f"unc_{pname}_upper",
             f"unc_{pname}_pct",
+            f"unc_{pname}_status",
         ):
             if c in merged.columns and c not in corrected_curve_cols:
                 corrected_curve_cols.append(c)

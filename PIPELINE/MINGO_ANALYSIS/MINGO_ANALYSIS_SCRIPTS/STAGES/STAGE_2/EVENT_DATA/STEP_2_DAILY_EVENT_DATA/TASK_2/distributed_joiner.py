@@ -282,6 +282,8 @@ def read_with_metadata(path: Path, value_columns: Sequence[str]) -> pd.DataFrame
         raise ValueError(f"Column 'Time' not present in {path}.")
 
     dataframe["Time"] = pd.to_datetime(dataframe["Time"], errors="coerce")
+    if "acquisition_coverage_days" in metadata and dataframe["Time"].isna().any():
+        raise ValueError(f"{path}: invalid timestamps in authoritative accumulation")
     dataframe = dataframe.dropna(subset=["Time"]).reset_index(drop=True)
 
     raw_basenames = metadata.get("source_basenames")
@@ -417,6 +419,14 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
         dataframe = read_with_metadata(csv_file, output_value_columns)
         if dataframe.empty:
             continue
+        if "acquisition_coverage_days" in metadata:
+            day_key = next(iter(coverage))
+            if not dataframe["Time"].dt.strftime("%Y-%m-%d").eq(day_key).all():
+                raise ValueError("Authoritative accumulation outside declared day")
+            if TRANSPORT not in dataframe or dataframe[TRANSPORT].isna().any():
+                raise ValueError("Authoritative accumulation lacks exact contributions")
+            if any(not set(json.loads(payload)) <= names for payload in dataframe[TRANSPORT]):
+                raise ValueError("Undeclared acquisition in authoritative contributions")
         frames.append(dataframe)
 
     def empty_result():
@@ -440,9 +450,11 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
         if TRANSPORT not in frame:
             continue
         for index, row in frame.loc[frame[TRANSPORT].notna()].iterrows():
-            if pd.isna(row["execution_date"]):
-                continue
             payload = json.loads(row[TRANSPORT])
+            if pd.isna(row["execution_date"]):
+                if set(payload) & set(authoritative):
+                    raise ValueError("Cannot order acquisition replacement with unknown execution date")
+                continue
             kept = {name: data for name, data in payload.items()
                     if latest.get(name, row["execution_date"]) <= row["execution_date"]}
             if len(kept) != len(payload):
@@ -456,8 +468,10 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
         discard = []
         for index, row in combined.loc[legacy].iterrows():
             names = set(row["source_basenames"])
+            if pd.isna(row["execution_date"]) and names & set(authoritative):
+                raise ValueError("Cannot order legacy replacement with unknown execution date")
             newer = {name for name in names if name in authoritative and
-                     (pd.isna(row["execution_date"]) or authoritative[name] > row["execution_date"])}
+                     authoritative[name] > row["execution_date"]}
             if newer and newer != names:
                 raise ValueError("Legacy aggregate partially superseded by authoritative coverage")
             if newer:

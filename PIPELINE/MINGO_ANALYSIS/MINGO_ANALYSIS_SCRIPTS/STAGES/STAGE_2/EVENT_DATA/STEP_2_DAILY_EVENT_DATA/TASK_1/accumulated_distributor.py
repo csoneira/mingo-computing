@@ -75,8 +75,8 @@ def load_dataframe(path: Path, *, allow_empty: bool = False) -> pd.DataFrame:
     df["Time"] = pd.to_datetime(df["Time"], errors="coerce")
     if df.empty and allow_empty:
         return df
-    if df["Time"].isna().all():
-        raise ValueError("No valid timestamps in 'Time' column.")
+    if df["Time"].isna().any():
+        raise ValueError("Invalid timestamps in 'Time' column; refuse partial publication.")
     df = df.dropna(subset=["Time"]).sort_values("Time").reset_index(drop=True)
     return df
 

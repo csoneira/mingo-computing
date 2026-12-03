@@ -578,6 +578,16 @@ def _plot_lut_heatmaps(
         plt.close(fig)
 
 
+def select_strict_uncertainty_population(frame, *, exclude_dictionary_entries=True):
+    """Apply the exact eligibility decision produced by validation."""
+    if "strict_validation_eligible" not in frame:
+        raise ValueError("Validation eligibility is unavailable; rerun Step 2.2.")
+    eligible = frame["strict_validation_eligible"].astype(str).str.strip().str.lower().isin(("true", "1", "yes"))
+    if exclude_dictionary_entries and "true_is_dictionary_entry" in frame.columns:
+        eligible &= ~frame["true_is_dictionary_entry"].astype(str).str.strip().str.lower().isin(("true", "1", "yes"))
+    return frame.loc[eligible].copy()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Step 2.3: Build uncertainty LUT from validation results.")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG))
@@ -614,14 +624,13 @@ def main() -> int:
         log.error("No parameter names detected from relerr_<param>_pct + est_<param> columns.")
         return 1
 
-    if "strict_validation_eligible" not in val_df:
-        log.error("Validation eligibility is unavailable; rerun Step 2.2 before uncertainty calibration.")
+    before_selection = len(val_df)
+    try:
+        val_df = select_strict_uncertainty_population(val_df, exclude_dictionary_entries=exclude_dictionary_entries)
+    except ValueError as exc:
+        log.error("%s", exc)
         return 1
-    eligible = val_df["strict_validation_eligible"].astype(str).str.strip().str.lower().isin(("true", "1", "yes"))
-    if exclude_dictionary_entries and "true_is_dictionary_entry" in val_df.columns:
-        eligible &= ~val_df["true_is_dictionary_entry"].map(_as_bool).fillna(False)
-    n_excluded = int((~eligible).sum())
-    val_df = val_df.loc[eligible].copy()
+    n_excluded = before_selection - len(val_df)
     log.info("Uncertainty population: excluded %d noneligible rows; using %d.", n_excluded, len(val_df))
 
     if val_df.empty:

@@ -49,3 +49,20 @@ def test_inverse_relative_error_interval():
 def test_obsolete_lut_rejected():
     with pytest.raises(ValueError,match="Rebuild"):
         require_predictive_uncertainty_definition(pd.DataFrame({"sigma_x_p68":[1.]}))
+
+
+def test_r52_uncertainty_uses_explicit_validation_eligibility():
+    path = STEPS / "STEP_2_INFERENCE/STEP_2_3_UNCERTAINTY/build_uncertainty_lut.py"
+    tree = ast.parse(path.read_text())
+    function = next(n for n in tree.body if isinstance(n,ast.FunctionDef)
+                    and n.name == "select_strict_uncertainty_population")
+    ns = {"pd":pd}
+    exec(compile(ast.Module(body=[function],type_ignores=[]),str(path),"exec"),ns)
+    select = ns["select_strict_uncertainty_population"]
+    frame = pd.DataFrame({"strict_validation_eligible":[True,False,False,None],
+                          "true_is_dictionary_entry":[False,False,True,False],
+                          "relerr_x_pct":[20.,0.,0.,0.]})
+    assert select(frame).relerr_x_pct.tolist() == [20.]
+    assert select(frame.assign(strict_validation_eligible=False)).empty
+    with pytest.raises(ValueError,match="eligibility"):
+        select(frame.drop(columns="strict_validation_eligible"))
