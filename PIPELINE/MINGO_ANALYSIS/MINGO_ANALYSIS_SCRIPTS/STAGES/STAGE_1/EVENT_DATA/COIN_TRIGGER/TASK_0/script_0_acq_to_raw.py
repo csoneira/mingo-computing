@@ -196,6 +196,16 @@ def build_task0_gate_test_metadata(
 
 
 
+def _task0_configuration_time_bounds(frame, coincidence_mask):
+    """Use coincidence timestamps when available, independently of row ordering."""
+    times = pd.to_datetime(frame.loc[coincidence_mask, "datetime"], errors="coerce").dropna()
+    if times.empty:
+        times = pd.to_datetime(frame["datetime"], errors="coerce").dropna()
+    if times.empty:
+        return None
+    return times.min(), times.max()
+
+
 def _resolve_station_conf_value(
     *,
     config_root: Path,
@@ -538,18 +548,15 @@ acquisition_type = pd.to_numeric(read_df["acquisition_type"], errors="coerce")
 coincidence_mask = acquisition_type.eq(1)
 self_trigger_mask = acquisition_type.eq(2)
 other_trigger_mask = ~(coincidence_mask | self_trigger_mask)
-conf_time_source = read_df.loc[coincidence_mask, "datetime"]
-if conf_time_source.dropna().empty:
-    conf_time_source = read_df["datetime"]
-conf_time_source = pd.to_datetime(conf_time_source, errors="coerce").dropna()
+conf_time_bounds = _task0_configuration_time_bounds(read_df, coincidence_mask)
 task0_conf_value = None
 task0_channel_swap_applied = False
-if not conf_time_source.empty:
+if conf_time_bounds is not None:
     task0_conf_value = _resolve_station_conf_value(
         config_root=config_root,
         station=station,
-        start_time=conf_time_source.iloc[0],
-        end_time=conf_time_source.iloc[-1],
+        start_time=conf_time_bounds[0],
+        end_time=conf_time_bounds[1],
     )
     task0_channel_swap_applied = _apply_task0_raw_channel_ordering(
         read_df,

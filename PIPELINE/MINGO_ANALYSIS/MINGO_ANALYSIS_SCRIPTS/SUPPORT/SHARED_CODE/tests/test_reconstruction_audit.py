@@ -437,3 +437,19 @@ def test_disconnected_graph_still_reports_component_count():
     offsets, components = timing_graph_offsets(["A", "B", "C"], {("A", "B"): 2.})
     assert components == 2
     np.testing.assert_allclose(offsets, [0., -2., 0.])
+
+
+def test_task0_configuration_bounds_are_order_independent():
+    bounds = load_function(0, "_task0_configuration_time_bounds")
+    frame = pd.DataFrame({"datetime": pd.to_datetime(["2025-01-02", "2025-01-03", "2025-01-01", "2025-01-05"])})
+    mask = pd.Series([True, True, True, False])
+    expected = (pd.Timestamp("2025-01-01"), pd.Timestamp("2025-01-03"))
+    assert bounds(frame, mask) == expected
+    assert bounds(frame.iloc[::-1], mask.iloc[::-1]) == expected
+
+
+def test_task0_configuration_bounds_fallback_to_valid_all_trigger_times():
+    bounds = load_function(0, "_task0_configuration_time_bounds")
+    frame = pd.DataFrame({"datetime": ["2025-01-05", "invalid", "2025-01-02"]})
+    assert bounds(frame, pd.Series([False, True, False])) == (pd.Timestamp("2025-01-02"), pd.Timestamp("2025-01-05"))
+    assert bounds(frame.iloc[1:2], pd.Series([True], index=[1])) is None
