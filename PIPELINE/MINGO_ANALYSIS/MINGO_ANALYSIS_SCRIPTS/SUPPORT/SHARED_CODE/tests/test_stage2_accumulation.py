@@ -185,7 +185,7 @@ def test_stage2_validates_subsecond_exposure_before_rounding():
             validate()
     frame.attrs["acquisition_intervals_utc"] = [(end, start)]
     _, intervals = prepare_task5_input(frame, "A")
-    assert recorded_intervals(intervals) == [(int(EPOCH.timestamp()), int(EPOCH.timestamp()) + 1)]
+    assert recorded_intervals(intervals) == [(EPOCH.value // 10**9, EPOCH.value // 10**9 + 1)]
     frame.attrs["acquisition_intervals_utc"] = []
     assert prepare_task5_input(frame, "A")[1] == []
 
@@ -216,7 +216,10 @@ def test_stage2_charge_recovery_is_applied_to_every_acquisition(tmp_path):
     result = accumulate_sources(inputs)
     assert result["Q_event_sum"].tolist() == [20.]
     assert result["Q_event_count"].tolist() == [2]
-    pd.testing.assert_frame_equal(result, accumulate_sources(inputs[::-1]))
+    import json
+    reversed_result = accumulate_sources(inputs[::-1])
+    pd.testing.assert_frame_equal(result.drop(columns=TRANSPORT), reversed_result.drop(columns=TRANSPORT))
+    assert json.loads(result[TRANSPORT].iat[0]) == json.loads(reversed_result[TRANSPORT].iat[0])
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
              and isinstance(node.func, ast.Name) and node.func.id == "prepare_accumulation_source"]
     assert len(calls) == 2  # reference and multiple-file paths
