@@ -414,3 +414,26 @@ def test_production_row_limit_is_rejected_before_publication():
     reject_production_row_limit({"last_file_test": True, "limit_number": None})
     with pytest.raises(ValueError, match="cannot publish production"):
         reject_production_row_limit({"last_file_test": True, "limit_number": 10})
+
+
+def test_connected_weighted_graph_rejects_numerically_rank_deficient_solution():
+    labels = ["A", "B", "C"]
+    edges = {("A", "B"): 2., ("B", "C"): 3.}
+    errors = {("A", "B"): 0.001, ("B", "C"): 1e15}
+    with pytest.raises(ValueError, match="numerically rank-deficient"):
+        timing_graph_offsets(labels, edges, errors)
+
+
+def test_weighted_connected_graph_recovers_identifiable_offsets():
+    labels = ["A", "B", "C"]
+    edges = {("A", "B"): 2., ("B", "C"): 3.}
+    errors = {("A", "B"): 0.001, ("B", "C"): 1.}
+    offsets, components = timing_graph_offsets(labels, edges, errors)
+    assert components == 1
+    np.testing.assert_allclose(offsets, [0., -2., -5.], atol=1e-12, rtol=0)
+
+
+def test_disconnected_graph_still_reports_component_count():
+    offsets, components = timing_graph_offsets(["A", "B", "C"], {("A", "B"): 2.})
+    assert components == 2
+    np.testing.assert_allclose(offsets, [0., -2., 0.])

@@ -40,7 +40,13 @@ def timing_graph_offsets(labels, pair_offsets, pair_uncertainties=None):
             weights = sigma.min() / sigma
             matrix *= weights[:, None]
             rhs *= weights
-        offsets[indices[1:]], *_ = np.linalg.lstsq(matrix[:, 1:], rhs, rcond=None)
+        solution, _, rank, _ = np.linalg.lstsq(matrix[:, 1:], rhs, rcond=None)
+        if rank != len(indices) - 1 or not np.isfinite(solution).all():
+            raise ValueError(
+                "T_sum calibration is numerically rank-deficient or non-finite "
+                f"(rank {rank}, expected {len(indices) - 1}); refusing to publish offsets."
+            )
+        offsets[indices[1:]] = solution
     return offsets, len(components)
 
 
