@@ -1626,7 +1626,7 @@ def plot_ts_err_with_hist(df, base_cols, time_col, title):
 
 
 def combine_fit_estimates(detached, timtrack, detached_valid, timtrack_valid, *, circular=False):
-    """Average two valid estimates or retain the sole valid result."""
+    """Average valid estimates; return signed half-difference, not fit uncertainty."""
     use_detached = detached_valid & np.isfinite(detached)
     use_timtrack = timtrack_valid & np.isfinite(timtrack)
     both = use_detached & use_timtrack
@@ -1649,7 +1649,8 @@ def timtrack_solution_converged(parameters, distance, iterations, cut):
     )
 
 
-def fmahd(npar, vin1, vin2, merr): # Mahalanobis distance
+def fmahd(npar, vin1, vin2, merr):
+    """Diagonal variance-normalized iteration distance (not full Mahalanobis)."""
     merr_diag = np.diag(merr) if merr.ndim > 1 else merr
     acc = 0.0
     for i in range(npar):
@@ -1670,26 +1671,53 @@ def fmahd(npar, vin1, vin2, merr): # Mahalanobis distance
             return float("inf")
     return math.sqrt(acc)
 
-def solve_only(matrix, rhs):
-    """Solve matrix @ x = rhs (fast path for code paths that do not need covariance)."""
+def _solve_scaled_normal_system(matrix, rhs, *, covariance):
+    """Solve a symmetric positive-definite normal system in scaled units.
+
+    The condition limit applies after diagonal equilibration, not to the
+    dimensional normal matrix. Reject non-identifiable or numerically unstable
+    fits instead of returning apparently finite but unreliable parameters.
+    """
+    matrix = np.asarray(matrix, dtype=float)
+    rhs = np.asarray(rhs, dtype=float)
+    missing = np.full_like(rhs, np.nan, dtype=float)
+    failed = (missing, missing.copy()) if covariance else missing
+    if matrix.shape != (rhs.size, rhs.size) or not np.isfinite(matrix).all() or not np.isfinite(rhs).all():
+        return failed
+    diagonal = np.diag(matrix)
+    if np.any(diagonal <= 0):
+        return failed
+    scale = np.sqrt(diagonal)
+    scaled = (matrix / scale[:, None]) / scale[None, :]
+    if not np.allclose(scaled, scaled.T, rtol=1e-10, atol=1e-12):
+        return failed
     try:
-        return np.linalg.solve(matrix, rhs)
+        eigenvalues = np.linalg.eigvalsh(scaled)
+        if eigenvalues[0] <= 0 or eigenvalues[-1] / eigenvalues[0] > 1e12:
+            return failed
+        scaled_rhs = rhs / scale
+        if not covariance:
+            solution = np.linalg.solve(scaled, scaled_rhs) / scale
+            return solution if np.isfinite(solution).all() else failed
+        # Solve for the estimate and covariance columns together; do not
+        # compute the estimate by multiplying an explicit matrix inverse.
+        solutions = np.linalg.solve(scaled, np.column_stack((scaled_rhs, np.eye(rhs.size))))
+        solution = solutions[:, 0] / scale
+        variance = np.diag(solutions[:, 1:]) / diagonal
+        if not np.isfinite(solution).all() or not np.isfinite(variance).all() or np.any(variance <= 0):
+            return failed
+        return solution, variance
     except np.linalg.LinAlgError:
-        return np.full_like(rhs, np.nan, dtype=float)
+        return failed
+
+
+def solve_only(matrix, rhs):
+    return _solve_scaled_normal_system(matrix, rhs, covariance=False)
+
 
 def solve_and_covdiag(matrix, rhs):
-    """Solve matrix @ x = rhs and return (x, diag(inv(matrix))) with one factorization.
+    return _solve_scaled_normal_system(matrix, rhs, covariance=True)
 
-    Fast path computes inverse once and reuses it for both the linear solve and
-    covariance-diagonal extraction. Unidentifiable systems report failure.
-    """
-    try:
-        inv_matrix = np.linalg.inv(matrix)
-        sol = inv_matrix @ rhs
-        inv_diag = np.diag(inv_matrix)
-        return sol, inv_diag
-    except np.linalg.LinAlgError:
-        return np.full_like(rhs, np.nan, dtype=float), np.full_like(rhs, np.nan, dtype=float)
 
 def _accumulate_mk_va(npar, vs, ydat, tsdat, tddat, zi, w_arr, ss, lenx, sc_val, fixed_speed_flag, mk, va):
     """In-place TimTrack accumulator: adds one plane contribution into mk and va.
@@ -6510,6 +6538,10 @@ working_df["xp"], working_df["yp"] = slopes_from_angles(working_df["theta"], wor
 # Defrag after all combined-column writes are complete
 working_df = working_df.copy()
 
+# Preserve the legacy signed fitter-disagreement convention, consistently
+# using the same half-difference computed for all other combined components.
+if "s_err" in working_df.columns:
+    working_df["event_s_err"] = working_df["s_err"]
 if "event_s_err" not in working_df.columns:
     det_s_vals = pd.to_numeric(working_df.get("det_s"), errors="coerce") if "det_s" in working_df.columns else None
     tim_s_vals = pd.to_numeric(working_df.get("tim_s"), errors="coerce") if "tim_s" in working_df.columns else None
@@ -8537,6 +8569,11 @@ if _task4_charge_series is not None:
 else:
     working_df["event_charge"] = np.nan
     print("[WARN] TASK_4 could not persist a usable event_charge column.")
+
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task4_fit_error_definition"] = "signed_half_difference_between_valid_fitters"
+    _artifact_metadata["task4_iteration_distance"] = "diagonal_variance_normalized"
+    _artifact_metadata["task4_normal_matrix_condition_limit_scaled"] = 1e12
 
 # Ensure no figure handles remain open before persistence/final move.
 plt.close("all")

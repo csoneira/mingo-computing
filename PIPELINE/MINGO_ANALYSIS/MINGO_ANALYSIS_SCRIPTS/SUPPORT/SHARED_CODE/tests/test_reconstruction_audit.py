@@ -12,6 +12,7 @@ from scipy.special import ndtri
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     align_event_values, require_event_ids, canonicalize_step1_columns, same_reconstruction_generation,
+    acquisition_exposure_intervals, reconstruction_input_metadata,
 )
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
@@ -361,3 +362,30 @@ def test_task3_crosstalk_uses_artifact_not_newer_metadata(tmp_path):
     assert widths[(1, 1)] == 2.
     widths, missing = load(path, "run", execution_timestamp="absent")
     assert len(missing) == 16
+
+
+def test_stored_exposure_is_validated_and_union_does_not_double_count():
+    frame = pd.DataFrame()
+    frame.attrs["acquisition_intervals_utc"] = [
+        ["2026-01-01T00:00:02Z", "2026-01-01T00:00:04Z"],
+        ["2026-01-01T00:00:00Z", "2026-01-01T00:00:03Z"],
+    ]
+    assert acquisition_exposure_intervals(frame) == [
+        (pd.Timestamp("2026-01-01T00:00:00Z"), pd.Timestamp("2026-01-01T00:00:04Z"))
+    ]
+    assert reconstruction_input_metadata(frame)["acquisition_exposure_is_measured_live_time"] is False
+    frame.attrs["acquisition_intervals_utc"] = [["2026-01-02", "2026-01-01"]]
+    with pytest.raises(ValueError, match="Invalid acquisition exposure"):
+        acquisition_exposure_intervals(frame)
+
+
+def test_selftrigger_safety_filter_rejects_nonfinite_values():
+    path = Path(__file__).resolve().parents[3] / "STAGES/STAGE_1/EVENT_DATA/SELF_TRIGGER/TASK_2_SELFTRIGGER/script_2_selftrigger_clean_to_cal.py"
+    node = next(n for n in ast.parse(path.read_text()).body
+                if isinstance(n, ast.FunctionDef) and n.name == "_apply_safety_filter")
+    namespace = {"np": np, "pd": pd, "CHANNEL_COLUMN": re.compile(r"p[1-4]_s[1-4]_e[fb]_[qt]")}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"), namespace)
+    frame = pd.DataFrame({"p1_s1_ef_q": [np.nan, np.inf, -np.inf, 5., 200.]})
+    counts = namespace["_apply_safety_filter"](frame, {"enabled": True, "charge": (0, 100), "time": (-100, 100)})
+    assert frame["p1_s1_ef_q"].tolist() == [0., 0., 0., 5., 0.]
+    assert counts["charge_values_zeroed"] == 4

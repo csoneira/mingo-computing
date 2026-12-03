@@ -429,7 +429,7 @@ def _apply_safety_filter(frame: pd.DataFrame, config: dict) -> dict[str, int]:
         quantity = "charge" if str(column).lower().endswith("_q") else "time"
         low, high = config[quantity]
         values = pd.to_numeric(frame[column], errors="coerce").to_numpy(dtype=float)
-        outside = np.isfinite(values) & ((values < low) | (values > high))
+        outside = ~np.isfinite(values) | (values < low) | (values > high)
         counts[f"{quantity}_values_zeroed"] += int(outside.sum())
         if outside.any():
             filtered = values.copy()

@@ -174,6 +174,8 @@ def uniform_event_geometry(frame: pd.DataFrame, source: str) -> Optional[List[fl
         if raw_values.empty or raw_values.isna().all().all():
             continue
         values = raw_values.apply(pd.to_numeric, errors="coerce")
+        if not values.map(math.isfinite).all().all():
+            raise ValueError(f"{source}: invalid {prefix}* detector geometry values.")
         distinct = values.drop_duplicates()
         if len(distinct) != 1:
             raise ValueError(f"{source}: inconsistent {prefix}* detector geometry.")

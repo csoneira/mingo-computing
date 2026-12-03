@@ -102,6 +102,8 @@ def same_reconstruction_generation(target_attrs, source_attrs, *, task):
 def reconstruction_input_metadata(frame):
     """Retain exposure and per-stage provenance even after all rows are removed."""
     inherited = dict(frame.attrs)
+    # Event timestamp bounds represent recorded span, not measured DAQ live time.
+    inherited.setdefault("acquisition_exposure_is_measured_live_time", False)
     if "acquisition_intervals_utc" not in inherited:
         inherited["acquisition_intervals_utc"] = [
             [start.isoformat(), end.isoformat()] for start, end in acquisition_exposure_intervals(frame)
@@ -3198,13 +3200,16 @@ def acquisition_exposure_intervals(frame: pd.DataFrame) -> list[tuple[pd.Timesta
     """Return disjoint inclusive recorded-second intervals without bridging acquisition gaps."""
     stored = frame.attrs.get("acquisition_intervals_utc")
     if stored is not None:
-        return [(pd.Timestamp(start), pd.Timestamp(end)) for start, end in stored]
-    start_col, end_col, _ = ACQUISITION_EXPOSURE_COLUMNS
-    if not all(column in frame for column in (start_col, end_col)):
-        return []
-    pairs = frame[[start_col, end_col]].drop_duplicates()
-    starts = pd.to_datetime(pairs[start_col], errors="coerce", utc=True).dt.floor("s")
-    ends = pd.to_datetime(pairs[end_col], errors="coerce", utc=True).dt.floor("s")
+        pairs = pd.DataFrame(stored, columns=["start", "end"])
+        starts = pd.to_datetime(pairs["start"], errors="coerce", utc=True).dt.floor("s")
+        ends = pd.to_datetime(pairs["end"], errors="coerce", utc=True).dt.floor("s")
+    else:
+        start_col, end_col, _ = ACQUISITION_EXPOSURE_COLUMNS
+        if not all(column in frame for column in (start_col, end_col)):
+            return []
+        pairs = frame[[start_col, end_col]].drop_duplicates()
+        starts = pd.to_datetime(pairs[start_col], errors="coerce", utc=True).dt.floor("s")
+        ends = pd.to_datetime(pairs[end_col], errors="coerce", utc=True).dt.floor("s")
     if starts.isna().any() or ends.isna().any() or (ends < starts).any():
         raise ValueError("Invalid acquisition exposure interval.")
     intervals = []

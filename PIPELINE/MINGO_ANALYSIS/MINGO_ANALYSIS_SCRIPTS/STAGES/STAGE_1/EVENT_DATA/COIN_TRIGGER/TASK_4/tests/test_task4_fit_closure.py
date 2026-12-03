@@ -15,7 +15,7 @@ def kernels():
     names = {
         "_accumulate_mk_va", "_build_mk_va_base", "_accumulate_mk_va_dynamic_g1",
         "_build_loo_single_step_system", "_detached_vectorized", "combine_fit_estimates",
-        "solve_and_covdiag", "solve_only", "fmahd", "timtrack_solution_converged", "normalize_task4_event_component_blocks",
+        "_solve_scaled_normal_system", "solve_and_covdiag", "solve_only", "fmahd", "timtrack_solution_converged", "normalize_task4_event_component_blocks",
     }
     nodes = [
         node for node in ast.parse(path.read_text()).body
@@ -157,3 +157,20 @@ def test_input_completion_follows_fitted_output_publication():
     assert len(writes) == 2
     assert len(moves) == 1
     assert min(moves) > max(writes)
+
+
+def test_scaled_normal_solver_rejects_near_singular_and_indefinite_systems(kernels):
+    for matrix in (np.array([[1., 1.], [1., 1.]]),
+                   np.array([[1., 1. - 1e-14], [1. - 1e-14, 1.]]),
+                   np.array([[1., 2.], [2., 1.]])):
+        result, variance = kernels["solve_and_covdiag"](matrix, np.ones(2))
+        assert np.isnan(result).all() and np.isnan(variance).all()
+        assert np.isnan(kernels["solve_only"](matrix, np.ones(2))).all()
+
+
+def test_scaled_normal_solver_handles_different_parameter_units(kernels):
+    matrix = np.diag([1e-12, 1e12])
+    expected = np.array([3., 4.])
+    result, variance = kernels["solve_and_covdiag"](matrix, matrix @ expected)
+    np.testing.assert_allclose(result, expected)
+    np.testing.assert_allclose(variance, [1e12, 1e-12])
