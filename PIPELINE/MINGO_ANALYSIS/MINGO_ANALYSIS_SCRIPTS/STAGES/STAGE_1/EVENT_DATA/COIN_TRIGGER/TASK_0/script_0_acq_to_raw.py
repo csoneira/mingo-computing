@@ -57,6 +57,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_write_parquet,
     write_selftrigger_generation_state,
     reconstruction_input_metadata,
+    reject_production_row_limit,
     stamp_reconstruction_artifact,
     stamp_acquisition_exposure,
     add_topology_task1_channel,
@@ -301,6 +302,7 @@ config = resolve_step1_effective_task_config(
     use_filter_parameter_config=False,
     log_fn=print,
 )
+reject_production_row_limit(config)
 config["_plot_station_id"] = station
 config["_plot_task_number"] = task_number
 task0_plot_status_by_alias = load_step1_task_plot_catalog(
@@ -447,7 +449,7 @@ if not user_file_selection:
     processing_file_path = directories["processing"] / file_name
     if source_path != processing_file_path:
         if processing_file_path.exists():
-            processing_file_path.unlink()
+            raise FileExistsError(f"Refusing to overwrite an existing Task 0 processing file: {processing_file_path}")
         safe_move(source_path, processing_file_path)
 else:
     processing_file_path = Path(selected_input_file).expanduser()

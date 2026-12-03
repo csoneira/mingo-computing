@@ -104,6 +104,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_move_file,
     atomic_write_parquet,
     reconstruction_input_metadata,
+    reject_production_row_limit,
     require_event_ids,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
@@ -2458,6 +2459,7 @@ config = resolve_step1_effective_task_config(
     filter_parameter_config_file_path=filter_parameter_config_file_path,
     log_fn=print,
 )
+reject_production_row_limit(config)
 config["_plot_station_id"] = station
 config["_plot_task_number"] = task_number
 file_selection_mode = str(config.get("file_selection_mode", "new")).strip().lower()

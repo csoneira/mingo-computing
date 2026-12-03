@@ -5383,8 +5383,8 @@ if datetime_series.empty:
         )
     sys.exit(0)
 
-datetime_value = datetime_series.iloc[0]
-end_datetime_value = datetime_series.iloc[-1]
+datetime_value = datetime_series.min()
+end_datetime_value = datetime_series.max()
 
 start_time = datetime_value
 end_time = end_datetime_value

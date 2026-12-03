@@ -14,6 +14,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     align_event_values, require_event_ids, canonicalize_step1_columns, same_reconstruction_generation,
     acquisition_exposure_intervals, reconstruction_input_metadata,
     write_selftrigger_generation_state, require_current_selftrigger_generation,
+    reject_production_row_limit,
 )
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
@@ -406,3 +407,10 @@ def test_selftrigger_generation_guard_blocks_empty_pending_and_stale_products(tm
     write_selftrigger_generation_state(tmp_path, "run", state="ready", generation_id="second")
     with pytest.raises(ValueError, match="stale or unavailable"):
         require_current_selftrigger_generation(tmp_path, "run", attrs)
+
+
+def test_production_row_limit_is_rejected_before_publication():
+    reject_production_row_limit({"last_file_test": False, "limit_number": 10})
+    reject_production_row_limit({"last_file_test": True, "limit_number": None})
+    with pytest.raises(ValueError, match="cannot publish production"):
+        reject_production_row_limit({"last_file_test": True, "limit_number": 10})

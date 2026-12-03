@@ -91,6 +91,15 @@ def align_event_values(
     return target_ids.map(values).rename(value_column)
 
 
+def reject_production_row_limit(config):
+    """Truncated diagnostic samples must not enter production task directories."""
+    if config.get("last_file_test", False) and config.get("limit_number") is not None:
+        raise ValueError(
+            "Row-limited test mode cannot publish production acquisition artifacts. "
+            "Use an isolated test dataset or set limit_number to null."
+        )
+
+
 def task0_output_directory(station_root):
     return Path(station_root) / "STAGE_1" / "EVENT_DATA" / "STEP_1" / "TASK_0" / "OUTPUT_FILES"
 
