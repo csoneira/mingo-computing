@@ -13,6 +13,7 @@ from scipy.special import ndtri
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     align_event_values, require_event_ids, canonicalize_step1_columns, same_reconstruction_generation,
     acquisition_exposure_intervals, reconstruction_input_metadata,
+    write_selftrigger_generation_state, require_current_selftrigger_generation,
 )
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
@@ -389,3 +390,19 @@ def test_selftrigger_safety_filter_rejects_nonfinite_values():
     counts = namespace["_apply_safety_filter"](frame, {"enabled": True, "charge": (0, 100), "time": (-100, 100)})
     assert frame["p1_s1_ef_q"].tolist() == [0., 0., 0., 5., 0.]
     assert counts["charge_values_zeroed"] == 4
+
+
+def test_selftrigger_generation_guard_blocks_empty_pending_and_stale_products(tmp_path):
+    attrs = {"reconstruction_provenance": {"0": {"generation_id": "first"}}}
+    require_current_selftrigger_generation(tmp_path, "run", attrs)  # legacy
+    write_selftrigger_generation_state(tmp_path, "run", state="ready", generation_id="first")
+    require_current_selftrigger_generation(tmp_path, "run", attrs)
+    with pytest.raises(ValueError, match="stale or unavailable"):
+        require_current_selftrigger_generation(tmp_path, "run", {})
+    for state in ("pending", "empty"):
+        write_selftrigger_generation_state(tmp_path, "run", state=state)
+        with pytest.raises(ValueError, match="stale or unavailable"):
+            require_current_selftrigger_generation(tmp_path, "run", attrs)
+    write_selftrigger_generation_state(tmp_path, "run", state="ready", generation_id="second")
+    with pytest.raises(ValueError, match="stale or unavailable"):
+        require_current_selftrigger_generation(tmp_path, "run", attrs)

@@ -91,6 +91,61 @@ def align_event_values(
     return target_ids.map(values).rename(value_column)
 
 
+def task0_output_directory(station_root):
+    return Path(station_root) / "STAGE_1" / "EVENT_DATA" / "STEP_1" / "TASK_0" / "OUTPUT_FILES"
+
+
+def write_selftrigger_generation_state(output_directory, basename, *, state, generation_id=None):
+    """Atomically publish a Task 0 self-trigger generation marker.
+
+    Mark pending before publication and ready/empty after mandatory metadata.
+    No downstream archives are deleted.
+    """
+    if state not in {"pending", "ready", "empty"} or (state == "ready" and not generation_id):
+        raise ValueError("Invalid self-trigger generation state.")
+    path = Path(output_directory) / f"selftrigger_state_{basename}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                     prefix=f".{path.name}.", delete=False) as handle:
+        temp = Path(handle.name)
+        try:
+            json.dump({"state": state, "generation_id": generation_id}, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+            handle.close()
+            os.replace(temp, path)
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+    return path
+
+
+def require_current_selftrigger_generation(output_directory, basename, attrs):
+    """Reject stale/newly invalidated self-trigger products at processing boundaries.
+
+    Pre-marker acquisitions remain readable for legacy compatibility.
+    """
+    marker = Path(output_directory) / f"selftrigger_state_{basename}.json"
+    if not marker.is_file():
+        return
+    state = json.loads(marker.read_text(encoding="utf-8"))
+    actual = attrs.get("reconstruction_provenance", {}).get("0", {}).get("generation_id")
+    expected = state.get("generation_id")
+    if state.get("state") != "ready" or not expected or actual != expected:
+        raise ValueError(
+            f"{basename}: stale or unavailable self-trigger generation "
+            f"(Task 0 state={state.get('state')!r}); reprocess or archive the obsolete input."
+        )
+
+
+def require_current_shared_selftrigger(station_root, basename, attrs):
+    """Check self-trigger inputs flowing through the shared Tasks 3–5/Stage 2."""
+    if str(basename).startswith("selftrigger_"):
+        require_current_selftrigger_generation(
+            task0_output_directory(station_root), str(basename)[len("selftrigger_"):], attrs
+        )
+
+
 def same_reconstruction_generation(target_attrs, source_attrs, *, task):
     """Require a shared, explicit generation identity before cross-file recovery."""
     key = str(task)

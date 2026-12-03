@@ -55,6 +55,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_c
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     atomic_write_parquet,
+    write_selftrigger_generation_state,
     reconstruction_input_metadata,
     stamp_reconstruction_artifact,
     stamp_acquisition_exposure,
@@ -613,6 +614,7 @@ if not self_trigger_df.empty:
 
 raw_output_path = directories["output"] / f"raw_{basename_no_ext}.parquet"
 selftrigger_output_path = directories["output"] / f"selftrigger_raw_{basename_no_ext}.parquet"
+write_selftrigger_generation_state(directories["output"], basename_no_ext, state="pending")
 
 atomic_write_parquet(stamp_reconstruction_artifact(coincidence_df, source_artifact_metadata,
         task=0, source_path=__file__, config=config), raw_output_path, engine="pyarrow", compression="zstd", index=False)
@@ -733,6 +735,12 @@ save_metadata(
     replace_existing_basename=True,
 )
 print(f"Task 0 gate-test metadata updated at: {csv_path_gate_test}", force=True)
+write_selftrigger_generation_state(
+    directories["output"], basename_no_ext,
+    state="empty" if self_trigger_df.empty else "ready",
+    generation_id=None if self_trigger_df.empty else
+        self_trigger_df.attrs["reconstruction_provenance"]["0"]["generation_id"],
+)
 
 if not user_file_selection and completed_file_path is not None and processing_file_path.exists():
     if completed_file_path.exists():

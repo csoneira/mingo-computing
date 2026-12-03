@@ -40,6 +40,7 @@ if str(_REPO_IMPORT_ROOT) not in sys.path:
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
+    require_current_selftrigger_generation,
 )
 REPO_ROOT = get_repo_root()
 if str(REPO_ROOT) not in sys.path:
@@ -89,6 +90,7 @@ def _directories(station: int, repo_root: Path) -> dict[str, Path]:
     input_root = task_root / "INPUT_FILES"
     return {
         "task_root": task_root,
+        "task0_output": step_root / "TASK_0" / "OUTPUT_FILES",
         "task1_output": step_root / "TASK_1_SELFTRIGGER" / "OUTPUT_FILES",
         "coincidence_task2_output": step_root / "TASK_2" / "OUTPUT_FILES",
         "task1_metadata": step_root / "TASK_1_SELFTRIGGER" / "METADATA" / "task_1_metadata_execution.csv",
@@ -699,6 +701,12 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
     basename = processing_path.name[len(INPUT_PREFIX):-len(processing_path.suffix)]
     output_path = directories["output"] / f"{OUTPUT_PREFIX}{basename}.parquet"
     if output_path.exists() and not force_replacement and not (reprocess_from_unprocessed and selection_mode != "qa" and source_state == "UNPROCESSED") and source_state not in {"COMPLETED", "PROCESSING"}:
+        require_current_selftrigger_generation(
+            directories["task0_output"], basename, pd.read_parquet(processing_path).attrs
+        )
+        require_current_selftrigger_generation(
+            directories["task0_output"], basename, pd.read_parquet(output_path).attrs
+        )
         _move(processing_path, directories["completed"] / processing_path.name)
         print(f"Output already exists; archived duplicate input without replacement: {output_path}")
         return 0
@@ -713,6 +721,8 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
     try:
         read_start = time.perf_counter()
         working_df = canonicalize_step1_columns(pd.read_parquet(processing_path, engine="pyarrow"))
+        source_attrs = dict(working_df.attrs)
+        require_current_selftrigger_generation(directories["task0_output"], basename, source_attrs)
         read_seconds = time.perf_counter() - read_start
         if working_df.empty:
             raise ValueError("Task 1 self-trigger input parquet contains no rows")
@@ -798,6 +808,8 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         update_status_progress(status_path, basename, execution_id, 0.70)
 
         write_start = time.perf_counter()
+        working_df.attrs.update(source_attrs)
+        require_current_selftrigger_generation(directories["task0_output"], basename, working_df.attrs)
         atomic_write_parquet(
             working_df, output_path, engine="pyarrow", compression="zstd", index=False
         )

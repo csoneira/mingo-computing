@@ -36,7 +36,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_a
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import set_station
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import align_event_values, same_reconstruction_generation
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import align_event_values, same_reconstruction_generation, require_current_shared_selftrigger
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_selection import select_latest_candidate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.event_output_schema import (
     classify_angular_regions,
@@ -811,6 +811,7 @@ except pa.lib.ArrowInvalid as exc:
         error_directory,
         f"Failed to read '{file_path}' as Parquet: {exc}"
     )
+require_current_shared_selftrigger(station_directory, normalise_basename(reference_filename), df.attrs)
 df, intervals = prepare_task5_input(df, normalise_basename(reference_filename))
 source_time_intervals = {normalise_basename(reference_filename): intervals}
 initial_event_count = len(df)
@@ -936,7 +937,9 @@ if multiple_files:
 
         fpath = os.path.join(file_dir, fname)
         try:
-            temp_df, temp_intervals = prepare_task5_input(pd.read_parquet(fpath), normalise_basename(fname))
+            temp_input = pd.read_parquet(fpath)
+            require_current_shared_selftrigger(station_directory, normalise_basename(fname), temp_input.attrs)
+            temp_df, temp_intervals = prepare_task5_input(temp_input, normalise_basename(fname))
             min_t, max_t = temp_df['Time'].min(), temp_df['Time'].max()
             if VERBOSE:
                 print(f"Processing file: {fname} with min time {min_t} and max time {max_t}")

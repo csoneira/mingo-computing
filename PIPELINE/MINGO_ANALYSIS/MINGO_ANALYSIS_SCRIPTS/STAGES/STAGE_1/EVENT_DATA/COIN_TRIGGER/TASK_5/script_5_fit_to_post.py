@@ -98,6 +98,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_write_parquet,
     reconstruction_input_metadata,
     require_event_ids,
+    require_current_shared_selftrigger,
     align_event_values,
     same_reconstruction_generation,
     stamp_reconstruction_artifact,
@@ -1960,6 +1961,9 @@ for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
     require_event_ids(joined_frame, source=joined_path)
+    require_current_shared_selftrigger(
+        station_directory, joined_record["basename_no_ext"], joined_frame.attrs
+    )
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
@@ -3328,6 +3332,9 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             errors="ignore",
         )
         joined_output_df = canonicalize_step1_columns(joined_output_df, validate_conflicts=False)
+        require_current_shared_selftrigger(
+            station_directory, joined_basename, source_artifact_metadata[joined_basename]
+        )
         stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
                                       task=5, source_path=__file__, config=config)
         atomic_write_parquet(joined_output_df,
@@ -3343,6 +3350,9 @@ else:
         errors="ignore",
     )
     output_df = canonicalize_step1_columns(output_df, validate_conflicts=False)
+    require_current_shared_selftrigger(
+        station_directory, basename_no_ext, source_artifact_metadata[basename_no_ext]
+    )
     stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
                                   task=5, source_path=__file__, config=config)
     atomic_write_parquet(output_df,
