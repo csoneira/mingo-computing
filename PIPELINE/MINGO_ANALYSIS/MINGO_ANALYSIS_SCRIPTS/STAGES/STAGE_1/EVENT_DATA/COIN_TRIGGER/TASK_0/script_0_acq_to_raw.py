@@ -619,6 +619,8 @@ atomic_write_parquet(stamp_reconstruction_artifact(coincidence_df, source_artifa
 print(f"Task 0 coincidence raw parquet saved: {raw_output_path} rows={len(coincidence_df)}", force=True)
 
 if self_trigger_df.empty:
+    # Do not leave an obsolete output from an earlier Task 0 generation.
+    selftrigger_output_path.unlink(missing_ok=True)
     print("Task 0 self-trigger raw parquet skipped: no self-trigger rows.", force=True)
 else:
     atomic_write_parquet(stamp_reconstruction_artifact(self_trigger_df, source_artifact_metadata,

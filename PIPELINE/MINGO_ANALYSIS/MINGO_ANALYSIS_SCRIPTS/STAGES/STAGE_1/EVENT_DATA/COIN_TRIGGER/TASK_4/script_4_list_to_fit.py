@@ -105,7 +105,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
     resolve_simulated_z_positions,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (reference_plane_charge, slopes_from_angles)
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge, wilson_binomial_bounds
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -2476,19 +2476,18 @@ def _make_efficiency_curve(values, fired, bins):
     vals = np.asarray(values, dtype=float)
     fire = np.asarray(fired, dtype=float)
     centers = 0.5 * (bins[:-1] + bins[1:])
-    num, _ = np.histogram(vals[fire > 0.5], bins=bins)
-    den, _ = np.histogram(vals, bins=bins)
+    valid = np.isfinite(vals) & ((fire == 0) | (fire == 1))
+    num, _ = np.histogram(vals[valid & (fire == 1)], bins=bins)
+    den, _ = np.histogram(vals[valid], bins=bins)
     with np.errstate(invalid="ignore", divide="ignore"):
         eff = np.where(den > 0, num / den, np.nan)
-        unc = np.where(
-            den > 0,
-            np.sqrt(np.maximum(eff * (1.0 - eff) / np.maximum(den, 1), 0.0)),
-            np.nan,
-        )
+    lower, upper = wilson_binomial_bounds(num, den)
     return {
         "centers": centers.astype(float),
         "eff": np.asarray(eff, dtype=float),
-        "unc": np.asarray(unc, dtype=float),
+        "unc": (upper - lower) / 2,
+        "ci_low": lower,
+        "ci_high": upper,
         "den": np.asarray(den, dtype=float),
     }
 
@@ -2729,6 +2728,8 @@ def _compute_efficiency_scalar_summary(axis_payload, axis_name, cfg_eff):
     out = {
         "eff": np.nan,
         "unc": np.nan,
+        "ci_low": np.nan,
+        "ci_high": np.nan,
         "n_denom": 0,
         "n_bins_used": int(np.sum(valid)),
         "selected_center": np.nan,
@@ -2742,8 +2743,10 @@ def _compute_efficiency_scalar_summary(axis_payload, axis_name, cfg_eff):
         # not by the maximum efficiency inside the fiducial theta band.
         best_local = valid_idx[np.nanargmin(np.abs(centers[valid_idx]))]
         out["eff"] = float(eff_vals[best_local])
-        out["unc"] = float(unc_vals[best_local]) if best_local < len(unc_vals) else np.nan
         out["n_denom"] = int(den_vals[best_local]) if best_local < len(den_vals) else 0
+        lower, upper = wilson_binomial_bounds(out["eff"] * out["n_denom"], out["n_denom"])
+        out["ci_low"], out["ci_high"] = float(lower), float(upper)
+        out["unc"] = float((upper - lower) / 2)
         out["selected_center"] = float(centers[best_local])
         return out
 
@@ -2755,7 +2758,9 @@ def _compute_efficiency_scalar_summary(axis_payload, axis_name, cfg_eff):
     num = float(np.sum(den_region * eff_region))
     eff_mean = num / denom
     out["eff"] = float(eff_mean)
-    out["unc"] = float(np.sqrt(max(eff_mean * (1.0 - eff_mean) / denom, 0.0)))
+    lower, upper = wilson_binomial_bounds(num, denom)
+    out["ci_low"], out["ci_high"] = float(lower), float(upper)
+    out["unc"] = float((upper - lower) / 2)
     out["n_denom"] = int(round(denom))
     return out
 
@@ -3252,6 +3257,9 @@ def _flatten_track_based_efficiency_metadata(
         "execution_timestamp": execution_timestamp,
         "param_hash": param_hash,
         "efficiency_metadata_available": bool(isinstance(payload, dict) and payload.get("available", False)),
+        "efficiency_metadata_interval_method": "Wilson score",
+        "efficiency_metadata_interval_confidence": 0.6826894921370859,
+        "efficiency_metadata_unc_definition": "Wilson interval half-width",
         "efficiency_metadata_reason": (
             str(payload.get("reason", "")) if isinstance(payload, dict) else "payload_missing"
         ),
@@ -3286,6 +3294,8 @@ def _flatten_track_based_efficiency_metadata(
             summary = scalar_summary.get(axis_name, {})
             row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_eff"] = summary.get("eff", "")
             row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_unc"] = summary.get("unc", "")
+            row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_ci_low"] = summary.get("ci_low", "")
+            row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_ci_high"] = summary.get("ci_high", "")
             row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_n_denom"] = summary.get("n_denom", "")
             row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_n_bins_used"] = summary.get("n_bins_used", "")
             if axis_name == "theta":
@@ -3299,6 +3309,9 @@ def _flatten_track_based_efficiency_metadata(
             eff_vals = np.asarray(axis_payload.get("eff", []), dtype=float)
             unc_vals = np.asarray(axis_payload.get("unc", []), dtype=float)
             center_field = _efficiency_center_field(axis_name)
+            ci_low = np.asarray(axis_payload.get("ci_low", []), dtype=float)
+            ci_high = np.asarray(axis_payload.get("ci_high", []), dtype=float)
+            den_vals = np.asarray(axis_payload.get("den", []), dtype=float)
             n_bins = max(len(centers), len(eff_vals), len(unc_vals))
             for idx in range(n_bins):
                 prefix = f"efficiency_vector_p{plane}_{axis_name}_bin_{idx:03d}"
@@ -3308,6 +3321,9 @@ def _flatten_track_based_efficiency_metadata(
                 row[f"{prefix}_{center_field}"] = center_val
                 row[f"{prefix}_eff"] = eff_val
                 row[f"{prefix}_unc"] = unc_val
+                row[f"{prefix}_ci_low"] = ci_low[idx] if idx < len(ci_low) else np.nan
+                row[f"{prefix}_ci_high"] = ci_high[idx] if idx < len(ci_high) else np.nan
+                row[f"{prefix}_n_denom"] = den_vals[idx] if idx < len(den_vals) else np.nan
     return row
 
 def _format_task4_efficiency_vector_title_line(payload) -> str:

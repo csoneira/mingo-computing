@@ -18,7 +18,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
     acquisition_event_uniform, active_timing_strips, aggregate_strip_times,
     gaussian_timing_fit, reference_plane_charge, slopes_from_angles,
     timing_graph_offsets, timing_truth_residuals, summarize_equivalent_crt_ps,
-    validate_tsum_offset_matrix, resolve_complete_event_charge,
+    validate_tsum_offset_matrix, resolve_complete_event_charge, wilson_binomial_bounds,
 )
 
 
@@ -277,3 +277,36 @@ def test_charge_recovery_prefers_more_complete_local_source_and_sanitizes_infini
         frame, total_columns=("event_charge",), component_groups=()
     )
     assert source == "event_charge" and result.tolist() == [0., 0., 0.]
+
+
+def test_wilson_efficiency_bounds_include_boundary_uncertainty():
+    lo, hi = wilson_binomial_bounds([0, 10, 0], [10, 10, 0])
+    np.testing.assert_allclose(lo[:2], [0., 10 / 11])
+    np.testing.assert_allclose(hi[:2], [1 / 11, 1.])
+    assert np.isnan(lo[2]) and np.isnan(hi[2])
+
+
+def test_efficiency_curve_excludes_unknown_trials_and_has_finite_boundary_interval():
+    curve = load_function(4, "_make_efficiency_curve", wilson_binomial_bounds=wilson_binomial_bounds)
+    payload = curve([0.1, 0.2, 0.3, 0.4, 1.2], [1, 1, np.nan, 2, 0], np.array([0., 1., 2., 3.]))
+    np.testing.assert_allclose(payload["den"], [2., 1., 0.])
+    np.testing.assert_allclose(payload["eff"], [1., 0., np.nan], equal_nan=True)
+    np.testing.assert_allclose(payload["ci_low"], [2 / 3, 0., np.nan], equal_nan=True)
+    np.testing.assert_allclose(payload["ci_high"], [1., 0.5, np.nan], equal_nan=True)
+    assert (payload["unc"][:2] > 0).all()
+
+
+@pytest.mark.parametrize("task, name", [(1, "raw_to_diagnostic"), (2, "clean_to_cal")])
+def test_selftrigger_completion_follows_all_metadata_writes(task, name):
+    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    path = scripts / f"STAGE_1/EVENT_DATA/SELF_TRIGGER/TASK_{task}_SELFTRIGGER/script_{task}_selftrigger_{name}.py"
+    tree = ast.parse(path.read_text())
+    metadata_writes = [node.lineno for node in ast.walk(tree)
+                       if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                       and node.func.id == "save_metadata"]
+    completion = [node.lineno for node in ast.walk(tree)
+                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                  and node.func.id == "_move" and len(node.args) == 2
+                  and isinstance(node.args[1], ast.Name) and node.args[1].id == "completed_path"]
+    assert metadata_writes and len(completion) == 1
+    assert completion[0] > max(metadata_writes)

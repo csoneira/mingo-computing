@@ -425,14 +425,14 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         processing_path = input_path
     basename = processing_path.name[len(INPUT_PREFIX):-len(processing_path.suffix)]
     output_path = directories["output"] / f"{OUTPUT_PREFIX}{basename}.parquet"
-    if output_path.exists() and not bool(config.get("force_replacement", False)) and not (reprocess_from_unprocessed and selection_mode != "qa" and source_state == "UNPROCESSED") and source_state != "COMPLETED":
+    if output_path.exists() and not bool(config.get("force_replacement", False)) and not (reprocess_from_unprocessed and selection_mode != "qa" and source_state == "UNPROCESSED") and source_state not in {"COMPLETED", "PROCESSING"}:
         _move(processing_path, directories["completed"] / processing_path.name)
         print(f"Output already exists; archived duplicate input without replacement: {output_path}")
         return 0
     replacing = (
         bool(config.get("force_replacement", False))
         or (reprocess_from_unprocessed and selection_mode != "qa" and source_state == "UNPROCESSED")
-        or source_state == "COMPLETED"
+        or source_state in {"COMPLETED", "PROCESSING"}
     )
 
     execution_time = datetime.now()
@@ -548,7 +548,6 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         parquet_write_seconds = time.perf_counter() - write_start
 
         completed_path = directories["completed"] / processing_path.name
-        _move(processing_path, completed_path)
         elapsed_seconds = time.perf_counter() - process_start
         elapsed_minutes = elapsed_seconds / 60.0
         time_metadata = _data_time_metadata(working_df)
@@ -628,6 +627,8 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
             },
             replace_existing_basename=replacing,
         )
+        # Archive only after mandatory metadata writes have succeeded.
+        _move(processing_path, completed_path)
         update_status_progress(status_path, status_filename, execution_id, 1.0)
         print(f"Self-trigger Task 1 complete: {output_path} ({len(working_df)} rows, unchanged)")
         print(f"Input archived: {completed_path}")

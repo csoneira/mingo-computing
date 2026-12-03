@@ -114,6 +114,22 @@ def acquisition_event_uniform(file_name, event_ids):
     return ((key ^ (key >> 31)) >> 11).astype(float) / 2**53
 
 
+def wilson_binomial_bounds(successes, trials):
+    """Two-sided Wilson score bounds at nominal 68.27% confidence (z=1).
+
+    Empty or invalid counts yield NaN; supports scalar or array counts.
+    """
+    k, n = np.broadcast_arrays(np.asarray(successes, dtype=float), np.asarray(trials, dtype=float))
+    valid = np.isfinite(k) & np.isfinite(n) & (n > 0) & (k >= 0) & (k <= n)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        p = k / n
+        center = (p + 0.5 / n) / (1 + 1 / n)
+        half = np.sqrt(p * (1 - p) / n + 0.25 / n**2) / (1 + 1 / n)
+    return np.where(valid, np.clip(center - half, 0, 1), np.nan), np.where(
+        valid, np.clip(center + half, 0, 1), np.nan
+    )
+
+
 def resolve_complete_event_charge(frame, *, total_columns, component_groups):
     """Select the most complete local total-charge representation.
 

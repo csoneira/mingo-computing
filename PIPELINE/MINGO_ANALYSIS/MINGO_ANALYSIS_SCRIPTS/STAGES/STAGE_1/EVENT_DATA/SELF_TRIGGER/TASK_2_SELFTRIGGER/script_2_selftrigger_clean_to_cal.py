@@ -698,7 +698,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         processing_path = input_path
     basename = processing_path.name[len(INPUT_PREFIX):-len(processing_path.suffix)]
     output_path = directories["output"] / f"{OUTPUT_PREFIX}{basename}.parquet"
-    if output_path.exists() and not force_replacement and not (reprocess_from_unprocessed and selection_mode != "qa" and source_state == "UNPROCESSED") and source_state != "COMPLETED":
+    if output_path.exists() and not force_replacement and not (reprocess_from_unprocessed and selection_mode != "qa" and source_state == "UNPROCESSED") and source_state not in {"COMPLETED", "PROCESSING"}:
         _move(processing_path, directories["completed"] / processing_path.name)
         print(f"Output already exists; archived duplicate input without replacement: {output_path}")
         return 0
@@ -808,7 +808,6 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         )
         write_seconds = time.perf_counter() - write_start
         completed_path = directories["completed"] / processing_path.name
-        _move(processing_path, completed_path)
 
         rate_metadata = build_events_per_second_metadata(working_df)
         denominator = int(rate_metadata.get("events_per_second_total_seconds", 0) or 0)
@@ -823,7 +822,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
             "station": station,
         }
         data_time = _data_time_metadata(working_df)
-        replacing = force_replacement or (reprocess_from_unprocessed and selection_mode != "qa" and source_state == "UNPROCESSED") or source_state == "COMPLETED"
+        replacing = force_replacement or (reprocess_from_unprocessed and selection_mode != "qa" and source_state == "UNPROCESSED") or source_state in {"COMPLETED", "PROCESSING"}
         save_metadata(
             directories["metadata"] / "task_2_metadata_execution.csv",
             {
@@ -881,6 +880,8 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
             },
             replace_existing_basename=replacing,
         )
+        # Archive only after mandatory metadata writes have succeeded.
+        _move(processing_path, completed_path)
         update_status_progress(status_path, basename, execution_id, 1.0)
         print(f"Self-trigger Task 2 complete: {output_path} ({len(working_df)} rows)")
         print(f"Input archived: {completed_path}")
