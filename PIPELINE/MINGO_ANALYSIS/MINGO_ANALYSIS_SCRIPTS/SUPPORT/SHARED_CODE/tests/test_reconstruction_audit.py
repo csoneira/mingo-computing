@@ -115,3 +115,20 @@ def test_r26_angular_efficiency_bin_centers_are_labelled_in_degrees():
     assert [field(axis) for axis in ("x", "y", "theta", "phi")] == [
         "center_mm", "center_mm", "center_deg", "center_deg",
     ]
+
+
+def test_r46_missing_timing_not_counted_in_denominator():
+    times = np.array([[2., np.nan], [np.nan, np.inf], [0., 2.]])
+    q = np.full(times.shape, 10.)
+    active = np.ones_like(times, dtype=bool)
+    for weighted in (True, False):
+        out = aggregate_strip_times(times, q, active, weighted=weighted)
+        np.testing.assert_allclose(out, [2., np.nan, 1.], equal_nan=True)
+
+
+def test_r53_weighted_timing_graph_downweights_imprecise_edge():
+    edges = {("A", "B"): 0., ("B", "C"): 0., ("A", "C"): 3.}
+    errors = {("A", "B"): .01, ("B", "C"): .01, ("A", "C"): 1.}
+    offsets, components = timing_graph_offsets(["A","B","C"], edges, errors)
+    assert components == 1
+    assert np.max(np.abs(offsets)) < .001

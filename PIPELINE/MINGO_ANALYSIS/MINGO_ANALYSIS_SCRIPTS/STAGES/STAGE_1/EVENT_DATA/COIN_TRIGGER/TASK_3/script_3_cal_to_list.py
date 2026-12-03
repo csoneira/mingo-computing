@@ -5504,7 +5504,12 @@ for plane_id in range(1, 5):
             for strip in range(1, 5)
         ]
     )
-    active_strips_binary = active_timing_strips(Q_plane, thresholds).astype(np.uint8)
+    # Use the same physically measurable strips for position, time and topology.
+    timing_valid = np.ones(Q_plane.shape, dtype=bool)
+    for family in ("tsum", "tdif"):
+        timing_cols = [_task3_prefer_calibrated_strip_column(f"p{plane_id}_s{i}_{family}") for i in range(1, 5)]
+        timing_valid &= np.isfinite(working_df[timing_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float))
+    active_strips_binary = (active_timing_strips(Q_plane, thresholds) & timing_valid).astype(np.uint8)
     active_strip_masks[plane_id] = active_strips_binary
     pattern_codes = active_strips_binary @ np.array([8, 4, 2, 1], dtype=np.uint8)
     binary_strings = _strip_pattern_labels[pattern_codes]
@@ -6774,8 +6779,8 @@ for i_plane in range(1, 5):
     q_sum_cols = [_task3_prefer_calibrated_strip_column(f'p{i_plane}_s{i+1}_qsum') for i in range(4)]
     q_dif_cols = [_task3_prefer_calibrated_strip_column(f'p{i_plane}_s{i+1}_qdif') for i in range(4)]
 
-    t_sums = working_df[t_sum_cols].astype(float).fillna(0).to_numpy(copy=False)
-    t_difs = working_df[t_dif_cols].astype(float).fillna(0).to_numpy(copy=False)
+    t_sums = working_df[t_sum_cols].astype(float).to_numpy(copy=False)
+    t_difs = working_df[t_dif_cols].astype(float).to_numpy(copy=False)
     q_sums = working_df[q_sum_cols].astype(float).fillna(0).to_numpy(copy=False)
     q_difs = working_df[q_dif_cols].astype(float).fillna(0).to_numpy(copy=False)
 

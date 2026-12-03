@@ -7,12 +7,16 @@ import pandas as pd
 from scipy.special import ndtri
 
 
-def timing_graph_offsets(labels, pair_offsets):
+def timing_graph_offsets(labels, pair_offsets, pair_uncertainties=None):
     """Solve c_left - c_right = t_right - t_left in each connected component."""
     labels = list(labels)
     edges = [(i, j, pair_offsets.get((left, right), np.nan))
              for i, left in enumerate(labels) for j, right in enumerate(labels)
              if i < j and np.isfinite(pair_offsets.get((left, right), np.nan))]
+    if pair_uncertainties is not None:
+        edges = [(i, j, v) for i, j, v in edges
+                 if np.isfinite(pair_uncertainties.get((labels[i], labels[j]), np.nan))
+                 and pair_uncertainties[(labels[i], labels[j])] > 0]
     components = [{i} for i in range(len(labels))]
     for i, j, _ in edges:
         left = next(group for group in components if i in group)
@@ -30,9 +34,13 @@ def timing_graph_offsets(labels, pair_offsets):
         for row, (i, j, _) in enumerate(equations):
             matrix[row, indices.index(i)] = 1
             matrix[row, indices.index(j)] = -1
-        offsets[indices[1:]], *_ = np.linalg.lstsq(
-            matrix[:, 1:], [value for _, _, value in equations], rcond=None
-        )
+        rhs = np.asarray([value for _, _, value in equations], dtype=float)
+        if pair_uncertainties is not None:
+            sigma = np.asarray([pair_uncertainties[(labels[i], labels[j])] for i, j, _ in equations])
+            weights = sigma.min() / sigma
+            matrix *= weights[:, None]
+            rhs *= weights
+        offsets[indices[1:]], *_ = np.linalg.lstsq(matrix[:, 1:], rhs, rcond=None)
     return offsets, len(components)
 
 
@@ -56,14 +64,16 @@ def active_timing_strips(charge, thresholds):
 
 def aggregate_strip_times(times, charge, active, *, weighted):
     active = np.asarray(active, dtype=bool)
-    times = np.where(active & np.isfinite(times), times, 0.0)
-    count = active.sum(axis=1)
-    mean = times.sum(axis=1) / np.where(count, count, 1)
+    valid = active & np.isfinite(times) & np.isfinite(charge) & (charge > 0)
+    safe_times = np.where(valid, times, 0.0)
+    count = valid.sum(axis=1)
+    mean = np.divide(safe_times.sum(axis=1), count, out=np.zeros(len(count)), where=count > 0)
+    mean[active.any(axis=1) & (count == 0)] = np.nan
     if not weighted:
         return mean
-    weights = np.where(active, charge, 0.0)
+    weights = np.where(valid, charge, 0.0)
     total = weights.sum(axis=1)
-    return np.divide((times * weights).sum(axis=1), total, out=mean, where=total > 0)
+    return np.divide((safe_times * weights).sum(axis=1), total, out=mean, where=total > 0)
 
 
 def acquisition_event_uniform(file_name, event_ids):

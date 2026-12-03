@@ -6898,6 +6898,9 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
         q_cuts = np.unique(np.quantile(q_min, q_cut_quantiles))
     min_events_per_pair = int(tsum_river_config["fit_mask"]["minimum_events_per_pair"])
     min_events_per_q_cut = int(tsum_river_config["fit_mask"]["minimum_events_per_charge_cut"])
+    pair_uncertainties = {}
+    # Conservative numerical floor on centroid standard errors (ns).
+    centroid_error_floor_ns = 0.001
 
     for plane_a, plane_b in plane_pair_order:
         for strip_a, strip_b in strip_pair_patterns:
@@ -6911,9 +6914,11 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
                 pair_residuals_df.loc[pair_mask, "delta_t_corrected"],
                 errors="coerce",
             ).dropna().to_numpy(dtype=float)
-            vectors.append(values)
-            if values.size == 0:
+            values = values[np.isfinite(values)]
+            vectors.append(values if values.size >= max(2, min_events_per_pair) else np.array([]))
+            if values.size < max(2, min_events_per_pair):
                 continue
+            centroid_sample = values
             pair_qcut_df = residual_work_df[
                 (residual_work_df["label1"] == label1)
                 & (residual_work_df["label2"] == label2)
@@ -6928,15 +6933,23 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
                     ]
                     if len(cut_df) < min_events_per_q_cut:
                         continue
-                    pair_offset = summary(cut_df["delta_t_corrected"].to_numpy(dtype=float))
+                    centroid_sample = cut_df["delta_t_corrected"].to_numpy(dtype=float)
+                    pair_offset = summary(centroid_sample)
                     pair_offset_q_cut = float(q_cut)
             if not np.isfinite(pair_offset):
+                centroid_sample = values
                 pair_offset = summary(values)
             else:
                 print(
                     f"T_sum pair offset {label1}-{label2}: "
                     f"centroid={pair_offset:.5g} from Q>{pair_offset_q_cut:.5g}"
                 )
+            _, width = gaussian_timing_fit(centroid_sample, CRT_gaussian_fit_quantile)
+            if not np.isfinite(pair_offset) or not np.isfinite(width) or len(centroid_sample) < 2:
+                continue
+            # Gaussian median standard error; approximate for other centroid estimators.
+            error = max(centroid_error_floor_ns, np.sqrt(np.pi / 2) * width / np.sqrt(len(centroid_sample)))
+            pair_uncertainties[(label1, label2)] = pair_uncertainties[(label2, label1)] = error
             df.loc[label1, label2] = pair_offset
             df.loc[label2, label1] = -pair_offset
             pair_offset_lookup[(label1, label2)] = float(pair_offset)
@@ -6971,7 +6984,9 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
     print("Antisymmetric matrix:")
     print(df.map(lambda x: f"{x:.2f}" if pd.notnull(x) else ""))
 
-    offsets, components = timing_graph_offsets(rows, pair_offset_lookup)
+    offsets, components = timing_graph_offsets(rows, pair_offset_lookup, pair_uncertainties)
+    global_variables['tsum_calibration_connected_components'] = components
+    global_variables['tsum_calibration_supported_edges'] = len(pair_uncertainties) // 2
     if components > 1:
         print(f"Warning: T_sum calibration has {components} disconnected strip groups; "
               "relative offsets between groups are unmeasured.")
