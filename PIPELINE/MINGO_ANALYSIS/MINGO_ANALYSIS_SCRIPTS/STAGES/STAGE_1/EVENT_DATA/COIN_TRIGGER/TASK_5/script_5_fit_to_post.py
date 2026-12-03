@@ -99,6 +99,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     reconstruction_input_metadata,
     require_event_ids,
     align_event_values,
+    same_reconstruction_generation,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_trigger_type_total_offender_threshold_metadata,
@@ -299,6 +300,7 @@ def _load_event_charge_from_task4_listed(
     station_root: str | Path,
     basename_no_ext: str,
     event_ids: pd.Series,
+    target_attrs: dict,
 ) -> tuple[pd.Series | None, str | None]:
     if event_ids.empty:
         return None, None
@@ -325,6 +327,9 @@ def _load_event_charge_from_task4_listed(
             print(f"Warning: could not load Task 4 charge fallback {candidate_path}: {exc}")
             continue
         if "event_id" not in task4_df.columns:
+            continue
+        if not same_reconstruction_generation(target_attrs, task4_df.attrs, task=3):
+            print(f"Warning: skipping charge fallback with unverified Task 3 generation: {candidate_path}")
             continue
 
         candidate, _ = resolve_complete_event_charge(
@@ -359,6 +364,7 @@ def resolve_event_charge_series(
             station_root,
             basename_no_ext,
             dataframe["event_id"],
+            dataframe.attrs,
         )
 
     return None, None

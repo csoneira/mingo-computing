@@ -11,7 +11,7 @@ import pytest
 from scipy.special import ndtri
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
-    align_event_values, require_event_ids, canonicalize_step1_columns,
+    align_event_values, require_event_ids, canonicalize_step1_columns, same_reconstruction_generation,
 )
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
@@ -333,3 +333,31 @@ def test_geometry_reads_canonical_columns_and_rejects_invalid_positions():
         uniform_event_geometry(frame.assign(z_p2=100.), "duplicate plane")
     with pytest.raises(ValueError, match="incomplete"):
         uniform_event_geometry(frame.drop(columns="z_p4"), "partial")
+
+
+def test_charge_fallback_requires_shared_explicit_generation():
+    attrs = {"reconstruction_provenance": {"3": {"generation_id": "original"}}}
+    other = {"reconstruction_provenance": {"3": {"generation_id": "rerun"}}}
+    assert same_reconstruction_generation(attrs, attrs, task=3)
+    assert not same_reconstruction_generation(attrs, other, task=3)
+    assert not same_reconstruction_generation(attrs, {}, task=3)
+    assert not same_reconstruction_generation({}, {}, task=3)
+
+
+def test_task3_crosstalk_uses_artifact_not_newer_metadata(tmp_path):
+    load = load_function(3, "load_task3_crosstalk_thresholds", Path=Path)
+    path = tmp_path / "calibration.csv"
+    field = "P1_s1_Q_width_crosstalk_sigmoid_3strip_10_90_front"
+    pd.DataFrame([
+        {"filename_base": "run", "execution_timestamp": "a", field: 4.},
+        {"filename_base": "run", "execution_timestamp": "b", field: 20.},
+    ]).to_csv(path, index=False)
+    widths, missing = load(path, "run", artifact_widths={field: 6.})
+    assert widths[(1, 1)] == 3.
+    assert (1, 1) not in missing and len(missing) == 15
+    widths, missing = load(path, "run", artifact_widths={})
+    assert widths[(1, 1)] == 0. and len(missing) == 16
+    widths, missing = load(path, "run", execution_timestamp="a")
+    assert widths[(1, 1)] == 2.
+    widths, missing = load(path, "run", execution_timestamp="absent")
+    assert len(missing) == 16

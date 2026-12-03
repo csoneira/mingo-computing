@@ -18905,6 +18905,18 @@ calibration_variables = extract_calibration_metadata(
     global_variables,
     remove_from_source=True,
 )
+# Bind crosstalk measurements directly to the calibrated artifact. Missing
+# values remain missing rather than borrowing coefficients from a newer run.
+_crosstalk_widths = {
+    key: float(value) for key, value in calibration_variables.items()
+    if ("Q_width_crosstalk_sigmoid_3strip_10_90_" in key
+        or "Q_crosstalk_width_10_90_" in key)
+    and value is not None and np.isscalar(value)
+    and np.isfinite(pd.to_numeric(value, errors="coerce"))
+    and float(value) > 0
+}
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task2_crosstalk_widths"] = dict(_crosstalk_widths)
 # Only write a calibration row if at least one calibration was freshly computed
 # (make mode). null and file modes produce no new information worth persisting.
 if apply_T_dif_calibration or any(m == "make" for m in [charge_side_mode, charge_front_back_mode,
@@ -19000,7 +19012,7 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
         )
         joined_output_df = canonicalize_step1_columns(joined_output_df)
         stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
-                                      task=2, source_path=__file__, config=config)
+                                      task=2, source_path=__file__, config=config, execution_timestamp=execution_timestamp)
         atomic_write_parquet(joined_output_df,
             joined_out_path,
             engine="pyarrow",
@@ -19018,7 +19030,7 @@ else:
     )
     output_df = canonicalize_step1_columns(output_df)
     stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
-                                  task=2, source_path=__file__, config=config)
+                                  task=2, source_path=__file__, config=config, execution_timestamp=execution_timestamp)
     atomic_write_parquet(output_df, OUT_PATH, engine="pyarrow", compression="zstd", index=False)
     print(f"Calibrated dataframe saved to: {OUT_PATH}")
 _prof["s_output_write_s"] = round(time.perf_counter() - _t_sec, 2)

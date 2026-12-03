@@ -91,6 +91,14 @@ def align_event_values(
     return target_ids.map(values).rename(value_column)
 
 
+def same_reconstruction_generation(target_attrs, source_attrs, *, task):
+    """Require a shared, explicit generation identity before cross-file recovery."""
+    key = str(task)
+    target = target_attrs.get("reconstruction_provenance", {}).get(key, {}).get("generation_id")
+    source = source_attrs.get("reconstruction_provenance", {}).get(key, {}).get("generation_id")
+    return isinstance(target, str) and bool(target) and target == source
+
+
 def reconstruction_input_metadata(frame):
     """Retain exposure and per-stage provenance even after all rows are removed."""
     inherited = dict(frame.attrs)
@@ -105,6 +113,7 @@ def stamp_reconstruction_artifact(frame, inherited, *, task, source_path, config
                                   execution_timestamp=None):
     """Record the executing source and resolved config alongside the archive ID."""
     import hashlib
+    from uuid import uuid4
 
     from .execution_provenance import execution_provenance
 
@@ -113,6 +122,7 @@ def stamp_reconstruction_artifact(frame, inherited, *, task, source_path, config
     stage = {
         **execution_provenance(get_repo_root(), "task_scripts"),
         "script": Path(source_path).name,
+        "generation_id": uuid4().hex,
         "script_sha256": hashlib.sha256(Path(source_path).read_bytes()).hexdigest(),
         "effective_config_sha256": hashlib.sha256(
             json.dumps(config, sort_keys=True, default=str).encode()

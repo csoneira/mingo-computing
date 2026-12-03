@@ -1092,6 +1092,9 @@ def compute_task3_charge_topology_codes(
 def load_task3_crosstalk_thresholds(
     task2_metadata_path: Path,
     filename_base: str,
+    *,
+    artifact_widths: dict | None = None,
+    execution_timestamp: str | None = None,
 ) -> tuple[dict[tuple[int, int], float], list[tuple[int, int]]]:
     """Load per-strip 3-strip crosstalk widths for one Task-2 input file.
 
@@ -1104,39 +1107,48 @@ def load_task3_crosstalk_thresholds(
     """
     widths = {(plane, strip): 0.0 for plane in range(1, 5) for strip in range(1, 5)}
     missing: list[tuple[int, int]] = []
-    if not task2_metadata_path.is_file():
-        return widths, list(widths)
+    if artifact_widths is not None:
+        row = pd.Series(artifact_widths, dtype=object)
+    else:
+        if not task2_metadata_path.is_file():
+            return widths, list(widths)
 
-    requested_columns = {"filename_base", "execution_timestamp"}
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            for side in ("front", "back"):
+        requested_columns = {"filename_base", "execution_timestamp"}
+        for plane in range(1, 5):
+            for strip in range(1, 5):
+                for side in ("front", "back"):
+                    requested_columns.add(
+                        f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_{side}"
+                    )
+                    requested_columns.add(f"P{plane}_s{strip}_Q_crosstalk_width_10_90_{side}")
                 requested_columns.add(
-                    f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_{side}"
+                    f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_pooled"
                 )
-                requested_columns.add(f"P{plane}_s{strip}_Q_crosstalk_width_10_90_{side}")
-            requested_columns.add(
-                f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_pooled"
+
+        try:
+            metadata = pd.read_csv(
+                task2_metadata_path,
+                usecols=lambda column: column in requested_columns,
+                low_memory=False,
             )
+        except (OSError, pd.errors.ParserError, ValueError) as exc:
+            print(f"Warning: cannot read Task-2 crosstalk widths from {task2_metadata_path}: {exc}")
+            return widths, list(widths)
 
-    try:
-        metadata = pd.read_csv(
-            task2_metadata_path,
-            usecols=lambda column: column in requested_columns,
-            low_memory=False,
-        )
-    except (OSError, pd.errors.ParserError, ValueError) as exc:
-        print(f"Warning: cannot read Task-2 crosstalk widths from {task2_metadata_path}: {exc}")
-        return widths, list(widths)
-
-    if "filename_base" not in metadata.columns:
-        return widths, list(widths)
-    matching = metadata.loc[metadata["filename_base"].astype(str).eq(str(filename_base))].copy()
-    if matching.empty:
-        return widths, list(widths)
-    if "execution_timestamp" in matching.columns:
-        matching = matching.sort_values("execution_timestamp", kind="stable")
-    row = matching.iloc[-1]
+        if "filename_base" not in metadata.columns:
+            return widths, list(widths)
+        matching = metadata.loc[metadata["filename_base"].astype(str).eq(str(filename_base))].copy()
+        if matching.empty:
+            return widths, list(widths)
+        if execution_timestamp is not None:
+            if "execution_timestamp" not in matching.columns:
+                return widths, list(widths)
+            matching = matching.loc[matching["execution_timestamp"].astype(str).eq(execution_timestamp)]
+            if len(matching) != 1:
+                return widths, list(widths)
+        elif "execution_timestamp" in matching.columns:
+            matching = matching.sort_values("execution_timestamp", kind="stable")
+        row = matching.iloc[-1]
 
     for plane in range(1, 5):
         for strip in range(1, 5):
@@ -5183,10 +5195,23 @@ for joined_record in joined_input_records:
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
+    _artifact_metadata = source_artifact_metadata[joined_record["basename_no_ext"]]
+    _embedded_widths = _artifact_metadata.get("task2_crosstalk_widths")
+    _task2_timestamp = _artifact_metadata.get("reconstruction_provenance", {}).get("2", {}).get("execution_timestamp")
     crosstalk_thresholds, missing_crosstalk_widths = load_task3_crosstalk_thresholds(
         task2_metadata_path,
         joined_record["basename_no_ext"],
+        artifact_widths=_embedded_widths,
+        execution_timestamp=_task2_timestamp,
     )
+    _artifact_metadata["task3_crosstalk_source"] = (
+        "embedded_task2_artifact" if _embedded_widths is not None
+        else "matching_execution_csv" if _task2_timestamp is not None
+        else "legacy_latest_csv_unverified"
+    )
+    _artifact_metadata["task3_crosstalk_missing_strips"] = [
+        f"p{plane}_s{strip}" for plane, strip in missing_crosstalk_widths
+    ]
     source_artifact_metadata[joined_record["basename_no_ext"]]["task3_crosstalk_thresholds"] = {
         f"p{plane}_s{strip}": float(value)
         for (plane, strip), value in crosstalk_thresholds.items()

@@ -36,7 +36,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_a
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import set_station
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import align_event_values
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import align_event_values, same_reconstruction_generation
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_selection import select_latest_candidate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.event_output_schema import (
     classify_angular_regions,
@@ -177,6 +177,7 @@ def _load_charge_event_from_task4_listed(
     station_root: str | Path,
     basename_no_ext: str,
     event_ids: pd.Series,
+    target_attrs: dict,
 ) -> tuple[pd.Series | None, str | None]:
     if event_ids.empty:
         return None, None
@@ -208,6 +209,9 @@ def _load_charge_event_from_task4_listed(
         if task4_df is None:
             continue
         if "event_id" not in task4_df.columns:
+            continue
+        if not same_reconstruction_generation(target_attrs, task4_df.attrs, task=3):
+            print(f"Warning: skipping charge fallback with unverified Task 3 generation: {candidate_path}")
             continue
 
         candidate, _ = resolve_complete_event_charge(
@@ -244,6 +248,7 @@ def resolve_charge_event_series(
             station_root,
             basename_no_ext,
             dataframe["event_id"],
+            dataframe.attrs,
         )
 
     return None, None
