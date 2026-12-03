@@ -455,7 +455,7 @@ def run(config_path: str | Path | None = None) -> Path:
     if not isinstance(lut_config, dict):
         lut_config = {}
     efficiency_bin_width = float(lut_config.get("efficiency_bin_width", 0.025))
-    interpolation_mode = str(lut_config.get("interpolation_mode", "interpolate"))
+    interpolation_mode = str(lut_config.get("interpolation_mode", "interpolate")).strip().lower()
     interpolation_k = int(lut_config.get("interpolation_k", 5))
     interpolation_power = float(lut_config.get("interpolation_power", 2.0))
     efficiency_plot_ylim = _resolve_efficiency_plot_ylim(config)

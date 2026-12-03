@@ -368,6 +368,9 @@ def _build_case_inputs(training_df: pd.DataFrame, rate_spec: dict[str, Any], eff
     case_df = case_df.loc[np.isfinite(case_df["rate_hz"]) & (case_df["rate_hz"] > 0.0)].copy()
     if case_df.empty:
         raise ValueError(f"No positive-rate training rows remain for {rate_spec['name']}.")
+    coordinates = case_df[LUT_EFF_COLUMNS].to_numpy(dtype=float)
+    if not (np.isfinite(coordinates).all() and (coordinates >= 0).all() and (coordinates <= 1).all()):
+        raise ValueError("Training efficiency coordinates must be finite probabilities.")
     case_df = assign_efficiency_bins(case_df, LUT_EFF_COLUMNS, efficiency_bin_width, suffix="")
     return case_df
 
@@ -547,6 +550,7 @@ def run(config_path: str | Path | None = None) -> Path:
     four_plane_source = "scale_factor__tt_task5_post_1234_rate_hz"
     if four_plane_source in combined_lut.columns and "scale_factor__four_plane_robust_hz" not in combined_lut.columns:
         combined_lut["scale_factor__four_plane_robust_hz"] = combined_lut[four_plane_source]
+    combined_lut[RESPONSE_MODEL_COLUMN] = response_model
     combined_lut.to_csv(combined_lut_path, index=False)
 
     write_json(

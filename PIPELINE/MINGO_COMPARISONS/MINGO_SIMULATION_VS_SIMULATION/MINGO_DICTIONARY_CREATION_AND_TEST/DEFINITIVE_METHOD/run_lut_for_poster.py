@@ -16,6 +16,7 @@ import pandas as pd
 from simple_common import DEFAULT_CONFIG_PATH, files_dir, load_config, plots_dir
 from step_0_load_inputs import run_training_selection
 from step_1_build_lut import run as run_step_1
+from flux_response import LINEAR_RESPONSE, resolve_response_model, require_response_model
 
 
 def create_poster_plot(
@@ -27,8 +28,11 @@ def create_poster_plot(
     eff_max: float,
 ) -> tuple[Path, Path, Path]:
     config = load_config(config_path)
+    if resolve_response_model(config) != LINEAR_RESPONSE:
+        raise ValueError("The scalar poster plot requires validated linear response; matched-flux plots must specify flux.")
     lut_path = files_dir(config) / "step1_combined_scale_factor_lut.csv"
     lut = pd.read_csv(lut_path, low_memory=False)
+    require_response_model(lut, LINEAR_RESPONSE)
     eff_columns = [f"eff_lut_{idx}" for idx in range(1, 5)]
     variable_column = eff_columns[variable_plane - 1]
     required = [*eff_columns, target_column]
@@ -132,6 +136,8 @@ def main() -> None:
     parser.add_argument("--eff-max", type=float, default=1.0)
     args = parser.parse_args()
     config_path = Path(args.config).resolve()
+    if resolve_response_model(load_config(config_path)) != LINEAR_RESPONSE:
+        raise ValueError("The scalar poster plot requires validated linear response; matched-flux plots must specify flux.")
     training_path = run_training_selection(config_path)
     lut_path = run_step_1(config_path)
     png_path, pdf_path, csv_path = create_poster_plot(

@@ -33,7 +33,7 @@ from simple_common import (
 )
 
 from flux_response import (MATCHED_FLUX, resolve_response_model,
-                           require_response_model, invert_reference_response)
+                           require_response_model, require_matching_calibration, invert_reference_response)
 
 log = logging.getLogger("definitive_method.step3")
 
@@ -325,6 +325,7 @@ def run(config_path: str | Path | None = None) -> Path:
         require_response_model(line_table, response_model)
         rates = pd.to_numeric(dataframe["corrected_rate_to_perfect_hz"], errors="coerce")
         if response_model == MATCHED_FLUX:
+            require_matching_calibration(dataframe, reference_curve)
             flux, method = invert_reference_response(rates, reference_curve)
             inferred = pd.to_numeric(dataframe["inferred_flux_cm2_min"], errors="coerce")
             if not np.allclose(flux, inferred, equal_nan=True, rtol=1e-9, atol=1e-12):

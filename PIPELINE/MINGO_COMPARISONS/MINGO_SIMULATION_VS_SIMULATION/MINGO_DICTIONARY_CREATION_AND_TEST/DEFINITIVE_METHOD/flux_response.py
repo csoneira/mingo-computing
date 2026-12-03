@@ -6,10 +6,13 @@ that flux. Never extrapolate along the flux axis or invert an ambiguous curve.
 """
 from __future__ import annotations
 
+import hashlib
+
 import numpy as np
 import pandas as pd
 
 RESPONSE_MODEL_COLUMN = "response_model"
+CALIBRATION_ID_COLUMN = "response_calibration_id"
 MATCHED_FLUX = "matched_flux_v1"
 LINEAR_RESPONSE = "validated_linear_response_v1"
 EFF_COLS = [f"eff_lut_{i}" for i in range(1, 5)]
@@ -31,6 +34,20 @@ def require_response_model(frame, expected):
     if (frame.empty or RESPONSE_MODEL_COLUMN not in frame or
             not frame[RESPONSE_MODEL_COLUMN].eq(expected).all()):
         raise ValueError("Missing or incompatible flux response model; rebuild upstream calibration artifacts.")
+
+
+def require_matching_calibration(*frames):
+    identities = []
+    for frame in frames:
+        if CALIBRATION_ID_COLUMN not in frame or frame.empty:
+            raise ValueError("Missing response calibration identity; rebuild calibration.")
+        values = frame[CALIBRATION_ID_COLUMN]
+        if values.isna().any() or values.nunique() != 1 or not str(values.iloc[0]).strip():
+            raise ValueError("Invalid response calibration identity.")
+        identities.append(str(values.iloc[0]))
+    if len(set(identities)) != 1:
+        raise ValueError("Incompatible response calibration identities; rebuild dependent steps.")
+    return identities[0]
 
 
 def _valid_curve(flux, rate):
@@ -84,7 +101,8 @@ def build_matched_flux_response(cells, *, reference_mode, top_k, degree, fit_ref
         raise ValueError("Unsupported reference curve mode.")
     ranked = sorted(curves, key=lambda e: (np.linalg.norm(1 - np.asarray(e)),
                                             max(e) - min(e), -np.mean(e), e))
-    # If perfect efficiency is directly represented, use that measured curve.
+    # A bin at unit efficiency is a direct reference within the chosen
+    # quantization, not proof of exactly unit intrinsic efficiency.
     perfect = (1., 1., 1., 1.)
     keys = [perfect] if perfect in curves else ranked[:top_k]
     selected = [curves[key] for key in keys]
@@ -95,7 +113,7 @@ def build_matched_flux_response(cells, *, reference_mode, top_k, degree, fit_ref
     distances = np.linalg.norm(1 - np.asarray(keys), axis=1)
     if perfect in curves or reference_mode == "median_top_k_closest":
         ref_rate = np.median(rates, axis=0)
-        definition = "measured_perfect" if perfect in curves else "median_closest"
+        definition = "unit_efficiency_bin" if perfect in curves else "median_closest"
     else:
         ref_rate = np.array([fit_reference(distances, rates[:, i], requested_degree=degree)[2]
                              for i in range(len(flux))])
@@ -111,7 +129,10 @@ def build_matched_flux_response(cells, *, reference_mode, top_k, degree, fit_ref
         for x, y in zip(f, r):
             rows.append({**dict(zip(EFF_COLS, key)), "flux_median": x, "rate_median": y,
                          RESPONSE_MODEL_COLUMN: MATCHED_FLUX})
-    return pd.DataFrame(rows), reference, {"usable_efficiency_cells": len(curves),
+    lut = pd.DataFrame(rows)
+    identity = hashlib.sha256((lut.to_csv(index=False) + reference.to_csv(index=False)).encode("utf-8")).hexdigest()
+    lut[CALIBRATION_ID_COLUMN] = reference[CALIBRATION_ID_COLUMN] = identity
+    return lut, reference, {"response_calibration_id": identity, "usable_efficiency_cells": len(curves),
         "rejected_efficiency_cells": rejected, "reference_efficiency_cells": [list(k) for k in keys],
         "reference_flux_support": [float(flux[0]), float(flux[-1])],
         "reference_definition": definition}
@@ -122,6 +143,7 @@ def apply_matched_flux_response(frame, lut, reference, *, raw_columns, query_col
     """Invert the local forward response, using only common flux support."""
     require_response_model(lut, MATCHED_FLUX)
     require_response_model(reference, MATCHED_FLUX)
+    calibration_id = require_matching_calibration(lut, reference)
     if match_mode not in {"nearest", "interpolate"} or k < 1 or not np.isfinite(power) or power <= 0:
         raise ValueError("Invalid response interpolation settings.")
     if not np.isfinite(max_distance) or max_distance < 0:
@@ -198,6 +220,7 @@ def apply_matched_flux_response(frame, lut, reference, *, raw_columns, query_col
     diagnostics = pd.DataFrame(rows, index=out.index)
     out = pd.concat([out, diagnostics], axis=1)
     out[RESPONSE_MODEL_COLUMN] = MATCHED_FLUX
+    out[CALIBRATION_ID_COLUMN] = calibration_id
     return out
 
 
@@ -208,7 +231,9 @@ def invert_reference_response(rate_values, reference):
     if not _valid_curve(f, r):
         raise ValueError("Invalid reference response.")
     rate = pd.to_numeric(rate_values, errors="coerce")
-    valid = np.isfinite(rate) & rate.between(r[0], r[-1])
+    # Allow roundoff at stored endpoints, not physical extrapolation.
+    tolerance = 8 * np.finfo(float).eps * max(1., abs(r[0]), abs(r[-1]))
+    valid = np.isfinite(rate) & rate.between(r[0] - tolerance, r[-1] + tolerance)
     mapped = pd.Series(np.nan, index=rate.index)
     mapped.loc[valid] = np.interp(rate.loc[valid], r, f)
     status = pd.Series("outside_reference_rate_support", index=rate.index)
