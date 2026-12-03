@@ -20,6 +20,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 REPO_ROOT = get_repo_root()
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import write_stage2_csv
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -85,6 +86,7 @@ def ensure_directory(path: Path, dry_run: bool = False) -> None:
     path.mkdir(parents=True, exist_ok=True)
 
 
+
 def write_split_file(
     header_lines: Iterable[str],
     dataframe: pd.DataFrame,
@@ -95,11 +97,7 @@ def write_split_file(
     if dry_run:
         print(f"[dry-run] write {destination}")
         return
-    with destination.open("w", encoding="utf-8", newline="") as handle:
-        for line in header_lines:
-            handle.write(line + "\n")
-        dataframe.to_csv(handle, index=False)
-
+    write_stage2_csv(dataframe, destination, header_lines)
 
 def split_and_place_file(
     source_file: Path,

@@ -158,11 +158,14 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrices_by_tt_metadata,
     store_activation_matrix_metadata,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (gaussian_timing_fit, timing_graph_offsets)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
     atomic_move_file,
     atomic_write_parquet,
+    reconstruction_input_metadata,
+    stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_topology_task1_channel,
     add_topology_task2_strip,
@@ -179,7 +182,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     is_trigger_type_file_column,
     is_trigger_type_metadata_column,
     is_specific_metadata_excluded_column,
-    load_itineraries_from_file,
     load_step1_task_config_bundle,
     load_step1_task_plot_catalog,
     normalize_tt_label,
@@ -6945,20 +6947,11 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
     print("----------------------------------------------------------------------")
     crt_values = {}
     for var_name, vector in zip(vector_names, vectors):
-        vdat = np.asarray(vector, dtype=float)
-        if len(vdat) > 1:
-            try:
-                vdat = vdat[
-                    (vdat > np.quantile(vdat, CRT_gaussian_fit_quantile))
-                    & (vdat < np.quantile(vdat, 1 - CRT_gaussian_fit_quantile))
-                ]
-            except IndexError:
-                print(f"IndexError encountered for {var_name}, setting CRT to 0")
-                vdat = np.array([0])
-        CRT = norm.fit(vdat)[1] / np.sqrt(2) if len(vdat) > 0 else 0
+        _, sigma = gaussian_timing_fit(vector, CRT_gaussian_fit_quantile)
+        CRT = sigma / np.sqrt(2) if np.isfinite(sigma) else np.nan
         crt_values[f'CRT_{var_name}'] = CRT
     print("CRT values:", crt_values)
-    crt_array = np.array(list(crt_values.values()), dtype=float)
+    crt_array = np.array([value for value in crt_values.values() if np.isfinite(value)], dtype=float)
     if crt_array.size > 0:
         Q1, Q3 = np.percentile(crt_array, [25, 75])
         crt_array = crt_array[crt_array <= 1]
@@ -6978,83 +6971,14 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
     print("Antisymmetric matrix:")
     print(df.map(lambda x: f"{x:.2f}" if pd.notnull(x) else ""))
 
-    try:
-        itineraries = load_itineraries_from_file(
-            ITINERARY_FILE_PATH,
-            echo_entries=False,
-            header_suffix="",
-        )
-    except (FileNotFoundError, ValueError) as itinerary_error:
-        print(itinerary_error)
-        sys.exit(1)
+    offsets, components = timing_graph_offsets(rows, pair_offset_lookup)
+    if components > 1:
+        print(f"Warning: T_sum calibration has {components} disconnected strip groups; "
+              "relative offsets between groups are unmeasured.")
+    calibration_times = offsets.reshape(4, 4)
+    print("Calculated calibration times:\n", calibration_times)
+    return calibration_times.tolist()
 
-    def has_duplicate_sublists(lst):
-        seen = set()
-        for sub_list in lst:
-            sub_list_tuple = tuple(sub_list)
-            if sub_list_tuple in seen:
-                return True
-            seen.add(sub_list_tuple)
-        return False
-
-    if has_duplicate_sublists(itineraries):
-        print("Duplicated itineraries.")
-
-    selected_path_list = []
-    rows = ['P{}'.format(i) for i in range(1, 5)]
-    columns = ['s{}'.format(i) for i in range(1, 5)]
-    selected_path_df = pd.DataFrame(0, index=rows, columns=columns)
-
-    for itinerary in itineraries:
-        selected_path_df[selected_path_df.columns] = 0
-        step = itinerary
-        a = []
-        for i in range(len(step)):
-            if i > 0:
-                a.append(df[step[i - 1]][step[i]])
-
-            relative_time = sum(a)
-            ind1 = str(step[i][0:2])
-            ind2 = str(step[i][2:4])
-
-            selected_path_df[ind2] = selected_path_df[ind2].astype(float)
-            selected_path_df.loc[ind1, ind2] = selected_path_df.loc[ind1, ind2] + relative_time
-
-        selected_path_df = selected_path_df.sub(selected_path_df.iloc[0, 0])
-        selected_path_list.append(selected_path_df.values)
-
-    selected_path_array = np.array(selected_path_list, dtype=float)
-    if selected_path_array.size == 0:
-        calibration_times = np.zeros((4, 4), dtype=float)
-        print("Warning: No itinerary paths available; using zero T_sum calibration.")
-    else:
-        valid_counts = np.sum(np.isfinite(selected_path_array), axis=0)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
-            median = np.nanmedian(selected_path_array, axis=0)
-        median = np.where(valid_counts > 0, median, 0.0)
-
-        abs_dev = np.abs(selected_path_array - median)
-        epsilon = 1e-6
-        weights = 1.0 / (abs_dev + epsilon)
-        weighted_sum = np.nansum(selected_path_array * weights, axis=0)
-        sum_of_weights = np.nansum(weights, axis=0)
-        calibration_times = np.divide(
-            weighted_sum,
-            sum_of_weights,
-            out=np.full_like(weighted_sum, np.nan, dtype=float),
-            where=sum_of_weights > 0,
-        )
-
-    print("------------------------")
-    print("Calculated calibration in times is:\n", calibration_times)
-
-    nan_mask = np.isnan(calibration_times)
-    if np.any(nan_mask):
-        calibration_times[nan_mask] = 0.0
-        print("Some NaN values in calibration times were set to 0 (no correction applied for those strips).")
-
-    return [list(calibration_times[i]) for i in range(len(calibration_times))]
 
 def hist_1d(vdat, bin_number, title, axis_label, name_of_file):
     global fig_idx
@@ -7065,12 +6989,7 @@ def hist_1d(vdat, bin_number, title, axis_label, name_of_file):
     vdat = vdat[cond]
     counts, bins, _ = ax.hist(vdat, bins=bin_number, alpha=0.5, color="red", label=f"All hits, {len(vdat)} events", density=False)
     bin_centers = (bins[:-1] + bins[1:]) / 2
-    h1_q = CRT_gaussian_fit_quantile
-    lower_bound = np.quantile(vdat, h1_q)
-    upper_bound = np.quantile(vdat, 1 - h1_q)
-    cond = (vdat > lower_bound) & (vdat < upper_bound)  # This should result in a boolean array
-    vdat = vdat[cond]
-    mu, std = norm.fit(vdat)
+    mu, std = gaussian_timing_fit(vdat, CRT_gaussian_fit_quantile)
     p = norm.pdf(bin_centers, mu, std) * len(vdat) * (bins[1] - bins[0])  # Scale to match histogram
     label_plot = f'Gaussian fit:\n    $\\mu={mu:.2g}$,\n    $\\sigma={std:.2g}$\n    CRT$={std/np.sqrt(2)*1000:.3g}$ ps'
     ax.plot(bin_centers, p, 'k', linewidth=2, label=label_plot)
@@ -8437,10 +8356,10 @@ def _solve_slewing_mean_zero_values(
     matrix = np.asarray(rows, dtype=float)
     vector = np.asarray(rhs, dtype=float)
     try:
-        solution, *_ = np.linalg.lstsq(matrix, vector, rcond=None)
+        solution, _, rank, _ = np.linalg.lstsq(matrix, vector, rcond=None)
     except np.linalg.LinAlgError:
         return {}
-    if not np.all(np.isfinite(solution)):
+    if rank != matrix.shape[1] or not np.all(np.isfinite(solution)):
         return {}
     return {
         label: float(solution[idx])
@@ -9081,6 +9000,13 @@ def fit_per_channel_polynomial_slewing_model(
         print(f"{context_label}: per-channel polynomial fit produced non-finite coefficients.")
         return {}, diagnostics
 
+    if rank < len(unknown_keys):
+        diagnostics.update(rank=int(rank), unknowns=len(unknown_keys), rank_deficient=True,
+                           fitted_channels=fitted_labels, pair_residual_rows_used=len(vector))
+        print(f"Warning: {context_label} rejects rank-deficient slewing coefficients "
+              f"(rank={rank}, unknowns={len(unknown_keys)}).")
+        return {}, diagnostics
+
     coefficients: dict[str, list[float]] = {
         label: [0.0] * degree
         for label in fitted_labels
@@ -9091,7 +9017,6 @@ def fit_per_channel_polynomial_slewing_model(
     fitted_values = matrix @ solution
     residuals_after = vector - fitted_values
     residual_norm = float(np.linalg.norm(residuals_after))
-    rank_deficient = int(rank) < len(unknown_keys)
     model: dict[str, object] = {
         "degree": degree,
         "charge_coordinate": diagnostics["charge_coordinate"],
@@ -9164,7 +9089,7 @@ def fit_per_channel_polynomial_slewing_model(
         "unknowns": int(len(unknown_keys)),
         "rank": int(rank),
         "residual_norm": residual_norm,
-        "rank_deficient": bool(rank_deficient),
+        "rank_deficient": False,
         "per_channel_counts": per_channel_counts,
         "per_channel_domain": domains,
     })
@@ -9177,11 +9102,6 @@ def fit_per_channel_polynomial_slewing_model(
         f"unknowns={diagnostics['unknowns']} rank={diagnostics['rank']} "
         f"residual_norm={residual_norm:.6g}"
     )
-    if rank_deficient:
-        print(
-            f"Warning: {context_label} per-channel polynomial slewing fit is rank deficient "
-            f"(rank={rank}, unknowns={len(unknown_keys)}); using numpy minimum-norm solution."
-        )
     for label in fitted_labels:
         domain = domains[label]
         print(
@@ -12349,11 +12269,13 @@ KEY = "df"
 # writes each source file back to its usual per-file output at the end.
 joined_source_file_column = "__task2_joined_source_file__"
 joined_source_basename_column = "__task2_joined_source_basename__"
+source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
+    source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     joined_frame = add_topology_task1_channel(joined_frame)
@@ -19041,6 +18963,8 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             errors="ignore",
         )
         joined_output_df = canonicalize_step1_columns(joined_output_df)
+        stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
+                                      task=2, source_path=__file__, config=config)
         atomic_write_parquet(joined_output_df,
             joined_out_path,
             engine="pyarrow",
@@ -19057,6 +18981,8 @@ else:
         errors="ignore",
     )
     output_df = canonicalize_step1_columns(output_df)
+    stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
+                                  task=2, source_path=__file__, config=config)
     atomic_write_parquet(output_df, OUT_PATH, engine="pyarrow", compression="zstd", index=False)
     print(f"Calibrated dataframe saved to: {OUT_PATH}")
 _prof["s_output_write_s"] = round(time.perf_counter() - _t_sec, 2)

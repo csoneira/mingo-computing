@@ -112,11 +112,14 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrices_by_tt_metadata,
     store_activation_matrix_metadata,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (acquisition_event_uniform, active_timing_strips, aggregate_strip_times)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
     atomic_move_file,
     atomic_write_parquet,
+    reconstruction_input_metadata,
+    stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_topology_task3_plane,
     add_trigger_type_total_offender_threshold_metadata,
@@ -5168,17 +5171,23 @@ task2_metadata_path = (
     / "METADATA"
     / "task_2_metadata_calibration.csv"
 )
+source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
+    source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     crosstalk_thresholds, missing_crosstalk_widths = load_task3_crosstalk_thresholds(
         task2_metadata_path,
         joined_record["basename_no_ext"],
     )
+    source_artifact_metadata[joined_record["basename_no_ext"]]["task3_crosstalk_thresholds"] = {
+        f"p{plane}_s{strip}": float(value)
+        for (plane, strip), value in crosstalk_thresholds.items()
+    }
     for (plane, strip), threshold_column in task3_topology_threshold_columns.items():
         joined_frame.loc[:, threshold_column] = crosstalk_thresholds[(plane, strip)]
     if missing_crosstalk_widths:
@@ -5193,6 +5202,9 @@ for joined_record in joined_input_records:
             f"current row order for {joined_record['file_name']}."
         )
         joined_frame.insert(0, "event_id", np.arange(len(joined_frame), dtype=np.int64))
+    uniform = acquisition_event_uniform(joined_record["basename_no_ext"], joined_frame["event_id"])
+    for plane in range(1, 5):
+        joined_frame[f"__strip_uniform_{plane}"] = uniform[:, plane - 1]
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
     joined_frames.append(joined_frame)
@@ -5492,11 +5504,12 @@ for plane_id in range(1, 5):
             for strip in range(1, 5)
         ]
     )
-    active_strips_binary = (Q_plane > thresholds).astype(np.uint8)
+    active_strips_binary = active_timing_strips(Q_plane, thresholds).astype(np.uint8)
     active_strip_masks[plane_id] = active_strips_binary
     pattern_codes = active_strips_binary @ np.array([8, 4, 2, 1], dtype=np.uint8)
     binary_strings = _strip_pattern_labels[pattern_codes]
     active_strip_cols[f'active_strips_P{plane_id}'] = binary_strings
+    active_strip_cols[f'task3_active_strip_bits_p{plane_id}'] = pattern_codes
 
 # Concatenate all new columns at once (column-wise)
 working_df = pd.concat([working_df, pd.DataFrame(active_strip_cols, index=working_df.index)], axis=1)
@@ -6623,9 +6636,7 @@ if y_new_method:
 
     for plane_id in range(1, 5):
         # Decode binary strip activity per plane into shape (N_events, 4)
-        topo_binary = np.array([
-            list(map(int, s)) for s in working_df[f'active_strips_P{plane_id}']
-        ])
+        topo_binary = active_strip_masks[plane_id]
 
         q_plane_cols = [
             _task3_prefer_calibrated_strip_column(f'p{plane_id}_s{i}_qsum')
@@ -6639,7 +6650,7 @@ if y_new_method:
         )  # shape (N, 4)
 
         # Take only active strips' charges
-        q_active = topo_binary * q_plane
+        q_active = np.where(topo_binary, q_plane, 0.0)
 
         # y-position vector by plane ID
         y_vec = y_pos_P1_and_P3 if plane_id in [1, 3] else y_pos_P2_and_P4
@@ -6670,7 +6681,7 @@ if y_new_method:
             widths  = widths_vec[cols]
 
             # Random uniform within the active strip
-            y_position[rows] = np.random.uniform(centers - widths/2, centers + widths/2)
+            y_position[rows] = centers + widths * (working_df[f"__strip_uniform_{plane_id}"].to_numpy()[rows] - .5)
 
         # Store result
         y_columns[f'p{plane_id}_ypos'] = y_position
@@ -6695,7 +6706,7 @@ else:
         y_vec = y_pos_P1_and_P3 if plane_id in [1, 3] else y_pos_P2_and_P4
         widths_vec = y_width_P1_and_P3 if plane_id in [1, 3] else y_width_P2_and_P4
 
-        positive_q_plane = np.where(np.isfinite(q_plane) & (q_plane > 0.0), q_plane, 0.0)
+        positive_q_plane = np.where(active_strip_masks[plane_id], q_plane, 0.0)
         total_charge = positive_q_plane.sum(axis=1)
         max_strip_idx = positive_q_plane.argmax(axis=1)
         y_position = np.zeros(len(working_df), dtype=float)
@@ -6706,7 +6717,7 @@ else:
             cols = max_strip_idx[nonzero_mask]
             centers = y_vec[cols]
             widths = widths_vec[cols]
-            y_position[rows] = np.random.uniform(centers - widths / 2, centers + widths / 2)
+            y_position[rows] = centers + widths * (working_df[f"__strip_uniform_{plane_id}"].to_numpy()[rows] - .5)
 
         y_columns[f'p{plane_id}_ypos'] = y_position
 
@@ -6772,24 +6783,12 @@ for i_plane in range(1, 5):
     # event's strings back into Python integers was a costly full-data pass.
     active_mask = active_strip_masks[i_plane]
     n_active = active_mask.sum(axis=1)
-    n_active_safe = np.where(n_active == 0, 1, n_active)
-
-    t_sum_mean = (t_sums * active_mask).sum(axis=1) / n_active_safe
-    t_dif_mean = (t_difs * active_mask).sum(axis=1) / n_active_safe
-    if weighted_by_charge_for_plane_tsum_and_tdif:
-        charge_weights = q_sums * active_mask
-        charge_weight_sum = charge_weights.sum(axis=1)
-        charge_weight_sum_safe = np.where(charge_weight_sum == 0, 1, charge_weight_sum)
-        t_sum_weighted = (t_sums * charge_weights).sum(axis=1) / charge_weight_sum_safe
-        t_dif_weighted = (t_difs * charge_weights).sum(axis=1) / charge_weight_sum_safe
-        has_charge_weight = charge_weight_sum > 0
-        t_sum_final = np.where(has_charge_weight, t_sum_weighted, t_sum_mean)
-        t_dif_final = np.where(has_charge_weight, t_dif_weighted, t_dif_mean)
-    else:
-        t_sum_final = t_sum_mean
-        t_dif_final = t_dif_mean
-    q_sum_final = (q_sums * active_mask).sum(axis=1)
-    q_dif_final = (q_difs * active_mask).sum(axis=1)
+    t_sum_final = aggregate_strip_times(t_sums, q_sums, active_mask,
+                                        weighted=weighted_by_charge_for_plane_tsum_and_tdif)
+    t_dif_final = aggregate_strip_times(t_difs, q_sums, active_mask,
+                                        weighted=weighted_by_charge_for_plane_tsum_and_tdif)
+    q_sum_final = np.where(active_mask, q_sums, 0.0).sum(axis=1)
+    q_dif_final = np.where(active_mask, q_difs, 0.0).sum(axis=1)
 
     t_sum_final[n_active == 0] = 0
     t_dif_final[n_active == 0] = 0
@@ -8161,6 +8160,10 @@ if task3_any_plot_enabled(
         debug_fig_idx += 1
         plt.close(cluster_figure)
 
+# Preserve the effective weighting convention together with the per-event strip masks.
+working_df["task3_charge_weighted_timing"] = weighted_by_charge_for_plane_tsum_and_tdif
+working_df.drop(columns=[f"__strip_uniform_{plane}" for plane in range(1, 5)], inplace=True)
+
 # Ensure no figure handles remain open before persistence/final move.
 plt.close("all")
 
@@ -8179,6 +8182,8 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             errors="ignore",
         )
         joined_output_df = canonicalize_step1_columns(joined_output_df)
+        stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
+                                      task=3, source_path=__file__, config=config)
         atomic_write_parquet(joined_output_df,
             joined_out_path,
             engine="pyarrow",
@@ -8196,6 +8201,8 @@ else:
         errors="ignore",
     )
     output_df = canonicalize_step1_columns(output_df)
+    stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
+                                  task=3, source_path=__file__, config=config)
     atomic_write_parquet(output_df,
         OUT_PATH,
         engine="pyarrow",

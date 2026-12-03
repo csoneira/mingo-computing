@@ -1153,6 +1153,10 @@ def main() -> None:
         return
     print("Inducing strip signals...")
 
+    physics_cfg.update(
+        x_noise_mm=x_noise, time_sigma_ns=time_sigma_ns,
+        lorentzian_gamma_mm=lorentzian_gamma_mm, induced_charge_fraction=induced_charge_fraction,
+    )
     physics_cfg["step_4_id"] = step_4_id
     sim_run, sim_run_dir, config_hash, upstream_hash, _ = register_sim_run(
         output_dir, "STEP_4", config_path, physics_cfg, upstream_meta, sim_run

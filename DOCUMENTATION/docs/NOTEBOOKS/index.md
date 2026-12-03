@@ -13,6 +13,7 @@ This archive contains dated development and research notes. Notebook entries are
 
 ### December
 
+- [2026-12-03 — Forensic audit resolution, R17–R37](2026/12_DECEMBER/2026_12_03_forensic_audit_resolution.md)
 - [2026-12-03 — Digital twin timing validation and simulation cadence](2026/12_DECEMBER/2026_12_03_digital_twin_timing_validation.md)
 
 ### November

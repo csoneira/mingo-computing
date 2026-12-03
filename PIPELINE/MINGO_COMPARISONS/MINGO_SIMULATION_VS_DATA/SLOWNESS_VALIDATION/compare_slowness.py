@@ -45,8 +45,14 @@ def metadata(stage, task):
     return frame
 
 
+def embedded_task4_record(path):
+    parquet = pq.ParquetFile(path)
+    attrs = json.loads((parquet.schema_arrow.metadata or {}).get(b"pandas", b"{}")).get("attributes", {})
+    return attrs.get("reconstruction_provenance", {}).get("4")
+
+
 def locate_products(stage, executions, commits, include_task5_errors=False, cutoff=None):
-    """Match artifact mtime to stage executions and refuse ambiguous identities."""
+    """Resolve stage executions from embedded identity or legacy file timestamps."""
     found = {}
     paths = sorted(stage.glob("TASK_5/INPUT_FILES/*/fitted_*.parquet"))
     paths += sorted(stage.glob("TASK_4/OUTPUT_FILES/**/fitted_*.parquet"))
@@ -65,14 +71,25 @@ def locate_products(stage, executions, commits, include_task5_errors=False, cuto
         if cutoff is not None and mtime > cutoff:
             continue
         rows = records[name]
-        seconds = stamp.st_mtime
-        lower = datetime.fromtimestamp(seconds, tz=timezone.utc) - timedelta(seconds=90)
-        upper = datetime.fromtimestamp(seconds, tz=timezone.utc) + timedelta(seconds=90)
-        nearby = rows.loc[rows.time.between(lower, upper)]
-        pairs = nearby[["code_commit_id", "config_snapshot_id"]].drop_duplicates()
+        try:
+            embedded = embedded_task4_record(path)
+        except (OSError, ValueError):
+            continue
+        if embedded:
+            rows = rows.loc[rows.code_commit_id.eq(embedded["code_commit_id"])
+                            & rows.config_snapshot_id.eq(embedded["config_snapshot_id"])]
+        embedded_timestamp = embedded.get("execution_timestamp") if embedded else None
+        if embedded_timestamp:
+            candidates = rows.loc[rows.execution_timestamp.eq(embedded_timestamp)]
+        else:
+            seconds = stamp.st_mtime
+            lower = datetime.fromtimestamp(seconds, tz=timezone.utc) - timedelta(seconds=90)
+            upper = datetime.fromtimestamp(seconds, tz=timezone.utc) + timedelta(seconds=90)
+            candidates = rows.loc[rows.time.between(lower, upper)]
+        pairs = candidates[["code_commit_id", "config_snapshot_id"]].drop_duplicates()
         if len(pairs) != 1 or pairs.iloc[0].code_commit_id not in commits:
             continue
-        row = nearby.iloc[(nearby.time - mtime).abs().argmin()]
+        row = candidates.iloc[(candidates.time - mtime).abs().argmin()]
         if name not in found or stamp.st_mtime > found[name][1].st_mtime:
             found[name] = (path, stamp, row)
     return found
@@ -93,7 +110,17 @@ def require_identity(frame, column, expected):
 
 
 def truth_speed(entry):
-    """Use the archived configuration in effect at final acquisition publication."""
+    """Prefer effective lineage, falling back to the historical publication archive."""
+    raw = entry.get("effective_upstream_physics_json")
+    if isinstance(raw, str) and raw:
+        physics = json.loads(raw)
+        speed = float(physics.get("STEP_2", {}).get(
+            "c_mm_per_ns", physics.get("STEP_1", {}).get("c_mm_per_ns")
+        ))
+        if not np.isfinite(speed) or speed <= 0:
+            raise ValueError("Invalid effective propagation speed")
+        return speed, "effective upstream physics"
+
     root = REPO / SNAPSHOTS / "simulation_scripts/SNAPSHOTS"
     published = pd.Timestamp(entry.execution_time)
     available = []
@@ -120,6 +147,11 @@ def truth_speed(entry):
 def load_product(path, stamp, record, params, version, with_truth):
     table = pq.ParquetFile(path)
     frame = table.read(columns=COLUMNS).to_pandas()
+    provenance = frame.attrs.get("reconstruction_provenance", {}).get("4")
+    if provenance and (provenance["code_commit_id"], provenance["config_snapshot_id"]) != (
+        record.code_commit_id, record.config_snapshot_id
+    ):
+        raise ValueError("Embedded Task 4 provenance disagrees with execution metadata")
     current_stat = path.stat()
     if (current_stat.st_ino, current_stat.st_mtime_ns) != (stamp.st_ino, stamp.st_mtime_ns):
         raise ValueError("Artifact changed during read")
@@ -427,9 +459,9 @@ def main():
         "between cohorts. Per-angle normalization controls angular occupancy, and residual differences "
         "in detector performance and acquisition conditions may affect the comparison.",
         "The generated track zenith comes from STEP FINAL sidecars joined by exact acquisition and "
-        "event identity. Truth slowness is 1/c using the archived STEP 1/2 physics configuration "
-        "in effect at STEP FINAL publication. The registry does not bind that snapshot to the individual "
-        "generation stage. Per-file simulation parameters and the inferred snapshot are in the companion JSON.",
+        "event identity. Truth slowness is 1/c from the effective STEP 1/2 physics lineage when "
+        "available. Historical products use the configuration archive in effect at final publication. "
+        "Per-file source and simulation parameters are in the companion JSON.",
         f"{len(skipped)} artifacts were excluded by diagnostic checks. Per-file audit, rejected artifacts and exact "
         "angular bin statistics are in the companion JSON.",
     ])
@@ -447,10 +479,9 @@ def main():
                 f"{manifest['created_at_utc']} with {manifest['file_count']} configuration files. "
                 "The archive does not fingerprint Task 4 source. No source snapshot for the correction "
                 "was verified. The execution metadata records configuration snapshot and Git SHA separately.",
-                "Task 4 parquet pandas attributes do not carry the snapshot ID in the inspected artifacts. "
-                "Association uses filename and artifact mtime within 90 seconds of Task 4 execution "
-                "metadata, and requires one unique snapshot/SHA pair. An old product is not assigned "
-                "a later execution record for the same acquisition.",
+                "Task 4 artifacts with embedded provenance are checked against execution metadata. "
+                "For older artifacts, association requires a unique snapshot/SHA pair within "
+                "90 seconds of the artifact timestamp.",
             ]
             lines += [f"{snapshot} → {', '.join(sha[:7] for sha in sorted(shas))}"
                       for snapshot, shas in sorted(provenance["snapshot_to_git_shas"].items())]

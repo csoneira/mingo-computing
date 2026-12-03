@@ -15,8 +15,9 @@ from STEP_SHARED import publication  # noqa: E402
 from STEP_FINAL import step_final_daq_to_station_dat as step  # noqa: E402
 
 
-@pytest.mark.parametrize("registry_enabled", [False, True])
-def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch, registry_enabled):
+@pytest.mark.parametrize(("registry_enabled", "timing_sigma"), [(False, .500), (True, .320)])
+def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch, registry_enabled,
+                                                          timing_sigma):
     out = tmp_path / "out"
     source = tmp_path / "input"
     run = source / ("SIM_RUN_" + "_".join(["001"] * 10))
@@ -24,6 +25,7 @@ def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch,
     metadata = {"step": "STEP_1", "config": {"cos_n": 2, "flux_cm2_min": 1.0}}
     metadata = {"step": "STEP_2", "z_positions_raw_mm": [0, 10, 20, 30], "upstream": metadata}
     metadata = {"step": "STEP_3", "config": {"efficiencies": [0.9] * 4}, "upstream": metadata}
+    metadata = {"step": "STEP_4", "config": {"time_sigma_ns": timing_sigma}, "upstream": metadata}
     metadata = {"step": "STEP_9", "config": {"trigger_combinations": ["12"]}, "upstream": metadata}
     metadata = {"step": "STEP_10", "simulation_run_id": "test-realization", "upstream": metadata}
 
@@ -86,11 +88,15 @@ def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch,
     assert params["file_id"].nunique() == 2
     assert params["param_hash"].nunique() == 1
     assert params["param_hash_version"].tolist() == [2, 2]
+    assert params["rpc_time_sigma_ns"].tolist() == [timing_sigma, timing_sigma]
+    assert all(json.loads(value)["STEP_4"]["time_sigma_ns"] == timing_sigma
+               for value in params["effective_upstream_physics_json"])
     sidecar_frames = [pd.read_parquet(sidecar) for sidecar in sidecars]
     for dat, frame, file_id in zip(dats, sidecar_frames, params["file_id"]):
         assert frame["file_name"].tolist() == [dat.name] * 2
         assert frame["simulation_run_id"].tolist() == ["test-realization"] * 2
         assert frame["file_id"].tolist() == [file_id] * 2
+        assert frame.attrs["effective_upstream_physics"]["STEP_4"]["time_sigma_ns"] == timing_sigma
     assert sidecar_frames[0]["station_datetime"].max() < sidecar_frames[1]["station_datetime"].min()
     if registry_enabled:
         registry = json.loads((out / "step_final_output_registry.json").read_text())
@@ -135,3 +141,13 @@ def test_mesh_completion_survives_row_pruning_and_preserves_independent_realizat
     pd.DataFrame({"param_set_id": [101, 103]}).to_csv(params, index=False)
     assert step.reconcile_mesh_done_from_sim_params(mesh, params) == 1
     assert pd.read_csv(mesh)["done"].tolist() == [1, 0, 1]
+
+
+
+def test_random_payload_time_order_keeps_truth_paired():
+    payload, sidecar, offsets = step.chronological_payloads(
+        ["third", "first", "second"], [{"id": 3}, {"id": 1}, {"id": 2}], [10.5, 6., 6.]
+    )
+    assert payload == ["first", "second", "third"]
+    assert [record["id"] for record in sidecar] == [1, 2, 3]
+    assert offsets == [0., 0., 4.5]

@@ -1,0 +1,94 @@
+"""Numerical contracts shared by reconstruction and its diagnostics."""
+
+import hashlib
+
+import numpy as np
+import pandas as pd
+from scipy.special import ndtri
+
+
+def timing_graph_offsets(labels, pair_offsets):
+    """Solve c_left - c_right = t_right - t_left in each connected component."""
+    labels = list(labels)
+    edges = [(i, j, pair_offsets.get((left, right), np.nan))
+             for i, left in enumerate(labels) for j, right in enumerate(labels)
+             if i < j and np.isfinite(pair_offsets.get((left, right), np.nan))]
+    components = [{i} for i in range(len(labels))]
+    for i, j, _ in edges:
+        left = next(group for group in components if i in group)
+        right = next(group for group in components if j in group)
+        if left is not right:
+            left.update(right)
+            components.remove(right)
+    offsets = np.zeros(len(labels))
+    for component in components:
+        indices = sorted(component)
+        if len(indices) == 1:
+            continue
+        equations = [(i, j, value) for i, j, value in edges if i in component]
+        matrix = np.zeros((len(equations), len(indices)))
+        for row, (i, j, _) in enumerate(equations):
+            matrix[row, indices.index(i)] = 1
+            matrix[row, indices.index(j)] = -1
+        offsets[indices[1:]], *_ = np.linalg.lstsq(
+            matrix[:, 1:], [value for _, _, value in equations], rcond=None
+        )
+    return offsets, len(components)
+
+
+def gaussian_timing_fit(values, tail_probability):
+    """Estimate Gaussian spread from quantiles of the original distribution."""
+    values = np.asarray(values, dtype=float)
+    values = values[np.isfinite(values)]
+    if not len(values):
+        return np.nan, np.nan
+    if not 0 <= tail_probability < .5:
+        raise ValueError("Gaussian tail probability must be in [0, 0.5)")
+    if tail_probability == 0:
+        return values.mean(), values.std()
+    low, high = np.quantile(values, [tail_probability, 1 - tail_probability])
+    return np.median(values), (high - low) / (2 * ndtri(1 - tail_probability))
+
+
+def active_timing_strips(charge, thresholds):
+    return np.isfinite(charge) & np.isfinite(thresholds) & (charge > thresholds) & (charge > 0)
+
+
+def aggregate_strip_times(times, charge, active, *, weighted):
+    active = np.asarray(active, dtype=bool)
+    times = np.where(active & np.isfinite(times), times, 0.0)
+    count = active.sum(axis=1)
+    mean = times.sum(axis=1) / np.where(count, count, 1)
+    if not weighted:
+        return mean
+    weights = np.where(active, charge, 0.0)
+    total = weights.sum(axis=1)
+    return np.divide((times * weights).sum(axis=1), total, out=mean, where=total > 0)
+
+
+def acquisition_event_uniform(file_name, event_ids):
+    """Stable uniform variates keyed by acquisition and event, one per plane."""
+    ids = np.asarray(event_ids, dtype=np.int64).view(np.uint64)
+    seed = int.from_bytes(hashlib.sha256(str(file_name).encode()).digest()[:8], "little")
+    key = ids[:, None] ^ np.uint64(seed) ^ (np.arange(1, 5, dtype=np.uint64) << np.uint64(60))
+    key = (key ^ (key >> 30)) * np.uint64(0xbf58476d1ce4e5b9)
+    key = (key ^ (key >> 27)) * np.uint64(0x94d049bb133111eb)
+    return ((key ^ (key >> 31)) >> 11).astype(float) / 2**53
+
+
+def reference_plane_charge(frame, excluded_plane):
+    columns = [f"p{i}_qsum" for i in range(1, 5) if i != excluded_plane]
+    if not all(c in frame for c in columns):
+        return np.full(len(frame), np.nan)
+    charges = frame[columns].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+    return np.where(np.isfinite(charges) & (charges >= 0), charges, np.nan).sum(axis=1)
+
+
+def slopes_from_angles(theta, phi):
+    return np.tan(theta) * np.cos(phi), np.tan(theta) * np.sin(phi)
+
+
+def timing_truth_residuals(times, z, true_gradient):
+    """Remove only event-common time origin and retain the longitudinal mode."""
+    residual = np.asarray(times) - np.asarray(true_gradient)[:, None] * np.asarray(z)
+    return residual - residual.mean(axis=1, keepdims=True)

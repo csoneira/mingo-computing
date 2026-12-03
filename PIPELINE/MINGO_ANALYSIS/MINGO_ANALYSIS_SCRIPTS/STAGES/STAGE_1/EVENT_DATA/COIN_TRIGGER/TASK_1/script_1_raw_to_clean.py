@@ -103,6 +103,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     filter_unprocessed_with_existing_outputs,
     atomic_move_file,
     atomic_write_parquet,
+    reconstruction_input_metadata,
+    stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_topology_task1_channel,
     add_trigger_type_total_offender_threshold_metadata,
@@ -827,9 +829,9 @@ def apply_task1_channel_qt_mismatch_filter(
             row_mismatch_mask |= mismatch_mask
             q_only_row_mask |= q_only_mask
             t_only_row_mask |= t_only_mask
-            if "_F_" in q_col:
+            if match and match.group(3) == "ef":
                 front_row_mask |= mismatch_mask
-            elif "_B_" in q_col:
+            elif match and match.group(3) == "eb":
                 back_row_mask |= mismatch_mask
             channel_qt_mismatch_channels += int(mismatch_mask.sum())
             channel_qt_values_zeroed += int((q_values[mismatch_mask] != 0).sum())
@@ -4024,6 +4026,7 @@ Q_BACK_PATTERN = re.compile(r"^Q\d+_B_\d+$")
 # Process the input file(s)
 joined_source_file_column = "__task1_joined_source_file__"
 joined_source_basename_column = "__task1_joined_source_basename__"
+source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
 read_lines = 0
 written_lines = 0
@@ -4037,6 +4040,7 @@ for joined_record in joined_input_records:
     if joined_is_task0_raw_parquet:
         joined_frame = pd.read_parquet(joined_path)
         joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
+        source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
         joined_frame = canonicalize_step1_columns(joined_frame)
         joined_frame = add_topology_task1_channel(joined_frame)
         if limit:
@@ -5936,6 +5940,8 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             errors="ignore",
         )
         joined_output_df = canonicalize_step1_columns(joined_output_df)
+        stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
+                                      task=1, source_path=__file__, config=config)
         atomic_write_parquet(joined_output_df,
             joined_out_path,
             engine="pyarrow",
@@ -5949,6 +5955,8 @@ else:
         errors="ignore",
     )
     output_df = canonicalize_step1_columns(output_df)
+    stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
+                                  task=1, source_path=__file__, config=config)
     atomic_write_parquet(output_df, OUT_PATH, engine="pyarrow", compression="zstd", index=False)
     print(f"Cleaned dataframe saved to: {OUT_PATH}")
 _prof["s_output_write_s"] = round(time.perf_counter() - _t_sec, 2)

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -31,6 +32,10 @@ if str(REPO_ROOT) not in sys.path:
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.event_output_schema import (
     canonicalize_output_dataframe,
     resolve_output_schema,
+)
+
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import (
+    TRANSPORT, combine_transports, write_stage2_csv,
 )
 
 
@@ -181,63 +186,6 @@ def estimate_transport_columns(
     return dataframe
 
 
-def adjust_group_transport_estimates(group: pd.DataFrame) -> pd.DataFrame:
-    if (
-        len(group) <= 1
-        or INTERNAL_TRANSPORT_INFERRED_COLUMN not in group.columns
-        or INTERNAL_SOURCE_START_COLUMN not in group.columns
-        or INTERNAL_BIN_LIVE_SECONDS_COLUMN not in group.columns
-    ):
-        return group
-
-    adjusted = group.copy()
-    minute_start = pd.Timestamp(adjusted["Time"].iloc[0])
-    start_entries: List[Tuple[int, float]] = []
-
-    for idx, row in adjusted.iterrows():
-        source_start = row.get(INTERNAL_SOURCE_START_COLUMN)
-        if pd.isna(source_start):
-            continue
-        source_start_ts = pd.Timestamp(source_start)
-        if source_start_ts.floor("min") != minute_start:
-            continue
-        offset = (source_start_ts - minute_start).total_seconds()
-        if 0.0 <= offset < 60.0:
-            start_entries.append((idx, float(offset)))
-
-    if not start_entries:
-        return adjusted
-
-    start_entries.sort(key=lambda item: item[1])
-    start_indices = {idx for idx, _ in start_entries}
-    predecessor_candidates = [idx for idx in adjusted.index if idx not in start_indices]
-
-    if predecessor_candidates:
-        predecessor_idx = min(
-            predecessor_candidates,
-            key=lambda idx: pd.Timestamp(adjusted.at[idx, INTERNAL_SOURCE_START_COLUMN])
-            if pd.notna(adjusted.at[idx, INTERNAL_SOURCE_START_COLUMN])
-            else pd.Timestamp.min,
-        )
-        if bool(adjusted.at[predecessor_idx, INTERNAL_TRANSPORT_INFERRED_COLUMN]):
-            adjusted.at[predecessor_idx, INTERNAL_BIN_LIVE_SECONDS_COLUMN] = max(
-                1.0,
-                start_entries[0][1],
-            )
-
-    for position, (idx, offset) in enumerate(start_entries):
-        next_offset = 60.0
-        if position + 1 < len(start_entries):
-            next_offset = start_entries[position + 1][1]
-        if bool(adjusted.at[idx, INTERNAL_TRANSPORT_INFERRED_COLUMN]):
-            adjusted.at[idx, INTERNAL_BIN_LIVE_SECONDS_COLUMN] = max(
-                1.0,
-                next_offset - offset,
-            )
-
-    return adjusted
-
-
 def extract_basenames_from_metadata(metadata: Dict[str, str], fallback: str) -> Set[str]:
     raw_value = metadata.get("source_basenames")
     if not raw_value:
@@ -372,6 +320,7 @@ def read_with_metadata(path: Path, value_columns: Sequence[str]) -> pd.DataFrame
             "Time",
             "source_basenames",
             "execution_date",
+            TRANSPORT,
             INTERNAL_SOURCE_START_COLUMN,
             INTERNAL_TRANSPORT_INFERRED_COLUMN,
         }
@@ -414,68 +363,36 @@ def iter_day_directories(root: Path) -> List[Tuple[date, Path]]:
     return day_directories
 
 
-def resolve_time_group(group: pd.DataFrame, value_columns: Sequence[str]) -> List[pd.Series]:
-    if len(group) == 1:
-        return [group.iloc[0].copy()]
+def resolve_time_group(group: pd.DataFrame, value_columns: Sequence[str],
+                       *, width=None) -> List[pd.Series]:
+    ordered = group.sort_values("execution_date", na_position="first", kind="stable")
+    if TRANSPORT in ordered and ordered[TRANSPORT].notna().any():
+        exact = ordered.loc[ordered[TRANSPORT].notna()]
+        columns = [column[len(INTERNAL_COUNT_COLUMN_PREFIX):] for column in value_columns
+                   if column.startswith(INTERNAL_COUNT_COLUMN_PREFIX)]
+        timestamp = exact.iloc[0]["Time"] if width is not None else None
+        updated = combine_transports(exact[TRANSPORT], columns, timestamp=timestamp, width=width)
+        sources = set(json.loads(updated[TRANSPORT]))
+        for source_names in ordered.loc[ordered[TRANSPORT].isna(), "source_basenames"]:
+            if not set(source_names) <= sources:
+                raise ValueError("Legacy accumulation has contributions without exact source counts/exposure")
+        if not sources:
+            return []
+        result = exact.iloc[-1].copy()
+        for key, value in updated.items():
+            result[key] = value
+        result["source_basenames"] = tuple(sorted(sources))
+        return [result]
 
-    basename_sets: List[Set[str]] = [set(entry) for entry in group["source_basenames"]]
-    adjacency = {index: set() for index in range(len(group))}
-
-    for idx in range(len(group)):
-        for jdx in range(idx + 1, len(group)):
-            if basename_sets[idx].intersection(basename_sets[jdx]):
-                adjacency[idx].add(jdx)
-                adjacency[jdx].add(idx)
-
-    components: List[List[int]] = []
-    visited: Set[int] = set()
-
-    for idx in range(len(group)):
-        if idx in visited:
-            continue
-        stack = [idx]
-        component: List[int] = []
-        while stack:
-            current = stack.pop()
-            if current in visited:
-                continue
-            visited.add(current)
-            component.append(current)
-            stack.extend(adjacency[current] - visited)
-        components.append(component)
-
-    if all(len(component) == 1 for component in components) and len(components) > 1:
-        group = adjust_group_transport_estimates(group)
-        numeric = (
-            group.loc[:, value_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0)
-            .sum()
-        )
-        aggregate = group.iloc[0].copy()
-        for column, value in numeric.items():
-            aggregate[column] = value
-        aggregate["source_basenames"] = tuple(
-            sorted({name for names in basename_sets for name in names})
-        )
-        exec_dates = group["execution_date"]
-        if exec_dates.notna().any():
-            aggregate["execution_date"] = exec_dates.max()
-        return [aggregate]
-
-    resolved_rows: List[pd.Series] = []
-    for component in components:
-        if len(component) == 1:
-            resolved_rows.append(group.iloc[component[0]].copy())
-            continue
-
-        component_frame = group.iloc[component].copy()
-        component_frame = component_frame.sort_values(
-            "execution_date", ascending=False, na_position="last"
-        )
-        resolved_rows.append(component_frame.iloc[0].copy())
-
-    return resolved_rows
+    # Legacy indivisible rows can be reused only when one contains the complete union.
+    sources = {name for names in ordered["source_basenames"] for name in names}
+    complete = ordered.loc[ordered["source_basenames"].map(lambda names: set(names) == sources)]
+    if complete.empty:
+        raise ValueError("Cannot resolve legacy accumulation overlap without per-acquisition contributions")
+    result = complete.iloc[-1].copy()
+    if width is not None and not 0 < result[INTERNAL_BIN_LIVE_SECONDS_COLUMN] <= width.total_seconds():
+        raise ValueError("Legacy accumulation has invalid per-bin live time; rebuild from source files")
+    return [result]
 
 
 def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
@@ -491,6 +408,27 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
     if not frames:
         return pd.DataFrame()
 
+    # Resolve source versions across the day, including bins removed by a newer
+    # acquisition contribution because its exposure was explicitly excluded.
+    latest = {}
+    for frame in frames:
+        if TRANSPORT not in frame or frame["execution_date"].isna().all():
+            continue
+        execution = frame["execution_date"].iloc[0]
+        for name in frame["source_basenames"].iloc[0]:
+            latest[name] = max(execution, latest.get(name, execution))
+    for frame in frames:
+        if TRANSPORT not in frame:
+            continue
+        for index, row in frame.loc[frame[TRANSPORT].notna()].iterrows():
+            if pd.isna(row["execution_date"]):
+                continue
+            payload = json.loads(row[TRANSPORT])
+            kept = {name: data for name, data in payload.items()
+                    if latest.get(name, row["execution_date"]) <= row["execution_date"]}
+            if len(kept) != len(payload):
+                frame.at[index, TRANSPORT] = json.dumps(kept, separators=(",", ":"))
+
     combined = pd.concat(frames, ignore_index=True)
     combined = combined.dropna(subset=["Time"]).sort_values("Time").reset_index(
         drop=True
@@ -504,6 +442,7 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
             "Time",
             "source_basenames",
             "execution_date",
+            TRANSPORT,
             INTERNAL_SOURCE_START_COLUMN,
             INTERNAL_TRANSPORT_INFERRED_COLUMN,
         }
@@ -514,7 +453,7 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
 
     merged_rows: List[pd.Series] = []
     for _, group in combined.groupby("Time", sort=True):
-        merged_rows.extend(resolve_time_group(group, value_columns))
+        merged_rows.extend(resolve_time_group(group, value_columns, width=output_schema["time_bin_delta"]))
 
     if not merged_rows:
         return pd.DataFrame(columns=["Time", *value_columns])
@@ -531,6 +470,7 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
             *value_columns,
             "source_basenames",
             "execution_date",
+            TRANSPORT,
             INTERNAL_SOURCE_START_COLUMN,
             INTERNAL_TRANSPORT_INFERRED_COLUMN,
         ]
@@ -574,6 +514,7 @@ def main() -> int:
     skipped_up_to_date = 0
     skipped_empty_merge = 0
     skipped_legacy_inputs = 0
+    unresolved_days = 0
 
     for day, day_dir in day_directories:
         csv_files = sorted(day_dir.glob("*.csv"))
@@ -601,6 +542,7 @@ def main() -> int:
             or not output_path.exists()
             or day_basenames != existing_basenames
             or not schema_is_current
+            or any(path.stat().st_mtime_ns > output_path.stat().st_mtime_ns for path in csv_files)
         )
 
         if not needs_merge:
@@ -613,7 +555,12 @@ def main() -> int:
             f"Processing {day_dir} ({day:%Y-%m-%d}) with {len(csv_files)} file(s)..."
         )
 
-        merged = merge_day_files(csv_files)
+        try:
+            merged = merge_day_files(csv_files)
+        except ValueError as exc:
+            unresolved_days += 1
+            print(f"  ! Day unchanged: {exc}")
+            continue
 
         if merged.empty:
             skipped_empty_merge += 1
@@ -621,11 +568,7 @@ def main() -> int:
                 print("  ! Skipped: nothing to merge.")
             continue
 
-        basenames: List[str] = []
         exec_dates: List[str] = []
-
-        for entry in merged["source_basenames"]:
-            basenames.extend(entry)
 
         for exec_dt in merged["execution_date"]:
             if pd.isna(exec_dt):
@@ -726,7 +669,7 @@ def main() -> int:
             "%Y-%m-%d %H:%M:%S"
         )
 
-        basename_header = format_header_values(basenames)
+        basename_header = format_header_values(day_basenames)
         exec_date_header = format_header_values(exec_dates)
 
         if args.dry_run:
@@ -737,10 +680,9 @@ def main() -> int:
 
         output_parent.mkdir(parents=True, exist_ok=True)
 
-        with output_path.open("w", encoding="utf-8", newline="") as handle:
-            handle.write(f"# source_basenames={basename_header}\n")
-            handle.write(f"# execution_date={exec_date_header}\n")
-            output_dataframe.to_csv(handle, index=False)
+        write_stage2_csv(output_dataframe, output_path, (
+            f"# source_basenames={basename_header}", f"# execution_date={exec_date_header}",
+        ))
 
         print(f"  Wrote {output_path}")
         processed_days += 1
@@ -749,10 +691,10 @@ def main() -> int:
         "Join summary: "
         f"days_seen={total_days}, processed={processed_days}, "
         f"skipped_up_to_date={skipped_up_to_date}, skipped_empty_merge={skipped_empty_merge}, "
-        f"skipped_legacy_inputs={skipped_legacy_inputs}"
+        f"skipped_legacy_inputs={skipped_legacy_inputs}, unresolved_days={unresolved_days}"
     )
 
-    return 0
+    return int(unresolved_days > 0)
 
 
 if __name__ == "__main__":

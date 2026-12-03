@@ -13,6 +13,10 @@ from compare_slowness import (
     load_product, locate_products, metadata, git, text_page,
 )
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
+    aggregate_strip_times, timing_truth_residuals,
+)
+
 PLANES = [f"p{i}" for i in range(1, 5)]
 STRIPS = [f"{p}_s{s}" for p in PLANES for s in range(1, 5)]
 STAGES = ["Raw endpoints", "Task 1 endpoints", "Task 2 calibrated", "Task 2 accepted",
@@ -44,7 +48,7 @@ def plane_matrix(data, suffix):
     return data[[f"{plane}_{suffix}" for plane in PLANES]].to_numpy(dtype=float)
 
 
-def collect(stage, product, params):
+def collect(stage, product, params, *, allow_legacy_masks=False):
     path, stamp, record = product
     rows, detail = load_product(path, stamp, record, params, "Corrected", True)
     fitted_columns = ["event_id", "event_tim_theta", "event_det_theta",
@@ -63,23 +67,46 @@ def collect(stage, product, params):
     clean_cols = [f"{c}_task1" for c in raw_cols]
     cal_cols = [f"{s}_{v}" for s in STRIPS for v in ("tsum_cal", "tsum_task2", "qsum_task2")]
     list_cols = [f"{p}_tsum_task3" for p in PLANES]
+    mask_cols = [f"task3_active_strip_bits_{p}" for p in PLANES]
+    listed_path = stage / f"TASK_4/INPUT_FILES/COMPLETED_DIRECTORY/listed_{detail['file']}.parquet"
+    from pyarrow.parquet import ParquetFile
+    names = set(ParquetFile(listed_path).schema.names)
+    exact = {*mask_cols, "task3_charge_weighted_timing"} <= names
+    if not exact and not allow_legacy_masks:
+        raise ValueError(f"{detail['file']}: exact Task 3 strip masks and timing weights were not recorded")
+    if exact:
+        list_cols += [*mask_cols, "task3_charge_weighted_timing"]
     raw, clean, cal, listed = [
         read_aligned(stage, task, prefix, columns=columns, **match)
         for (task, prefix), columns in zip(TASK_FILES, (raw_cols, clean_cols, cal_cols, list_cols))
     ]
     weights = strip_matrix(cal, "qsum_task2").clip(min=0)
-    active = weights > 0
+    weighted = True
+    if exact:
+        codes = listed[mask_cols].to_numpy(dtype=np.uint8)
+        active = (codes[:, :, None] & np.array([8, 4, 2, 1], dtype=np.uint8)) != 0
+        modes = listed.task3_charge_weighted_timing.drop_duplicates()
+        if len(modes) != 1 or pd.isna(modes.iloc[0]):
+            raise ValueError("Mixed or missing Task 3 timing weight mode")
+        weighted = bool(modes.iloc[0])
+    else:
+        active = np.isfinite(weights) & (weights > 0)
+    detail["task3_mask_basis"] = "recorded effective mask" if exact else "legacy Q > 0 approximation"
+    detail["task3_charge_weighted_timing"] = weighted
     endpoints = [(strip_matrix(raw, "ef_t"), strip_matrix(raw, "eb_t")),
                  (strip_matrix(clean, "ef_t_task1"), strip_matrix(clean, "eb_t_task1"))]
-    valid = (weights.sum(axis=2) > 0).all(axis=1)
+    valid = active.any(axis=2).all(axis=1)
     for pair in endpoints:
         for endpoint in pair:
             valid &= (((endpoint != 0) & np.isfinite(endpoint)) | ~active).all(axis=(1, 2))
     times_fitted = plane_matrix(fitted, "tsum_task3")
     times_listed = plane_matrix(listed, "tsum_task3")
     def aggregate(strip_times):
-        return np.divide((strip_times * weights).sum(axis=2), weights.sum(axis=2),
-                         out=np.full(weights.shape[:2], np.nan), where=weights.sum(axis=2) > 0)
+        return np.column_stack([
+            aggregate_strip_times(strip_times[:, plane], weights[:, plane], active[:, plane],
+                                  weighted=weighted)
+            for plane in range(4)
+        ])
 
     planes = [aggregate((front + back) / 2) for front, back in endpoints]
     planes += [aggregate(strip_matrix(cal, name)) for name in ("tsum_cal", "tsum_task2")]
@@ -103,8 +130,15 @@ def collect(stage, product, params):
     result["file"] = detail["file"]
     result = result.loc[valid & np.isfinite(result.drop(columns="file")).all(axis=1)]
     # Center across planes so the unknown absolute event time cancels.
-    residual = times_listed - b_true[:, None] * z
-    residual -= residual.mean(axis=1, keepdims=True)
+    residual = timing_truth_residuals(times_listed, z, b_true)
+    retained = rows.index.isin(result.index)
+    truth_residual = residual[retained]
+    detail["truth_centered_timing"] = {
+        "n": len(truth_residual),
+        "plane_mean_ns": truth_residual.mean(axis=0).tolist() if len(truth_residual) else None,
+        "plane_covariance_ns2": np.cov(truth_residual, rowvar=False).tolist()
+        if len(truth_residual) > 1 else None,
+    }
     single = active.sum(axis=2) == 1
     strip_records = [
         pd.DataFrame({"plane": plane + 1, "strip": strip + 1,
@@ -150,6 +184,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corrected", required=True)
     parser.add_argument("--files", nargs="+", required=True)
+    parser.add_argument("--allow-legacy-masks", action="store_true",
+                        help="Allow the explicitly labelled historical Q > 0 approximation")
     parser.add_argument("--prior-audit", type=Path, help="Validated artifact inventory before Task 5 moved files")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--details", type=Path, required=True)
@@ -179,7 +215,8 @@ def main():
         if len(paths) != 1:
             raise ValueError(f"{name}: relocated product is missing or ambiguous")
         products[name] = paths[0], paths[0].stat(), history.iloc[0]
-    collected = [collect(stage, products[name], params) for name in args.files]
+    collected = [collect(stage, products[name], params, allow_legacy_masks=args.allow_legacy_masks)
+                 for name in args.files]
     for _, detail, _ in collected:
         previous = prior.get(detail["file"])
         if previous is not None:
@@ -224,7 +261,10 @@ def main():
         "timing already includes simulation electronics and acquisition effects.",
         "Stage ratios below are B/B_true. For each stage the numbers are signed mean error, mean "
         "absolute error and RMS error around unity. Early stages use the same strips and Task 2 "
-        "charge weights; Task 3 and Task 4 use their saved plane times.",
+        "timing convention; Task 3 and Task 4 use their saved plane times. "
+        "The truth-centered covariance in the companion JSON removes only a common time origin.",
+        *[f"{d['file']}: {d['task3_mask_basis']}; charge-weighted timing "
+          f"{d['task3_charge_weighted_timing']}." for d in details],
         "   |   ".join(f"{key} {stats[key]['bias']:+.3f} / {stats[key]['mae']:.3f} / "
                        f"{stats[key]['rms']:.3f}" for key in STAGES[:3]),
         "   |   ".join(f"{key} {stats[key]['bias']:+.3f} / {stats[key]['mae']:.3f} / "

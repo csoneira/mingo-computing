@@ -104,11 +104,14 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
     uniform_event_geometry,
     resolve_simulated_z_positions,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (reference_plane_charge, slopes_from_angles)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
     atomic_move_file,
     atomic_write_parquet,
+    reconstruction_input_metadata,
+    stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_trigger_type_total_offender_threshold_metadata,
     build_events_per_second_metadata,
@@ -2496,7 +2499,7 @@ def _resolve_projection_ellipse_diagnostic_cfg(config_dict, default_half_range):
     }
 
 def _efficiency_center_field(axis_name):
-    return "center_deg" if axis_name == "theta" else "center_mm"
+    return "center_deg" if axis_name in {"theta", "phi"} else "center_mm"
 
 
 def _make_efficiency_curve(values, fired, bins):
@@ -2910,12 +2913,6 @@ def _compute_track_based_efficiency_payload(
         .fillna(0)
         .to_numpy(dtype=np.int32)
     )
-    charge_series, _ = _resolve_task4_total_event_charge_series(df_plot)
-    if charge_series is not None:
-        charge_all = charge_series.to_numpy(dtype=float, copy=False)
-    else:
-        charge_all = np.full(len(df_plot), np.nan, dtype=float)
-
     any_plane_available = False
     for plane in range(1, 5):
         x_scalar_summary = _compute_efficiency_scalar_summary({}, "x", cfg_eff)
@@ -3009,7 +3006,7 @@ def _compute_track_based_efficiency_payload(
         y_pred = projection["y_pred"][pool_mask]
         theta_pred_deg = projection["theta_pred_deg"][pool_mask]
         phi_pred_deg = projection["phi_pred_deg"][pool_mask]
-        charge_pred = charge_all[pool_mask]
+        charge_pred = reference_plane_charge(df_plot, plane)[pool_mask]
         fired = (dtt_all[pool_mask] == 1234).astype(float)
 
         # x_left, x_right = _task4_resolve_region_bounds(
@@ -5337,11 +5334,13 @@ KEY = "df"
 # Load dataframe(s)
 joined_source_file_column = "__task4_joined_source_file__"
 joined_source_basename_column = "__task4_joined_source_basename__"
+source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
+    source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     if "event_id" not in joined_frame.columns:
@@ -6381,12 +6380,6 @@ theta_vals, phi_vals = calculate_angles(working_df["tim_xp"], working_df["tim_yp
 working_df["tim_theta"] = theta_vals
 working_df["tim_phi"] = phi_vals
 
-# Preserve slope columns for downstream compatibility
-if "xp" not in working_df.columns:
-    working_df["xp"] = working_df["tim_xp"]
-if "yp" not in working_df.columns:
-    working_df["yp"] = working_df["tim_yp"]
-
 # Backward compatibility: expose tim_* results under legacy column names when missing
 for p in range(1, 5):
     if f"res_ystr_{p}" not in working_df.columns:
@@ -6521,6 +6514,8 @@ if combined_columns:
     new_cols = [col for col in combined_df.columns if col not in working_df.columns]
     if new_cols:
         working_df = pd.concat([working_df, combined_df[new_cols]], axis=1)
+
+working_df["xp"], working_df["yp"] = slopes_from_angles(working_df["theta"], working_df["phi"])
 
 # Defrag after all combined-column writes are complete
 working_df = working_df.copy()
@@ -8581,6 +8576,9 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             errors="ignore",
         )
         joined_output_df = canonicalize_step1_columns(joined_output_df)
+        stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
+                                      task=4, source_path=__file__, config=config,
+                                      execution_timestamp=execution_timestamp)
         atomic_write_parquet(joined_output_df,
             joined_out_path,
             engine="pyarrow",
@@ -8594,6 +8592,9 @@ else:
         errors="ignore",
     )
     output_df = canonicalize_step1_columns(output_df)
+    stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
+                                  task=4, source_path=__file__, config=config,
+                                      execution_timestamp=execution_timestamp)
     atomic_write_parquet(output_df,
         OUT_PATH,
         engine="pyarrow",

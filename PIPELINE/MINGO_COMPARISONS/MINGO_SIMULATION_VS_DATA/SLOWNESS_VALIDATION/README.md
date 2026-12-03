@@ -51,3 +51,16 @@ It compares MINGO01 with simulation at shared plane spacings and common
 charge and angular support. It reads Task 4 fiducial efficiency counts
 from the same execution as each fitted product and keeps those counts
 distinct from the configured simulation RPC efficiencies.
+
+## Provenance and exact timing inputs
+
+New STEP FINAL products carry effective upstream physics and
+`rpc_time_sigma_ns` in the parameter CSV and truth-sidecar metadata.
+New Task 4 products carry their execution identity in the Parquet.
+Historical artifacts may require filename and timestamp matching.
+
+The timing-gradient trace uses the recorded Task 3 strip mask and weighting
+convention. It also exports covariance relative to generated timing after
+removing only the common event time. Pass `--allow-legacy-masks` for explicitly
+labelled exploratory runs on older artifacts without a recorded mask. That
+option uses positive accepted strip charge as an approximation.

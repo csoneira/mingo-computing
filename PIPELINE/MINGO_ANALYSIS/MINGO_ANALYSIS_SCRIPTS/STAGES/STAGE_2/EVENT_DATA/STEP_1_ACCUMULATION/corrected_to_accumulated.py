@@ -29,10 +29,12 @@ _SCRIPTS_ROOT = next(parent for parent in CURRENT_PATH.parents if parent.name ==
 _REPO_IMPORT_ROOT = _SCRIPTS_ROOT.parents[2]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import (
+    TRANSPORT, accepted_topology, accumulate, geographic_phi, prepare_task5_input, write_stage2_csv,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import set_station
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_selection import select_latest_candidate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.event_output_schema import (
-    canonicalize_output_dataframe,
     classify_angular_regions,
     resolve_output_schema,
 )
@@ -65,7 +67,6 @@ import tempfile
 import time
 import csv
 from datetime import datetime, timedelta
-from collections import defaultdict
 from typing import List, Tuple, Dict, Optional, Iterable
 
 VERBOSE = bool(os.environ.get("DATAFLOW_VERBOSE")) or sys.stdout.isatty()
@@ -284,56 +285,7 @@ def internal_count_column(output_column: str) -> str:
     return f"{INTERNAL_COUNT_COLUMN_PREFIX}{str(output_column).strip()}"
 
 
-def build_live_seconds_frame(
-    intervals: List[tuple[pd.Timestamp, pd.Timestamp]],
-    *,
-    time_column: str,
-    time_bin_delta: pd.Timedelta,
-) -> pd.DataFrame:
-    live_seconds_by_bin: Dict[pd.Timestamp, float] = defaultdict(float)
 
-    for start_time, end_time in intervals:
-        if pd.isna(start_time) or pd.isna(end_time):
-            continue
-        start_ts = pd.Timestamp(start_time)
-        end_ts = pd.Timestamp(end_time)
-        if end_ts < start_ts:
-            start_ts, end_ts = end_ts, start_ts
-
-        bin_start = start_ts.floor(time_bin_delta)
-        last_bin_start = end_ts.floor(time_bin_delta)
-
-        while bin_start <= last_bin_start:
-            bin_end = bin_start + time_bin_delta
-            overlap_seconds = (
-                min(end_ts, bin_end) - max(start_ts, bin_start)
-            ).total_seconds()
-            if overlap_seconds > 0:
-                live_seconds_by_bin[bin_start] += float(overlap_seconds)
-            elif start_ts == end_ts and bin_start == last_bin_start:
-                live_seconds_by_bin[bin_start] += 1.0
-            bin_start = bin_end
-
-    if not live_seconds_by_bin:
-        return pd.DataFrame(columns=[time_column, INTERNAL_BIN_LIVE_SECONDS_COLUMN])
-
-    live_seconds = (
-        pd.DataFrame(
-            {
-                time_column: list(live_seconds_by_bin.keys()),
-                INTERNAL_BIN_LIVE_SECONDS_COLUMN: list(live_seconds_by_bin.values()),
-            }
-        )
-        .sort_values(time_column)
-        .reset_index(drop=True)
-    )
-    live_seconds[INTERNAL_BIN_LIVE_SECONDS_COLUMN] = (
-        pd.to_numeric(live_seconds[INTERNAL_BIN_LIVE_SECONDS_COLUMN], errors="coerce")
-        .fillna(0.0)
-        .clip(lower=1.0)
-        .astype(float)
-    )
-    return live_seconds
 
 # Warning Filters
 warnings.filterwarnings("ignore", message=".*Data has no positive values, and therefore cannot be log-scaled.*")
@@ -364,12 +316,10 @@ set_station(station)
 home_path = str(resolve_home_path_from_config(config))
 
 # General Settings
-correct_angle = config["correct_angle"]
 last_file_test = config["last_file_test"]
 update_big_event_file = config["update_big_event_file"]
 multiple_files = config["multiple_files"]
 run_jupyter_notebook = config["run_jupyter_notebook"]
-remove_outliers = config["remove_outliers"]
 create_plots = config["create_plots"]
 create_essential_plots = config["create_essential_plots"]
 # create_very_essential_plots = config["create_very_essential_plots"]
@@ -888,6 +838,8 @@ except pa.lib.ArrowInvalid as exc:
         error_directory,
         f"Failed to read '{file_path}' as Parquet: {exc}"
     )
+df, intervals = prepare_task5_input(df, normalise_basename(reference_filename))
+source_time_intervals = {normalise_basename(reference_filename): intervals}
 initial_event_count = len(df)
 final_event_count = initial_event_count
 print(f"Listed dataframe reloaded from: {file_path}")
@@ -910,9 +862,9 @@ print(f"Number of events in the file: {initial_event_count}")
 min_time_original = df['Time'].min()
 max_time_original = df['Time'].max()
 valid_times = df['Time'].dropna()
-source_time_intervals: List[tuple[pd.Timestamp, pd.Timestamp]] = []
-if not valid_times.empty:
-    source_time_intervals.append((valid_times.min(), valid_times.max()))
+if valid_times.empty and intervals:
+    min_time_original, max_time_original = [pd.Timestamp(t).tz_localize(None)
+                                             for t in (intervals[0][0], intervals[-1][1])]
 
 # ------------------------------------------------------------------------------------------
 
@@ -986,6 +938,8 @@ if multiple_files:
     # Filter files within ±2h of reference time
     time_candidates = []
     for fname in all_files:
+        if Path(fname).suffix != ".parquet":
+            continue
         dt = extract_datetime_from_filename(fname)
         if dt and abs(dt - reference_datetime) <= time_window:
             time_candidates.append((dt, fname))
@@ -1001,15 +955,14 @@ if multiple_files:
     merged_df = df.copy()
     used = 1  # already using one
     for dt, fname in time_candidates:
-        if fname == reference_filename:
+        if normalise_basename(fname) in source_time_intervals:
             continue
         if used >= cluster_of_files:
             break
 
         fpath = os.path.join(file_dir, fname)
         try:
-            temp_df = pd.read_csv(fpath, sep=',')
-            temp_df['Time'] = pd.to_datetime(temp_df['Time'], errors='coerce')
+            temp_df, temp_intervals = prepare_task5_input(pd.read_parquet(fpath), normalise_basename(fname))
             min_t, max_t = temp_df['Time'].min(), temp_df['Time'].max()
             if VERBOSE:
                 print(f"Processing file: {fname} with min time {min_t} and max time {max_t}")
@@ -1018,8 +971,7 @@ if multiple_files:
                     print(f"Merging file: {fname}")
                 used_files_names.append(fname)
                 merged_df = pd.concat([merged_df, temp_df], ignore_index=True)
-                if pd.notna(min_t) and pd.notna(max_t):
-                    source_time_intervals.append((pd.Timestamp(min_t), pd.Timestamp(max_t)))
+                source_time_intervals[normalise_basename(fname)] = temp_intervals
                 # Update time range for rolling inclusion
                 min_time_original = min(min_time_original, min_t)
                 max_time_original = max(max_time_original, max_t)
@@ -1056,6 +1008,9 @@ if not valid_times.empty:
 
     first_datetime = min_time_valid
     filename_save_suffix = first_datetime.strftime('%y-%m-%d_%H.%M.%S')
+elif intervals:
+    start_time, end_time = min_time_original, max_time_original
+    filename_save_suffix = start_time.strftime('%y-%m-%d_%H.%M.%S')
 else:
     sys.exit("No valid datetime values found in the 'Time' column. Exiting...")
 
@@ -1186,46 +1141,6 @@ for col in df.columns:
         df.rename(columns={col: new_col}, inplace=True)
 
 
-def _get_plane_columns(frame: pd.DataFrame) -> Dict[int, list[str]]:
-    """Return mapping plane --> list of charge-sum columns present in *frame*."""
-    return {
-        plane: [
-            col for col in frame.columns
-            if col.startswith(f"Q_P{plane}s")
-        ]
-        for plane in range(1, 5)
-    }
-
-
-def compute_definitive_tt(frame: pd.DataFrame, plane_columns: Optional[Dict[int, list[str]]] = None) -> pd.Series:
-    """Vectorised replacement for the previous row-wise `compute_definitive_tt`."""
-    if plane_columns is None:
-        plane_columns = _get_plane_columns(frame)
-
-    labels = np.empty(len(frame), dtype=object)
-    labels.fill("")
-
-    for plane in range(1, 5):
-        cols = plane_columns.get(plane)
-        if not cols:
-            continue
-        values = frame.loc[:, cols].to_numpy(copy=False)
-        active = np.any(values != 0, axis=1)
-        if not np.any(active):
-            continue
-        labels_active = labels[active]
-        labels[active] = labels_active + str(plane)
-
-    result = np.zeros(len(frame), dtype=int)
-    mask = labels != ""
-    if np.any(mask):
-        result[mask] = np.array(labels[mask], dtype=int)
-    return pd.Series(result, index=frame.index, name="definitive_tt", dtype=np.int64)
-
-
-df["definitive_tt"] = compute_definitive_tt(df)
-
-
 def zero_above_limit(frame: pd.DataFrame, columns: Iterable[str], limit: float) -> None:
     """Set values above *limit* to zero for the specified columns."""
     cols = tuple(columns)
@@ -1264,7 +1179,7 @@ if side_calculations:
     # ---------------------------------------------------------------------------------
     # ---------------------------------------------------------------------------------
 
-    if eff_vs_charge:
+    if eff_vs_charge and any(re.fullmatch(r"Q_P[1-4]s[1-4]", col) for col in df.columns):
         print("----------------------------------------------------------------------")
         print("------------------- Efficiency respect the charge --------------------")
         print("----------------------------------------------------------------------")
@@ -1287,8 +1202,11 @@ if side_calculations:
                 df_filtered[f"Q_P{plane}"] = q_sum
 
             # --- Compute processed_tt again from filtered Q_Pxsj ---
-            plane_cols = _get_plane_columns(df_filtered)
-            df_filtered["processed_tt"] = compute_definitive_tt(df_filtered, plane_cols)
+            # This optional charge-threshold study uses its own topology. Published
+            # rates still use the authoritative Task 5 event topology.
+            df_filtered["processed_tt"] = accepted_topology(
+                df_filtered.drop(columns=["tt_task5_post"], errors="ignore")
+            )
 
             # --- Compute subdetector labels ---
             df_filtered["subdetector_123_tt"] = df_filtered["processed_tt"].map(map_123)
@@ -5083,7 +5001,7 @@ if draw_angular_regions:
 if {"theta", "phi"}.issubset(df.columns):
     df["region"] = classify_angular_regions(
         df["theta"],
-        df["phi"],
+        geographic_phi(df["phi"], df["phi_north"].where(~df["_geographic_azimuth"], 0.0)),
         theta_boundaries=theta_boundaries,
         region_layout=region_layout,
         region_ring_names=region_ring_names,
@@ -5271,7 +5189,7 @@ df_original = df.copy()
 #%%
 
 # Define time bin widths, from 1s to 360s with 1s steps
-time_bins = [pd.Timedelta(seconds=i) for i in range(1, 601, 1)]
+time_bins = [pd.Timedelta(seconds=i) for i in range(1, 601)] if create_essential_plots else []
 
 # Initialize containers that stay aligned
 used_time_bins: List[pd.Timedelta] = []
@@ -5426,46 +5344,10 @@ else:
 #%%
 
 print("----------------------------------------------------------------------")
-print("--------------------- Outlier filtering and saving --------------------")
-print("----------------------------------------------------------------------")
-
+print("--------------------- Accumulation and saving --------------------")
 df = df_original.copy()
+global_variables["outliers_removed_percentage"] = 0.0
 
-# --- 1. Floor to seconds for outlier detection ---
-df['Time'] = df['Time'].dt.floor('1s')
-
-# --- 2. Count events per second ---
-pivoted = df.groupby('Time').size().rename('events').reset_index()
-
-# --- 3. Empirical quantile outlier detection ---
-lower_q = 0.005  # 0.5%
-upper_q = 0.995  # 99.5%
-
-if pivoted.empty:
-    lower = 0.0
-    upper = 0.0
-    outlier_mask = pd.Series(dtype=bool)
-    n_outliers = 0
-    outliers_percentage = 0.0
-    outlier_times = set()
-else:
-    lower = pivoted['events'].quantile(lower_q)
-    upper = pivoted['events'].quantile(upper_q)
-    outlier_mask = (pivoted['events'] < lower) | (pivoted['events'] > upper)
-    n_outliers = int(outlier_mask.sum())
-    outliers_percentage = 100.0 * n_outliers / len(pivoted)
-    outlier_times = set(pivoted.loc[outlier_mask, 'Time'])
-
-print(f"Outliers detected: {n_outliers} ({outliers_percentage:.2f}%) using empirical quantiles in [{lower:.2f}, {upper:.2f}].")
-global_variables['outliers_removed_percentage'] = outliers_percentage
-
-# --- 4. Remove rows from df corresponding to outlier seconds ---
-df = df[~df['Time'].isin(outlier_times)]
-
-# --- 5. Floor to output accumulation bin ---
-df[output_time_column] = df[output_time_column].dt.floor(output_time_bin_delta)
-
-# --- 6. Accumulate configured trigger families by angular region and convert to Hz ---
 output_df = df.copy()
 output_df["_output_group"] = (
     pd.to_numeric(output_df["definitive_tt"], errors="coerce")
@@ -5483,99 +5365,12 @@ if rows_excluded_from_output:
         f"{rows_excluded_from_output}"
     )
 
-if output_df.empty:
-    pivoted = pd.DataFrame(
-        columns=[
-            output_time_column,
-            *output_value_columns,
-            *output_extra_columns,
-            Q_EVENT_SUM_COLUMN,
-            Q_EVENT_COUNT_COLUMN,
-            INTERNAL_BIN_LIVE_SECONDS_COLUMN,
-            *[internal_count_column(column_name) for column_name in output_value_columns],
-        ]
-    )
-else:
-    binned = (
-        output_df.groupby([output_time_column, "_output_group", "region"])
-        .size()
-        .reset_index(name="counts")
-    )
-    pivoted = binned.pivot_table(
-        index=output_time_column,
-        columns=["_output_group", "region"],
-        values="counts",
-        fill_value=0,
-    )
-    pivoted.columns = [
-        output_column_by_group_region[(str(group_name), str(region_name))]
-        for group_name, region_name in pivoted.columns
-    ]
-    pivoted = pivoted.reset_index()
-    live_seconds_frame = build_live_seconds_frame(
-        source_time_intervals,
-        time_column=output_time_column,
-        time_bin_delta=output_time_bin_delta,
-    )
-    if INTERNAL_BIN_LIVE_SECONDS_COLUMN not in live_seconds_frame.columns:
-        live_seconds_frame[INTERNAL_BIN_LIVE_SECONDS_COLUMN] = np.nan
-    pivoted = pivoted.merge(live_seconds_frame, on=output_time_column, how="left")
-    default_bin_seconds = float(output_time_bin_delta.total_seconds()) or 60.0
-    pivoted[INTERNAL_BIN_LIVE_SECONDS_COLUMN] = (
-        pd.to_numeric(pivoted[INTERNAL_BIN_LIVE_SECONDS_COLUMN], errors="coerce")
-        .fillna(default_bin_seconds)
-        .clip(lower=1.0)
-        .astype(float)
-    )
-
-    for output_column in output_value_columns:
-        count_column = internal_count_column(output_column)
-        if output_column in pivoted.columns:
-            counts = pd.to_numeric(pivoted[output_column], errors="coerce").fillna(0.0)
-        else:
-            counts = pd.Series(0.0, index=pivoted.index, dtype=float)
-        pivoted[count_column] = counts.astype(float)
-        pivoted[output_column] = np.where(
-            pivoted[INTERNAL_BIN_LIVE_SECONDS_COLUMN] > 0,
-            pivoted[count_column] / pivoted[INTERNAL_BIN_LIVE_SECONDS_COLUMN],
-            np.nan,
-        )
-    auxiliary_columns = [
-        output_time_column,
-        INTERNAL_BIN_LIVE_SECONDS_COLUMN,
-        *[internal_count_column(column_name) for column_name in output_value_columns],
-    ]
-    auxiliary_frame = pivoted[auxiliary_columns].copy()
-    pivoted = canonicalize_output_dataframe(
-        pivoted,
-        time_column=output_time_column,
-        value_columns=output_value_columns,
-    )
-    pivoted = pivoted.merge(auxiliary_frame, on=output_time_column, how="left")
-
-    if "charge_event" in output_df.columns:
-        charge_stats = output_df.assign(
-            _charge_event=pd.to_numeric(output_df["charge_event"], errors="coerce")
-        )
-        charge_stats = (
-            charge_stats.groupby(output_time_column)["_charge_event"]
-            .agg(["sum", "count"])
-            .reset_index()
-            .rename(
-                columns={
-                    "sum": Q_EVENT_SUM_COLUMN,
-                    "count": Q_EVENT_COUNT_COLUMN,
-                }
-            )
-        )
-        charge_stats[Q_EVENT_MEAN_COLUMN] = np.where(
-            charge_stats[Q_EVENT_COUNT_COLUMN] > 0,
-            charge_stats[Q_EVENT_SUM_COLUMN] / charge_stats[Q_EVENT_COUNT_COLUMN],
-            np.nan,
-        )
-        pivoted = pivoted.merge(charge_stats, on=output_time_column, how="left")
-    else:
-        print("[WARN] charge_event not available; Q_event_mean will be empty in STEP_2 output.")
+pivoted = accumulate(
+    output_df, source_time_intervals, time_column=output_time_column,
+    width=output_time_bin_delta, output_columns=output_value_columns,
+    group_columns=output_column_by_group_region,
+    excluded_intervals=config.get("excluded_acquisition_intervals_utc") or (),
+)
 
 for extra_column in output_extra_columns:
     if extra_column not in pivoted.columns:
@@ -5593,6 +5388,7 @@ pivoted = pivoted[
         Q_EVENT_SUM_COLUMN,
         Q_EVENT_COUNT_COLUMN,
         INTERNAL_BIN_LIVE_SECONDS_COLUMN,
+        TRANSPORT,
         *[internal_count_column(column_name) for column_name in output_value_columns],
     ]
 ]
@@ -5609,9 +5405,7 @@ stripped_sources = [normalise_basename(name) for name in used_files_names]
 sources_comment = "# source_basenames=" + ";".join(stripped_sources)
 execution_comment = "# execution_date=" + execution_time
 
-with open(save_path, "w", newline="") as csvfile:
-    csvfile.write(f"{sources_comment}\n{execution_comment}\n")
-    pivoted.to_csv(csvfile, index=False, sep=',', float_format='%.5g')
+write_stage2_csv(pivoted, save_path, (sources_comment, execution_comment), float_format="%.5g")
 
 print(f"Accumulated CSV saved as {save_filename}. Path is {save_path}")
 

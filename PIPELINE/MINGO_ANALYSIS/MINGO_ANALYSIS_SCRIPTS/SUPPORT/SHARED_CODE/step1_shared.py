@@ -19,6 +19,7 @@ from pathlib import Path
 import shutil
 import stat
 import tempfile
+import json
 from typing import Callable, Dict, Iterable, List, Mapping, Sequence, Tuple, TypeVar
 
 import numpy as np
@@ -57,6 +58,44 @@ def atomic_write_parquet(frame, destination, **kwargs):
         temporary.unlink(missing_ok=True)
         raise
     return destination
+
+
+def reconstruction_input_metadata(frame):
+    """Retain exposure and per-stage provenance even after all rows are removed."""
+    inherited = dict(frame.attrs)
+    if "acquisition_intervals_utc" not in inherited:
+        inherited["acquisition_intervals_utc"] = [
+            [start.isoformat(), end.isoformat()] for start, end in acquisition_exposure_intervals(frame)
+        ]
+    return inherited
+
+
+def stamp_reconstruction_artifact(frame, inherited, *, task, source_path, config,
+                                  execution_timestamp=None):
+    """Record the executing source and resolved config alongside the archive ID."""
+    import hashlib
+
+    from .execution_provenance import execution_provenance
+
+    frame.attrs.update(inherited)
+    stages = dict(inherited.get("reconstruction_provenance", {}))
+    stage = {
+        **execution_provenance(get_repo_root(), "task_scripts"),
+        "script": Path(source_path).name,
+        "script_sha256": hashlib.sha256(Path(source_path).read_bytes()).hexdigest(),
+        "effective_config_sha256": hashlib.sha256(
+            json.dumps(config, sort_keys=True, default=str).encode()
+        ).hexdigest(),
+    }
+    if execution_timestamp is not None:
+        stage["execution_timestamp"] = execution_timestamp
+    # Re-running an upstream stage invalidates any downstream stamps inherited from it.
+    stages = {key: value for key, value in stages.items() if int(key) < task}
+    stages[str(task)] = stage
+    frame.attrs["reconstruction_provenance"] = stages
+    frame.attrs["angular_units"] = "rad"
+    frame.attrs["azimuth_frame"] = "detector"
+    return frame
 
 
 def atomic_move_file(source, destination):
@@ -3074,6 +3113,9 @@ def stamp_acquisition_exposure(frame: pd.DataFrame, *, basis: str) -> pd.DataFra
 
 def acquisition_exposure_intervals(frame: pd.DataFrame) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
     """Return disjoint inclusive recorded-second intervals without bridging acquisition gaps."""
+    stored = frame.attrs.get("acquisition_intervals_utc")
+    if stored is not None:
+        return [(pd.Timestamp(start), pd.Timestamp(end)) for start, end in stored]
     start_col, end_col, _ = ACQUISITION_EXPOSURE_COLUMNS
     if not all(column in frame for column in (start_col, end_col)):
         return []

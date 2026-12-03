@@ -95,6 +95,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     filter_unprocessed_with_existing_outputs,
     atomic_move_file,
     atomic_write_parquet,
+    reconstruction_input_metadata,
+    stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_trigger_type_total_offender_threshold_metadata,
     apply_step1_task_parameter_overrides,
@@ -1982,11 +1984,13 @@ KEY = "df"
 # Load dataframe(s)
 joined_source_file_column = "__task5_joined_source_file__"
 joined_source_basename_column = "__task5_joined_source_basename__"
+source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
+    source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     joined_frame = _ensure_task5_internal_event_aliases(joined_frame)
@@ -3399,6 +3403,8 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             errors="ignore",
         )
         joined_output_df = canonicalize_step1_columns(joined_output_df)
+        stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
+                                      task=5, source_path=__file__, config=config)
         atomic_write_parquet(joined_output_df,
             joined_out_path,
             engine="pyarrow",
@@ -3412,6 +3418,8 @@ else:
         errors="ignore",
     )
     output_df = canonicalize_step1_columns(output_df)
+    stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
+                                  task=5, source_path=__file__, config=config)
     atomic_write_parquet(output_df,
         OUT_PATH,
         engine="pyarrow",

@@ -1,9 +1,9 @@
-correct_angle: false
 last_file_test: true
 update_big_event_file: false
 multiple_files: true
 run_jupyter_notebook: false
-remove_outliers: true
+# Optional inclusive UTC second ranges to exclude from both counts and exposure.
+excluded_acquisition_intervals_utc: []
 create_plots: false
 create_essential_plots: false
 save_plots: true

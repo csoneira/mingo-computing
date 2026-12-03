@@ -1115,6 +1115,19 @@ def build_sidecar_source_record(row_dict: dict, source_row_index: int) -> dict:
     return record
 
 
+def chronological_payloads(payloads, source_rows, offsets):
+    """Sort sampled acceptance times without breaking payload/truth alignment."""
+    if offsets is None or not offsets:
+        return payloads, source_rows, offsets
+    times = np.asarray(offsets, dtype=float)
+    if not np.isfinite(times).all():
+        raise ValueError("Nonfinite sampled acquisition times")
+    order = np.argsort(times, kind="stable")
+    sorted_times = times[order]
+    return ([payloads[i] for i in order], [source_rows[i] for i in order],
+            (sorted_times - sorted_times[0]).tolist())
+
+
 def sample_payloads(
     input_paths: list[Path],
     target_rows: int,
@@ -1160,6 +1173,9 @@ def sample_payloads(
                             offsets[pick] = thick_time or 0.0
         except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError) as exc:
             raise ValueError(f"Invalid STEP_FINAL input {path}: {exc}") from exc
+    reservoir, reservoir_source_rows, offsets = chronological_payloads(
+        reservoir, reservoir_source_rows, offsets
+    )
     return reservoir, pd.DataFrame(reservoir_source_rows), seen, offsets
 
 
@@ -1353,6 +1369,10 @@ def write_with_timestamps(
     param_hash: str | None = None,
     truncate_at_day_end: bool = True,
 ) -> tuple[int, datetime | None, list[datetime]]:
+    if offsets_s is not None:
+        offsets = np.asarray(offsets_s, dtype=float)
+        if len(offsets) != len(payloads) or not np.isfinite(offsets).all() or np.any(np.diff(offsets) < 0):
+            raise ValueError("Acquisition time offsets must be finite, ordered, and aligned with payloads")
     day_end = datetime(start_time.year, start_time.month, start_time.day) + timedelta(days=1)
     rows_written = 0
     last_written_time: datetime | None = None
@@ -1409,6 +1429,7 @@ def write_sidecar_atomic(
     station_datetimes: list[datetime],
     simulation_run_id: str | None = None,
     file_id: str | None = None,
+    upstream_physics: dict | None = None,
 ) -> pd.DataFrame:
     if rows_written <= 0:
         raise ValueError("Cannot write a sidecar for an empty .dat output.")
@@ -1438,6 +1459,9 @@ def write_sidecar_atomic(
     sidecar_df["param_date"] = str(param_date)
     sidecar_df["sample_start_index"] = sample_start_index
     sidecar_df["station_datetime"] = pd.to_datetime(station_datetimes)
+    if upstream_physics is not None:
+        sidecar_df.attrs["effective_upstream_physics"] = upstream_physics
+        sidecar_df.attrs["rpc_time_sigma_ns"] = upstream_physics.get("STEP_4", {}).get("time_sigma_ns")
 
     ensure_dir(sidecar_output_path.parent)
     temporary_path = sidecar_output_path.with_name(
@@ -2290,6 +2314,7 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
                         station_datetimes=station_datetimes,
                         simulation_run_id=simulation_run_id,
                         file_id=file_id,
+                        upstream_physics=upstream_physics,
                     )
                     sidecar_rows = len(sidecar_df)
                     sidecar_columns = list(sidecar_df.columns)
@@ -2356,6 +2381,7 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
                     "input_collect": input_collect,
                     "thick_time_mode": "offset" if thick_offsets is not None else "poisson",
                     "baseline_meta": baseline_meta,
+                    "effective_upstream_physics": upstream_physics,
                     "sidecar_file_name": sidecar_file_name,
                     "sidecar_file_path": str(sidecar_file_path) if sidecar_file_path else None,
                     "sidecar_rows": sidecar_rows,
@@ -2377,6 +2403,8 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
                     "param_set_id": int(param_set_id),
                     "param_date": str(param_date),
                     "execution_time": now_iso(),
+                    "rpc_time_sigma_ns": upstream_physics.get("STEP_4", {}).get("time_sigma_ns"),
+                    "effective_upstream_physics_json": json.dumps(upstream_physics, sort_keys=True),
                     "cos_n": step1_cfg.get("cos_n"),
                     "flux_cm2_min": step1_cfg.get("flux_cm2_min"),
                     "z_plane_1": z_vals[0],

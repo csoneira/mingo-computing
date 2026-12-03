@@ -55,6 +55,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_c
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     atomic_write_parquet,
+    reconstruction_input_metadata,
+    stamp_reconstruction_artifact,
     stamp_acquisition_exposure,
     add_topology_task1_channel,
     build_step1_cli_parser,
@@ -519,6 +521,7 @@ left_limit_time = pd.to_datetime("1-1-2000", format="%d-%m-%Y")
 right_limit_time = pd.to_datetime("1-1-2200", format="%d-%m-%Y")
 read_df = read_df.loc[read_df["datetime"].between(left_limit_time, right_limit_time)].copy()
 read_df = stamp_acquisition_exposure(read_df, basis="task0_parsed_acquisition_span")
+source_artifact_metadata = reconstruction_input_metadata(read_df)
 read_df = read_df.rename(columns=raw_channel_rename_map())
 read_df = read_df.rename(columns={"column_6": "acquisition_type"})
 _, simulated_param_hash = resolve_simulated_z_positions(
@@ -611,13 +614,15 @@ if not self_trigger_df.empty:
 raw_output_path = directories["output"] / f"raw_{basename_no_ext}.parquet"
 selftrigger_output_path = directories["output"] / f"selftrigger_raw_{basename_no_ext}.parquet"
 
-atomic_write_parquet(coincidence_df, raw_output_path, engine="pyarrow", compression="zstd", index=False)
+atomic_write_parquet(stamp_reconstruction_artifact(coincidence_df, source_artifact_metadata,
+        task=0, source_path=__file__, config=config), raw_output_path, engine="pyarrow", compression="zstd", index=False)
 print(f"Task 0 coincidence raw parquet saved: {raw_output_path} rows={len(coincidence_df)}", force=True)
 
 if self_trigger_df.empty:
     print("Task 0 self-trigger raw parquet skipped: no self-trigger rows.", force=True)
 else:
-    atomic_write_parquet(self_trigger_df, selftrigger_output_path, engine="pyarrow", compression="zstd", index=False)
+    atomic_write_parquet(stamp_reconstruction_artifact(self_trigger_df, source_artifact_metadata,
+        task=0, source_path=__file__, config=config), selftrigger_output_path, engine="pyarrow", compression="zstd", index=False)
     print(f"Task 0 self-trigger raw parquet saved: {selftrigger_output_path} rows={len(self_trigger_df)}", force=True)
 
 coincidence_first, coincidence_last = datetime_bounds(coincidence_df)

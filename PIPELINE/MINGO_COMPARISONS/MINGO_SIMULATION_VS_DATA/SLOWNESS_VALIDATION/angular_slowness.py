@@ -12,7 +12,11 @@ import pyarrow.parquet as pq
 
 from compare_slowness import (
     REPO, SIM, STATIONS, GEOMETRY, PdfPages, plt, check_identity, require_identity,
-    metadata, truth_speed, text_page,
+    embedded_task4_record, metadata, truth_speed, text_page,
+)
+
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
+    timing_truth_residuals,
 )
 
 METHODS = {"Detached": "det_", "TimTrack": "tim_", "Combined": ""}
@@ -51,6 +55,24 @@ def location(detail, records):
     if match.empty:
         raise ValueError(f"{detail['file']}: original Task 4 execution record is unavailable")
     paths = sorted(original.parents[1].glob(f"*/{original.name}"))
+    verified, compatible = [], []
+    for path in paths:
+        embedded = embedded_task4_record(path)
+        if embedded is None:
+            compatible.append(path)
+            continue
+        if (embedded["code_commit_id"], embedded["config_snapshot_id"]) != (
+            detail["sha"], detail["snapshot"]
+        ):
+            continue
+        timestamp = embedded.get("execution_timestamp")
+        if timestamp is None:
+            compatible.append(path)
+        elif timestamp == detail["task4_execution"]:
+            verified.append(path)
+    if len(verified) == 1:
+        return verified[0], "Embedded Task 4 provenance"
+    paths = compatible
     expected = pd.Timestamp(detail["artifact_mtime_utc"]).value
     exact = [p for p in paths if p.stat().st_mtime_ns == expected]
     if len(exact) == 1:
@@ -112,7 +134,12 @@ def read_product(detail, records, sim_params=None):
         frame["truth_s"] = 1000 / c
         frame["gzen"] = np.rad2deg(frame.Theta_gen)
         frame["gazi"] = wrap(np.rad2deg(frame.Phi_gen))
-    return frame, {**detail, "events": int(positive.sum()), "path": str(path.relative_to(REPO)),
+    physics_info = {}
+    if sim_params is not None:
+        sigma = entry.get("rpc_time_sigma_ns")
+        if pd.notna(sigma):
+            physics_info["rpc_time_sigma_ns"] = float(sigma)
+    return frame, {**detail, **physics_info, "events": int(positive.sum()), "path": str(path.relative_to(REPO)),
                    "match_basis": match_basis, "signed_sample": len(frame)}
 
 
@@ -376,8 +403,15 @@ def four_plane_benchmark(frame, details):
         scale = np.cos(selected.Theta_gen).to_numpy() / (selected.truth_s.to_numpy()/1000)
         error = slope * scale - 1
         expected = sigma_ns * np.sqrt(np.mean(scale**2)/leverage)
+        truth_residual = timing_truth_residuals(times, z, 1 / scale)
+        covariance = np.cov(truth_residual, rowvar=False)
         rows.append(dict(file=detail["file"], n=len(times), span_mm=float(z[-1]),
                          plane_noise_ns=float(sigma_ns), expected_std=float(expected),
+                         truth_centered_plane_covariance_ns2=covariance.tolist(),
+                         truth_centered_plane_mean_ns=truth_residual.mean(axis=0).tolist(),
+                         longitudinal_truth_residual_std_ns_per_mm=float(
+                             np.sqrt(max(0, dz @ covariance @ dz)) / leverage
+                         ),
                          observed=metric(error, ci=True)))
     return rows
 
@@ -544,7 +578,9 @@ def main():
         "This is an internal benchmark from calibrated times, with the fitted offset and slope "
         "removed. It cannot measure intrinsic detector resolution independently. Common-mode, "
         "correlated or z-dependent errors may affect the observed gradient without appearing in "
-        "the plane residuals. Geometry and acquisition conditions can vary together.",
+        "the plane residuals. The companion JSON also contains the covariance relative to "
+        "generated times, with only the event-common origin removed. This retains longitudinal "
+        "timing error. Geometry and acquisition conditions can vary together.",
     ]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.details.parent.mkdir(parents=True, exist_ok=True)
