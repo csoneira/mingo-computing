@@ -57,7 +57,12 @@ def _distance_to_perfect(dataframe: pd.DataFrame, eff_columns: list[str]) -> pd.
 
 def _aggregate_flux_cells(dataframe: pd.DataFrame, flux_bin_count: int) -> tuple[pd.DataFrame, np.ndarray]:
     work = dataframe.copy()
-    work["flux_bin_index"], flux_edges = assign_flux_bins(work["sim_flux_cm2_min"], flux_bin_count)
+    flux = pd.to_numeric(work["sim_flux_cm2_min"], errors="coerce")
+    rate = pd.to_numeric(work["rate_hz"], errors="coerce")
+    if not (np.isfinite(flux) & flux.gt(0) & np.isfinite(rate) & rate.gt(0)).all():
+        raise ValueError("Flux-response calibration requires finite positive flux and rate.")
+    work["response_per_flux"] = rate / flux
+    work["flux_bin_index"], flux_edges = assign_flux_bins(flux, flux_bin_count)
     work = work.dropna(subset=["flux_bin_index"]).copy()
     work["flux_bin_index"] = work["flux_bin_index"].astype(int)
 
@@ -66,6 +71,7 @@ def _aggregate_flux_cells(dataframe: pd.DataFrame, flux_bin_count: int) -> tuple
         .agg(
             support_rows=("rate_hz", "size"),
             rate_median=("rate_hz", "median"),
+            response_median=("response_per_flux", "median"),
             rate_q25=("rate_hz", q25),
             rate_q75=("rate_hz", q75),
             flux_median=("sim_flux_cm2_min", "median"),
@@ -93,38 +99,31 @@ def _fit_reference_polynomial(
     *,
     requested_degree: int,
 ) -> tuple[np.ndarray, int, float]:
-    if len(x) == 0:
-        raise ValueError("Cannot fit a reference polynomial with zero points.")
-    requested_degree = int(requested_degree)
-    if requested_degree == 2:
-        used_degree = 2 if len(x) >= 2 else 0
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    if x.size == 0 or x.shape != y.shape or not (np.isfinite(x) & np.isfinite(y)).all():
+        raise ValueError("Reference fit requires paired finite observations.")
+    degree = int(requested_degree)
+    if degree < 0:
+        raise ValueError("Reference polynomial degree must be nonnegative.")
+    if degree == 0:
+        coeffs = np.asarray([float(np.median(y))])
     else:
-        used_degree = max(0, min(requested_degree, len(x) - 1))
-    if used_degree == 0:
-        coeffs = np.asarray([float(np.nanmedian(y))], dtype=float)
-    elif used_degree == 2:
-        # For degree-2 fits, intentionally use only a*x^2 + c, with no linear term.
-        z = np.asarray(x, dtype=float) ** 2
-        design = np.column_stack([z, np.ones(len(x), dtype=float)])
-        try:
-            ac_coeffs, *_ = np.linalg.lstsq(design, y, rcond=None)
-            quad_coeff = float(ac_coeffs[0])
-            intercept = float(ac_coeffs[1])
-            coeffs = np.asarray([quad_coeff, 0.0, intercept], dtype=float)
-        except (np.linalg.LinAlgError, ValueError):
-            coeffs = np.asarray([float(np.nanmedian(y))], dtype=float)
-            used_degree = 0
-    else:
-        numpy_exceptions = getattr(np, "exceptions", None)
-        rank_warning = getattr(numpy_exceptions, "RankWarning", RuntimeWarning)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", rank_warning)
-            coeffs = np.asarray(np.polyfit(x, y, used_degree), dtype=float)
+        # Degree two preserves the existing a*x^2+c convention.
+        design = (np.column_stack([x**2, np.ones_like(x)]) if degree == 2
+                  else np.vander(x, N=degree + 1))
+        if np.linalg.matrix_rank(design) != design.shape[1]:
+            raise ValueError("Reference extrapolation is rank deficient; select more distinct efficiency distances.")
+        if np.linalg.cond(design) > 1e10:
+            raise ValueError("Reference extrapolation is ill conditioned.")
+        fit, _, rank, _ = np.linalg.lstsq(design, y, rcond=None)
+        if rank != design.shape[1]:
+            raise ValueError("Reference extrapolation is rank deficient.")
+        coeffs = np.asarray([fit[0], 0.0, fit[1]]) if degree == 2 else fit
     reference_rate = float(np.polyval(coeffs, 0.0))
-    if not np.isfinite(reference_rate):
-        reference_rate = 0.0
-    reference_rate = max(reference_rate, 0.0)
-    return coeffs, used_degree, reference_rate
+    if not np.isfinite(reference_rate) or reference_rate <= 0:
+        raise ValueError("Reference extrapolation did not produce a positive finite rate.")
+    return coeffs, degree, reference_rate
 
 
 def _build_reference_curve(
@@ -148,11 +147,17 @@ def _build_reference_curve(
         .copy()
     )
 
+    # Normalize each cell's rate to the same actual representative flux before
+    # comparing efficiencies. This assumes a linear rate response at fixed physics.
+    reference_cells["reference_flux"] = reference_cells.groupby("flux_bin_index")["flux_median"].transform("median")
+    reference_cells["measured_rate_median"] = reference_cells["rate_median"]
+    reference_cells["rate_median"] = reference_cells["response_median"] * reference_cells["reference_flux"]
     if mode == "median_top_k_closest":
         reference_curve = (
             reference_cells.groupby("flux_bin_index", dropna=False)
             .agg(
                 flux_bin_center=("flux_bin_center", "median"),
+                reference_flux=("reference_flux", "median"),
                 reference_rate_median=("rate_median", "median"),
                 reference_rate_q25=("rate_median", q25),
                 reference_rate_q75=("rate_median", q75),
@@ -191,6 +196,7 @@ def _build_reference_curve(
             {
                 "flux_bin_index": int(flux_bin_index),
                 "flux_bin_center": float(pd.to_numeric(subset["flux_bin_center"], errors="coerce").median()),
+                "reference_flux": float(subset["reference_flux"].iloc[0]),
                 "reference_rate_median": float(reference_rate),
                 "reference_rate_q25": float(pd.to_numeric(subset["rate_median"], errors="coerce").quantile(0.25)),
                 "reference_rate_q75": float(pd.to_numeric(subset["rate_median"], errors="coerce").quantile(0.75)),
@@ -218,15 +224,16 @@ def _build_lut_table(
     efficiency_bin_width: float,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     merged = aggregated_cells.merge(
-        reference_curve[["flux_bin_index", "reference_rate_median"]],
+        reference_curve[["flux_bin_index", "reference_flux", "reference_rate_median"]],
         on="flux_bin_index",
         how="inner",
     )
     if merged.empty:
         raise ValueError("Reference-curve merge produced no supported flux cells.")
-    merged["cell_scale_factor"] = pd.to_numeric(merged["reference_rate_median"], errors="coerce") / pd.to_numeric(
-        merged["rate_median"], errors="coerce"
-    )
+    reference_response = merged["reference_rate_median"] / merged["reference_flux"]
+    merged["cell_scale_factor"] = reference_response / merged["response_median"]
+    if not (np.isfinite(merged["cell_scale_factor"]) & merged["cell_scale_factor"].gt(0)).all():
+        raise ValueError("Invalid flux-normalized correction factor.")
     empirical_grouped = assign_efficiency_bins(merged, LUT_EFF_COLUMNS, efficiency_bin_width, suffix="__lookup")
     lookup_group_columns = [f"{column}__lookup" for column in LUT_EFF_COLUMNS]
     lut = (
@@ -336,7 +343,7 @@ def _plot_reference_asymptote(
         )
         ax.set_title(
             f"Flux bin {int(flux_bin_index)}\n"
-            f"center ~ {float(ref_row['flux_bin_center']):.3f}, cells = {int(ref_row['reference_cell_count'])}"
+            f"reference flux {float(ref_row['reference_flux']):.3f}, cells = {int(ref_row['reference_cell_count'])}"
         )
         ax.set_xlabel("Distance to perfect (selected LUT efficiency space)")
         ax.set_ylabel("Rate [Hz]")
