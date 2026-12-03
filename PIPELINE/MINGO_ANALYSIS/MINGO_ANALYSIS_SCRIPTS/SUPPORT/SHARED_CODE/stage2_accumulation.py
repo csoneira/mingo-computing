@@ -43,9 +43,8 @@ def prepare_task5_input(frame, source):
     frame[SOURCE] = source
     frame["_geographic_azimuth"] = frame.attrs.get("azimuth_frame") == "geographic"
     frame["definitive_tt"] = accepted_topology(frame)
-    recorded = frame.attrs.get("acquisition_intervals_utc")
-    if recorded is None:
-        recorded = acquisition_exposure_intervals(frame)
+    recorded = acquisition_exposure_intervals(frame)
+    if frame.attrs.get("acquisition_intervals_utc") is None:
         if not recorded and frame["Time"].notna().any():
             recorded = [(frame["Time"].min(), frame["Time"].max())]
     return frame, recorded
@@ -87,11 +86,14 @@ def interval_union(intervals):
 
 
 def recorded_intervals(intervals):
-    return interval_union([
-        (pd.Timestamp(start).floor("s").value // 10**9,
-         pd.Timestamp(end).floor("s").value // 10**9 + 1)
-        for start, end in intervals
-    ])
+    result = []
+    for start, end in intervals:
+        start, end = pd.to_datetime(start, utc=True), pd.to_datetime(end, utc=True)
+        if pd.isna(start) or pd.isna(end) or end < start:
+            raise ValueError("Invalid acquisition exposure interval.")
+        result.append((start.floor("s").value // 10**9,
+                       end.floor("s").value // 10**9 + 1))
+    return interval_union(result)
 
 
 def acquisition_coverage_days(sources):

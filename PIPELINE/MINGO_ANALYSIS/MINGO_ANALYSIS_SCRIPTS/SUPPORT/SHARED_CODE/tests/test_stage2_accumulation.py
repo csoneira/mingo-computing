@@ -170,3 +170,53 @@ def test_r47_coverage_includes_fully_excluded_calendar_day():
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import acquisition_coverage_days
     assert acquisition_coverage_days({"A":[(at(86399),at(86400))]}) == {
         "2026-01-01":["A"],"2026-01-02":["A"]}
+
+
+def test_stage2_validates_subsecond_exposure_before_rounding():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import recorded_intervals
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import acquisition_exposure_intervals
+    start, end = "2026-01-01T00:00:00.900Z", "2026-01-01T00:00:00.100Z"
+    frame = pd.DataFrame({"datetime": [EPOCH], "tt_task5_post": [123]})
+    frame.attrs["acquisition_intervals_utc"] = [(start, end)]
+    for validate in (lambda: acquisition_exposure_intervals(frame),
+                     lambda: prepare_task5_input(frame, "A"),
+                     lambda: recorded_intervals([(start, end)])):
+        with pytest.raises(ValueError, match="Invalid acquisition exposure"):
+            validate()
+    frame.attrs["acquisition_intervals_utc"] = [(end, start)]
+    _, intervals = prepare_task5_input(frame, "A")
+    assert recorded_intervals(intervals) == [(int(EPOCH.timestamp()), int(EPOCH.timestamp()) + 1)]
+    frame.attrs["acquisition_intervals_utc"] = []
+    assert prepare_task5_input(frame, "A")[1] == []
+
+
+def test_stage2_charge_recovery_is_applied_to_every_acquisition(tmp_path):
+    import ast
+    from pathlib import Path
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import require_current_shared_selftrigger
+    script = Path(__file__).resolve().parents[3] / "STAGES/STAGE_2/EVENT_DATA/STEP_1_ACCUMULATION/corrected_to_accumulated.py"
+    tree = ast.parse(script.read_text())
+    names = {"_derive_charge_event_from_dataframe", "resolve_charge_event_series", "prepare_accumulation_source"}
+    namespace = {"pd": pd, "np": np, "Path": Path, "prepare_task5_input": prepare_task5_input,
+                 "resolve_complete_event_charge": resolve_complete_event_charge,
+                 "require_current_shared_selftrigger": require_current_shared_selftrigger}
+    exec(compile(ast.Module(body=[node for node in tree.body if isinstance(node, ast.FunctionDef)
+                                 and node.name in names], type_ignores=[]), str(script), "exec"), namespace)
+    prepare = namespace["prepare_accumulation_source"]
+    a = pd.DataFrame({"datetime": [at(0)], "tt_task5_post": [123], "event_charge": [10.]})
+    b = pd.DataFrame({"datetime": [at(1)], "tt_task5_post": [123], "event_charge": [np.inf],
+                      "p1_qsum": [1.], "p2_qsum": [2.], "p3_qsum": [3.], "p4_qsum": [4.]})
+    inputs = []
+    for name, frame in (("A", a), ("B", b)):
+        prepared, intervals, charge_source = prepare(frame, station_root=tmp_path, basename_no_ext=name)
+        assert prepared["charge_event"].tolist() == [10.]
+        assert charge_source is not None
+        inputs.append((name, (prepared, intervals)))
+    result = accumulate_sources(inputs)
+    assert result["Q_event_sum"].tolist() == [20.]
+    assert result["Q_event_count"].tolist() == [2]
+    pd.testing.assert_frame_equal(result, accumulate_sources(inputs[::-1]))
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Name) and node.func.id == "prepare_accumulation_source"]
+    assert len(calls) == 2  # reference and multiple-file paths

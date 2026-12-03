@@ -254,6 +254,17 @@ def resolve_charge_event_series(
     return None, None
 
 
+def prepare_accumulation_source(frame, *, station_root, basename_no_ext):
+    """Apply identical generation, schema and charge checks to every source."""
+    require_current_shared_selftrigger(station_root, basename_no_ext, frame.attrs)
+    prepared, intervals = prepare_task5_input(frame, basename_no_ext)
+    charge, source = resolve_charge_event_series(
+        prepared, station_root=station_root, basename_no_ext=basename_no_ext,
+    )
+    prepared["charge_event"] = charge if charge is not None else np.nan
+    return prepared, intervals, source
+
+
 def internal_count_column(output_column: str) -> str:
     return f"{INTERNAL_COUNT_COLUMN_PREFIX}{str(output_column).strip()}"
 
@@ -811,23 +822,17 @@ except pa.lib.ArrowInvalid as exc:
         error_directory,
         f"Failed to read '{file_path}' as Parquet: {exc}"
     )
-require_current_shared_selftrigger(station_directory, normalise_basename(reference_filename), df.attrs)
-df, intervals = prepare_task5_input(df, normalise_basename(reference_filename))
+df, intervals, charge_event_source = prepare_accumulation_source(
+    df, station_root=station_directory, basename_no_ext=normalise_basename(reference_filename),
+)
 source_time_intervals = {normalise_basename(reference_filename): intervals}
 initial_event_count = len(df)
 final_event_count = initial_event_count
 print(f"Listed dataframe reloaded from: {file_path}")
 
-charge_event_series, charge_event_source = resolve_charge_event_series(
-    df,
-    station_root=station_directory,
-    basename_no_ext=normalise_basename(reference_filename),
-)
-if charge_event_series is not None:
-    df["charge_event"] = charge_event_series
+if charge_event_source is not None:
     print(f"Recovered charge_event for STEP_2 input using: {charge_event_source}")
 else:
-    df["charge_event"] = np.nan
     print("[WARN] charge_event could not be reconstructed before STEP_2 accumulation.")
 
 
@@ -938,14 +943,19 @@ if multiple_files:
         fpath = os.path.join(file_dir, fname)
         try:
             temp_input = pd.read_parquet(fpath)
-            require_current_shared_selftrigger(station_directory, normalise_basename(fname), temp_input.attrs)
-            temp_df, temp_intervals = prepare_task5_input(temp_input, normalise_basename(fname))
+            temp_df, temp_intervals, temp_charge_source = prepare_accumulation_source(
+                temp_input, station_root=station_directory, basename_no_ext=normalise_basename(fname),
+            )
             min_t, max_t = temp_df['Time'].min(), temp_df['Time'].max()
             if VERBOSE:
                 print(f"Processing file: {fname} with min time {min_t} and max time {max_t}")
             if not (max_t < min_time_original - time_tolerance or min_t > max_time_original + time_tolerance):
                 if VERBOSE:
                     print(f"Merging file: {fname}")
+                if temp_charge_source is None:
+                    print(f"[WARN] charge_event could not be reconstructed for {fname}.")
+                elif VERBOSE:
+                    print(f"Recovered charge_event for {fname} using: {temp_charge_source}")
                 used_files_names.append(fname)
                 merged_df = pd.concat([merged_df, temp_df], ignore_index=True)
                 source_time_intervals[normalise_basename(fname)] = temp_intervals

@@ -3265,17 +3265,19 @@ def acquisition_exposure_intervals(frame: pd.DataFrame) -> list[tuple[pd.Timesta
     stored = frame.attrs.get("acquisition_intervals_utc")
     if stored is not None:
         pairs = pd.DataFrame(stored, columns=["start", "end"])
-        starts = pd.to_datetime(pairs["start"], errors="coerce", utc=True).dt.floor("s")
-        ends = pd.to_datetime(pairs["end"], errors="coerce", utc=True).dt.floor("s")
+        starts = pd.to_datetime(pairs["start"], errors="coerce", utc=True)
+        ends = pd.to_datetime(pairs["end"], errors="coerce", utc=True)
     else:
         start_col, end_col, _ = ACQUISITION_EXPOSURE_COLUMNS
         if not all(column in frame for column in (start_col, end_col)):
             return []
         pairs = frame[[start_col, end_col]].drop_duplicates()
-        starts = pd.to_datetime(pairs[start_col], errors="coerce", utc=True).dt.floor("s")
-        ends = pd.to_datetime(pairs[end_col], errors="coerce", utc=True).dt.floor("s")
+        starts = pd.to_datetime(pairs[start_col], errors="coerce", utc=True)
+        ends = pd.to_datetime(pairs[end_col], errors="coerce", utc=True)
     if starts.isna().any() or ends.isna().any() or (ends < starts).any():
         raise ValueError("Invalid acquisition exposure interval.")
+    starts = starts.dt.floor("s")
+    ends = ends.dt.floor("s")
     intervals = []
     for start, end in sorted(zip(starts, ends)):
         if intervals and (start - intervals[-1][1]).total_seconds() <= 1:
