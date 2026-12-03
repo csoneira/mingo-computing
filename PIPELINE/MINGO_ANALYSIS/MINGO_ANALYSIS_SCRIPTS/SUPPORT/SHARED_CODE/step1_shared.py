@@ -391,8 +391,32 @@ STEP1_OBSOLETE_COLUMNS: frozenset[str] = frozenset(
 )
 
 
-def canonicalize_step1_columns(df: pd.DataFrame, *, drop_obsolete: bool = True) -> pd.DataFrame:
-    """Normalize legacy STEP_1 column names once at dataframe boundaries."""
+def canonicalize_step1_columns(
+    df: pd.DataFrame, *, drop_obsolete: bool = True, validate_conflicts: bool = True
+) -> pd.DataFrame:
+    """Normalize legacy STEP_1 names, rejecting conflicting aliases by default.
+
+    Writers that intentionally maintain non-equivalent internal fit aliases
+    may opt out explicitly; duplicate exact labels still require agreement.
+    """
+    def require_equal(left, right, label):
+        try:
+            pd.testing.assert_series_equal(
+                left, right, check_names=False, check_dtype=False, check_exact=True
+            )
+        except AssertionError as exc:
+            raise ValueError(f"Conflicting STEP_1 columns for {label!r}") from exc
+
+    def drop_equal_duplicates(frame):
+        if not frame.columns.has_duplicates:
+            return frame
+        for label in frame.columns[frame.columns.duplicated()].unique():
+            positions = np.flatnonzero(frame.columns == label)
+            for position in positions[1:]:
+                require_equal(frame.iloc[:, positions[0]], frame.iloc[:, position], label)
+        return frame.loc[:, ~frame.columns.duplicated()].copy()
+
+    df = drop_equal_duplicates(df)
     rename_map = {
         old_name: new_name
         for old_name, new_name in STEP1_LEGACY_COLUMN_RENAME_MAP.items()
@@ -409,6 +433,7 @@ def canonicalize_step1_columns(df: pd.DataFrame, *, drop_obsolete: bool = True) 
                 rename_map.setdefault(column_name, new_column_name)
     if rename_map:
         df = df.rename(columns=rename_map)
+    df = drop_equal_duplicates(df)
     duplicate_legacy = [
         old_name
         for old_name, new_name in STEP1_LEGACY_COLUMN_RENAME_MAP.items()
@@ -423,9 +448,11 @@ def canonicalize_step1_columns(df: pd.DataFrame, *, drop_obsolete: bool = True) 
         )
     )
     if duplicate_legacy:
+        if validate_conflicts:
+            for old_name in duplicate_legacy:
+                new_name = STEP1_LEGACY_COLUMN_RENAME_MAP.get(old_name, f"event_{old_name}")
+                require_equal(df[old_name], df[new_name], new_name)
         df = df.drop(columns=duplicate_legacy, errors="ignore")
-    if df.columns.has_duplicates:
-        df = df.loc[:, ~df.columns.duplicated()].copy()
     if drop_obsolete:
         obsolete_columns = [
             col

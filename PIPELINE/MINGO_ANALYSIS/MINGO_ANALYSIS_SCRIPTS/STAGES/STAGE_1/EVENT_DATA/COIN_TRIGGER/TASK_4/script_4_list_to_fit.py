@@ -76,6 +76,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_sel
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import (
     select_closest_valid_z_configuration,
+    validate_detector_z,
     select_input_file_configuration,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import (
@@ -5595,8 +5596,8 @@ if not reprocessing_parameters.empty:
     }
 
 # The interval midpoint is another candidate timestamp for calibration metadata.
-datetime_value = working_df['datetime'].iloc[0]
-end_datetime_value = working_df['datetime'].iloc[-1]
+datetime_value = working_df['datetime'].min()
+end_datetime_value = working_df['datetime'].max()
 
 start_time = datetime_value
 end_time = end_datetime_value
@@ -5627,7 +5628,8 @@ z_positions_from_task3 = None if task3_geometry is None else np.asarray(task3_ge
 if z_positions_from_task3 is not None and not np.all(z_positions_from_task3 == 0):
     z_positions = z_positions_from_task3
     found_matching_conf = True
-    z_source = "task3_parquet_z_columns"
+    _upstream_geometry = source_artifact_metadata[basename_no_ext].get("task3_geometry", {})
+    z_source = "task3_parquet_z_columns:" + str(_upstream_geometry.get("source", "legacy_unverified"))
     print("Using z_positions from TASK_3 parquet columns (z_p1..z_p4).")
 elif simulated_z_positions is not None:
     z_positions = np.array(simulated_z_positions, dtype=float)
@@ -5660,7 +5662,7 @@ elif exists_input_file:
         z_positions = np.array([selected_conf.get(f"P{i}", np.nan) for i in range(1, 5)])
         found_matching_conf = True
         print(selected_conf['conf'])
-        z_source = f"input_file_conf_{selected_conf.get('conf')}"
+        z_source = f"input_file_conf_{selected_conf.get('conf')}:{selection_result.reason}"
     else:
         print("Warning: Input configuration file has no valid selectable rows. Using default z_positions.")
         z_positions = np.array([0, 150, 300, 450])  # In mm
@@ -5670,7 +5672,7 @@ else:
     z_positions = np.array([0, 150, 300, 450])  # In mm
     z_source = "default_no_input_file"
 # If any z_positions is NaN or all zeros, find the closest non-zero configuration.
-if np.isnan(z_positions).any() or np.all(z_positions == 0):
+if not np.isfinite(z_positions).all() or len(np.unique(z_positions)) != 4:
     if used_input_file:
         print("Warning: Invalid z_positions in selected configuration; searching for closest non-zero configuration.")
         selected_conf = select_closest_valid_z_configuration(
@@ -5690,8 +5692,15 @@ if np.isnan(z_positions).any() or np.all(z_positions == 0):
         z_positions = np.array([0, 150, 300, 450])  # In mm
         z_source = "default_invalid_without_input"
 
-# Print the resulting z_positions
+# Validate and record the actual source, including date fallbacks.
+if z_source.startswith("default_"):
+    raise ValueError(f"{basename_no_ext}: no usable detector geometry ({z_source}).")
+z_positions = validate_detector_z(z_positions, source=basename_no_ext)
 z_positions = z_positions - z_positions[0]
+global_variables["geometry_source"] = z_source
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task4_geometry"] = {"source": z_source, "z_mm": z_positions.tolist()}
+
 print(f"Z positions: {z_positions}")
 z_vector_mm = [round(float(value), 3) for value in z_positions.tolist()]
 print(
@@ -7998,7 +8007,7 @@ else:
 
 tt_columns_desired = [
     'event_id', 'datetime', 'tt_task0_raw', 'tt_task1_clean', 'tt_task2_cal',
-    'tt_task3_list', 'tt_task4_fit', 'tt_task3_list', 'tt_task4_fit'
+    'tt_task3_list', 'tt_task4_fit'
 ]
 tt_columns_present = [col for col in tt_columns_desired if col in working_df.columns]
 param_hash_cols = ["param_hash"] if "param_hash" in working_df.columns else []
@@ -8542,7 +8551,7 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             columns=[joined_source_file_column, joined_source_basename_column],
             errors="ignore",
         )
-        joined_output_df = canonicalize_step1_columns(joined_output_df)
+        joined_output_df = canonicalize_step1_columns(joined_output_df, validate_conflicts=False)
         stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
                                       task=4, source_path=__file__, config=config,
                                       execution_timestamp=execution_timestamp)
@@ -8558,7 +8567,7 @@ else:
         columns=[joined_source_file_column, joined_source_basename_column],
         errors="ignore",
     )
-    output_df = canonicalize_step1_columns(output_df)
+    output_df = canonicalize_step1_columns(output_df, validate_conflicts=False)
     stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
                                   task=4, source_path=__file__, config=config,
                                       execution_timestamp=execution_timestamp)

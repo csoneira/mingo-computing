@@ -126,6 +126,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_sel
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import (
     select_closest_valid_z_configuration,
+    validate_detector_z,
     select_input_file_configuration,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import (
@@ -12788,7 +12789,7 @@ elif exists_input_file:
         except (TypeError, ValueError):
             conf_value = None
         current_conf_number = conf_value
-        z_source = f"input_file_conf_{selected_conf.get('conf')}"
+        z_source = f"input_file_conf_{selected_conf.get('conf')}:{selection_result.reason}"
     else:
         print("Warning: Input configuration file has no valid selectable rows. Using default z_positions.")
         z_positions = np.array([0, 150, 300, 450])  # In mm
@@ -12799,7 +12800,7 @@ else:
     current_conf_number = None
     z_source = "default_no_input_file"
 # If any z_positions is NaN or all zeros, find the closest non-zero configuration.
-if np.isnan(z_positions).any() or np.all(z_positions == 0):
+if not np.isfinite(z_positions).all() or len(np.unique(z_positions)) != 4:
     if used_input_file:
         print("Warning: Invalid z_positions in selected configuration; searching for closest non-zero configuration.")
         selected_conf = select_closest_valid_z_configuration(
@@ -12824,8 +12825,15 @@ if np.isnan(z_positions).any() or np.all(z_positions == 0):
         z_positions = np.array([0, 150, 300, 450])  # In mm
         z_source = "default_invalid_without_input"
 
-# Print the resulting z_positions
+# Validate and record the actual source, including date fallbacks.
+if z_source.startswith("default_"):
+    raise ValueError(f"{basename_no_ext}: no usable detector geometry ({z_source}).")
+z_positions = validate_detector_z(z_positions, source=basename_no_ext)
 z_positions = z_positions - z_positions[0]
+global_variables["geometry_source"] = z_source
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task2_geometry"] = {"source": z_source, "z_mm": z_positions.tolist()}
+
 print(f"Z positions: {z_positions}")
 z_vector_mm = [round(float(value), 3) for value in z_positions.tolist()]
 print(

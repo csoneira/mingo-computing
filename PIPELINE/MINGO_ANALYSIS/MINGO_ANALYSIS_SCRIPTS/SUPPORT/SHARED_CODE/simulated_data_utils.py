@@ -160,22 +160,29 @@ def load_simulated_efficiencies(
 
 
 def uniform_event_geometry(frame: pd.DataFrame, source: str) -> Optional[List[float]]:
-    columns = [f"z_P{plane}" for plane in range(1, 5)]
-    present = set(columns) & set(frame.columns)
-    if not present:
+    from .input_file_config import validate_detector_z
+
+    vectors = []
+    for prefix in ("z_p", "z_P"):
+        columns = [f"{prefix}{plane}" for plane in range(1, 5)]
+        present = set(columns) & set(frame.columns)
+        if not present:
+            continue
+        if len(present) != 4:
+            raise ValueError(f"{source}: incomplete {prefix}* detector geometry columns.")
+        raw_values = frame[columns]
+        if raw_values.empty or raw_values.isna().all().all():
+            continue
+        values = raw_values.apply(pd.to_numeric, errors="coerce")
+        distinct = values.drop_duplicates()
+        if len(distinct) != 1:
+            raise ValueError(f"{source}: inconsistent {prefix}* detector geometry.")
+        vectors.append(validate_detector_z(distinct.iloc[0].tolist(), source=source).tolist())
+    if not vectors:
         return None
-    if len(present) != 4:
-        raise ValueError(f"{source}: incomplete z_P* detector geometry columns.")
-    raw_values = frame[columns]
-    if raw_values.isna().all().all():
-        return None
-    values = raw_values.apply(pd.to_numeric, errors="coerce")
-    if not values.map(math.isfinite).all().all():
-        raise ValueError(f"{source}: invalid z_P* detector geometry values.")
-    distinct = values.drop_duplicates()
-    if len(distinct) > 1:
-        raise ValueError(f"{source}: inconsistent z_P* detector geometry.")
-    return distinct.iloc[0].tolist()
+    if any(vector != vectors[0] for vector in vectors[1:]):
+        raise ValueError(f"{source}: conflicting canonical and legacy detector geometry.")
+    return vectors[0]
 
 
 def load_simulated_z_positions_for_file(

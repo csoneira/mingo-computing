@@ -11,7 +11,7 @@ import pytest
 from scipy.special import ndtri
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
-    align_event_values, require_event_ids,
+    align_event_values, require_event_ids, canonicalize_step1_columns,
 )
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
@@ -310,3 +310,26 @@ def test_selftrigger_completion_follows_all_metadata_writes(task, name):
                   and isinstance(node.args[1], ast.Name) and node.args[1].id == "completed_path"]
     assert metadata_writes and len(completion) == 1
     assert completion[0] > max(metadata_writes)
+
+
+def test_canonicalization_rejects_conflicting_aliases_and_exact_duplicates():
+    good = pd.DataFrame({"p1_qsum": [1., np.nan], "P1_Q_sum_final": [1., np.nan]})
+    assert canonicalize_step1_columns(good).columns.tolist() == ["p1_qsum"]
+    with pytest.raises(ValueError, match="Conflicting STEP_1 columns"):
+        canonicalize_step1_columns(good.assign(P1_Q_sum_final=[2., np.nan]))
+    duplicate = pd.DataFrame([[1, 2]], columns=["p1_qsum", "p1_qsum"])
+    with pytest.raises(ValueError, match="Conflicting STEP_1 columns"):
+        canonicalize_step1_columns(duplicate)
+    collision = pd.DataFrame({"P1_Q_sum_final": [1], "charge_1": [2]})
+    with pytest.raises(ValueError, match="Conflicting STEP_1 columns"):
+        canonicalize_step1_columns(collision)
+
+
+def test_geometry_reads_canonical_columns_and_rejects_invalid_positions():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import uniform_event_geometry
+    frame = pd.DataFrame({f"z_p{p}": [float(p * 100)] for p in range(1, 5)})
+    assert uniform_event_geometry(frame, "canonical") == [100., 200., 300., 400.]
+    with pytest.raises(ValueError, match="distinct finite"):
+        uniform_event_geometry(frame.assign(z_p2=100.), "duplicate plane")
+    with pytest.raises(ValueError, match="incomplete"):
+        uniform_event_geometry(frame.drop(columns="z_p4"), "partial")

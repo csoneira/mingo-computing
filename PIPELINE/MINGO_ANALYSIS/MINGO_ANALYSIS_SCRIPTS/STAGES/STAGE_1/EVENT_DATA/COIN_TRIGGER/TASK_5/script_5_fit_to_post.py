@@ -66,7 +66,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_sel
     select_latest_candidate,
     sync_unprocessed_with_date_range,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import select_input_file_configuration
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import select_input_file_configuration, validate_detector_z
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import (
     resolve_home_path_from_config,
     resolve_master_config_root_from_config,
@@ -2669,58 +2669,7 @@ reprocessing_parameters = pd.DataFrame()
 
 is_simulated_file = basename_no_ext.startswith("mi00")
 used_input_file = False
-
-if simulated_z_positions is not None:
-    z_positions = np.array(simulated_z_positions, dtype=float)
-    found_matching_conf = True
-    print(f"Using simulated z_positions from param_hash={simulated_param_hash}")
-elif is_simulated_file:
-    raise ValueError(f"{basename_no_ext}: no authoritative simulation geometry is available.")
-elif exists_input_file:
-    used_input_file = True
-    selection_result = select_input_file_configuration(
-        input_file,
-        start_time=start_time,
-        end_time=end_time,
-    )
-    print(selection_result.matching_confs)
-
-    if selection_result.selected_conf is not None:
-        if selection_result.reason == "exact_overlap_latest_start":
-            print(
-                "Warning:\n"
-                "Multiple configurations match the date range\n"
-                f"{start_time} to {end_time}.\n"
-                "Selecting the matching configuration with the most recent start date."
-            )
-        elif selection_result.reason != "exact":
-            print("Warning: No matching configuration for the date range; selecting closest configuration.")
-        selected_conf = selection_result.selected_conf
-        print(f"Selected configuration: {selected_conf['conf']}")
-        z_positions = np.array([selected_conf.get(f"P{i}", np.nan) for i in range(1, 5)])
-        found_matching_conf = True
-        print(selected_conf['conf'])
-    else:
-        print("Warning: Input configuration file has no valid selectable rows. Using default z_positions.")
-        z_positions = np.array([0, 150, 300, 450])  # In mm
-else:
-    print("Error: No input file. Using default z_positions.")
-    z_positions = np.array([0, 150, 300, 450])  # In mm
-
-# If any of the z_positions is NaN, use default values
-if np.isnan(z_positions).any():
-    print("Error: Incomplete z_positions in the selected configuration. Using default z_positions.")
-    z_positions = np.array([0, 150, 300, 450])  # In mm
-
-# Print the resulting z_positions
-z_positions = z_positions - z_positions[0]
-print(f"Z positions: {z_positions}")
-
-# Save the z_positions in the metadata file
-global_variables['z_p1'] =  z_positions[0]
-global_variables['z_p2'] =  z_positions[1]
-global_variables['z_p3'] =  z_positions[2]
-global_variables['z_p4'] =  z_positions[3]
+# Geometry is resolved once below, before metadata publication.
 
 fast_mode = False
 debug_mode = False
@@ -2940,8 +2889,13 @@ if not reprocessing_parameters.empty:
 # -------------------------------------------------------------------------------
 
 z_source = "unset"
+_upstream_geometry = source_artifact_metadata[basename_no_ext].get("task4_geometry")
 
-if simulated_z_positions is not None:
+if _upstream_geometry is not None:
+    z_positions = validate_detector_z(_upstream_geometry["z_mm"], source=basename_no_ext)
+    z_source = "task4_artifact:" + str(_upstream_geometry["source"])
+    found_matching_conf = True
+elif simulated_z_positions is not None:
     z_positions = np.array(simulated_z_positions, dtype=float)
     found_matching_conf = True
     print(f"Using simulated z_positions from param_hash={simulated_param_hash}")
@@ -2971,7 +2925,7 @@ elif exists_input_file:
         z_positions = np.array([selected_conf.get(f"P{i}", np.nan) for i in range(1, 5)])
         found_matching_conf = True
         print(selected_conf['conf'])
-        z_source = f"input_file_conf_{selected_conf.get('conf')}"
+        z_source = f"input_file_conf_{selected_conf.get('conf')}:{selection_result.reason}"
     else:
         print("Warning: Input configuration file has no valid selectable rows. Using default z_positions.")
         z_positions = np.array([0, 150, 300, 450])  # In mm
@@ -2981,8 +2935,13 @@ else:
     z_positions = np.array([0, 150, 300, 450])  # In mm
     z_source = "default_no_input_file"
 
-# Print the resulting z_positions
+if z_source.startswith("default_"):
+    raise ValueError(f"{basename_no_ext}: no usable detector geometry ({z_source}).")
+z_positions = validate_detector_z(z_positions, source=basename_no_ext)
 z_positions = z_positions - z_positions[0]
+global_variables["geometry_source"] = z_source
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task5_geometry"] = {"source": z_source, "z_mm": z_positions.tolist()}
 print(f"Z positions: {z_positions}")
 z_vector_mm = [round(float(value), 3) for value in z_positions.tolist()]
 print(
@@ -3362,7 +3321,7 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             columns=[joined_source_file_column, joined_source_basename_column],
             errors="ignore",
         )
-        joined_output_df = canonicalize_step1_columns(joined_output_df)
+        joined_output_df = canonicalize_step1_columns(joined_output_df, validate_conflicts=False)
         stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
                                       task=5, source_path=__file__, config=config)
         atomic_write_parquet(joined_output_df,
@@ -3377,7 +3336,7 @@ else:
         columns=[joined_source_file_column, joined_source_basename_column],
         errors="ignore",
     )
-    output_df = canonicalize_step1_columns(output_df)
+    output_df = canonicalize_step1_columns(output_df, validate_conflicts=False)
     stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
                                   task=5, source_path=__file__, config=config)
     atomic_write_parquet(output_df,
