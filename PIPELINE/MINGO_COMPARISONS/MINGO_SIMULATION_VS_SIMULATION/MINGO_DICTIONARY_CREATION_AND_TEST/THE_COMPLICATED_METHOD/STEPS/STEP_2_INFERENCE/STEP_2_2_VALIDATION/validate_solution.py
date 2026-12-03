@@ -379,18 +379,17 @@ def main() -> int:
 
     n_excluded_dictlike = int(dictlike_mask.sum())
     n_excluded = int(exclusion_mask.sum())
+    val['strict_validation_eligible'] = ~exclusion_mask
     val_all = val.copy()
-    val_report = val.loc[~exclusion_mask].copy() if n_excluded > 0 else val.copy()
+    val_report = val.loc[val['strict_validation_eligible']].copy()
     val_in_dict = val.loc[_parse_true_is_dictionary_entry_mask(val)].copy()
     if val_report.empty:
         log.warning(
             "Validation exclusion removed all rows (dict_entries=%s, dict_paramset_matches=%s). "
-            "Falling back to full validation table.",
+            "Strict validation remains empty; no fallback to training-like rows.",
             exclude_dict_rows,
             exclude_dict_paramset,
         )
-        val_report = val.copy()
-        n_excluded = 0
     elif n_excluded > 0:
         log.info(
             "Validation: excluded %d dictionary-like row(s) and %d out-of-coverage row(s). Remaining=%d.",
@@ -465,7 +464,7 @@ def main() -> int:
             summary[f"{scope_name}_p95_abs_relerr_{pname}_pct"] = float(s.quantile(0.95))
 
     # Backward-compatible top-level metrics: prefer off-dict strict.
-    preferred_scope = "off_dict_strict" if len(val_report) > 0 else "all"
+    preferred_scope = "off_dict_strict"
     summary["primary_metrics_scope"] = preferred_scope
     for pname in param_names:
         for stat in ("median", "p68", "p95"):
@@ -478,6 +477,9 @@ def main() -> int:
         json.dump(summary, f, indent=2)
 
     # ── Plots ────────────────────────────────────────────────────────
+    if val_for_plots.empty:
+        log.error('No strict validation observations available for plots or predictive calibration.')
+        return 1
     _make_plots(
         val_for_plots,
         dict_df,

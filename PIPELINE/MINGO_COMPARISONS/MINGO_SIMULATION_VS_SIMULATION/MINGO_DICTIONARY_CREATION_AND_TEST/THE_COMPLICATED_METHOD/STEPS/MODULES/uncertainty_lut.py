@@ -594,7 +594,7 @@ def require_predictive_uncertainty_definition(lut_df: pd.DataFrame) -> None:
     """Refuse historical, truncated LUTs at predictive inference boundaries."""
     if ("uncertainty_definition" not in lut_df
             or lut_df.empty
-            or not lut_df["uncertainty_definition"].eq("abs_true_relative_untrimmed_v1").all()):
+            or not lut_df["uncertainty_definition"].eq("abs_true_relative_untrimmed_v2").all()):
         raise ValueError("Rebuild validation and uncertainty LUT: predictive error definition is missing or obsolete.")
 
 
@@ -627,6 +627,7 @@ def interpolate_uncertainty_columns(
     neighbor_count: int | None = None,
     distance_power: float = 2.0,
     min_neighbors: int = 4,
+    max_normalized_distance: float = 1.0,
 ) -> pd.DataFrame:
     """Smoothly interpolate LUT uncertainty columns onto query rows.
 
@@ -638,6 +639,8 @@ def interpolate_uncertainty_columns(
     if lut_df.empty or query_df.empty:
         return pd.DataFrame(index=query_df.index)
 
+    if not np.isfinite(max_normalized_distance) or max_normalized_distance <= 0:
+        raise ValueError('max_normalized_distance must be finite and positive')
     q_label = str(int(round(float(quantile) * 100.0)))
     centre_cols = [str(c) for c in lut_df.columns if str(c).endswith("_centre")]
     if not centre_cols:
@@ -662,13 +665,21 @@ def interpolate_uncertainty_columns(
         dim = cc[: -len("_centre")]
         if dim in query_df.columns:
             qv = pd.to_numeric(query_df[dim], errors="coerce").to_numpy(dtype=float)
-        elif dim == "n_events":
-            qv = pd.to_numeric(query_df.get("n_events"), errors="coerce").to_numpy(dtype=float)
         else:
             qv = np.full(n_rows, np.nan, dtype=float)
-        qv = np.where(np.isfinite(qv), qv, dim_center[j])
         query_vals[:, j] = qv
 
+    valid_query = np.isfinite(query_vals).all(axis=1)
+    dims = [cc[:-len('_centre')] for cc in centre_cols]
+    lower_cols, upper_cols = [f'{dim}_lower' for dim in dims], [f'{dim}_upper' for dim in dims]
+    if all(c in lut_df for c in lower_cols + upper_cols):
+        lo = lut_df[lower_cols].apply(pd.to_numeric, errors='coerce').to_numpy(float)[valid_centres]
+        hi = lut_df[upper_cols].apply(pd.to_numeric, errors='coerce').to_numpy(float)[valid_centres]
+        inside = ((query_vals[:,None,:] >= lo[None,:,:]) & (query_vals[:,None,:] <= hi[None,:,:])).all(axis=2)
+    else:
+        # Centre-only legacy tables are not predictive v2 artifacts. Keep
+        # direct helper calls bounded by the coordinate envelope.
+        inside = np.broadcast_to(((query_vals >= centre_valid.min(axis=0)) & (query_vals <= centre_valid.max(axis=0))).all(axis=1)[:,None], (n_rows,len(centre_valid)))
     normalized_lut = centre_valid / dim_scale[np.newaxis, :]
     normalized_query = query_vals / dim_scale[np.newaxis, :]
     diff = normalized_query[:, np.newaxis, :] - normalized_lut[np.newaxis, :, :]
@@ -679,22 +690,23 @@ def interpolate_uncertainty_columns(
         pref_col = f"sigma_{pname}_p{q_label}"
         sigma_col = pref_col if pref_col in lut_df.columns else None
         if sigma_col is None:
-            alt = f"sigma_{pname}_std"
-            sigma_col = alt if alt in lut_df.columns else None
-        if sigma_col is None:
             out[f"unc_{pname}_pct_raw"] = np.nan
             out[f"unc_{pname}_pct"] = np.nan
+            out[f"unc_{pname}_status"] = "missing_quantile"
             continue
 
         sigma_vals = pd.to_numeric(lut_df[sigma_col], errors="coerce").to_numpy(dtype=float)[valid_centres]
-        valid_sigma = np.isfinite(sigma_vals)
+        valid_sigma = np.isfinite(sigma_vals) & (sigma_vals >= 0)
         if not np.any(valid_sigma):
             out[f"unc_{pname}_pct_raw"] = np.nan
             out[f"unc_{pname}_pct"] = np.nan
+            out[f"unc_{pname}_status"] = "missing_quantile_support"
             continue
 
         sigma_valid = sigma_vals[valid_sigma]
-        distances_valid = distances[:, valid_sigma]
+        distances_valid = distances[:, valid_sigma].copy()
+        supported = valid_query & inside[:, valid_sigma].any(axis=1) & (np.min(distances_valid, axis=1) <= max_normalized_distance)
+        distances_valid[~np.isfinite(distances_valid) | (distances_valid > max_normalized_distance)] = np.inf
         if sigma_valid.size == 0 or distances_valid.shape[1] == 0:
             out[f"unc_{pname}_pct_raw"] = np.nan
             out[f"unc_{pname}_pct"] = np.nan
@@ -720,14 +732,13 @@ def interpolate_uncertainty_columns(
             weights = np.where(np.isfinite(weights), weights, 0.0)
             weight_sum = np.sum(weights, axis=1)
             weighted = np.sum(weights * local_sigma_ne, axis=1)
-            sigma_median = float(np.nanmedian(sigma_valid))
-            interp = np.where(weight_sum > 0.0, weighted / weight_sum, sigma_median)
+            interp = np.divide(weighted, weight_sum, out=np.full_like(weight_sum,np.nan), where=weight_sum > 0.0)
             raw[non_exact_mask] = interp
 
-        sigma_median = float(np.nanmedian(sigma_valid))
-        raw = np.where(np.isfinite(raw), raw, sigma_median)
+        raw[~supported] = np.nan
         out[f"unc_{pname}_pct_raw"] = raw
-        out[f"unc_{pname}_pct"] = np.abs(raw)
+        out[f"unc_{pname}_pct"] = raw
+        out[f"unc_{pname}_status"] = np.where(~valid_query, "missing_coordinates", np.where(np.isfinite(raw), "supported", "outside_support"))
 
     return out
 

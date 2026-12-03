@@ -94,3 +94,22 @@ def test_interpolate_uncertainty_columns_smooths_between_lut_rows() -> None:
     interpolated = float(out.loc[0, "unc_flux_cm2_min_pct_raw"])
     assert 10.0 < interpolated < 20.0
     assert round(interpolated, 6) != 10.0
+
+
+def test_r50_missing_quantile_never_uses_standard_deviation():
+    lut = pd.DataFrame({"est_x_centre":[1.], "sigma_x_std":[0.]})
+    out = interpolate_uncertainty_columns(pd.DataFrame({"est_x":[1.]}),lut,param_names=["x"],quantile=.95)
+    assert pd.isna(out.unc_x_pct.iloc[0])
+    assert out.unc_x_status.iloc[0] == "missing_quantile"
+
+
+def test_r51_missing_and_unsupported_coordinates():
+    lut = pd.DataFrame({"est_x_centre":[1.,3.], "est_x_lower":[.5,2.5],
+                        "est_x_upper":[1.5,3.5], "sigma_x_p68":[2.,10.]})
+    query = pd.DataFrame({"est_x":[1.,None,2.,100.]})
+    out = interpolate_uncertainty_columns(query,lut,param_names=["x"],quantile=.68)
+    assert out.unc_x_pct.iloc[0] == 2.
+    assert out.unc_x_pct.iloc[1:].isna().all()
+    assert out.unc_x_status.tolist() == ["supported","missing_coordinates","outside_support","outside_support"]
+    absent = interpolate_uncertainty_columns(pd.DataFrame({"other":[1.]}),lut,param_names=["x"],quantile=.68)
+    assert pd.isna(absent.unc_x_pct.iloc[0])

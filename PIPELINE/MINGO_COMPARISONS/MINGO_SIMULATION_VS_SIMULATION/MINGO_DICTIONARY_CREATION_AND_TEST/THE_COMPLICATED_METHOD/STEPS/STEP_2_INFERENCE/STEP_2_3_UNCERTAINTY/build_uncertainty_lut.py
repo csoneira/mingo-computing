@@ -27,7 +27,7 @@ DEFAULT_CONFIG = (
 )
 
 DEFAULT_VALIDATION = (
-    INFERENCE_DIR / "STEP_2_2_VALIDATION" / "OUTPUTS" / "FILES" / "validation_results.csv"
+    INFERENCE_DIR / "STEP_2_2_VALIDATION" / "OUTPUTS" / "FILES" / "validation_results_off_dict_strict.csv"
 )
 DEFAULT_DICTIONARY = (
     PIPELINE_DIR
@@ -361,12 +361,14 @@ def build_uncertainty_lut(
         if not isinstance(key, tuple):
             key = (int(key),)
 
-        row: dict[str, float | int | str] = {"uncertainty_definition": "abs_true_relative_untrimmed_v1"}
+        row: dict[str, float | int | str] = {"uncertainty_definition": "abs_true_relative_untrimmed_v2"}
         for dim, bidx in zip(dim_order, key):
             bi = int(bidx)
             row[f"{dim}_bin_idx"] = bi
             c = centres[dim]
             row[f"{dim}_centre"] = float(c[bi]) if 0 <= bi < len(c) else np.nan
+            row[f"{dim}_lower"] = float(edges[dim][bi])
+            row[f"{dim}_upper"] = float(edges[dim][bi+1])
 
         for pname in param_names:
             err_col = f"relerr_{pname}_pct"
@@ -612,17 +614,15 @@ def main() -> int:
         log.error("No parameter names detected from relerr_<param>_pct + est_<param> columns.")
         return 1
 
+    if "strict_validation_eligible" not in val_df:
+        log.error("Validation eligibility is unavailable; rerun Step 2.2 before uncertainty calibration.")
+        return 1
+    eligible = val_df["strict_validation_eligible"].astype(str).str.strip().str.lower().isin(("true", "1", "yes"))
     if exclude_dictionary_entries and "true_is_dictionary_entry" in val_df.columns:
-        mask = val_df["true_is_dictionary_entry"].map(_as_bool).fillna(False)
-        n_excluded = int(mask.sum())
-        val_df = val_df.loc[~mask].copy()
-        log.info(
-            "Excluded %d dictionary-entry validation rows; using %d rows.",
-            n_excluded,
-            len(val_df),
-        )
-    else:
-        n_excluded = 0
+        eligible &= ~val_df["true_is_dictionary_entry"].map(_as_bool).fillna(False)
+    n_excluded = int((~eligible).sum())
+    val_df = val_df.loc[eligible].copy()
+    log.info("Uncertainty population: excluded %d noneligible rows; using %d.", n_excluded, len(val_df))
 
     if val_df.empty:
         log.error("No validation rows available after filtering.")
@@ -678,7 +678,7 @@ def main() -> int:
         f"# quantiles: {quantiles} (labels={q_labels})\n"
         f"# uncertainty_mode: {uncertainty_mode}\n"
         f"# diagnostic_only_relerr_window_pct: [{relerr_filter_pct[0]}, {relerr_filter_pct[1]}]\n"
-        "# uncertainty_definition: abs_true_relative_untrimmed_v1\n"
+        "# uncertainty_definition: abs_true_relative_untrimmed_v2\n"
         f"# n_bins_per_param: {bins_per_param}\n"
         f"# n_bins_events: {n_bins_events}\n"
         f"# min_bin_count: {min_bin_count}\n"
@@ -695,7 +695,7 @@ def main() -> int:
         "quantiles": quantiles,
         "quantile_labels": q_labels,
         "uncertainty_mode": uncertainty_mode,
-        "uncertainty_definition": "abs_true_relative_untrimmed_v1",
+        "uncertainty_definition": "abs_true_relative_untrimmed_v2",
         "error_cuts_are_diagnostic_only": True,
         "relerr_filter_pct": [relerr_filter_pct[0], relerr_filter_pct[1]],
         "n_bins_param": bins_per_param,
