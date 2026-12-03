@@ -7860,22 +7860,7 @@ if os.path.exists(figure_directory):
 _prof["s_pdf_finalize_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
 
-# Move the original datafile to COMPLETED -------------------------------------
-print("Moving file to COMPLETED directory...")
-
-if user_file_selection == False:
-    if os.path.exists(file_path):
-        safe_move(file_path, completed_file_path)
-        now = time.time()
-        os.utime(completed_file_path, (now, now))
-        print("************************************************************")
-        print(f"File moved from\n{file_path}\nto:\n{completed_file_path}")
-        print("************************************************************")
-    else:
-        print(f"Input file already absent (maybe previously processed): {file_path}")
-        print("Skipping move; fitted output stays in OUTPUT_FILES.")
-_prof["s_file_move_s"] = round(time.perf_counter() - _t_sec, 2)
-_t_sec = time.perf_counter()
+# Input completion is deferred until the fitted parquet is published below.
 
 # Store the current time at the end
 end_execution_time_counting = datetime.now()

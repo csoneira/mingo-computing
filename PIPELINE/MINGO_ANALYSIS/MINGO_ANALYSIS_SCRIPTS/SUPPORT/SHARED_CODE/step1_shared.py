@@ -1401,6 +1401,17 @@ def build_step1_raw_input_dataframe(
                     rejectfile.write(f"Line {i} (Invalid timestamp): {line.strip()}\n")
                     continue
 
+            # Validate before narrowing to int8, preserving representable auxiliary
+            # trigger codes without rounding or wrapping malformed values.
+            acquisition_type = parsed_values[6]
+            if (
+                not np.isfinite(acquisition_type)
+                or acquisition_type != np.trunc(acquisition_type)
+                or not -128 <= acquisition_type <= 127
+            ):
+                rejectfile.write(f"Line {i} (Invalid acquisition type): {line.strip()}\n")
+                continue
+
             written_lines += 1
             if limit_rows is None or stored_rows < limit_rows:
                 flat_values.extend(parsed_values)
@@ -1426,7 +1437,7 @@ def build_step1_raw_input_dataframe(
     read_df = pd.DataFrame(value_data, columns=value_columns, copy=False)
     read_df.insert(0, "event_id", np.asarray(event_ids, dtype=np.int64))
     read_df.insert(0, "datetime", datetime_series)
-    read_df["column_6"] = np.rint(raw_matrix[:, 6]).astype(np.int8, copy=False)
+    read_df["column_6"] = raw_matrix[:, 6].astype(np.int8, copy=False)
     return read_df, read_lines, written_lines
 
 

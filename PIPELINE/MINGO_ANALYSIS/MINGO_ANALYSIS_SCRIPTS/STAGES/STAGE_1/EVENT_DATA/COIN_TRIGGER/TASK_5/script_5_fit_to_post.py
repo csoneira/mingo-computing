@@ -256,7 +256,9 @@ def _load_task5_gate_config(config_path: str | Path) -> list[dict[str, object]]:
         if "expression" not in gate_config or not str(gate_config["expression"]).strip():
             raise Task5GateConfigError(f"Gate '{gate_name}' is missing its expression.")
 
-        bit = int(gate_config["bit"])
+        bit = gate_config["bit"]
+        if type(bit) is not int:
+            raise Task5GateConfigError(f"Gate '{gate_name}' must use an integer bit index.")
         if bit < 0 or bit > 63:
             raise Task5GateConfigError(f"Gate '{gate_name}' uses bit {bit}; valid bits are 0 through 63.")
         if bit in seen_bits:
@@ -293,6 +295,10 @@ def _evaluate_task5_gate_expression(dataframe: pd.DataFrame, gate_definition: di
     if len(result) != len(dataframe):
         raise Task5GateEvaluationError(
             f"Task 5 gate '{gate_name}' returned {len(result)} rows, expected {len(dataframe)}."
+        )
+    if not pd.api.types.is_bool_dtype(result.dtype):
+        raise Task5GateEvaluationError(
+            f"Task 5 gate '{gate_name}' must return a Boolean Series, got {result.dtype}."
         )
     return result.fillna(False).to_numpy(dtype=bool)
 

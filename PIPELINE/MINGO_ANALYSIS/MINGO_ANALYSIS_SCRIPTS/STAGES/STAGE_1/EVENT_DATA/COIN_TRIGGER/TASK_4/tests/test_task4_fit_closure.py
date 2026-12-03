@@ -134,3 +134,26 @@ def test_convergence_requires_a_finite_solution_within_cut(kernels):
     assert not converged(np.zeros(6), 0.2, 25, 0.1)
     assert not converged(np.zeros(6), 0, 0, 0.1)
     assert not converged(np.full(6, np.nan), 0.01, 2, 0.1)
+
+
+def test_input_completion_follows_fitted_output_publication():
+    """Guard against the old duplicate premature completion block."""
+    path = Path(__file__).resolve().parents[1] / "script_4_list_to_fit.py"
+    tree = ast.parse(path.read_text())
+    moves = [
+        node.lineno for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        and node.func.id == "safe_move" and len(node.args) >= 2
+        and isinstance(node.args[1], ast.Name)
+        and node.args[1].id in {"completed_file_path", "joined_completed_path"}
+    ]
+    writes = [
+        node.lineno for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        and node.func.id == "atomic_write_parquet" and node.args
+        and isinstance(node.args[0], ast.Name)
+        and node.args[0].id in {"output_df", "joined_output_df"}
+    ]
+    assert len(writes) == 2
+    assert len(moves) == 1
+    assert min(moves) > max(writes)
