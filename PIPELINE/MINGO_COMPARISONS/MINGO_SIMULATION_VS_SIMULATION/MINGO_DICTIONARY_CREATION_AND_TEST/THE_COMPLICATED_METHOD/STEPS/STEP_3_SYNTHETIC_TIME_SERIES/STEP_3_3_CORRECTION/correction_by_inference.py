@@ -131,6 +131,8 @@ try:
     from uncertainty_lut import (  # noqa: E402
         detect_uncertainty_lut_param_names,
         interpolate_uncertainty_columns,
+        require_predictive_uncertainty_definition,
+        true_relative_uncertainty_bounds,
         load_uncertainty_lut_table,
     )
 except Exception as exc:
@@ -2556,6 +2558,7 @@ def main() -> int:
 
     # ── 2) LUT uncertainty interpolation ────────────────────────────
     lut_df = load_uncertainty_lut_table(lut_path)
+    require_predictive_uncertainty_definition(lut_df)
     lut_params = detect_uncertainty_lut_param_names(
         lut_df,
         lut_meta_path if lut_meta_path.exists() else None,
@@ -2576,30 +2579,15 @@ def main() -> int:
         est_col = f"est_{pname}"
         unc_pct_col = f"unc_{pname}_pct"
         unc_abs_col = f"unc_{pname}_abs"
+        lower_col = f"unc_{pname}_lower"
+        upper_col = f"unc_{pname}_upper"
         if est_col in merged.columns and unc_pct_col in merged.columns:
-            # Convert percent uncertainty from LUT into absolute units.
-            # Use |unc_pct| to keep uncertainty non-negative even if the LUT
-            # was generated from a signed-error mode.
             est_v = pd.to_numeric(merged[est_col], errors="coerce").to_numpy(dtype=float)
-            true_col = f"true_{pname}"
-            true_v = (
-                pd.to_numeric(merged.get(true_col), errors="coerce").to_numpy(dtype=float)
-                if true_col in merged.columns else np.full(len(est_v), np.nan, dtype=float)
-            )
             up = pd.to_numeric(merged[unc_pct_col], errors="coerce").to_numpy(dtype=float)
-
-            # Prefer true-based conversion; fallback to estimate-based when true is
-            # not available or too small to be meaningful (guard threshold matches validation denom).
-            use_true = np.isfinite(true_v) & (np.abs(true_v) > 1e-9)
-            abs_from_true = np.abs(true_v) * np.abs(up) / 100.0
-            abs_from_est = np.abs(est_v) * np.abs(up) / 100.0
-            abs_unc = np.where(use_true, abs_from_true, abs_from_est)
-
-            # Ensure non-finite entries are explicit NaN
-            abs_unc = np.where(np.isfinite(abs_unc), abs_unc, np.nan)
-            merged[unc_abs_col] = abs_unc
+            lower, upper, radius = true_relative_uncertainty_bounds(est_v, up)
+            merged[lower_col], merged[upper_col], merged[unc_abs_col] = lower, upper, radius
         else:
-            merged[unc_abs_col] = np.nan
+            merged[lower_col] = merged[upper_col] = merged[unc_abs_col] = np.nan
 
     center_flux = None
     center_eff = None
@@ -2714,6 +2702,8 @@ def main() -> int:
             f"est_{pname}",
             f"true_{pname}",
             f"unc_{pname}_abs",
+            f"unc_{pname}_lower",
+            f"unc_{pname}_upper",
             f"unc_{pname}_pct",
         ):
             if c in merged.columns and c not in corrected_curve_cols:

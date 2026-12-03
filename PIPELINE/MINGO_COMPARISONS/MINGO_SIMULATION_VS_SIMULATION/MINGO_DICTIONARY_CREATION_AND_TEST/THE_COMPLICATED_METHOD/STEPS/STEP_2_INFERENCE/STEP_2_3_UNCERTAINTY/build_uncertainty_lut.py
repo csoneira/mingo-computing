@@ -337,7 +337,9 @@ def build_uncertainty_lut(
     relerr_filter_pct: tuple[float, float],
     uncertainty_mode: str,
 ) -> pd.DataFrame:
-    """Build observed-sector LUT with per-parameter uncertainty summaries."""
+    """Build predictive quantiles from all valid relative errors; cuts are diagnostic only."""
+    if uncertainty_mode != "abs_relerr":
+        raise ValueError("Predictive uncertainty requires abs_relerr; signed quantiles are not error bounds.")
     if not edges:
         return pd.DataFrame()
 
@@ -359,7 +361,7 @@ def build_uncertainty_lut(
         if not isinstance(key, tuple):
             key = (int(key),)
 
-        row: dict[str, float | int] = {}
+        row: dict[str, float | int | str] = {"uncertainty_definition": "abs_true_relative_untrimmed_v1"}
         for dim, bidx in zip(dim_order, key):
             bi = int(bidx)
             row[f"{dim}_bin_idx"] = bi
@@ -373,6 +375,7 @@ def build_uncertainty_lut(
             row[f"n_samples_raw_{pname}"] = 0
             row[f"n_samples_{pname}"] = 0
             row[f"n_outliers_{pname}"] = 0
+            row[f"n_outside_diagnostic_window_{pname}"] = 0
             for qlab in q_labels:
                 row[f"sigma_{pname}_p{qlab}"] = np.nan
 
@@ -386,22 +389,15 @@ def build_uncertainty_lut(
                 continue
 
             in_window = raw[(raw >= relerr_min) & (raw <= relerr_max)]
-            row[f"n_samples_{pname}"] = int(in_window.size)
-            if in_window.size == 0:
+            row[f"n_samples_{pname}"] = int(raw.size)
+            row[f"n_outside_diagnostic_window_{pname}"] = int(raw.size - in_window.size)
+            row[f"n_outliers_{pname}"] = int(_iqr_outlier_mask(in_window, iqr_factor).sum())
+            if raw.size < min_bin_count:
                 continue
 
-            outlier_mask = _iqr_outlier_mask(in_window, iqr_factor)
-            clean = in_window[~outlier_mask]
-            row[f"n_outliers_{pname}"] = int(outlier_mask.sum())
-            if clean.size < min_bin_count:
-                continue
-
-            if uncertainty_mode == "signed_relerr":
-                sigma_source = clean
-            else:
-                sigma_source = np.abs(clean)
-
-            row[std_col] = float(np.std(sigma_source, ddof=1)) if sigma_source.size > 1 else np.nan
+            # Never censor prediction failures by their error magnitude.
+            sigma_source = np.abs(raw)
+            row[std_col] = float(np.std(raw, ddof=1)) if raw.size > 1 else np.nan
             for q, qlab in zip(quantiles, q_labels):
                 row[f"sigma_{pname}_p{qlab}"] = _safe_percentile(sigma_source, q * 100.0)
 
@@ -712,7 +708,8 @@ def main() -> int:
         f"# param_names: {param_names}\n"
         f"# quantiles: {quantiles} (labels={q_labels})\n"
         f"# uncertainty_mode: {uncertainty_mode}\n"
-        f"# relerr_filter_pct: [{relerr_filter_pct[0]}, {relerr_filter_pct[1]}]\n"
+        f"# diagnostic_only_relerr_window_pct: [{relerr_filter_pct[0]}, {relerr_filter_pct[1]}]\n"
+        "# uncertainty_definition: abs_true_relative_untrimmed_v1\n"
         f"# n_bins_per_param: {bins_per_param}\n"
         f"# n_bins_events: {n_bins_events}\n"
         f"# min_bin_count: {min_bin_count}\n"
@@ -729,6 +726,8 @@ def main() -> int:
         "quantiles": quantiles,
         "quantile_labels": q_labels,
         "uncertainty_mode": uncertainty_mode,
+        "uncertainty_definition": "abs_true_relative_untrimmed_v1",
+        "error_cuts_are_diagnostic_only": True,
         "relerr_filter_pct": [relerr_filter_pct[0], relerr_filter_pct[1]],
         "n_bins_param": bins_per_param,
         "n_bins_events": n_bins_events,
