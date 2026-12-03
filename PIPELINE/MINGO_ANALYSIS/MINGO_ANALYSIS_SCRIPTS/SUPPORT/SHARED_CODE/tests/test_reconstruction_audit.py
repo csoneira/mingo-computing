@@ -453,3 +453,13 @@ def test_task0_configuration_bounds_fallback_to_valid_all_trigger_times():
     frame = pd.DataFrame({"datetime": ["2025-01-05", "invalid", "2025-01-02"]})
     assert bounds(frame, pd.Series([False, True, False])) == (pd.Timestamp("2025-01-02"), pd.Timestamp("2025-01-05"))
     assert bounds(frame.iloc[1:2], pd.Series([True], index=[1])) is None
+
+
+def test_source_tt_min_charge_requires_finite_measurements():
+    compute = load_function(3, "compute_source_tt_min_charge", tt_value_to_planes=lambda _: [1, 2, 3])
+    frame = pd.DataFrame({"p1_qsum": [10., 10., 10., 10.],
+                          "p2_qsum": [20., 20., 20., 20.],
+                          "p3_qsum": [np.inf, -np.inf, np.nan, 0.]}, index=[8, 3, 10, 4])
+    result = compute(frame, 123)
+    assert result.index.equals(frame.index)
+    np.testing.assert_allclose(result.to_numpy(), [np.nan, np.nan, np.nan, 0.], equal_nan=True)

@@ -1038,7 +1038,7 @@ def compute_source_tt_min_charge(df: pd.DataFrame, source_tt: object) -> pd.Seri
         return pd.Series(np.nan, index=df.index, dtype=float)
 
     charge_df = df.loc[:, cols].apply(pd.to_numeric, errors="coerce")
-    return charge_df.min(axis=1, skipna=False)
+    return charge_df.where(np.isfinite(charge_df)).min(axis=1, skipna=False)
 
 
 def select_task3_streamer_threshold(
