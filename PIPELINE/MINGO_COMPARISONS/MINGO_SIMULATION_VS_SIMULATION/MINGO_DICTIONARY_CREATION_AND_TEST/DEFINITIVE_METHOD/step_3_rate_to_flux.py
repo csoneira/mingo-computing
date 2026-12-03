@@ -71,7 +71,7 @@ def _plot_rate_to_flux_calibration(
 ) -> None:
     fig, ax = plt.subplots(figsize=(9.5, 8.5))
     x = pd.to_numeric(reference_curve["reference_rate_median"], errors="coerce")
-    y = pd.to_numeric(reference_curve["flux_bin_center"], errors="coerce")
+    y = pd.to_numeric(reference_curve["reference_flux"], errors="coerce")
     ax.scatter(x, y, s=42, alpha=0.85, color="#1f77b4", label="Reference points")
     if not line_table.empty:
         line = line_table.iloc[0]
@@ -212,7 +212,7 @@ def _plot_all_rate_case_summary(
         )
 
         cal_x = pd.to_numeric(reference_curve["reference_rate_median"], errors="coerce")
-        cal_y = pd.to_numeric(reference_curve["flux_bin_center"], errors="coerce")
+        cal_y = pd.to_numeric(reference_curve["reference_flux"], errors="coerce")
         calibration_axis.scatter(
             cal_x,
             cal_y,

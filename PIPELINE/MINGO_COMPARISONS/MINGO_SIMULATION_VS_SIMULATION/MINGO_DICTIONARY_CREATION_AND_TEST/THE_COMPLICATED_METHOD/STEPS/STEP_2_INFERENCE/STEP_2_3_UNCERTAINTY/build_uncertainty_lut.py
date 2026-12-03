@@ -429,61 +429,23 @@ def _plot_error_histograms(
     relerr_filter_pct: tuple[float, float],
     uncertainty_mode: str,
 ) -> None:
-    lo, hi = relerr_filter_pct
-    bins = np.linspace(lo, hi, 61)
-
     for pname in param_names:
         err_col = f"relerr_{pname}_pct"
         if err_col not in val_df.columns:
             continue
-
         raw = pd.to_numeric(val_df[err_col], errors="coerce").to_numpy(dtype=float)
         raw = raw[np.isfinite(raw)]
         if raw.size == 0:
             continue
-
-        in_window = raw[(raw >= lo) & (raw <= hi)]
-        if in_window.size == 0:
-            continue
-
-        outlier_mask = _iqr_outlier_mask(in_window, iqr_factor)
-        clean = in_window[~outlier_mask]
-
         fig, ax = plt.subplots(figsize=(7.2, 4.0))
-        ax.hist(
-            in_window,
-            bins=bins,
-            histtype="step",
-            color="#4D4D4D",
-            linewidth=1.4,
-            label=f"Windowed (n={len(in_window)})",
-        )
-        if clean.size > 0:
-            ax.hist(
-                clean,
-                bins=bins,
-                color="#4C78A8",
-                alpha=0.65,
-                edgecolor="white",
-                linewidth=0.3,
-                label=f"Filtered (n={len(clean)})",
-            )
-
+        ax.hist(raw, bins=60, histtype="step", color="#4D4D4D", label=f"All finite errors (n={len(raw)})")
         for q in quantiles:
-            if uncertainty_mode == "signed_relerr":
-                qv = _safe_percentile(clean, q * 100.0)
-                if np.isfinite(qv):
-                    ax.axvline(qv, linestyle="--", linewidth=1.0, color="#2A2A2A", alpha=0.85)
-            else:
-                qmag = _safe_percentile(np.abs(clean), q * 100.0)
-                if np.isfinite(qmag):
-                    ax.axvline(-qmag, linestyle="--", linewidth=1.0, color="#2A2A2A", alpha=0.75)
-                    ax.axvline(+qmag, linestyle="--", linewidth=1.0, color="#2A2A2A", alpha=0.75)
-
-        ax.set_title(f"{pname}: relative-error distribution")
+            qmag = _safe_percentile(np.abs(raw), q * 100.0)
+            ax.axvline(-qmag, linestyle="--", linewidth=1.0, color="#2A2A2A")
+            ax.axvline(qmag, linestyle="--", linewidth=1.0, color="#2A2A2A", label=f"p{q*100:g} absolute error")
+        ax.set_title(f"{pname}: untrimmed relative-error distribution")
         ax.set_xlabel("Relative error [%]")
         ax.set_ylabel("Count")
-        ax.set_xlim(lo, hi)
         ax.grid(True, alpha=0.22)
         ax.legend(loc="best", fontsize=8)
         fig.tight_layout()
@@ -666,6 +628,13 @@ def main() -> int:
         log.error("No validation rows available after filtering.")
         return 1
 
+    # Recompute from the paired predictions, even when the validation CSV is
+    # historical: older validation code encoded undefined errors as zero.
+    for pname in param_names:
+        true = pd.to_numeric(val_df[f"true_{pname}"], errors="coerce")
+        est = pd.to_numeric(val_df[f"est_{pname}"], errors="coerce")
+        error = 100.0 * (est - true) / true.where(true.ne(0))
+        val_df[f"relerr_{pname}_pct"] = error.where(np.isfinite(error))
     bins_per_param = _parse_bins_per_param(cfg_23.get("n_bins_per_param", 5), param_names, default_bins=5)
     edges = _build_dimension_edges(
         val_df=val_df,

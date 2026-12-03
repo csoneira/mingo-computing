@@ -166,6 +166,8 @@ STEP1_LOG_OUTPUT_DEFAULTS: Dict[str, bool] = {
 EVENTS_PER_SECOND_MAX = 40
 EVENTS_PER_SECOND_COLUMNS = [
     *(f"events_per_second_{idx}_count" for idx in range(EVENTS_PER_SECOND_MAX + 1)),
+    "events_per_second_overflow_seconds",
+    "events_per_second_overflow_events",
     "events_per_second_total_seconds",
     "events_per_second_global_rate",
 ]
@@ -915,6 +917,8 @@ RATE_HISTOGRAM_REQUIRED_COLUMNS = frozenset(
         "count_rate_denominator_seconds",
         "events_per_second_total_seconds",
         "events_per_second_global_rate",
+        "events_per_second_overflow_seconds",
+        "events_per_second_overflow_events",
         "acquisition_exposure_basis",
     }
 )
@@ -3140,6 +3144,9 @@ def build_events_per_second_metadata(
         if 0 <= events_count_int <= EVENTS_PER_SECOND_MAX:
             key = f"events_per_second_{events_count_int}_count"
             metadata[key] = int(metadata[key]) + int(seconds_count)
+        elif events_count_int > EVENTS_PER_SECOND_MAX:
+            metadata["events_per_second_overflow_seconds"] += int(seconds_count)
+            metadata["events_per_second_overflow_events"] += events_count_int * int(seconds_count)
 
     return metadata
 
