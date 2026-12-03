@@ -36,6 +36,9 @@ from simple_common import (
     write_json,
 )
 
+from flux_response import (MATCHED_FLUX, RESPONSE_MODEL_COLUMN, resolve_response_model,
+                           require_response_model, apply_matched_flux_response)
+
 log = logging.getLogger("definitive_method.step2")
 
 
@@ -459,6 +462,9 @@ def run(config_path: str | Path | None = None) -> Path:
     scale_factor_smoothing = _resolve_scale_factor_smoothing(config)
     scale_factor_smoothing_label = _scale_factor_smoothing_label(scale_factor_smoothing)
 
+    response_model = resolve_response_model(config)
+    if response_model == MATCHED_FLUX and scale_factor_smoothing["enabled"]:
+        raise ValueError("Scale-factor smoothing is incompatible with matched-flux inversion.")
     summary: list[dict[str, Any]] = []
     last_output_path: Path | None = None
 
@@ -466,11 +472,12 @@ def run(config_path: str | Path | None = None) -> Path:
         ensure_rate_case_output_dirs(config, rate_spec)
         case_files_dir = rate_case_files_dir(config, rate_spec)
         case_plots_dir = rate_case_plots_dir(config, rate_spec)
-        case_lut_path = case_files_dir / "step1_scale_factor_lut_detailed.csv"
+        case_lut_path = case_files_dir / ("step1_response_curves.csv" if response_model == MATCHED_FLUX else "step1_scale_factor_lut_detailed.csv")
         if not case_lut_path.exists():
             raise FileNotFoundError(f"Per-rate LUT not found for {rate_spec['name']}: {case_lut_path}")
         case_lut = pd.read_csv(case_lut_path, low_memory=False)
         require_efficiency_definition(case_lut, expected_definition, case_lut_path)
+        require_response_model(case_lut, response_model)
         lut_coordinate_columns = [f"eff_lut_{idx}" for idx in range(1, 5)]
         matching_lut = case_lut.copy()
         if all(column in matching_lut.columns for column in lut_coordinate_columns):
@@ -482,34 +489,45 @@ def run(config_path: str | Path | None = None) -> Path:
             efficiency_bin_width=efficiency_bin_width,
         )
         query_columns = [f"{column}__bin" for column in CANONICAL_EFF_COLUMNS]
-        exact_lut = matching_lut[CANONICAL_EFF_COLUMNS + ["scale_factor"]].rename(
-            columns={column: f"{column}__bin" for column in CANONICAL_EFF_COLUMNS}
-        )
-        merged = case_real.merge(exact_lut, on=query_columns, how="left")
-        merged = merged.rename(columns={"scale_factor": "lut_scale_factor"})
-        merged["lut_match_method"] = np.where(merged["lut_scale_factor"].notna(), "exact", pd.NA)
-        merged["lut_match_distance"] = np.where(merged["lut_scale_factor"].notna(), 0.0, np.nan)
-        for column in CANONICAL_EFF_COLUMNS:
-            merged[f"lut_{column}"] = np.where(
-                merged["lut_scale_factor"].notna(),
-                pd.to_numeric(merged[f"{column}__bin"], errors="coerce"),
-                np.nan,
+        if response_model == MATCHED_FLUX:
+            reference = pd.read_csv(case_files_dir / "step1_reference_curve.csv", low_memory=False)
+            merged = apply_matched_flux_response(case_real, case_lut, reference,
+                raw_columns=CANONICAL_EFF_COLUMNS, query_columns=query_columns,
+                match_mode=interpolation_mode, k=interpolation_k, power=interpolation_power,
+                max_distance=float(lut_config.get("response_max_efficiency_distance", 2 * efficiency_bin_width)))
+            merged["lut_scale_factor_raw"] = merged["lut_scale_factor"]
+            merged["lut_scale_factor_smoothed"] = merged["lut_scale_factor"]
+            matching_lut = matching_lut.drop_duplicates(subset=CANONICAL_EFF_COLUMNS)
+        else:
+            exact_lut = matching_lut[CANONICAL_EFF_COLUMNS + ["scale_factor"]].rename(
+                columns={column: f"{column}__bin" for column in CANONICAL_EFF_COLUMNS}
             )
+            merged = case_real.merge(exact_lut, on=query_columns, how="left")
+            merged = merged.rename(columns={"scale_factor": "lut_scale_factor"})
+            merged["lut_match_method"] = np.where(merged["lut_scale_factor"].notna(), "exact", pd.NA)
+            merged["lut_match_distance"] = np.where(merged["lut_scale_factor"].notna(), 0.0, np.nan)
+            for column in CANONICAL_EFF_COLUMNS:
+                merged[f"lut_{column}"] = np.where(
+                    merged["lut_scale_factor"].notna(),
+                    pd.to_numeric(merged[f"{column}__bin"], errors="coerce"),
+                    np.nan,
+                )
 
-        merged = apply_lut_fallback_matches(
-            merged,
-            matching_lut[CANONICAL_EFF_COLUMNS + ["scale_factor"]],
-            query_columns=query_columns,
-            raw_columns=CANONICAL_EFF_COLUMNS,
-            match_mode=interpolation_mode,
-            interpolation_k=interpolation_k,
-            interpolation_power=interpolation_power,
-        )
-        merged = _apply_scale_factor_smoothing(merged, scale_factor_smoothing)
-        merged["corrected_rate_to_perfect_hz"] = pd.to_numeric(merged["rate_hz"], errors="coerce") * pd.to_numeric(
-            merged["lut_scale_factor"],
-            errors="coerce",
-        )
+            merged = apply_lut_fallback_matches(
+                merged,
+                matching_lut[CANONICAL_EFF_COLUMNS + ["scale_factor"]],
+                query_columns=query_columns,
+                raw_columns=CANONICAL_EFF_COLUMNS,
+                match_mode=interpolation_mode,
+                interpolation_k=interpolation_k,
+                interpolation_power=interpolation_power,
+            )
+            merged = _apply_scale_factor_smoothing(merged, scale_factor_smoothing)
+            merged["corrected_rate_to_perfect_hz"] = pd.to_numeric(merged["rate_hz"], errors="coerce") * pd.to_numeric(
+                merged["lut_scale_factor"],
+                errors="coerce",
+            )
+        merged[RESPONSE_MODEL_COLUMN] = response_model
         output_path = case_files_dir / "step2_real_with_lut.csv"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         merged.to_csv(output_path, index=False)
@@ -553,6 +571,7 @@ def run(config_path: str | Path | None = None) -> Path:
             "rate_slug": rate_spec["slug"],
             "rate_column": rate_spec["rate_column"],
             "canonical_rate_column": rate_spec["canonical_rate_column"],
+            "response_model": response_model,
             "source_real_file": str(real_path),
             "source_lut_file": str(case_lut_path),
             "output_file": str(output_path),

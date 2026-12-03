@@ -40,6 +40,9 @@ from simple_common import (
     write_json,
 )
 
+from flux_response import (MATCHED_FLUX, RESPONSE_MODEL_COLUMN, resolve_response_model,
+                           build_matched_flux_response)
+
 log = logging.getLogger("definitive_method.step1")
 SIMULATED_EFF_COLUMNS = [f"sim_eff_{idx}" for idx in range(1, 5)]
 LUT_EFF_COLUMNS = [f"eff_lut_{idx}" for idx in range(1, 5)]
@@ -406,6 +409,8 @@ def run(config_path: str | Path | None = None) -> Path:
     reference_top_k_per_flux_bin = int(lut_config.get("reference_top_k_per_flux_bin", 5))
     min_flux_bins_per_lut_entry = int(lut_config.get("min_flux_bins_per_lut_entry", 1))
 
+    response_model = resolve_response_model(config)
+    response_cases = []
     combined_lut: pd.DataFrame | None = None
     case_meta_rows: list[dict[str, Any]] = []
 
@@ -417,6 +422,35 @@ def run(config_path: str | Path | None = None) -> Path:
 
         case_training = _build_case_inputs(training_df, rate_spec, efficiency_bin_width)
         aggregated_cells, flux_edges = _aggregate_flux_cells(case_training, flux_bin_count)
+        if response_model == MATCHED_FLUX:
+            response_lut, reference_curve, response_meta = build_matched_flux_response(
+                aggregated_cells, reference_mode=reference_curve_mode,
+                top_k=reference_top_k_per_flux_bin, degree=reference_asymptote_polynomial_degree,
+                fit_reference=_fit_reference_polynomial, min_knots=min_flux_bins_per_lut_entry)
+            response_lut[EFFICIENCY_DEFINITION_COLUMN] = efficiency_definition
+            response_path = case_files_dir / "step1_response_curves.csv"
+            reference_path = case_files_dir / "step1_reference_curve.csv"
+            aggregated_cells.to_csv(case_files_dir / "step1_flux_cells.csv", index=False)
+            response_lut.to_csv(response_path, index=False)
+            reference_curve.to_csv(reference_path, index=False)
+            fig, ax = plt.subplots(figsize=(8, 6))
+            for _, group in response_lut.groupby(LUT_EFF_COLUMNS):
+                ax.plot(group.flux_median, group.rate_median, color="0.6", alpha=.35)
+            ax.plot(reference_curve.reference_flux, reference_curve.reference_rate_median,
+                    color="black", marker="o", label="Reference response")
+            ax.set(xlabel="Generated flux [cm^-2 min^-1]", ylabel="Rate [Hz]")
+            ax.legend()
+            fig.tight_layout()
+            fig.savefig(plot_path, dpi=180)
+            plt.close(fig)
+            case_meta = {"rate_name": rate_spec["name"], "rate_slug": rate_spec["slug"],
+                         "response_model": response_model, "training_rows_used": len(case_training),
+                         "response_curves_file": str(response_path),
+                         "reference_curve_file": str(reference_path), **response_meta}
+            write_json(case_files_dir / "step1_lut_meta.json", case_meta)
+            case_meta_rows.append(case_meta)
+            response_cases.append(response_lut.assign(rate_case=rate_spec["slug"]))
+            continue
         reference_cells, reference_curve = _build_reference_curve(
             aggregated_cells,
             reference_curve_mode=reference_curve_mode,
@@ -440,6 +474,9 @@ def run(config_path: str | Path | None = None) -> Path:
         line_table_path = case_files_dir / "step1_rate_to_flux_lines.csv"
         case_meta_path = case_files_dir / "step1_lut_meta.json"
 
+        reference_curve[RESPONSE_MODEL_COLUMN] = response_model
+        lut_df[RESPONSE_MODEL_COLUMN] = response_model
+        line_table[RESPONSE_MODEL_COLUMN] = response_model
         flux_cells.to_csv(flux_cells_path, index=False)
         reference_curve.to_csv(reference_curve_path, index=False)
         lut_df[EFFICIENCY_DEFINITION_COLUMN] = efficiency_definition
@@ -492,6 +529,16 @@ def run(config_path: str | Path | None = None) -> Path:
             combined_lut = simple_case_lut.copy()
         else:
             combined_lut = combined_lut.merge(simple_case_lut, on=LUT_EFF_COLUMNS, how="outer")
+
+    if response_model == MATCHED_FLUX:
+        if not response_cases:
+            raise ValueError("No matched-flux response curves produced.")
+        combined_path = files_dir(config) / "step1_combined_response_lut.csv"
+        pd.concat(response_cases, ignore_index=True).to_csv(combined_path, index=False)
+        write_json(meta_path, {"response_model": response_model,
+            "source_training_file": str(training_path), "combined_lut_file": str(combined_path),
+            "rate_cases": case_meta_rows, "step0_meta": meta0})
+        return combined_path
 
     if combined_lut is None or combined_lut.empty:
         raise ValueError("No LUT rows were produced for any rate case.")
