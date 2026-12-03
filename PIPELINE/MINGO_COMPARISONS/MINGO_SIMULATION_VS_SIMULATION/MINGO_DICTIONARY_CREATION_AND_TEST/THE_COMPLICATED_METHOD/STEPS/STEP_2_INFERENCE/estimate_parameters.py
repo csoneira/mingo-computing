@@ -728,11 +728,6 @@ def _shared_efficiency_vector_groups(
                     {
                         "bin_idx": int(bin_idx),
                         "eff_col": str(eff_dict),
-                        "unc_col": (
-                            str(spec["unc_dict"])
-                            if spec.get("unc_dict") and spec.get("unc_data")
-                            else None
-                        ),
                         "center_col_dict": (
                             str(spec[f"{center_field}_dict"])
                             if spec.get(f"{center_field}_dict")
@@ -767,7 +762,6 @@ def _prepare_efficiency_vector_group_payloads(
         axis_name = str(spec["axis"])
         bin_specs = list(spec["bin_specs"])
         eff_cols = [str(item["eff_col"]) for item in bin_specs]
-        unc_cols = [item.get("unc_col") for item in bin_specs]
         dict_eff = (
             dict_df[eff_cols]
             .apply(pd.to_numeric, errors="coerce")
@@ -778,17 +772,27 @@ def _prepare_efficiency_vector_group_payloads(
             .apply(pd.to_numeric, errors="coerce")
             .to_numpy(dtype=float)
         )
-        dict_unc = np.full(dict_eff.shape, np.nan, dtype=float)
-        data_unc = np.full(data_eff.shape, np.nan, dtype=float)
-        for col_idx, unc_col in enumerate(unc_cols):
-            if not unc_col:
-                continue
-            dict_unc[:, col_idx] = pd.to_numeric(
-                dict_df[str(unc_col)], errors="coerce"
-            ).to_numpy(dtype=float)
-            data_unc[:, col_idx] = pd.to_numeric(
-                data_df[str(unc_col)], errors="coerce"
-            ).to_numpy(dtype=float)
+        # Task 4's *_unc field is an interval half-width in current products
+        # and has different semantics in legacy products. Derive conditional
+        # binomial sampling variance only from valid trial counts.
+        uncertainties = []
+        complete = True
+        for source, efficiencies in ((dict_df, dict_eff), (data_df, data_eff)):
+            counts = source.reindex(columns=[f"{col.removesuffix('_eff')}_n_denom" for col in eff_cols])
+            n = counts.apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+            finite = np.isfinite(efficiencies)
+            valid = (finite & (efficiencies >= 0) & (efficiencies <= 1)
+                     & np.isfinite(n) & (n > 0) & (n == np.floor(n)))
+            complete &= bool(np.all(~finite | valid))
+            variance = np.full(efficiencies.shape, np.nan, dtype=float)
+            np.divide(efficiencies * (1 - efficiencies), n, out=variance, where=valid)
+            uncertainties.append(np.sqrt(variance))
+        dict_unc, data_unc = uncertainties
+        if not complete:
+            # Use a common unweighted metric for both sides when trial counts
+            # are incomplete; missing uncertainty must not imply exact data.
+            dict_unc.fill(np.nan)
+            data_unc.fill(np.nan)
 
         centers = np.full(len(bin_specs), np.nan, dtype=float)
         for col_idx, item in enumerate(bin_specs):
@@ -1239,7 +1243,7 @@ def _ordered_vector_local_linear_embedding_raw(
     else:
         unc_arr = None
     floor_sq = max(float(uncertainty_floor), 0.0) ** 2
-    if unc_arr is not None:
+    if unc_arr is not None and np.isfinite(unc_arr).any():
         var = np.where(np.isfinite(unc_arr), unc_arr * unc_arr, 0.0)
         denom = np.maximum(var + floor_sq, floor_sq if floor_sq > 0.0 else 1e-12)
         weights = np.where(valid, 1.0 / denom, 0.0)
