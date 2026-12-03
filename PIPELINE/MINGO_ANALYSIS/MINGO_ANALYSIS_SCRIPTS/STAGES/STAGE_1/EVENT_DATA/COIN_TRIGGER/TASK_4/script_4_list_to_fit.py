@@ -2851,6 +2851,21 @@ def _resolve_efficiency_edges(
         "phi": np.linspace(phi_min_deg, phi_max_deg, int(cfg_eff["phi_bin_count"]) + 1),
     }
 
+def _resolve_track_efficiency_plane_bounds(cfg_fiducial, plane, strip_half, width_half):
+    """Clip each axis to its own physical detector extent."""
+    plane_x_cfg = cfg_fiducial.get("x_by_plane", {}).get(plane, {})
+    x_left, x_right = _task4_resolve_region_bounds(
+        plane_x_cfg.get("left", None), plane_x_cfg.get("right", None),
+        -float(strip_half), float(strip_half),
+    )
+    plane_y_cfg = cfg_fiducial.get("y_by_plane", {}).get(plane, {})
+    y_left, y_right = _task4_resolve_region_bounds(
+        plane_y_cfg.get("left", None), plane_y_cfg.get("right", None),
+        -float(width_half), float(width_half),
+    )
+    return x_left, x_right, y_left, y_right
+
+
 def _compute_track_based_efficiency_payload(
     df_plot,
     *,
@@ -3014,25 +3029,8 @@ def _compute_track_based_efficiency_payload(
         charge_pred = reference_plane_charge(df_plot, plane)[pool_mask]
         fired = (dtt_all[pool_mask] == 1234).astype(float)
 
-        # x_left, x_right = _task4_resolve_region_bounds(
-        #     cfg_fiducial.get("x_left", None),
-        #     cfg_fiducial.get("x_right", None),
-        #     -float(strip_half),
-        #     float(strip_half),
-        # )
-        plane_x_cfg = cfg_fiducial.get("x_by_plane", {}).get(plane, {})
-        x_left, x_right = _task4_resolve_region_bounds(
-            plane_x_cfg.get("left", None),
-            plane_x_cfg.get("right", None),
-            -float(width_half),
-            float(width_half),
-        )
-        plane_y_cfg = cfg_fiducial.get("y_by_plane", {}).get(plane, {})
-        y_left, y_right = _task4_resolve_region_bounds(
-            plane_y_cfg.get("left", None),
-            plane_y_cfg.get("right", None),
-            -float(width_half),
-            float(width_half),
+        x_left, x_right, y_left, y_right = _resolve_track_efficiency_plane_bounds(
+            cfg_fiducial, plane, strip_half, width_half,
         )
 
         accepted_region = (

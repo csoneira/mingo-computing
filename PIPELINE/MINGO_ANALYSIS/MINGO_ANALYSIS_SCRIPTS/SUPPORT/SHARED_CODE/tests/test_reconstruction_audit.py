@@ -463,3 +463,11 @@ def test_source_tt_min_charge_requires_finite_measurements():
     result = compute(frame, 123)
     assert result.index.equals(frame.index)
     np.testing.assert_allclose(result.to_numpy(), [np.nan, np.nan, np.nan, 0.], equal_nan=True)
+
+
+def test_efficiency_fiducial_bounds_use_independent_axis_dimensions():
+    resolve_region = load_function(4, "_task4_resolve_region_bounds")
+    bounds = load_function(4, "_resolve_track_efficiency_plane_bounds", _task4_resolve_region_bounds=resolve_region)
+    assert bounds({}, 1, 150., 100.) == (-150., 150., -100., 100.)
+    cfg = {"x_by_plane": {1: {"left": -130., "right": 140.}}, "y_by_plane": {1: {"left": -120., "right": 80.}}}
+    assert bounds(cfg, 1, 150., 100.) == (-130., 140., -100., 80.)
