@@ -11,6 +11,10 @@ This archive contains dated development and research notes. Notebook entries are
 
 ## 2026
 
+### December
+
+- [2026-12-03 — Digital twin timing validation and simulation cadence](2026/12_DECEMBER/2026_12_03_digital_twin_timing_validation.md)
+
 ### November
 
 - [2026-11-12 — MINGO01 TRB3sc trigger audit](2026/11_NOVEMBER/2026_11_12_notebook.md)

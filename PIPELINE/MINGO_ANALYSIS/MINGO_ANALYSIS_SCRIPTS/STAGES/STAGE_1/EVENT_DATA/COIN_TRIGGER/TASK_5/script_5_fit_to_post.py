@@ -2013,6 +2013,11 @@ for joined_record in joined_input_records:
 if not joined_frames:
     sys.exit("No Task 5 input dataframes were loaded.")
 working_df = pd.concat(joined_frames, ignore_index=True, sort=False)
+global_variables = {
+    "joined_analysis_files_requested": int(joined_analysis_files),
+    "joined_analysis_files_used": int(len(joined_input_records)),
+    "joined_analysis_time_tolerance_hours": float(joined_analysis_time_tolerance_hours),
+}
 recorded_exposure = acquisition_exposure_intervals(working_df)
 if "acquisition_exposure_basis" in working_df.columns:
     global_variables["acquisition_exposure_basis"] = "|".join(
@@ -2106,12 +2111,6 @@ tt_task4_fit_columns = {
         f"p{i_plane}_ypos",
     ]
     for i_plane in range(1, 5)
-}
-
-global_variables = {
-    "joined_analysis_files_requested": int(joined_analysis_files),
-    "joined_analysis_files_used": int(len(joined_input_records)),
-    "joined_analysis_time_tolerance_hours": float(joined_analysis_time_tolerance_hours),
 }
 
 TT_COUNT_VALUES: tuple[int, ...] = (

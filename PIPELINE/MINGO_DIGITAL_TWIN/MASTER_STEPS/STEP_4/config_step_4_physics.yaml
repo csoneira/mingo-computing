@@ -1,6 +1,6 @@
 # Semifixed electronics/induction physics.
 x_noise_mm: 10.0
-time_sigma_ns: 0.500
+time_sigma_ns: 0.320
 lorentzian_gamma_mm: 4.73
 induced_charge_fraction: 0.6
 
