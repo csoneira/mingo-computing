@@ -58,6 +58,34 @@ def gaussian_timing_fit(values, tail_probability):
     return np.median(values), (high - low) / (2 * ndtri(1 - tail_probability))
 
 
+def summarize_equivalent_crt_ps(values_ns):
+    """Retain the existing pair-selection rule; return missing if none survive.
+
+    Inputs are equivalent single-strip widths (pair sigma / sqrt(2)), in ns.
+    The returned standard deviation is the population spread across accepted
+    pairs, not the uncertainty of their mean.
+    """
+    values = np.asarray(values_ns, dtype=float)
+    values = values[np.isfinite(values) & (values >= 0)]
+    if not values.size:
+        return np.nan, np.nan, 0
+    q1, q3 = np.percentile(values, [25, 75])
+    iqr = q3 - q1
+    selected = values[(values <= 1) & (values >= q1 - 1.5 * iqr)
+                      & (values <= q3 + 1.5 * iqr)]
+    if not selected.size:
+        return np.nan, np.nan, 0
+    return float(selected.mean() * 1000), float(selected.std() * 1000), int(selected.size)
+
+
+def validate_tsum_offset_matrix(offsets):
+    """Reject missing/non-finite strip offsets before applying calibration."""
+    matrix = np.asarray(offsets, dtype=float)
+    if matrix.shape != (4, 4) or not np.isfinite(matrix).all():
+        raise ValueError("T_sum calibration requires a finite 4x4 strip-offset matrix.")
+    return matrix
+
+
 def active_timing_strips(charge, thresholds):
     return np.isfinite(charge) & np.isfinite(thresholds) & (charge > thresholds) & (charge > 0)
 

@@ -158,7 +158,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrices_by_tt_metadata,
     store_activation_matrix_metadata,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (gaussian_timing_fit, timing_graph_offsets)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
+    gaussian_timing_fit, timing_graph_offsets, summarize_equivalent_crt_ps,
+    validate_tsum_offset_matrix,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -6965,19 +6968,13 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
         CRT = sigma / np.sqrt(2) if np.isfinite(sigma) else np.nan
         crt_values[f'CRT_{var_name}'] = CRT
     print("CRT values:", crt_values)
-    crt_array = np.array([value for value in crt_values.values() if np.isfinite(value)], dtype=float)
-    if crt_array.size > 0:
-        Q1, Q3 = np.percentile(crt_array, [25, 75])
-        crt_array = crt_array[crt_array <= 1]
-        filtered_crt_values = crt_array[
-            (crt_array >= Q1 - 1.5 * (Q3 - Q1))
-            & (crt_array <= Q3 + 1.5 * (Q3 - Q1))
-        ]
-        global_variables['CRT_avg'] = np.mean(filtered_crt_values) * 1000 if filtered_crt_values.size else 0
-        global_variables['CRT_std'] = np.std(filtered_crt_values) * 1000 if filtered_crt_values.size else 0
-    else:
-        global_variables['CRT_avg'] = 0
-        global_variables['CRT_std'] = 0
+    crt_avg, crt_std, crt_count = summarize_equivalent_crt_ps(list(crt_values.values()))
+    global_variables["CRT_avg"] = crt_avg
+    global_variables["CRT_std"] = crt_std
+    global_variables["CRT_valid_pair_count"] = crt_count
+    # Pair width / sqrt(2) is an equivalent single-strip resolution,
+    # assuming independent strips with equal timing variance.
+    print(f"Equivalent single-strip CRT: {crt_count} accepted pairs.")
     print("---------------------------")
     print(f"CRT Avg: {global_variables['CRT_avg']:.4g} ps")
     print(f"CRT Std: {global_variables['CRT_std']:.4g} ps")
@@ -6988,10 +6985,13 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
     offsets, components = timing_graph_offsets(rows, pair_offset_lookup, pair_uncertainties)
     global_variables['tsum_calibration_connected_components'] = components
     global_variables['tsum_calibration_supported_edges'] = len(pair_uncertainties) // 2
-    if components > 1:
-        print(f"Warning: T_sum calibration has {components} disconnected strip groups; "
-              "relative offsets between groups are unmeasured.")
-    calibration_times = offsets.reshape(4, 4)
+    if components != 1:
+        raise ValueError(
+            f"T_sum calibration has {components} disconnected strip groups; "
+            "relative offsets between groups are unmeasured. "
+            "Refusing to apply or publish a globally unidentifiable calibration."
+        )
+    calibration_times = validate_tsum_offset_matrix(offsets.reshape(4, 4))
     print("Calculated calibration times:\n", calibration_times)
     return calibration_times.tolist()
 
@@ -16643,9 +16643,26 @@ if task2_tsum_enabled and time_calibration_mode is not None:
             calibration_time_pair_residuals_df,
         )
     if apply_T_sum_calibration:
+        Tsum_cal = validate_tsum_offset_matrix(Tsum_cal).tolist()
         print(f"Final calibration in times used (mode={time_calibration_mode}):", _format_value_for_print(Tsum_cal))
 else:
     print("Skipping time calibration (mode=null).")
+
+# Persist validity provenance in each per-acquisition output. A finite matrix
+# loaded from a legacy file is not proof of graph connectivity.
+_tsum_validity = {
+    "mode": time_calibration_mode if apply_T_sum_calibration else None,
+    "status": (
+        "connected_fit" if calculate_T_sum_calibration
+        else "file_connectivity_unverified" if apply_T_sum_calibration
+        else "not_applied"
+    ),
+    "connected_components": global_variables.get("tsum_calibration_connected_components"),
+    "supported_edges": global_variables.get("tsum_calibration_supported_edges"),
+}
+global_variables["tsum_calibration_status"] = _tsum_validity["status"]
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task2_tsum_calibration"] = dict(_tsum_validity)
 
 if (
     _plot_slewing_delta_t_centroid_by_qsum_cuts

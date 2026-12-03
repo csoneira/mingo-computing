@@ -17,7 +17,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
     acquisition_event_uniform, active_timing_strips, aggregate_strip_times,
     gaussian_timing_fit, reference_plane_charge, slopes_from_angles,
-    timing_graph_offsets, timing_truth_residuals,
+    timing_graph_offsets, timing_truth_residuals, summarize_equivalent_crt_ps,
+    validate_tsum_offset_matrix,
 )
 
 
@@ -182,3 +183,63 @@ def test_coincidence_input_boundaries_require_original_event_ids():
         source = path.read_text()
         assert "require_event_ids(joined_frame, source=joined_path)" in source
         assert "current row order for" not in source
+
+
+@pytest.mark.parametrize("values", [[], [np.nan, np.inf], [1.1, 1.2], [-1.0]])
+def test_crt_with_no_accepted_pairs_is_missing(values):
+    mean, spread, count = summarize_equivalent_crt_ps(values)
+    assert np.isnan(mean) and np.isnan(spread)
+    assert count == 0
+
+
+def test_crt_summary_retains_existing_selection_and_units():
+    mean, spread, count = summarize_equivalent_crt_ps([0.1, 0.2, 0.3, np.nan])
+    assert count == 3
+    assert mean == pytest.approx(200)
+    assert spread == pytest.approx(np.std([100, 200, 300]))
+
+
+@pytest.mark.parametrize("offsets", [np.zeros((4, 3)), np.full((4, 4), np.nan),
+                                    [[None] * 4] * 4, np.full((4, 4), np.inf)])
+def test_invalid_tsum_matrix_is_rejected(offsets):
+    with pytest.raises(ValueError, match="finite 4x4"):
+        validate_tsum_offset_matrix(offsets)
+
+
+def test_task2_tsum_calibration_rejects_disconnected_graph():
+    metadata = {}
+    calculate = load_function(
+        2, "calculate_task2_tsum_calibration_from_pair_residuals",
+        pair_offset_lookup={}, global_variables=metadata,
+        tsum_river_config={"fit_mask": {
+            "use_high_common_charge_cut": False, "high_common_charge_quantiles": [0.0],
+            "minimum_events_per_pair": 2, "minimum_events_per_charge_cut": 2,
+        }},
+        _coerce_config_bool=lambda value, default: bool(value),
+        summary=np.mean, gaussian_timing_fit=gaussian_timing_fit,
+        CRT_gaussian_fit_quantile=0.0, timing_graph_offsets=timing_graph_offsets,
+        summarize_equivalent_crt_ps=summarize_equivalent_crt_ps,
+        validate_tsum_offset_matrix=validate_tsum_offset_matrix,
+    )
+    pairs = pd.DataFrame({
+        "label1": ["P1s1", "P1s1"], "label2": ["P3s1", "P3s1"],
+        "Q_sum_1": [10., 10.], "Q_sum_2": [20., 20.],
+        "delta_t_corrected": [0.1, 0.3],
+    })
+    with pytest.raises(ValueError, match="disconnected strip groups"):
+        calculate(pairs)
+    assert metadata["tsum_calibration_connected_components"] == 15
+    assert metadata["tsum_calibration_supported_edges"] == 1
+    assert metadata["CRT_valid_pair_count"] == 1
+    # Supply all 16 strips with cross-plane connections and known offsets.
+    offsets = {f"P{p}s{s}": (p - 1) * 0.1 + (s - 1) * 0.01
+               for p in range(1, 5) for s in range(1, 5)}
+    connected = []
+    for a, b in [(1, 3), (1, 4), (2, 4), (3, 4), (1, 2), (2, 3)]:
+        for i, j in [(s, s) for s in range(1, 5)] + [(s, s + 1) for s in range(1, 4)]:
+            left, right = f"P{a}s{i}", f"P{b}s{j}"
+            for noise in [-0.01, 0.01]:
+                connected.append((left, right, 10., 20., offsets[left] - offsets[right] + noise))
+    matrix = calculate(pd.DataFrame(connected, columns=pairs.columns))
+    np.testing.assert_allclose(matrix, np.array(list(offsets.values())).reshape(4, 4), atol=1e-12)
+    assert metadata["tsum_calibration_connected_components"] == 1
