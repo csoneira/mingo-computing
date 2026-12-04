@@ -150,17 +150,10 @@ def test_three_strip_sigmoid_and_median_fallback() -> None:
 
 
 def test_crosstalk_logistic_cdf_recovers_synthetic_center_and_width() -> None:
-    tree = ast.parse(_source())
-    fit_node = next(
-        node for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "_fit_logistic_cdf_to_crosstalk_sample"
-    )
-    namespace: dict[str, object] = {"np": np}
-    exec(compile(ast.Module(body=[fit_node], type_ignores=[]), str(SCRIPT_PATH), "exec"), namespace)
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_estimators import fit_logistic_cdf_to_crosstalk_sample
     rng = np.random.default_rng(3204)
     sample = rng.logistic(loc=92.0, scale=4.5, size=20000)
-    fit = namespace["_fit_logistic_cdf_to_crosstalk_sample"](sample)
+    fit = fit_logistic_cdf_to_crosstalk_sample(sample)
     assert fit["status"] == "fit_succeeded"
     assert abs(float(fit["center"]) - 92.0) < 0.25
     assert abs(float(fit["logistic_scale"]) - 4.5) < 0.35
@@ -168,17 +161,10 @@ def test_crosstalk_logistic_cdf_recovers_synthetic_center_and_width() -> None:
 
 
 def test_unbinned_top_hat_cdf_recovers_uniform_interval() -> None:
-    tree = ast.parse(_source())
-    fit_node = next(
-        node for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "_fit_tdif_top_hat_cdf"
-    )
-    namespace: dict[str, object] = {"np": np}
-    exec(compile(ast.Module(body=[fit_node], type_ignores=[]), str(SCRIPT_PATH), "exec"), namespace)
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_estimators import fit_tdif_top_hat_cdf
     rng = np.random.default_rng(117)
     values = rng.uniform(-3.2, 5.7, size=12000)
-    result = namespace["_fit_tdif_top_hat_cdf"](values)
+    result = fit_tdif_top_hat_cdf(values)
     assert result["status"] == "fit_succeeded"
     assert abs(float(result["a"]) - (-3.2)) < 0.12
     assert abs(float(result["b"]) - 5.7) < 0.12
