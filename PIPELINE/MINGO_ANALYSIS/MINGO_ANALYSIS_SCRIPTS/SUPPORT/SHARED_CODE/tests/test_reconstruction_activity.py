@@ -101,3 +101,18 @@ def test_shared_selftrigger_names_preserve_population_and_resolve_station():
     filename = "calibrated_selftrigger_mi0126317171353.parquet"
     assert canonical_processing_basename(filename) == "selftrigger_mi0126317171353"
     assert infer_station_number_from_processing_name(filename) == 1
+
+
+def test_task2_positive_charge_gate_accepts_legitimate_zero_differences():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        positive_calibrated_strip,
+    )
+
+    values = np.array([
+        [0.1, 0, 0, 0],
+        [0, 0.1, 1, 1],
+        [-0.1, 0.1, 1, 1],
+        [1, 0, np.nan, 0],
+        [np.inf, 0, 0, 0],
+    ])
+    assert positive_calibrated_strip(values).tolist() == [True, False, False, False, False]

@@ -103,3 +103,8 @@ def strips_in_accepted_planes(strips, planes):
     for plane in range(4):
         mask[(planes & (1 << plane)) != 0] |= np.uint16(15 << (4 * plane))
     return strips & mask
+
+
+def positive_calibrated_strip(observables):
+    """Task 2 validity gate in Qsum, Qdif, Tsum, Tdif order."""
+    return np.isfinite(observables).all(axis=1) & (observables[:, 0] > 0)

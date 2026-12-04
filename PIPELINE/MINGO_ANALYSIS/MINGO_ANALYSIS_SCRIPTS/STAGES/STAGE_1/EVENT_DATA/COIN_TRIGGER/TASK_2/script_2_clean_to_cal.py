@@ -164,7 +164,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
     validate_tsum_offset_matrix,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    accepted_channels, plane_topology, strip_activity,
+    accepted_channels, plane_topology, positive_calibrated_strip, strip_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
@@ -17216,7 +17216,7 @@ for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
     columns = [f"{prefix}_{name}_task2" for name in ("qsum", "qdif", "tsum", "tdif")]
     calibrated = working_df.loc[:, columns].to_numpy(dtype=float)
     eligible = (pre_strip_activity & np.uint16(1 << bit)) != 0
-    positive_and_finite = np.isfinite(calibrated).all(axis=1) & (calibrated[:, 0] > 0)
+    positive_and_finite = positive_calibrated_strip(calibrated)
     strip_input_pass[eligible & ~positive_and_finite] &= np.uint16(0xFFFF ^ (1 << bit))
     working_df.loc[:, columns] = np.where((eligible & positive_and_finite)[:, None], calibrated, 0)
 record_activity_metric(
