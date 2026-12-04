@@ -60,6 +60,10 @@ REPO_ROOT = get_repo_root()
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.debug_plots import plot_debug_histograms
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_diagnostic_plots import (
+    render_plane_observable_histograms, render_detector_pair_cut_limits,
+    render_plane_activation_before_after,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.execution_logger import set_station, start_timer
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_selection import (
     filter_expected_artifact_names,
@@ -330,149 +334,46 @@ def task3_any_plot_enabled(*aliases: str) -> bool:
 
 
 def plot_task3_filter_input_output_histograms(df: pd.DataFrame) -> None:
-    """Overlay prefilter and accepted Task-3 plane observables in one figure."""
-    variables = ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos")
-    fig, axes = plt.subplots(len(variables), 4, figsize=(18, 20), squeeze=False)
-    for row_index, variable in enumerate(variables):
-        for plane in range(1, 5):
-            input_column = f"p{plane}_{variable}_task3_input"
-            output_column = f"p{plane}_{variable}_task3"
-            input_qsum_column = f"p{plane}_qsum_task3_input"
-            output_qsum_column = f"p{plane}_qsum_task3"
-            ax = axes[row_index, plane - 1]
-            required = (input_column, output_column, input_qsum_column, output_qsum_column)
-            if not all(column in df.columns for column in required):
-                ax.text(0.5, 0.5, "missing", ha="center", va="center", transform=ax.transAxes)
-                continue
-            before_all = pd.to_numeric(df[input_column], errors="coerce").to_numpy(dtype=float)
-            after_all = pd.to_numeric(df[output_column], errors="coerce").to_numpy(dtype=float)
-            input_qsum = pd.to_numeric(df[input_qsum_column], errors="coerce").to_numpy(dtype=float)
-            output_qsum = pd.to_numeric(df[output_qsum_column], errors="coerce").to_numpy(dtype=float)
-            before = before_all[np.isfinite(before_all) & np.isfinite(input_qsum) & (input_qsum != 0)]
-            after = after_all[np.isfinite(after_all) & np.isfinite(output_qsum) & (output_qsum != 0)]
-            if after.size == 0:
-                ax.text(0.5, 0.5, "no accepted data", ha="center", va="center", transform=ax.transAxes)
-                ax.set_title(f"P{plane}")
-                continue
-            lo, hi = (float(value) for value in np.quantile(after, [0.005, 0.995]))
-            if lo == hi:
-                padding = max(abs(lo) * 0.05, 0.5)
-                lo, hi = lo - padding, hi + padding
-            bins = np.linspace(lo, hi, 61)
-            ax.hist(before, bins=bins, histtype="step", linewidth=0.9, color="0.45", label="before filter")
-            ax.hist(after, bins=bins, histtype="step", linewidth=1.0, color="tab:blue", label="accepted")
-            plane_cut_bounds = {
-                "qsum": (plane_combination_plane_q_sum_sum_left, plane_combination_plane_q_sum_sum_right),
-                "qdif": (-abs(plane_combination_plane_q_dif_sum_threshold), abs(plane_combination_plane_q_dif_sum_threshold)),
-                "tsum": (plane_combination_plane_t_sum_sum_left, plane_combination_plane_t_sum_sum_right),
-                "tdif": (-abs(plane_combination_plane_t_dif_sum_threshold), abs(plane_combination_plane_t_dif_sum_threshold)),
-                "ypos": (plane_combination_plane_y_sum_left, plane_combination_plane_y_sum_right),
-            }
-            if variable in plane_cut_bounds:
-                for cut_index, cut_bound in enumerate(plane_cut_bounds[variable]):
-                    if cut_bound is not None and np.isfinite(float(cut_bound)):
-                        ax.axvline(
-                            float(cut_bound), color="tab:red", linestyle="--", linewidth=0.9,
-                            label="same-plane limit" if row_index == 0 and plane == 1 and cut_index == 0 else None,
-                        )
-            else:
-                ax.text(
-                    0.98, 0.96, "no direct Task-3 cut", ha="right", va="top",
-                    fontsize=6, color="0.35", transform=ax.transAxes,
-                )
-            if variable in plane_cut_bounds:
-                finite_bounds = [float(value) for value in plane_cut_bounds[variable] if value is not None and np.isfinite(float(value))]
-                ax.set_xlim(min(lo, *finite_bounds), max(hi, *finite_bounds)) if finite_bounds else ax.set_xlim(lo, hi)
-            else:
-                ax.set_xlim(lo, hi)
-            ax.set_yscale("log")
-            ax.set_title(f"P{plane}")
-            ax.grid(True, alpha=0.2)
-            if plane == 1:
-                ax.set_ylabel(f"{variable}\ncounts")
-            if row_index == len(variables) - 1:
-                ax.set_xlabel(variable)
-            if row_index == 0 and plane == 1:
-                ax.legend(fontsize=8)
-    fig.suptitle("Task 3 plane observables before filtering and accepted by Task 3")
-    fig.tight_layout(rect=[0, 0, 1, 0.98])
-    if save_plots:
-        global fig_idx
-        filename = f"{fig_idx}_task3_filter_input_output_histograms.png"
-        fig_idx += 1
-        save_path = os.path.join(base_directories["figure_directory"], filename)
-        plot_list.append(save_path)
-        save_plot_figure(save_path, fig=fig, format="png", dpi=150)
-        print(f"Task-3 prefilter/accepted histogram figure saved: {save_path}")
-    if show_plots:
-        plt.show()
-    plt.close(fig)
-
+    global fig_idx
+    plane_cut_bounds = {
+        "qsum": (plane_combination_plane_q_sum_sum_left, plane_combination_plane_q_sum_sum_right),
+        "qdif": (-abs(plane_combination_plane_q_dif_sum_threshold), abs(plane_combination_plane_q_dif_sum_threshold)),
+        "tsum": (plane_combination_plane_t_sum_sum_left, plane_combination_plane_t_sum_sum_right),
+        "tdif": (-abs(plane_combination_plane_t_dif_sum_threshold), abs(plane_combination_plane_t_dif_sum_threshold)),
+        "ypos": (plane_combination_plane_y_sum_left, plane_combination_plane_y_sum_right),
+    }
+    fig = render_plane_observable_histograms(df, plane_cut_bounds)
+    try:
+        if save_plots:
+            filename = f"{fig_idx}_task3_filter_input_output_histograms.png"
+            fig_idx += 1
+            save_path = os.path.join(base_directories["figure_directory"], filename)
+            plot_list.append(save_path)
+            save_plot_figure(save_path, fig=fig, format="png", dpi=150)
+            print(f"Task-3 prefilter/accepted histogram figure saved: {save_path}")
+        if show_plots:
+            plt.show()
+    finally:
+        plt.close(fig)
 
 def plot_task3_detector_pair_cut_limits(
     payload: pd.DataFrame,
     limits_by_observable: dict[str, tuple[float | None, float | None]],
 ) -> None:
-    """Plot detector-level plane-pair observables with their exact cut bounds."""
     global fig_idx
-    observables = (
-        ("q_sum_sum", "Q_sum mean"), ("q_sum_dif", "Q_sum difference"),
-        ("q_dif_sum", "Q_dif mean"), ("q_dif_dif", "Q_dif difference"),
-        ("t_sum_sum", "T_sum mean"), ("t_sum_dif", "T_sum difference"),
-        ("t_dif_sum", "T_dif mean"), ("t_dif_dif", "T_dif difference"),
-        ("y_sum", "Y mean"), ("y_dif", "Y difference"),
-    )
-    fig, axes = plt.subplots(2, 5, figsize=(17, 7), squeeze=False)
-    for index, (column, label) in enumerate(observables):
-        ax = axes.flat[index]
-        ax.set_title(label, fontsize=9)
-        if payload.empty or column not in payload.columns:
-            ax.text(0.5, 0.5, "no detector-pair data", ha="center", va="center", transform=ax.transAxes)
-            continue
-        values = pd.to_numeric(payload[column], errors="coerce").to_numpy(dtype=float)
-        values = values[np.isfinite(values)]
-        if values.size == 0:
-            ax.text(0.5, 0.5, "no finite data", ha="center", va="center", transform=ax.transAxes)
-            continue
-        low, high = limits_by_observable[column]
-        qlo, qhi = np.quantile(values, [0.005, 0.995])
-        if qlo == qhi:
-            padding = max(abs(float(qlo)) * 0.05, 0.5)
-            qlo, qhi = qlo - padding, qhi + padding
-        xlo = min(float(qlo), float(low)) if low is not None else float(qlo)
-        xhi = max(float(qhi), float(high)) if high is not None else float(qhi)
-        if xlo == xhi:
-            xlo, xhi = xlo - 0.5, xhi + 0.5
-        ax.hist(values, bins=60, range=(xlo, xhi), histtype="step", color="0.45", linewidth=1.0)
-        for cut_index, bound in enumerate((low, high)):
-            if bound is not None and np.isfinite(float(bound)):
-                ax.axvline(
-                    float(bound), color="tab:red", linestyle="--", linewidth=1.0,
-                    label="configured detector-pair limit" if index == 0 and cut_index == 0 else None,
-                )
-        ax.set_xlim(xlo, xhi)
-        ax.set_yscale("log")
-        ax.grid(True, alpha=0.2)
-        ax.set_xlabel("plane-pair observable", fontsize=8)
-        if index % 5 == 0:
-            ax.set_ylabel("counts", fontsize=8)
-    axes.flat[0].legend(fontsize=7)
-    fig.suptitle("Task 3 detector plane-pair distributions and configured limits")
-    fig.tight_layout(rect=[0, 0, 1, 0.94])
-    if save_plots:
-        filename = f"{fig_idx}_task3_detector_pair_filter_cut_limits.png"
-        fig_idx += 1
-        path = os.path.join(base_directories["figure_directory"], filename)
-        plot_list.append(path)
-        # `save_plot_figure` forwards keyword arguments to Matplotlib's
-        # savefig; the plot alias is already checked by the caller's config
-        # flag and is not a savefig option.
-        save_plot_figure(path, fig=fig, format="png")
-        print(f"Task-3 detector-pair filter-limit figure saved: {path}")
-    if show_plots:
-        plt.show()
-    plt.close(fig)
-
+    fig = render_detector_pair_cut_limits(payload, limits_by_observable)
+    try:
+        if save_plots:
+            filename = f"{fig_idx}_task3_detector_pair_filter_cut_limits.png"
+            fig_idx += 1
+            path = os.path.join(base_directories["figure_directory"], filename)
+            plot_list.append(path)
+            save_plot_figure(path, fig=fig, format="png")
+            print(f"Task-3 detector-pair filter-limit figure saved: {path}")
+        if show_plots:
+            plt.show()
+    finally:
+        plt.close(fig)
 
 def _track_figure(fig: mpl.figure.Figure) -> mpl.figure.Figure:
     fig_number = getattr(fig, "number", None)
@@ -877,55 +778,20 @@ def plot_task3_plane_activation_before_after(
     filtered_snapshot: dict[str, object],
     fig_idx_value: int,
 ) -> int:
-    labels_initial = initial_snapshot.get("labels", [])
-    labels_filtered = filtered_snapshot.get("labels", [])
-    matrix_initial = initial_snapshot.get("signal_matrix")
-    matrix_filtered = filtered_snapshot.get("signal_matrix")
-    if (
-        not isinstance(labels_initial, list)
-        or not isinstance(labels_filtered, list)
-        or labels_initial != labels_filtered
-        or not isinstance(matrix_initial, np.ndarray)
-        or not isinstance(matrix_filtered, np.ndarray)
-        or matrix_initial.size == 0
-        or matrix_filtered.size == 0
-    ):
+    fig = render_plane_activation_before_after(initial_snapshot, filtered_snapshot)
+    if fig is None:
         return fig_idx_value
-
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.8), constrained_layout=True)
-    last_im = None
-    for ax, matrix, title_text in zip(
-        axes,
-        [matrix_initial, matrix_filtered],
-        ["Initial plane activation", "Filtered plane activation"],
-    ):
-        last_im = ax.imshow(matrix, cmap="viridis", vmin=0, vmax=1, aspect="equal")
-        ax.set_xticks(range(len(labels_initial)))
-        ax.set_xticklabels(labels_initial, fontsize=9)
-        ax.set_yticks(range(len(labels_initial)))
-        ax.set_yticklabels(labels_initial, fontsize=9)
-        ax.set_title(title_text, fontsize=11)
-        ax.set_xlabel("Target plane active")
-        ax.set_ylabel("Given plane active")
-        for i in range(len(labels_initial)):
-            for j in range(len(labels_initial)):
-                value = matrix[i, j]
-                if np.isfinite(value):
-                    text_color = "white" if value > 0.6 else "black"
-                    ax.text(j, i, f"{value:.2f}", ha="center", va="center", fontsize=9, color=text_color)
-
-    if last_im is not None:
-        fig.colorbar(last_im, ax=axes, label="P(target plane active | given plane active)", shrink=0.85)
-    fig.suptitle("Plane activation matrix: initial to filtered", fontsize=13)
-    if save_plots:
-        final_filename = f"{fig_idx_value}_plane_activation_matrix_before_after.png"
-        fig_idx_value += 1
-        save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
-        plot_list.append(save_fig_path)
-        save_plot_figure(save_fig_path, fig=fig, format="png", dpi=150)
-    if show_plots:
-        plt.show()
-    plt.close(fig)
+    try:
+        if save_plots:
+            final_filename = f"{fig_idx_value}_plane_activation_matrix_before_after.png"
+            fig_idx_value += 1
+            save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
+            plot_list.append(save_fig_path)
+            save_plot_figure(save_fig_path, fig=fig, format="png", dpi=150)
+        if show_plots:
+            plt.show()
+    finally:
+        plt.close(fig)
     return fig_idx_value
 
 def compute_qsum_threshold_tt(df: pd.DataFrame, threshold: float) -> pd.Series:
