@@ -17,10 +17,15 @@ def historical_medians(frame):
     if not required.issubset(frame.columns):
         raise ValueError("Calibration metadata requires filename_base and execution_timestamp")
     frame = frame.copy()
-    frame["execution_timestamp"] = pd.to_datetime(frame["execution_timestamp"], errors="raise", utc=True)
+    timestamps = frame["execution_timestamp"].astype("string").str.replace(
+        r"^(\d{4}-\d{2}-\d{2})_(\d\d)\.(\d\d)\.(\d\d)$",
+        r"\1T\2:\3:\4",
+        regex=True,
+    )
+    frame["execution_timestamp"] = pd.to_datetime(timestamps, format="mixed", errors="raise", utc=True)
     if frame[list(required)].isna().any().any():
         raise ValueError("Missing acquisition identity or execution timestamp")
-    frame = frame.sort_values("execution_timestamp").drop_duplicates("filename_base", keep="last")
+    frame = frame.sort_values("execution_timestamp", kind="stable").drop_duplicates("filename_base", keep="last")
     medians = {}
     counts = {}
     for plane in range(1, 5):
@@ -43,8 +48,13 @@ def historical_medians(frame):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("station", choices=[str(i) for i in range(5)])
-    parser.add_argument("metadata_csv")
+    parser.add_argument("metadata_csv", nargs="+")
     args = parser.parse_args()
-    medians, counts = historical_medians(pd.read_csv(args.metadata_csv))
+    frames = [
+        pd.read_csv(path, usecols=lambda col: col in {"filename_base", "execution_timestamp"}
+                    or "_Q_offset_crosstalk_sigmoid_3strip_" in col)
+        for path in args.metadata_csv
+    ]
+    medians, counts = historical_medians(pd.concat(frames, ignore_index=True))
     print(json.dumps({args.station: medians}, indent=2))
     print("Successful acquisition counts:", json.dumps(counts, sort_keys=True))
