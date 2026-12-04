@@ -443,7 +443,7 @@ def build_step1_legacy_column_rename_map() -> Dict[str, str]:
         "task3_problematic_plane_count": "filter_task3_problematic_plane_count",
         "task3_problematic_plane_resolution_exact": "filter_task3_problematic_plane_exact",
         "total_problematic_offender_count": "filter_total_problematic_offender_count",
-        "plane_charge_topology_code": "topology_task2_strip",
+        "plane_charge_topology_code": "topology_task3_charge",
         "charge_event": "event_charge",
         "delta_s": "event_s_err",
         "conv_distance": "timtrack_conv_distance",
