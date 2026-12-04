@@ -23,6 +23,12 @@ The Task 2 independent calibration and crosstalk selections retain their own win
 
 See the per-endpoint source periods, acquisition counts and values in the [historical pedestal medians](../../../../../../../../../PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_2/PEDESTAL_FALLBACK_MEDIANS.md). Task 4 measurement uncertainty is transformed using `sigma_X = abs(strip_speed) * sigma_Tdif`. The timing model retains its strip propagation offset. Historical Tdif residual columns retain ns units. The [event-filter baseline](../../../../../../../../../PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_4/EVENT_FILTER_BASELINE.md) records the empirical ranges and observed rejection fractions. Task 4 efficiency remains a comparative diagnostic.
 
+## Acceptance at downstream interfaces
+
+The default Task 5 `all_events` gate remains an inclusive row-level diagnostic. Strip topology gates require an accepted event (`pos_event_activity == 1`) and a nonempty effective strip mask. Rejected rows are retained but are not members of the accepted topology gates; the Task 2 and Task 3 masks remain unchanged for diagnostics. This prevents a rejected event or an empty topology from appearing in the one-strip or contiguous-strip populations.
+
+Stage 2 masks its adapted angular and position columns when an explicit `track_fit_accepted` flag is false. The underlying Task 5 values, event topology, charge and exposure remain intact. Historical products without this flag retain their previous interpretation. Rejected or unavailable fits follow the existing invalid-angular-region policy rather than being assigned a physical direction. This is an interface correction, not a change to the rate denominator or acquisition-population policy.
+
 ## Historical compatibility
 
 Task 1 can recover measurement activity from complete historical Task 0 measurements. Task 2 can recover a historical coincidence endpoint population from the original measurements plus the Task 1 pass bitmask. Task 3 requires the authoritative Task 2 strip mask and accepted numerical columns because older Task 2 outputs can have discarded single-plane information. Task 4 requires the Task 3 plane mask and measured X. Task 5 requires the activity propagated through Task 4. Rebuild only the affected acquisitions from the first missing boundary. Existing production data remain available to historical readers.

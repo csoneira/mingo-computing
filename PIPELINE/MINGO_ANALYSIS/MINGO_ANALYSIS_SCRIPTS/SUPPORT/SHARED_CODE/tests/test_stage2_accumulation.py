@@ -357,3 +357,34 @@ def test_gated_topology_is_preferred_and_legacy_name_remains_readable():
     frame = pd.DataFrame({"tt_task5_gated": [1, 0, 1234], "tt_task5_post": [123, 123, 123]})
     assert accepted_topology(frame).tolist() == [1, 0, 1234]
     assert accepted_topology(frame.drop(columns="tt_task5_gated")).tolist() == [123, 123, 123]
+
+
+def test_stage2_respects_track_fit_acceptance_without_discarding_detector_events():
+    frame = pd.DataFrame({
+        "datetime": [at(0), at(1), at(2)],
+        "tt_task5_gated": [123, 123, 1],
+        "event_theta": [0.2, 0.3, np.nan],
+        "event_phi": [0.4, 0.5, np.nan],
+        "event_x": [10., 20., np.nan],
+        "event_y": [30., 40., np.nan],
+        "event_charge": [1., 2., 3.],
+        "track_fit_accepted": [True, False, False],
+    })
+    original = frame.copy(deep=True)
+    prepared, intervals = prepare_task5_input(frame, "A")
+    pd.testing.assert_frame_equal(frame, original)
+    assert prepared.definitive_tt.tolist() == [123, 123, 1]
+    assert prepared.charge_event.tolist() == [1., 2., 3.]
+    assert prepared.loc[0, ["theta", "phi", "x", "y"]].tolist() == [0.2, 0.4, 10., 30.]
+    assert prepared.loc[1:, ["theta", "phi", "x", "y"]].isna().all().all()
+    assert intervals == [(at(0), at(2))]
+    legacy, _ = prepare_task5_input(frame.drop(columns="track_fit_accepted"), "A")
+    assert legacy.theta.iloc[1] == 0.3
+
+
+@pytest.mark.parametrize("flag", [[True, None], [1, 0], ["True", "False"]])
+def test_stage2_rejects_ambiguous_track_acceptance(flag):
+    frame = pd.DataFrame({"datetime": [at(0), at(1)], "tt_task5_gated": [123, 123],
+                          "track_fit_accepted": flag})
+    with pytest.raises(ValueError, match="track_fit_accepted"):
+        prepare_task5_input(frame, "A")
