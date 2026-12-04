@@ -241,6 +241,9 @@ def test_task4_compact_output_retains_charge_and_joined_acquisition_identity():
         "p1_s1_qsum_fc": [4., 5.],
         "p1_s1_qsum_task2": [12., 15.],
         "task3_charge_weighted_timing": [True, False],
+        "topology_task2_strip": ["1" + "0"*15, "0"*15 + "1"],
+        "topology_task3_plane": ["1000", "0001"],
+        "topology_task3_charge": pd.Series(["1000", pd.NA], dtype="string"),
         "debug_only": [1, 2],
     })
     result = task4_compact_columns(frame, ["event_id", "event_id"], ["source_file", "source_basename"])
@@ -308,6 +311,7 @@ def test_activity_transition_rejects_reactivation_and_wrong_derived_mask():
         "pre_plane_activity": np.array([3, 0, 8], dtype=np.uint8),
         "pos_plane_activity": np.array([1, 0, 8], dtype=np.uint8),
         "pos_strip_activity_in_accepted_planes": np.array([3, 0, 0x8000], dtype=np.uint16),
+        "passes_task_3": np.array([13, 15, 15], dtype=np.uint8),
     })
     validate_activity_transition(frame, 3)
     bad = frame.copy()
@@ -458,3 +462,32 @@ def test_legacy_topology_helpers_prefer_persisted_masks():
     frame["pos_strip_activity"] = np.array([0, 1, 0x8000], dtype=np.uint16)
     add_topology_task2_strip(frame, {(1, 1): 9999.})
     assert frame["topology_task2_strip"].tolist() == ["0" * 16, "1" + "0" * 15, "0" * 15 + "1"]
+
+def test_activity_transition_requires_local_filter_mask_and_rejects_reserved_bits():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
+    frame = pd.DataFrame({
+        "pos_strip_activity": np.array([0x0013], dtype=np.uint16),
+        "pre_plane_activity": np.array([3], dtype=np.uint8),
+        "pos_plane_activity": np.array([1], dtype=np.uint8),
+        "pos_strip_activity_in_accepted_planes": np.array([3], dtype=np.uint16),
+    })
+    with pytest.raises(ValueError, match="requires local filter mask"):
+        validate_activity_transition(frame, 3)
+    frame["passes_task_3"] = np.array([29], dtype=np.uint8)
+    with pytest.raises(ValueError, match="invalid bits"):
+        validate_activity_transition(frame, 3)
+    frame["passes_task_3"] = np.array([13], dtype=np.uint8)
+    validate_activity_transition(frame, 3)
+
+
+def test_task0_cannot_silently_clear_measurements():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        MEASUREMENT_COLUMNS, measurement_activity, validate_activity_transition,
+    )
+    frame = pd.DataFrame({name: [1.] for name in MEASUREMENT_COLUMNS})
+    frame["pre_column_activity"] = measurement_activity(frame)
+    frame["pos_column_activity"] = frame["pre_column_activity"].copy()
+    validate_activity_transition(frame, 0)
+    frame["pos_column_activity"] = np.array([0], dtype=np.uint64)
+    with pytest.raises(ValueError, match="pre/post activity must agree"):
+        validate_activity_transition(frame, 0)
