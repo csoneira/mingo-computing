@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     MEASUREMENT_COLUMNS,
@@ -116,3 +117,51 @@ def test_task2_positive_charge_gate_accepts_legitimate_zero_differences():
         [np.inf, 0, 0, 0],
     ])
     assert positive_calibrated_strip(values).tolist() == [True, False, False, False, False]
+
+
+def _task5_activity_frame():
+    # The second row is a rejected detector event with retained measured planes.
+    return pd.DataFrame({
+        "pos_strip_activity": np.array([0x0043, 0x8000, 0], dtype=np.uint16),
+        "pos_strip_activity_in_accepted_planes": np.array([3, 0x8000, 0], dtype=np.uint16),
+        "pos_plane_activity": np.array([1, 8, 0], dtype=np.uint8),
+        "pos_event_activity": np.array([1, 0, 0], dtype=np.uint8),
+        "tt_task4_fit": [1, 4, 0],
+    })
+
+
+def test_task5_accepts_consistent_masks_including_rejected_and_empty_rows():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_task5_activity
+    frame = _task5_activity_frame()
+    original = frame.copy(deep=True)
+    validate_task5_activity(frame)
+    validate_task5_activity(frame.iloc[:0])
+    pd.testing.assert_frame_equal(frame, original)
+
+
+@pytest.mark.parametrize("column,row,value,error", [
+    ("pos_event_activity", 0, 2, "invalid bits"),
+    ("pos_plane_activity", 0, 16, "invalid bits"),
+    ("pos_strip_activity_in_accepted_planes", 0, 0x43, "effective strip activity disagrees"),
+    ("pos_strip_activity_in_accepted_planes", 0, 0, "effective strip activity disagrees"),
+    ("pos_plane_activity", 0, 9, "accepted plane lacks"),
+    ("pos_event_activity", 2, 1, "accepted event lacks"),
+    ("tt_task4_fit", 0, 1234, "measured topology disagrees"),
+    ("tt_task4_fit", 0, 2, "measured topology disagrees"),
+])
+def test_task5_rejects_inconsistent_activity(column, row, value, error):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_task5_activity
+    frame = _task5_activity_frame()
+    frame.loc[row, column] = value
+    with pytest.raises(ValueError, match=error):
+        validate_task5_activity(frame)
+
+
+def test_task5_rejects_missing_or_wrong_mask_dtype():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_task5_activity
+    frame = _task5_activity_frame()
+    with pytest.raises(ValueError, match="missing"):
+        validate_task5_activity(frame.drop(columns="pos_plane_activity"))
+    frame["pos_strip_activity"] = frame["pos_strip_activity"].astype(float)
+    with pytest.raises(ValueError, match="uint16"):
+        validate_task5_activity(frame)

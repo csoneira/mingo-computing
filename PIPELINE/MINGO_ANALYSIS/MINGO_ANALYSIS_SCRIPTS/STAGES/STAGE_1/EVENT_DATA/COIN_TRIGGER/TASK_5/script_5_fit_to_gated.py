@@ -91,6 +91,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import resolve_simulated_z_positions
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_task5_activity
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -2039,9 +2040,7 @@ if not simulated_param_hash and "param_hash" in working_df.columns:
 task5_gate_definitions = _load_task5_gate_config(task5_gate_config_path)
 print(f"Loaded {len(task5_gate_definitions)} Task 5 gate definition(s) from {task5_gate_config_path}")
 # INPUT: accepted detector activity and effective strips from Tasks 2–4.
-required_activity = {"pos_event_activity", "pos_strip_activity", "pos_strip_activity_in_accepted_planes"}
-if not required_activity.issubset(working_df):
-    raise ValueError(f"Task 5 requires upstream activity; missing {sorted(required_activity - set(working_df))}")
+validate_task5_activity(working_df)
 working_df = add_task5_strip_topology_gate_columns(working_df)
 working_df = apply_task5_gates(working_df, task5_gate_definitions)
 working_df.drop(columns=list(TASK5_TOPOLOGY_GATE_COLUMNS), inplace=True)

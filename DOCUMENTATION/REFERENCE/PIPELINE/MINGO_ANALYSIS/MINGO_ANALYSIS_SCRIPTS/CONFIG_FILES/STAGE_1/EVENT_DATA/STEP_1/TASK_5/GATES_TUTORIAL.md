@@ -11,11 +11,19 @@ bitmask records every gate an event satisfies.
 
 ## Strip-topology gates
 
-Task 5 derives temporary topology fields from the 16 calibrated strip
-`pN_sM_qsum` columns before evaluating the expressions. A strip is active when
-its Q_sum is finite and non-zero, matching the existing pipeline topology
-convention. Temporary helper fields are removed before the output parquet is
-written; gate labels and bits remain.
+Task 5 derives temporary topology fields from the authoritative unsigned
+`pos_strip_activity_in_accepted_planes` mask, not from strip charge values.
+The mask contains the Task 2 accepted strips belonging to Task 3 accepted
+planes. Production input must also contain the consistent original strip,
+plane and event activity masks and measured Task 4 topology. A missing or
+inconsistent mask requires rebuilding the affected upstream acquisition.
+Temporary helper fields are removed before the output parquet is written;
+gate labels and bits remain.
+
+The default topology gates require `pos_event_activity == 1` and at least one
+effective active strip. The inclusive `all_events` gate retains every loaded
+row for diagnostics, including rows rejected as detector events. Track-fit
+acceptance remains separate and single-plane events can satisfy topology gates.
 
 - `at_most_1_strip_per_plane`: every plane has zero or one active strip.
 - `at_most_2_adjacent_strips_per_plane`: every plane has at most two active

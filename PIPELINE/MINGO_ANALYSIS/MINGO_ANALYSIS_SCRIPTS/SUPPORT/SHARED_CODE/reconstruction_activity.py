@@ -108,3 +108,33 @@ def strips_in_accepted_planes(strips, planes):
 def positive_calibrated_strip(observables):
     """Task 2 validity gate in Qsum, Qdif, Tsum, Tdif order."""
     return np.isfinite(observables).all(axis=1) & (observables[:, 0] > 0)
+
+
+def validate_task5_activity(frame):
+    """Require the mutually consistent Task 2–4 masks and measured topology."""
+    required = {
+        "pos_strip_activity": np.uint16,
+        "pos_strip_activity_in_accepted_planes": np.uint16,
+        "pos_plane_activity": np.uint8,
+        "pos_event_activity": np.uint8,
+    }
+    missing = (set(required) | {"tt_task4_fit"}) - set(frame.columns)
+    if missing:
+        raise ValueError(f"Task 5 requires upstream activity; missing {sorted(missing)}; rebuild the upstream acquisition")
+    for name, dtype in required.items():
+        if frame[name].dtype != dtype:
+            raise ValueError(f"Task 5 {name} must be stored as {np.dtype(dtype)}")
+    strips = frame["pos_strip_activity"].to_numpy()
+    effective = frame["pos_strip_activity_in_accepted_planes"].to_numpy()
+    planes = frame["pos_plane_activity"].to_numpy()
+    events = frame["pos_event_activity"].to_numpy()
+    if np.any(planes > 15) or np.any(events > 1):
+        raise ValueError("Task 5 plane or event activity has invalid bits")
+    if not np.array_equal(effective, strips_in_accepted_planes(strips, planes)):
+        raise ValueError("Task 5 effective strip activity disagrees with accepted strips and planes")
+    if not np.array_equal(planes_from_strips(effective), planes):
+        raise ValueError("Task 5 accepted plane lacks an accepted strip")
+    if np.any((events != 0) & (planes == 0)):
+        raise ValueError("Task 5 accepted event lacks an accepted plane")
+    if not np.array_equal(frame["tt_task4_fit"].to_numpy(), plane_topology(planes, 1)):
+        raise ValueError("Task 5 measured topology disagrees with accepted planes")
