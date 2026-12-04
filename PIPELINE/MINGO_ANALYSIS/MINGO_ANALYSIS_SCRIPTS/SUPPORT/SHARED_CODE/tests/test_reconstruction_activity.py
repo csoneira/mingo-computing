@@ -534,3 +534,105 @@ def test_task3_extracted_activation_renderer_is_read_only():
     np.testing.assert_array_equal(before, [[1., .5], [.8, 1.]])
     np.testing.assert_array_equal(after, [[1., .25], [1., 1.]])
     assert render_plane_activation_before_after(initial, {"labels": labels, "signal_matrix": np.ones((1, 1))}) is None
+
+def test_task2_activation_population_distinguishes_charge_from_occupancy():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_activation_diagnostics import (
+        strip_activation_population, store_task2_strip_activation_snapshot,
+    )
+    frame = pd.DataFrame({
+        "pre_strip_activity": np.array([3, 1, 0], dtype=np.uint16),
+        "pos_strip_activity": np.array([1, 0, 0], dtype=np.uint16),
+        **{f"p{p}_s{s}_qsum_{suffix}": [0., 10., 999.]
+           for p in range(1, 5) for s in range(1, 5) for suffix in ("cal", "task2")},
+    }, index=[20, 40, 90])
+    original = frame.copy(deep=True)
+    labels, pre_q, pre_signals = strip_activation_population(frame, "initial")
+    _, post_q, post_signals = strip_activation_population(frame, "filtered")
+    assert labels[:2] == ["P1S1", "P1S2"]
+    assert pre_signals[0].tolist() == [True, True, False]
+    assert pre_signals[1].tolist() == [True, False, False]
+    assert post_signals[0].tolist() == [True, False, False]
+    assert not post_signals[1].any()
+    assert pre_q[0][0] == post_q[0][0] == 0.
+    assert np.isnan(post_q[0][1:]).all()
+    assert np.isnan(post_q[1]).all()
+    activation_meta = {}
+    snapshot = store_task2_strip_activation_snapshot(
+        activation_meta=activation_meta, scalar_meta={}, df=frame,
+        snapshot_label="filtered", tt_series=pd.Series([1, 0, 0], index=frame.index),
+        streamer_high_charge_factor_value=2.,
+    )
+    assert snapshot["signal_matrix"][0, 0] == 1.
+    assert snapshot["signal_matrix"][0, 1] == 0.
+    assert snapshot["streamer_matrix"].size == 0
+    assert activation_meta["streamer_rate_strip_P1S1"] == ""
+    pd.testing.assert_frame_equal(frame, original)
+
+
+def test_task2_strip_histograms_preserve_physical_zero_and_do_not_mutate():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_diagnostic_plots import strip_observable_populations
+    frame = pd.DataFrame({
+        "pre_strip_activity": np.array([1, 1, 0, 1], dtype=np.uint16),
+        "pos_strip_activity": np.array([1, 0, 0, 0], dtype=np.uint16),
+        "p1_s1_tdif_cal": [0., -3., 77., np.nan],
+        "p1_s1_tdif_task2": [0., -3., 77., 0.],
+    })
+    original = frame.copy(deep=True)
+    before, after = strip_observable_populations(frame, 1, 1, "tdif")
+    np.testing.assert_array_equal(before, [0., -3.])
+    np.testing.assert_array_equal(after, [0.])
+    pd.testing.assert_frame_equal(frame, original)
+    with pytest.raises(ValueError, match="requires pos_strip_activity"):
+        strip_observable_populations(frame.drop(columns="pos_strip_activity"), 1, 1, "tdif")
+
+
+def test_task2_standalone_activation_renderers_validate_shape_and_are_read_only():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_diagnostic_plots import (
+        render_strip_activation_before_after, render_filtered_streamer_matrix,
+    )
+    import matplotlib.pyplot as plt
+    before = np.array([[1., .5], [.8, 1.]])
+    after = np.array([[1., .25], [1., 1.]])
+    labels = ["P1S1", "P1S2"]
+    initial = {"labels": labels, "signal_matrix": before}
+    filtered = {"labels": labels, "signal_matrix": after, "streamer_matrix": after}
+    for fig in (render_strip_activation_before_after(initial, filtered),
+                render_filtered_streamer_matrix(filtered)):
+        try:
+            assert fig is not None
+        finally:
+            plt.close(fig)
+    np.testing.assert_array_equal(before, [[1., .5], [.8, 1.]])
+    np.testing.assert_array_equal(after, [[1., .25], [1., 1.]])
+    assert render_strip_activation_before_after(initial, {"labels": labels, "signal_matrix": np.ones((1, 1))}) is None
+    assert render_filtered_streamer_matrix({"labels": labels, "streamer_matrix": np.ones((1, 1))}) is None
+
+
+def test_task2_derivative_estimator_handles_no_crossing():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_estimators import compute_derivative_pedestal_metrics
+    sample = np.linspace(80., 100., 1000)
+    result = compute_derivative_pedestal_metrics(sample, derivative_threshold=2.)
+    assert result["fit_status"] == "no_derivative_above_threshold"
+    assert np.isnan(result["offset"])
+    assert result["first_positive_index"] is None
+    assert result["derivative_density"].size == result["x_smooth_axis"].size
+
+
+def test_task2_histogram_plateau_preserves_original_bin_indices():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_estimators import histogram_plateau_start
+    # The longest qualifying run begins at bin 2; excluding the peak must
+    # neither shift the coordinate nor join separated runs across the peak.
+    assert histogram_plateau_start(np.array([1, 100, 4, 5, 6, 0]), rel_th=.5, abs_th=2.) == 2
+    assert histogram_plateau_start(np.array([4, 100, 4, 4, 0]), rel_th=.5, abs_th=2.) == 2
+    assert histogram_plateau_start(np.array([5, 5]), rel_th=.5, abs_th=2.) is None
+
+
+def test_task2_shifted_gamma_estimator_uses_explicit_fit_limit():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_estimators import fit_shifted_gamma_to_empirical_cdf
+    sample = np.array([85., 90., 100., 120., 150., np.nan])
+    result = fit_shifted_gamma_to_empirical_cdf(sample, fit_limit=100.)
+    assert result["status"] == "insufficient_or_constant_sample"
+    assert result["fit_limit"] == 100.
+    assert result["sample_count"] == 3
+    assert result["excluded_above_limit"] == 2
+    np.testing.assert_array_equal(result["x"], [85., 90., 100.])
