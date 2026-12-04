@@ -206,6 +206,8 @@ def task4_compact_columns(frame, requested, source_columns=()):
     columns = list(dict.fromkeys([
         *requested, *required, "acquisition_type", "task3_charge_weighted_timing",
         *physical_charge, *accepted_strip_charge,
+        "topology_task1_channel", "topology_task2_strip", "topology_task3_plane",
+        "topology_task3_charge",
     ]))
     return frame.filter(items=columns)
 
@@ -248,11 +250,19 @@ def validate_activity_transition(frame, task):
     if np.any(pos & ~pre):
         raise ValueError(f"Task {task} activity reactivated a rejected component")
     filter_column = f"passes_task_{task}"
+    if task in (1, 2, 3, 4) and filter_column not in frame:
+        raise ValueError(f"Task {task} requires local filter mask {filter_column}")
     if filter_column in frame:
         passed = frame[filter_column]
         if passed.dtype != dtype or not np.array_equal(pre & passed.to_numpy(), pos):
             raise ValueError(f"Task {task} post-activity disagrees with local filter mask")
+        if (task == 3 and np.any(passed.to_numpy() > 15)) or (
+            task == 4 and np.any(passed.to_numpy() > 1)
+        ):
+            raise ValueError(f"Task {task} local filter mask contains invalid bits")
     if task == 0:
+        if not np.array_equal(pre, pos):
+            raise ValueError("Task 0 has no local measurement filter; pre/post activity must agree")
         expected = measurement_activity(frame)
     elif task == 1:
         expected = channel_activity(accepted_measurements(frame), require_both=False)
