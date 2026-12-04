@@ -2173,6 +2173,7 @@ def collect_task3_plane_combination_histogram_payload(
     tt_series: pd.Series,
     *,
     relation_type: str = "any",
+    eligible_planes: np.ndarray | None = None,
 ) -> pd.DataFrame:
     relation_type = {
         "plane": "same_plane",
@@ -2219,6 +2220,8 @@ def collect_task3_plane_combination_histogram_payload(
                 & (t_dif != 0)
                 & (y_value != 0)
             )
+            if eligible_planes is not None:
+                valid_mask = (eligible_planes & (1 << (plane_key - 1))) != 0
             if not np.any(valid_mask):
                 continue
 
@@ -2287,6 +2290,9 @@ def collect_task3_plane_combination_histogram_payload(
                 & (y_a != 0)
                 & (y_b != 0)
             )
+            if eligible_planes is not None:
+                required = (1 << (plane_a - 1)) | (1 << (plane_b - 1))
+                valid_mask = (eligible_planes & required) == required
             if not np.any(valid_mask):
                 continue
 
@@ -6961,6 +6967,11 @@ if filter6_cols and task3_any_plot_enabled(
 # LOCAL PLANE ACCEPTANCE: measured X/Y/Q/T are now defined.
 pre_plane_activity = planes_from_strips(working_df["pos_strip_activity"].to_numpy())
 working_df["pre_plane_activity"] = pre_plane_activity
+valid_plane_activity = pre_plane_activity.copy()
+for plane in range(1, 5):
+    columns = [f"p{plane}_{name}" for name in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos")]
+    finite = np.isfinite(working_df.loc[:, columns].to_numpy(dtype=float)).all(axis=1)
+    valid_plane_activity[~finite] &= np.uint8(15 ^ (1 << (plane - 1)))
 task3_pre_plane_block_summary = normalize_task3_plane_component_blocks(
     working_df,
     snapshot_originals=snapshot_original_columns_once,
@@ -6985,16 +6996,21 @@ if _plot_plane_combination_filter_by_tt or _plot_filter_cut_limits:
             "Task-3 detector-pair cut-limit figure uses a deterministic row sample: "
             f"{len(_plane_combination_diagnostic_df)} of {len(working_df)} rows."
         )
-    plane_combination_tt_original = _task3_filter_tt_series(_plane_combination_diagnostic_df).copy()
+    _diagnostic_plane_mask = pd.Series(valid_plane_activity, index=working_df.index).reindex(
+        _plane_combination_diagnostic_df.index).to_numpy(dtype=np.uint8)
+    plane_combination_tt_original = pd.Series(
+        plane_topology(_diagnostic_plane_mask, 1), index=_plane_combination_diagnostic_df.index).astype(str)
     plane_combination_self_hist_original = collect_task3_plane_combination_histogram_payload(
         _plane_combination_diagnostic_df,
         plane_combination_tt_original,
         relation_type="plane",
+        eligible_planes=_diagnostic_plane_mask,
     )
     plane_combination_any_hist_original = collect_task3_plane_combination_histogram_payload(
         _plane_combination_diagnostic_df,
         plane_combination_tt_original,
         relation_type="detector",
+        eligible_planes=_diagnostic_plane_mask,
     )
 else:
     plane_combination_tt_original = pd.Series(dtype=str)
@@ -7007,11 +7023,6 @@ print("-------------- Unified plane-combination offender filter -------------")
 
 # PRODUCTION FILTERS: reject invalid measured plane quantities before
 # applying the existing consistency bounds.
-valid_plane_activity = pre_plane_activity.copy()
-for plane in range(1, 5):
-    columns = [f"p{plane}_{name}" for name in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos")]
-    finite = np.isfinite(working_df.loc[:, columns].to_numpy(dtype=float)).all(axis=1)
-    valid_plane_activity[~finite] &= np.uint8(15 ^ (1 << (plane - 1)))
 plane_combination_summary = apply_task3_plane_combination_filter(
     working_df,
     plane_q_sum_sum_left=plane_combination_plane_q_sum_sum_left,
@@ -7180,11 +7191,13 @@ if _plot_plane_combination_filter_by_tt:
         working_df,
         plane_combination_tt_original,
         relation_type="plane",
+        eligible_planes=pos_plane_activity,
     )
     plane_combination_any_hist_after = collect_task3_plane_combination_histogram_payload(
         working_df,
         plane_combination_tt_original,
         relation_type="detector",
+        eligible_planes=pos_plane_activity,
     )
 else:
     plane_combination_self_hist_after = pd.DataFrame()

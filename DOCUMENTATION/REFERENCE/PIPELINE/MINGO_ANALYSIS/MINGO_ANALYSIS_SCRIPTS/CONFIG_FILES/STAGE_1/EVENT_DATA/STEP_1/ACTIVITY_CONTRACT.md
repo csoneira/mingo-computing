@@ -71,6 +71,10 @@ Task 4 time-series, residual and uncertainty histogram rendering is in `SUPPORT/
 
 The charge-only Task 0 topology and the raw charge/QT diagnostic patterns are projections of the measurement mask; they are not additional numerical acceptance filters. The dedicated self-trigger Tasks 1 and 2 use the same local finalization and topology validation as the coincidence path. Legacy helper callers without persisted masks retain historical numerical fallbacks, but when masks exist they take priority, including when a legacy crosstalk argument is provided.
 
+### Filter decisions before accepted observable copies
+
+The coincidence Task 2 calibrated bounds produce local flags only. The unified strip comparison reads calibrated quantities with the surviving candidate mask, so a failed strip cannot participate despite its retained numerical value. Only after the final local mask has been constructed are the accepted `*_task2` columns materialized. Before/after strip and plane comparison plots use explicit candidate and post-activity populations, rather than numerical-zero tests.
+
 ## Historical compatibility
 
 Task 1 can recover measurement activity from complete historical Task 0 measurements. Task 2 can recover a historical coincidence endpoint population from the original measurements plus the Task 1 pass bitmask. Task 3 requires the authoritative Task 2 strip mask and accepted numerical columns because older Task 2 outputs can have discarded single-plane information. Task 4 requires the Task 3 plane mask and measured X. Task 5 requires the activity propagated through Task 4. Rebuild only the affected acquisitions from the first missing boundary. Existing production data remain available to historical readers.

@@ -1174,8 +1174,14 @@ def apply_task2_sequential_charge_zeroing(
 def apply_task2_final_calibrated_strip_gate(
     df: pd.DataFrame,
     gate_config: dict[str, object],
+    *,
+    candidate_activity: np.ndarray | None = None,
 ) -> dict[str, int]:
-    """Create Task-2 accepted copies while preserving the calibrated inputs."""
+    """Evaluate local bounds without modifying calibrated measurements.
+
+    With an explicit candidate mask, only condition flags are published.
+    Legacy standalone callers may still request the historical masked copies.
+    """
     summary = {
         "strip_blocks_tested": 0,
         "strip_blocks_zeroed": 0,
@@ -1188,7 +1194,7 @@ def apply_task2_final_calibrated_strip_gate(
             for strip in range(1, 5):
                 for variable in ("qsum", "qdif", "tsum", "tdif"):
                     source = f"p{plane}_s{strip}_{variable}_cal"
-                    if source in df.columns:
+                    if candidate_activity is None and source in df.columns:
                         df.loc[:, f"p{plane}_s{strip}_{variable}_task2"] = df[source]
                 df.loc[:, f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"] = True
         return summary
@@ -1221,8 +1227,11 @@ def apply_task2_final_calibrated_strip_gate(
                 pd.to_numeric(df[column], errors="coerce").to_numpy(dtype=float)
                 for column in columns
             ])
-            all_zero = np.all(np.isfinite(values) & (values == 0), axis=1)
-            failed = ~all_zero & ~np.all(np.isfinite(values), axis=1)
+            if candidate_activity is None:
+                eligible = ~np.all(np.isfinite(values) & (values == 0), axis=1)
+            else:
+                eligible = (candidate_activity & (1 << (4 * (plane - 1) + strip - 1))) != 0
+            failed = eligible & ~np.all(np.isfinite(values), axis=1)
             for variable_index, variable in enumerate(variables):
                 variable_limits = limits[variable]
                 lower = float(variable_limits["min"])
@@ -1232,21 +1241,22 @@ def apply_task2_final_calibrated_strip_gate(
                         f"final_calibrated_strip_gate {variable} min exceeds max."
                     )
                 failed |= (
-                    ~all_zero
+                    eligible
                     & (
                         (values[:, variable_index] < lower)
                         | (values[:, variable_index] > upper)
                     )
                 )
 
-            summary["strip_blocks_tested"] += int(np.count_nonzero(~all_zero))
+            summary["strip_blocks_tested"] += int(np.count_nonzero(eligible))
             failed_count = int(np.count_nonzero(failed))
             strip_pass = ~failed
-            for variable_index, variable in enumerate(variables):
-                source_column = columns[variable_index]
-                output_column = f"p{plane}_s{strip}_{variable}_task2"
-                source_values = pd.to_numeric(df[source_column], errors="coerce")
-                df.loc[:, output_column] = source_values.where(strip_pass, 0)
+            if candidate_activity is None:
+                for variable_index, variable in enumerate(variables):
+                    source_column = columns[variable_index]
+                    output_column = f"p{plane}_s{strip}_{variable}_task2"
+                    source_values = pd.to_numeric(df[source_column], errors="coerce")
+                    df.loc[:, output_column] = source_values.where(strip_pass, 0)
             df.loc[:, f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"] = strip_pass
             if failed_count:
                 nonzero_before = np.count_nonzero(values[failed] != 0)
@@ -2085,12 +2095,14 @@ def filter_task2_calibration_after_slewing(
 
 
 def _task2_strip_component_columns_map(
-    df: pd.DataFrame, *, accepted_only: bool = False
+    df: pd.DataFrame, *, accepted_only: bool = False, calibrated_only: bool = False
 ) -> dict[tuple[int, int], dict[str, str]]:
     strip_map: dict[tuple[int, int], dict[str, str]] = {}
     for plane in range(1, 5):
         for strip in range(1, 5):
             def _prefer_cal(column_name: str) -> str:
+                if calibrated_only:
+                    return f"{column_name}_cal"
                 if accepted_only:
                     return f"{column_name}_task2"
                 cal_column_name = f"{column_name}_cal"
@@ -2104,8 +2116,8 @@ def _task2_strip_component_columns_map(
             }
             if all(col in df.columns for col in cols.values()):
                 strip_map[(plane, strip)] = cols
-            elif accepted_only:
-                raise KeyError(f"Missing accepted Task 2 strip components: {cols}")
+            elif accepted_only or calibrated_only:
+                raise KeyError(f"Missing required Task 2 strip components: {cols}")
     return strip_map
 
 
@@ -2196,7 +2208,11 @@ def apply_task2_unified_strip_combination_filter(
     Production supplies the explicit surviving candidate mask. The numerical
     occupancy convention is retained only for legacy standalone callers.
     """
-    strip_map = _task2_strip_component_columns_map(df_input, accepted_only=True)
+    if eligible_strips is not None and apply_changes:
+        raise ValueError("Mask-based strip comparisons must not modify measurements")
+    strip_map = _task2_strip_component_columns_map(
+        df_input, accepted_only=eligible_strips is None, calibrated_only=eligible_strips is not None)
+
     relation_stats = {
         relation_type: _task2_empty_strip_combination_relation_summary()
         for relation_type in TASK2_STRIP_COMBINATION_RELATION_TYPES
@@ -2695,9 +2711,11 @@ def collect_task2_strip_combination_histogram_payload(
     tt_series: pd.Series,
     *,
     relation_type: str = "any",
+    eligible_strips: np.ndarray | None = None,
 ) -> pd.DataFrame:
     payload_rows: list[pd.DataFrame] = []
-    strip_map = _task2_strip_component_columns_map(df_input, accepted_only=True)
+    strip_map = _task2_strip_component_columns_map(
+        df_input, accepted_only=eligible_strips is None, calibrated_only=eligible_strips is not None)
     relation_type = _task2_normalize_relation_type(relation_type)
     payload_columns = [
         "row_index",
@@ -2778,6 +2796,10 @@ def collect_task2_strip_combination_histogram_payload(
                 "t_dif_sum": 0.5 * (t_dif_a + t_dif_b),
                 "t_dif_dif": 0.5 * (t_dif_a - t_dif_b),
             }
+        if eligible_strips is not None:
+            bit_a = 4 * (strip_a[0] - 1) + strip_a[1] - 1
+            bit_b = 4 * (strip_b[0] - 1) + strip_b[1] - 1
+            valid_mask = eligible_component_pair(eligible_strips, bit_a, bit_b)
         if not np.any(valid_mask):
             continue
 
@@ -17215,24 +17237,24 @@ if task2_slewing_enabled and apply_slewing_correction_from_pair_fit:
 
 # LOCAL STRIP ACCEPTANCE: all calibrated Qsum/Qdif/Tsum/Tdif now exist.
 working_df["pre_strip_activity"] = strip_activity(channel_bits)
+pre_strip_activity = working_df["pre_strip_activity"].to_numpy(dtype=np.uint16)
 final_calibrated_strip_gate_summary = apply_task2_final_calibrated_strip_gate(
     working_df,
     final_calibrated_strip_gate_config,
+    candidate_activity=pre_strip_activity,
 )
-# Production strip acceptance starts with two accepted endpoints. Keep the
-# calibrated quantities for diagnostics and zero only the working copies.
-pre_strip_activity = working_df["pre_strip_activity"].to_numpy(dtype=np.uint16)
+# Filter decisions only. Calibrated measurements remain unchanged until the
+# final post-mask defines accepted copies.
 strip_input_pass = np.full(len(working_df), np.uint16(0xFFFF), dtype=np.uint16)
 for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
     prefix = f"p{plane}_s{strip}"
-    columns = [f"{prefix}_{name}_task2" for name in ("qsum", "qdif", "tsum", "tdif")]
+    columns = [f"{prefix}_{name}_cal" for name in ("qsum", "qdif", "tsum", "tdif")]
     calibrated = working_df.loc[:, columns].to_numpy(dtype=float)
     eligible = (pre_strip_activity & np.uint16(1 << bit)) != 0
     gate_pass = working_df[f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"].to_numpy(dtype=bool)
     positive_and_finite = positive_calibrated_strip(calibrated)
     local_pass = gate_pass & positive_and_finite
     strip_input_pass[eligible & ~local_pass] &= np.uint16(0xFFFF ^ (1 << bit))
-    working_df.loc[:, columns] = np.where((eligible & local_pass)[:, None], calibrated, 0)
 candidate_strip_activity = pre_strip_activity & strip_input_pass
 record_activity_metric(
     "final_calibrated_strip_gate_rows_affected_pct",
@@ -17253,7 +17275,7 @@ print(
     f"strip_blocks_zeroed={final_calibrated_strip_gate_summary['strip_blocks_zeroed']} "
     f"rows_affected={final_calibrated_strip_gate_summary['rows_affected']} "
     f"values_zeroed={final_calibrated_strip_gate_summary['values_zeroed']} "
-        "created_columns=qsum_task2,qdif_task2,tsum_task2,tdif_task2"
+    "local_gate_flags_only=true"
 )
 
 plot_slewing_relative_tsum_vs_qsum_after_correction(
@@ -17312,21 +17334,27 @@ if _plot_strip_combination_filter_by_tt or _plot_strip_combination_cut_limits:
             "Task-2 cut-limit figure uses a deterministic row sample: "
             f"{len(_strip_combination_diagnostic_df)} of {len(working_df)} rows."
         )
-    strip_combination_tt_original = _task2_filter_tt_series(_strip_combination_diagnostic_df).copy()
+    _diagnostic_strip_mask = pd.Series(candidate_strip_activity, index=working_df.index).reindex(
+        _strip_combination_diagnostic_df.index).to_numpy(dtype=np.uint16)
+    strip_combination_tt_original = pd.Series(
+        plane_topology(_diagnostic_strip_mask, 4), index=_strip_combination_diagnostic_df.index).astype(str)
     strip_combination_self_hist_original = collect_task2_strip_combination_histogram_payload(
         _strip_combination_diagnostic_df,
         strip_combination_tt_original,
         relation_type="strip",
+        eligible_strips=_diagnostic_strip_mask,
     )
     strip_combination_same_plane_hist_original = collect_task2_strip_combination_histogram_payload(
         _strip_combination_diagnostic_df,
         strip_combination_tt_original,
         relation_type="plane",
+        eligible_strips=_diagnostic_strip_mask,
     )
     strip_combination_any_hist_original = collect_task2_strip_combination_histogram_payload(
         _strip_combination_diagnostic_df,
         strip_combination_tt_original,
         relation_type="detector",
+        eligible_strips=_diagnostic_strip_mask,
     )
 else:
     strip_combination_tt_original = pd.Series(dtype=str)
@@ -17351,7 +17379,8 @@ for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
     accepted = (pos_strip_activity & np.uint16(1 << bit)) != 0
     for variable in ("qsum", "qdif", "tsum", "tdif"):
         name = f"p{plane}_s{strip}_{variable}_task2"
-        working_df[name] = working_df[name].where(accepted, 0)
+        source = f"p{plane}_s{strip}_{variable}_cal"
+        working_df[name] = working_df[source].where(accepted, 0)
 
 if _plot_strip_combination_cut_limits:
     _plot_task2_strip_combination_cut_limits(
