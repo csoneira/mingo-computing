@@ -417,16 +417,43 @@ def test_stored_exposure_is_validated_and_union_does_not_double_count():
         acquisition_exposure_intervals(frame)
 
 
-def test_selftrigger_safety_filter_rejects_nonfinite_values():
+def test_selftrigger_safety_filter_rejects_nonfinite_values_without_mutating_raw():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        MEASUREMENT_COLUMNS, measurement_safety_activity,
+    )
+    frame = pd.DataFrame({name: np.ones(5) for name in MEASUREMENT_COLUMNS})
+    frame["p1_s1_ef_q"] = [np.nan, np.inf, -np.inf, 5., 200.]
+    # Deliberately declare these measurements active to test that the local
+    # finite-value criterion clears even inconsistent legacy input bits.
+    frame["pos_column_activity"] = np.ones(5, dtype=np.uint64)
+    original = frame.copy(deep=True)
+    mask, counts = measurement_safety_activity(frame, {"enabled": True, "charge": (0, 100), "time": (-100, 100)})
+    assert mask.tolist() == [0, 0, 0, 1, 0]
+    assert counts["charge_values_flagged"] == 4
+    assert counts["charge_values_zeroed"] == 0
+    pd.testing.assert_frame_equal(frame, original)
+
+
+def test_selftrigger_derived_observables_follow_upstream_activity():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        MEASUREMENT_COLUMNS, accepted_measurements,
+    )
     path = Path(__file__).resolve().parents[3] / "STAGES/STAGE_1/EVENT_DATA/SELF_TRIGGER/TASK_2_SELFTRIGGER/script_2_selftrigger_clean_to_cal.py"
     node = next(n for n in ast.parse(path.read_text()).body
-                if isinstance(n, ast.FunctionDef) and n.name == "_apply_safety_filter")
-    namespace = {"np": np, "pd": pd, "CHANNEL_COLUMN": re.compile(r"p[1-4]_s[1-4]_e[fb]_[qt]")}
+                if isinstance(n, ast.FunctionDef) and n.name == "_build_and_calibrate_components")
+    namespace = {"np": np, "pd": pd, "MEASUREMENT_COLUMNS": MEASUREMENT_COLUMNS,
+                 "accepted_measurements": accepted_measurements}
     exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"), namespace)
-    frame = pd.DataFrame({"p1_s1_ef_q": [np.nan, np.inf, -np.inf, 5., 200.]})
-    counts = namespace["_apply_safety_filter"](frame, {"enabled": True, "charge": (0, 100), "time": (-100, 100)})
-    assert frame["p1_s1_ef_q"].tolist() == [0., 0., 0., 5., 0.]
-    assert counts["charge_values_zeroed"] == 4
+    frame = pd.DataFrame({name: np.array([100., 100.]) if name.endswith("_q") else np.array([-100., -100.])
+                          for name in MEASUREMENT_COLUMNS})
+    frame["pos_column_activity"] = np.array([0xffffffffffffffff, 0xffffffffffffffff], dtype=np.uint64)
+    matrices = {key: np.zeros((4, 4)) for key in ("qf", "qb", "tsum", "tdif")}
+    result = namespace["_build_and_calibrate_components"](frame, matrices, np.array([1, 0], dtype=np.uint16))
+    assert result["p1_s1_qsum_cal"].tolist() == [100., 0.]
+    assert result["p1_s1_tsum_cal"].tolist() == [-100., 0.]
+    assert result["p1_s1_tdif_cal"].tolist() == [0., 0.]
+    assert result["p1_s2_qsum_cal"].tolist() == [0., 0.]
+    pd.testing.assert_frame_equal(result.loc[:, frame.columns], frame)
 
 
 def test_selftrigger_generation_guard_blocks_empty_pending_and_stale_products(tmp_path):

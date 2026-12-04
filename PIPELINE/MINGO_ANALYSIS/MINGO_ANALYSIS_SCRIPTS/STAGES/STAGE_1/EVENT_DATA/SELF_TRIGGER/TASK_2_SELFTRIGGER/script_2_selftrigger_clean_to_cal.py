@@ -39,7 +39,7 @@ if str(_REPO_IMPORT_ROOT) not in sys.path:
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    accepted_channels, accepted_measurements, accepted_strip_plane_mean, channel_activity,
+    MEASUREMENT_COLUMNS, accepted_channels, accepted_measurements, accepted_strip_plane_mean, channel_activity,
     measurement_safety_activity, plane_topology, positive_calibrated_strip, strip_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
@@ -441,15 +441,25 @@ def _require_input_channels(frame: pd.DataFrame, source: Path) -> None:
 
 
 def _build_and_calibrate_components(
-    frame: pd.DataFrame, matrices: dict[str, np.ndarray]
+    frame: pd.DataFrame, matrices: dict[str, np.ndarray], pre_strip_activity: np.ndarray
 ) -> pd.DataFrame:
     derived_columns: dict[str, np.ndarray] = {}
+    measurement_bits = accepted_measurements(frame)
+    bit_by_name = {name: bit for bit, name in enumerate(MEASUREMENT_COLUMNS)}
     for plane in range(1, 5):
         for strip in range(1, 5):
-            qf = pd.to_numeric(frame[f"p{plane}_s{strip}_ef_q"], errors="coerce").to_numpy(dtype=float)
-            qb = pd.to_numeric(frame[f"p{plane}_s{strip}_eb_q"], errors="coerce").to_numpy(dtype=float)
-            tf = pd.to_numeric(frame[f"p{plane}_s{strip}_ef_t"], errors="coerce").to_numpy(dtype=float)
-            tb = pd.to_numeric(frame[f"p{plane}_s{strip}_eb_t"], errors="coerce").to_numpy(dtype=float)
+            eligible = (pre_strip_activity & (1 << (4 * (plane - 1) + strip - 1))) != 0
+
+            def accepted_value(endpoint, quantity):
+                name = f"p{plane}_s{strip}_e{endpoint}_{quantity}"
+                bit = np.uint64(1) << np.uint64(bit_by_name[name])
+                active = eligible & ((measurement_bits & bit) != 0)
+                return np.where(active, frame[name].to_numpy(dtype=float), 0.0)
+
+            qf = accepted_value("f", "q")
+            qb = accepted_value("b", "q")
+            tf = accepted_value("f", "t")
+            tb = accepted_value("b", "t")
 
             # Zero is the inactive-channel sentinel throughout STEP_1. Apply
             # offsets only to nonzero end values so absent channels stay zero.
@@ -710,7 +720,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         # contribute to the strip mask without overwriting raw endpoint values.
         # Derive production strip quantities from the accepted channel population.
         # The original endpoint columns remain untouched in the published table.
-        working_df = _build_and_calibrate_components(working_df, matrices)
+        working_df = _build_and_calibrate_components(working_df, matrices, pre)
         surviving_measurements, filter_metrics = measurement_safety_activity(working_df, filter_config)
         surviving_channels = channels & channel_activity(surviving_measurements, require_both=True)
         pos = pre & strip_activity(surviving_channels)
