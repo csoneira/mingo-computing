@@ -326,3 +326,50 @@ def event_retention_metrics(frame, input_rows, activity_column):
         "active_event_count": active,
         "inactive_event_count": n - active,
     }
+
+
+def finalize_component_activity(frame, task, pass_bits):
+    """Commit a local acceptance decision and its derived topology together."""
+    level, dtype, width, topology, pattern = {
+        1: ("channel", np.uint32, 8, "tt_task1_clean", "topology_task1_channel"),
+        2: ("strip", np.uint16, 4, "tt_task2_cal", "topology_task2_strip"),
+        3: ("plane", np.uint8, 1, "tt_task3_list", "topology_task3_plane"),
+    }[task]
+    pre = frame[f"pre_{level}_activity"].to_numpy()
+    passed = np.asarray(pass_bits)
+    if pre.dtype != dtype or passed.dtype != dtype or passed.shape != pre.shape:
+        raise ValueError(f"Task {task} incompatible local activity mask")
+    if task == 3 and np.any((pre | passed) > 15):
+        raise ValueError("Task 3 invalid plane mask bits")
+    pos = pre & passed
+    frame[f"passes_task_{task}"] = passed
+    frame[f"pos_{level}_activity"] = pos
+    frame[topology] = plane_topology(pos, width)
+    frame[pattern] = (channel_pattern_strings(pos) if task == 1
+                      else [format(mask, f"0{4 * width}b")[::-1] for mask in pos])
+    if task == 3:
+        frame["pos_strip_activity_in_accepted_planes"] = strips_in_accepted_planes(
+            frame["pos_strip_activity"].to_numpy(), pos)
+    return pos
+
+
+def validate_component_topology(frame, task):
+    """Check that published topology aliases are projections of the mask."""
+    level, width, topology, pattern = {
+        1: ("channel", 8, "tt_task1_clean", "topology_task1_channel"),
+        2: ("strip", 4, "tt_task2_cal", "topology_task2_strip"),
+        3: ("plane", 1, "tt_task3_list", "topology_task3_plane"),
+    }[task]
+    pos = frame[f"pos_{level}_activity"].to_numpy()
+    expected = (channel_pattern_strings(pos) if task == 1
+                else [format(mask, f"0{4 * width}b")[::-1] for mask in pos])
+    if topology not in frame or not np.array_equal(frame[topology].to_numpy(), plane_topology(pos, width)):
+        raise ValueError(f"Task {task} topology disagrees with authoritative activity")
+    if pattern not in frame or not np.array_equal(frame[pattern].to_numpy(), np.asarray(expected)):
+        raise ValueError(f"Task {task} pattern label disagrees with authoritative activity")
+
+
+def eligible_component_pair(activity, first_bit, second_bit):
+    """Comparison membership is defined by the candidate mask."""
+    required = (1 << first_bit) | (1 << second_bit)
+    return (activity & required) == required

@@ -98,7 +98,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrices_by_tt_metadata,
     store_activation_matrix_metadata,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, validate_activity_transition
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, finalize_component_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_activity_flags, channel_pattern_strings, plane_topology,
 )
@@ -4961,6 +4961,49 @@ plane_combination_summary = apply_task1_plane_combination_filter(
     apply_changes=False,
     accepted_channels=matched_channel_activity,
 )
+
+# FINALIZE LOCAL ACCEPTANCE (before monitoring and plotting).
+# Task 1 channel pass bitmask. Bit 0 is the first TASK1_CHANNEL_KEYS entry,
+# bit 31 is the last; 1 means the channel survived all Task 1 channel checks.
+passes_task_1 = np.full(len(working_df), np.uint32(0xFFFFFFFF), dtype=np.uint32)
+for bit_idx, channel_key in enumerate(TASK1_CHANNEL_KEYS):
+    channel_fail_masks = plane_combination_summary.get("selected_offender_mask_by_channel", {})
+    fail_series = channel_fail_masks.get(channel_key) if isinstance(channel_fail_masks, dict) else None
+    if fail_series is None:
+        fail_mask = np.zeros(len(working_df), dtype=bool)
+    else:
+        fail_mask = fail_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
+    if not np.any(fail_mask):
+        continue
+    passes_task_1[fail_mask] &= np.uint32(~(1 << bit_idx) & 0xFFFFFFFF)
+# Keep the input channel measurements intact and expose Task-1 accepted copies
+# for Task 2. Build these columns together: inserting them one at a time
+# fragments the wide event dataframe and slows every later operation on it.
+pre_channel_activity = working_df["pre_channel_activity"].to_numpy()
+passes_task_1 &= ~(pre_channel_activity & ~matched_channel_activity)
+pos_channel_activity = finalize_component_activity(working_df, 1, passes_task_1)
+task1_channel_columns = {}
+for bit_idx, (plane, side, strip) in enumerate(TASK1_CHANNEL_KEYS):
+    side_code = "ef" if side == "F" else "eb"
+    channel_pass = (passes_task_1 & np.uint32(1 << bit_idx)) != 0
+    task1_channel_columns[f"filter_task1_P{plane}_s{strip}_{side}_pass"] = channel_pass
+    for component in ("q", "t"):
+        source_column = f"p{plane}_s{strip}_{side_code}_{component}"
+        if source_column not in working_df.columns:
+            continue
+        output_column = f"{source_column}_task1"
+        values = pd.to_numeric(working_df[source_column], errors="coerce")
+        task1_channel_columns[output_column] = values.where((pos_channel_activity & np.uint32(1 << bit_idx)) != 0, 0)
+
+overlapping_columns = [column for column in task1_channel_columns if column in working_df.columns]
+if overlapping_columns:
+    working_df = working_df.drop(columns=overlapping_columns)
+working_df = pd.concat(
+    [working_df, pd.DataFrame(task1_channel_columns, index=working_df.index)],
+    axis=1,
+    copy=False,
+)
+
 for component_key, _component_label in TASK1_CHANNEL_COMBINATION_COMPONENT_LABELS:
     plane_combination_summary.setdefault(f"failed_pair_{component_key}", 0)
     plane_combination_summary.setdefault(f"rows_failed_{component_key}", 0)
@@ -5259,54 +5302,6 @@ if _plot_channel_combination_filter_by_tt:
     )
 
 print(f"Original number of events in the dataframe: {original_number_of_events}")
-# Task 1 channel pass bitmask. Bit 0 is the first TASK1_CHANNEL_KEYS entry,
-# bit 31 is the last; 1 means the channel survived all Task 1 channel checks.
-passes_task_1 = np.full(len(working_df), np.uint32(0xFFFFFFFF), dtype=np.uint32)
-for bit_idx, channel_key in enumerate(TASK1_CHANNEL_KEYS):
-    channel_fail_masks = plane_combination_summary.get("selected_offender_mask_by_channel", {})
-    fail_series = channel_fail_masks.get(channel_key) if isinstance(channel_fail_masks, dict) else None
-    if fail_series is None:
-        fail_mask = np.zeros(len(working_df), dtype=bool)
-    else:
-        fail_mask = fail_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
-    if not np.any(fail_mask):
-        continue
-    passes_task_1[fail_mask] &= np.uint32(~(1 << bit_idx) & 0xFFFFFFFF)
-# Keep the input channel measurements intact and expose Task-1 accepted copies
-# for Task 2. Build these columns together: inserting them one at a time
-# fragments the wide event dataframe and slows every later operation on it.
-pre_channel_activity = working_df["pre_channel_activity"].to_numpy()
-passes_task_1 &= ~(pre_channel_activity & ~matched_channel_activity)
-pos_channel_activity = pre_channel_activity & passes_task_1
-task1_channel_columns = {
-    "passes_task_1": passes_task_1,
-    "pos_channel_activity": pos_channel_activity,
-}
-for bit_idx, (plane, side, strip) in enumerate(TASK1_CHANNEL_KEYS):
-    side_code = "ef" if side == "F" else "eb"
-    channel_pass = (passes_task_1 & np.uint32(1 << bit_idx)) != 0
-    task1_channel_columns[f"filter_task1_P{plane}_s{strip}_{side}_pass"] = channel_pass
-    for component in ("q", "t"):
-        source_column = f"p{plane}_s{strip}_{side_code}_{component}"
-        if source_column not in working_df.columns:
-            continue
-        output_column = f"{source_column}_task1"
-        values = pd.to_numeric(working_df[source_column], errors="coerce")
-        task1_channel_columns[output_column] = values.where((pos_channel_activity & np.uint32(1 << bit_idx)) != 0, 0)
-
-overlapping_columns = [column for column in task1_channel_columns if column in working_df.columns]
-if overlapping_columns:
-    working_df = working_df.drop(columns=overlapping_columns)
-working_df = pd.concat(
-    [working_df, pd.DataFrame(task1_channel_columns, index=working_df.index)],
-    axis=1,
-    copy=False,
-)
-working_df["topology_task1_channel"] = channel_pattern_strings(pos_channel_activity)
-
-# Compute clean trigger types after channel-only regularization. Keep every row
-# and record the final trigger-condition failure instead of removing events.
-working_df["tt_task1_clean"] = plane_topology(pos_channel_activity, bits_per_plane=8)
 tt_task1_clean_total = len(working_df)
 tt_task1_clean_mask, task1_coincidence_mask = channel_activity_flags(pos_channel_activity)
 working_df.loc[:, "filter_task1_tt_task1_clean_pass"] = tt_task1_clean_mask
@@ -5896,6 +5891,7 @@ _t_sec = time.perf_counter()
 plt.close("all")
 
 validate_activity_transition(working_df, 1)
+validate_component_topology(working_df, 1)
 validate_joined_event_populations(
     working_df, source_event_populations,
     source_column=joined_source_file_column if joined_analysis_active else None,

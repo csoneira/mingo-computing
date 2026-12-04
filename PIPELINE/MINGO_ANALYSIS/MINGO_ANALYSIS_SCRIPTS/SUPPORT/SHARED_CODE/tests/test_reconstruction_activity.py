@@ -397,3 +397,31 @@ def test_native_event_charge_survives_parquet_without_rounding(tmp_path):
     read = pd.read_parquet(path)
     pd.testing.assert_frame_equal(read, frame)
     np.testing.assert_array_equal(read["event_charge"], accepted_plane_event_charge(read))
+
+
+@pytest.mark.parametrize("task,level,dtype,pre,passed,expected,topology", [
+    (1, "channel", np.uint32, [0x101, 0x11, 0], [1, 0xffffffff, 0xffffffff], [1, 0x11, 0], [1, 1, 0]),
+    (2, "strip", np.uint16, [0x13, 0x8000, 0], [0x11, 0xffff, 0xffff], [0x11, 0x8000, 0], [12, 4, 0]),
+    (3, "plane", np.uint8, [3, 8, 0], [1, 15, 15], [1, 8, 0], [1, 4, 0]),
+])
+def test_atomic_local_activity_and_topology(task, level, dtype, pre, passed, expected, topology):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        finalize_component_activity, validate_component_topology,
+    )
+    frame = pd.DataFrame({"event_id": [3, 4, 5], f"pre_{level}_activity": np.array(pre, dtype=dtype),
+                          "pos_strip_activity": np.array([0x13, 0x8000, 0], dtype=np.uint16)})
+    result = finalize_component_activity(frame, task, np.array(passed, dtype=dtype))
+    assert result.tolist() == expected
+    assert frame[["tt_task1_clean", "tt_task2_cal", "tt_task3_list"][task-1]].tolist() == topology
+    assert frame["event_id"].tolist() == [3, 4, 5]
+    validate_component_topology(frame, task)
+    frame.loc[0, ["tt_task1_clean", "tt_task2_cal", "tt_task3_list"][task-1]] = 1234
+    with pytest.raises(ValueError, match="topology disagrees"):
+        validate_component_topology(frame, task)
+
+
+def test_comparison_population_is_defined_by_activity_not_numerical_values():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import eligible_component_pair
+    mask = np.array([3, 1, 2, 0], dtype=np.uint16)
+    assert eligible_component_pair(mask, 0, 1).tolist() == [True, False, False, False]
+    assert eligible_component_pair(mask, 0, 0).tolist() == [True, True, False, False]

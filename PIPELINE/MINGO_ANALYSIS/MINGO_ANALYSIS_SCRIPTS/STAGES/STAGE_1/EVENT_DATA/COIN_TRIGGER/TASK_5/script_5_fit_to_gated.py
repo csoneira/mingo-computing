@@ -2045,6 +2045,12 @@ task5_gate_definitions = _load_task5_gate_config(task5_gate_config_path)
 print(f"Loaded {len(task5_gate_definitions)} Task 5 gate definition(s) from {task5_gate_config_path}")
 # INPUT: accepted detector activity and effective strips from Tasks 2–4.
 validate_task5_activity(working_df)
+working_df[GATED_TT_COLUMN] = working_df["tt_task4_fit"].where(
+    working_df["pos_event_activity"].ne(0), 0,
+)
+# Compatibility alias for existing products, external readers and notebooks.
+working_df["tt_task5_post"] = working_df[GATED_TT_COLUMN]
+
 working_df = add_task5_strip_topology_gate_columns(working_df)
 working_df = apply_task5_gates(working_df, task5_gate_definitions)
 working_df.drop(columns=list(TASK5_TOPOLOGY_GATE_COLUMNS), inplace=True)
@@ -2137,12 +2143,6 @@ tt_task4_fit_counts_initial = working_df["tt_task4_fit"].value_counts()
 for tt_value, count in tt_task4_fit_counts_initial.items():
     tt_label = normalize_tt_label(tt_value)
     global_variables[f"tt_task4_fit_{tt_label}_count"] = int(count)
-
-working_df[GATED_TT_COLUMN] = working_df["tt_task4_fit"].where(
-    working_df["pos_event_activity"].ne(0), 0,
-)
-# Compatibility alias for existing products, external readers and notebooks.
-working_df["tt_task5_post"] = working_df[GATED_TT_COLUMN]
 
 tt_task5_gated_counts_initial = working_df[GATED_TT_COLUMN].value_counts()
 for tt_value, count in tt_task5_gated_counts_initial.items():

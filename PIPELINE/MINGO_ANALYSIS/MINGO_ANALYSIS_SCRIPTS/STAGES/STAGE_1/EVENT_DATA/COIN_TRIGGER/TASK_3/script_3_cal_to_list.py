@@ -114,7 +114,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrix_metadata,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (acquisition_event_uniform, aggregate_strip_times)
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, validate_activity_transition
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, finalize_component_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     ensure_activity_topology, plane_topology, planes_from_strips, strips_in_accepted_planes,
 )
@@ -6958,6 +6958,9 @@ if filter6_cols and task3_any_plot_enabled(
             fig_idx=debug_fig_idx,
         )
 
+# LOCAL PLANE ACCEPTANCE: measured X/Y/Q/T are now defined.
+pre_plane_activity = planes_from_strips(working_df["pos_strip_activity"].to_numpy())
+working_df["pre_plane_activity"] = pre_plane_activity
 task3_pre_plane_block_summary = normalize_task3_plane_component_blocks(
     working_df,
     snapshot_originals=snapshot_original_columns_once,
@@ -7004,13 +7007,11 @@ print("-------------- Unified plane-combination offender filter -------------")
 
 # PRODUCTION FILTERS: reject invalid measured plane quantities before
 # applying the existing consistency bounds.
-pre_plane_activity = planes_from_strips(working_df["pos_strip_activity"].to_numpy())
 valid_plane_activity = pre_plane_activity.copy()
 for plane in range(1, 5):
     columns = [f"p{plane}_{name}" for name in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos")]
     finite = np.isfinite(working_df.loc[:, columns].to_numpy(dtype=float)).all(axis=1)
     valid_plane_activity[~finite] &= np.uint8(15 ^ (1 << (plane - 1)))
-working_df["pre_plane_activity"] = pre_plane_activity
 plane_combination_summary = apply_task3_plane_combination_filter(
     working_df,
     plane_q_sum_sum_left=plane_combination_plane_q_sum_sum_left,
@@ -7047,7 +7048,22 @@ if isinstance(plane_fail_masks, dict):
         fail_mask = fail_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
         passes_task_3[fail_mask] &= np.uint8(~(1 << bit_idx) & 0x0F)
 passes_task_3 &= ~(pre_plane_activity & ~valid_plane_activity)
-working_df.loc[:, "passes_task_3"] = passes_task_3
+pos_plane_activity = finalize_component_activity(working_df, 3, passes_task_3)
+_task3_pass_bits_final = pos_plane_activity
+for bit_index, plane in enumerate(TASK3_PLANE_KEYS):
+    plane_pass = ((_task3_pass_bits_final >> np.uint8(bit_index)) & np.uint8(1)).astype(bool)
+    working_df.loc[:, f"filter_task3_plane_P{plane}_pass"] = plane_pass
+    for variable in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos"):
+        source_column = f"p{plane}_{variable}"
+        if source_column not in working_df.columns:
+            continue
+        input_column = f"{source_column}_task3_input"
+        if input_column not in working_df.columns:
+            working_df.loc[:, input_column] = working_df[source_column].copy()
+        output_column = f"{source_column}_task3"
+        values = pd.to_numeric(working_df[source_column], errors="coerce")
+        working_df.loc[:, output_column] = values.where(plane_pass, 0)
+
 
 plane_metric_specs = (
     (
@@ -7521,15 +7537,6 @@ record_filter_metric(
 )
 
 print(f"Original number of events in the dataframe: {original_number_of_events}")
-# ACCEPTED OBSERVABLES AND TOPOLOGY
-pos_plane_activity = pre_plane_activity & passes_task_3
-working_df["pos_plane_activity"] = pos_plane_activity
-working_df["pos_strip_activity_in_accepted_planes"] = strips_in_accepted_planes(
-    working_df["pos_strip_activity"].to_numpy(), pos_plane_activity,
-)
-working_df["topology_task3_plane"] = [format(mask, "04b")[::-1] for mask in pos_plane_activity]
-working_df["tt_task3_list"] = plane_topology(pos_plane_activity, bits_per_plane=1)
-
 task3_plane_activation_initial = store_task3_plane_activation_snapshot(
     activation_meta={},
     scalar_meta={},
@@ -7551,20 +7558,6 @@ if "tt_task3_list" in working_df.columns and task3_plot_enabled("prefilter_tt_ta
     )
 tt_task3_list_mask = pd.Series(pos_plane_activity != 0, index=working_df.index)
 working_df["filter_task3_tt_task3_list_pass"] = tt_task3_list_mask
-_task3_pass_bits_final = pos_plane_activity
-for bit_index, plane in enumerate(TASK3_PLANE_KEYS):
-    plane_pass = ((_task3_pass_bits_final >> np.uint8(bit_index)) & np.uint8(1)).astype(bool)
-    working_df.loc[:, f"filter_task3_plane_P{plane}_pass"] = plane_pass
-    for variable in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos"):
-        source_column = f"p{plane}_{variable}"
-        if source_column not in working_df.columns:
-            continue
-        input_column = f"{source_column}_task3_input"
-        if input_column not in working_df.columns:
-            working_df.loc[:, input_column] = working_df[source_column].copy()
-        output_column = f"{source_column}_task3"
-        values = pd.to_numeric(working_df[source_column], errors="coerce")
-        working_df.loc[:, output_column] = values.where(plane_pass, 0)
 if task3_plot_enabled("filter_input_output_histograms"):
     plot_task3_filter_input_output_histograms(working_df)
 record_filter_metric(
@@ -7606,6 +7599,7 @@ task3_final_filter_dry_run_summary = apply_task3_plane_combination_filter(
     detector_y_sum_right=plane_combination_detector_y_sum_right,
     detector_y_dif_threshold=plane_combination_detector_y_dif_threshold,
     apply_changes=False,
+    eligible_planes=pos_plane_activity,
 )
 task3_final_filter_dry_run_has_effect = int(
     (
@@ -8160,6 +8154,7 @@ working_df.drop(columns=[f"__strip_uniform_{plane}" for plane in range(1, 5)], i
 plt.close("all")
 
 validate_activity_transition(working_df, 3)
+validate_component_topology(working_df, 3)
 validate_joined_event_populations(
     working_df, source_event_populations,
     source_column=joined_source_file_column if joined_analysis_active else None,

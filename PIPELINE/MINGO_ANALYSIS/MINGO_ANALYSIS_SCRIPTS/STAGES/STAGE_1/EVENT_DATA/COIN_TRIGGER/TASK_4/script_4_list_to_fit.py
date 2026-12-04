@@ -5497,15 +5497,9 @@ if create_debug_plots:
 # 0 -> regular analysis
 # 1 -> repeated, careful analysis
 
-# Keep tt_task3_list from Task 3 when present; compute only if missing.
-if "tt_task3_list" not in working_df.columns:
-    working_df = compute_tt(working_df, "tt_task3_list", TASK4_EXTENSION_TT_COLUMNS)
-else:
-    working_df.loc[:, "tt_task3_list"] = (
-        pd.to_numeric(working_df["tt_task3_list"], errors="coerce")
-        .fillna(0)
-        .astype(int)
-    )
+# The measured topology is authoritative and was validated on input.
+# Task 4 does not infer a new plane occupancy from fitted or extrapolated values.
+working_df["tt_task4_fit"] = working_df["tt_task3_list"].copy()
 tt_task3_list_counts_initial = working_df["tt_task3_list"].value_counts()
 for tt_value, count in tt_task3_list_counts_initial.items():
     tt_label = normalize_tt_label(tt_value)
@@ -6701,8 +6695,7 @@ if create_debug_plots:
 # print("-------------------------- New definitions ---------------------------")
 # print("----------------------------------------------------------------------")
 
-# Derive the runtime trigger labels once the fit observables exist.
-working_df = refresh_task4_trigger_columns(working_df)
+# The measured topology remains unchanged after fitting.
 
 _task4_make_combined_timeseries = (
     (create_essential_plots or create_plots)
@@ -7860,8 +7853,7 @@ if missing_charge_cols:
         + ", ".join(unique_missing)
     )
 
-# Ensure Task 4 plots and output use the same final charge-based trigger type.
-working_df = refresh_task4_trigger_columns(working_df)
+# The measured topology is preserved through plotting and output.
 
 _finalize_stage_t0 = _t_sec
 
@@ -7912,8 +7904,7 @@ if component_cols:
         len(working_df) if len(working_df) else 0,
     )
 
-# Refresh the trigger columns after any late plane-component changes.
-working_df = refresh_task4_trigger_columns(working_df)
+# No late reconstruction of topology from numerical observables.
 
 # Store TimTrack convergence controls in specific metadata for later studies.
 global_variables["timtrack_d0"] = float(d0)

@@ -163,7 +163,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
     gaussian_timing_fit, timing_graph_offsets, summarize_equivalent_crt_ps,
     validate_tsum_offset_matrix,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, validate_activity_transition
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import eligible_component_pair, event_retention_metrics, finalize_component_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     accepted_channels, ensure_activity_topology, plane_topology, positive_calibrated_strip, strip_activity,
 )
@@ -2189,8 +2189,13 @@ def apply_task2_unified_strip_combination_filter(
     limits_by_relation: dict[str, dict[str, float | None]],
     snapshot_originals=None,
     apply_changes: bool = True,
+    eligible_strips: np.ndarray | None = None,
 ) -> dict[str, object]:
-    """Apply same-strip, same-plane, and detector strip logic in one offender solve."""
+    """Apply same-strip, same-plane, and detector strip logic in one offender solve.
+
+    Production supplies the explicit surviving candidate mask. The numerical
+    occupancy convention is retained only for legacy standalone callers.
+    """
     strip_map = _task2_strip_component_columns_map(df_input, accepted_only=True)
     relation_stats = {
         relation_type: _task2_empty_strip_combination_relation_summary()
@@ -2331,6 +2336,10 @@ def apply_task2_unified_strip_combination_filter(
             pair_t_dif_sum = 0.5 * (t_dif_a + t_dif_b)
             pair_t_dif_dif = 0.5 * (t_dif_a - t_dif_b)
 
+        if eligible_strips is not None:
+            bit_a = 4 * (strip_a[0] - 1) + strip_a[1] - 1
+            bit_b = 4 * (strip_b[0] - 1) + strip_b[1] - 1
+            valid_mask = eligible_component_pair(eligible_strips, bit_a, bit_b)
         if not np.any(valid_mask):
             continue
 
@@ -12409,7 +12418,7 @@ for bit_index, (plane, side, strip) in enumerate(TASK2_TASK1_CHANNEL_KEYS):
             working_df.loc[:, task1_column] = values.where(task1_pass, 0)
         paired_values = pd.to_numeric(working_df[task1_column], errors="coerce")
         working_df.loc[:, source_column] = paired_values.where(paired_task1_pass, 0)
-working_df["pre_strip_activity"] = strip_activity(channel_bits)
+# Input channel mask retained; publish the strip candidate mask after calibration.
 
 joined_analysis_active = len(joined_input_records) > 1
 if joined_analysis_active:
@@ -17204,6 +17213,8 @@ if task2_slewing_enabled and apply_slewing_correction_from_pair_fit:
             working_slewing_diagnostics.update(working_apply_diagnostics)
         _print_slewing_application_diagnostics("working_df", working_slewing_diagnostics)
 
+# LOCAL STRIP ACCEPTANCE: all calibrated Qsum/Qdif/Tsum/Tdif now exist.
+working_df["pre_strip_activity"] = strip_activity(channel_bits)
 final_calibrated_strip_gate_summary = apply_task2_final_calibrated_strip_gate(
     working_df,
     final_calibrated_strip_gate_config,
@@ -17217,9 +17228,12 @@ for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
     columns = [f"{prefix}_{name}_task2" for name in ("qsum", "qdif", "tsum", "tdif")]
     calibrated = working_df.loc[:, columns].to_numpy(dtype=float)
     eligible = (pre_strip_activity & np.uint16(1 << bit)) != 0
+    gate_pass = working_df[f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"].to_numpy(dtype=bool)
     positive_and_finite = positive_calibrated_strip(calibrated)
-    strip_input_pass[eligible & ~positive_and_finite] &= np.uint16(0xFFFF ^ (1 << bit))
-    working_df.loc[:, columns] = np.where((eligible & positive_and_finite)[:, None], calibrated, 0)
+    local_pass = gate_pass & positive_and_finite
+    strip_input_pass[eligible & ~local_pass] &= np.uint16(0xFFFF ^ (1 << bit))
+    working_df.loc[:, columns] = np.where((eligible & local_pass)[:, None], calibrated, 0)
+candidate_strip_activity = pre_strip_activity & strip_input_pass
 record_activity_metric(
     "final_calibrated_strip_gate_rows_affected_pct",
     final_calibrated_strip_gate_summary["rows_affected"],
@@ -17325,10 +17339,20 @@ strip_combination_summary = apply_task2_unified_strip_combination_filter(
     limits_by_relation=task2_strip_combination_limits_by_relation,
     snapshot_originals=snapshot_original_columns_once,
     apply_changes=False,
+    eligible_strips=candidate_strip_activity,
 )
 passes_task_2 = build_task2_combined_strip_pass_bits(
     working_df, strip_combination_summary["selected_offender_mask_by_strip"]
 ) & strip_input_pass
+
+# ACCEPTED OBSERVABLES AND TOPOLOGY
+pos_strip_activity = finalize_component_activity(working_df, 2, passes_task_2)
+for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
+    accepted = (pos_strip_activity & np.uint16(1 << bit)) != 0
+    for variable in ("qsum", "qdif", "tsum", "tdif"):
+        name = f"p{plane}_s{strip}_{variable}_task2"
+        working_df[name] = working_df[name].where(accepted, 0)
+
 if _plot_strip_combination_cut_limits:
     _plot_task2_strip_combination_cut_limits(
         {
@@ -17864,16 +17888,6 @@ record_filter_metric(
 
 print(f"Original number of events in the dataframe: {original_number_of_events}")
 
-# ACCEPTED OBSERVABLES AND TOPOLOGY
-pos_strip_activity = pre_strip_activity & passes_task_2
-working_df["pos_strip_activity"] = pos_strip_activity
-for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
-    accepted = (pos_strip_activity & np.uint16(1 << bit)) != 0
-    for variable in ("qsum", "qdif", "tsum", "tdif"):
-        name = f"p{plane}_s{strip}_{variable}_task2"
-        working_df[name] = working_df[name].where(accepted, 0)
-working_df["topology_task2_strip"] = [format(mask, "016b")[::-1] for mask in pos_strip_activity]
-working_df["tt_task2_cal"] = plane_topology(pos_strip_activity, bits_per_plane=4)
 tt_task2_cal_total = len(working_df)
 tt_task2_cal_mask = pos_strip_activity != 0
 working_df["filter_task2_tt_task2_cal_pass"] = tt_task2_cal_mask
@@ -17897,6 +17911,7 @@ task2_final_filter_dry_run_summary = apply_task2_unified_strip_combination_filte
     working_df,
     limits_by_relation=task2_strip_combination_limits_by_relation,
     apply_changes=False,
+    eligible_strips=pos_strip_activity,
 )
 task2_final_filter_dry_run_has_effect = int(
     (
@@ -18982,6 +18997,7 @@ plt.close("all")
 # Save calibrated dataframe(s). Joined analysis writes one output per original
 # input file while preserving the shared processing/calibration context.
 validate_activity_transition(working_df, 2)
+validate_component_topology(working_df, 2)
 validate_joined_event_populations(
     working_df, source_event_populations,
     source_column=joined_source_file_column if joined_analysis_active else None,
