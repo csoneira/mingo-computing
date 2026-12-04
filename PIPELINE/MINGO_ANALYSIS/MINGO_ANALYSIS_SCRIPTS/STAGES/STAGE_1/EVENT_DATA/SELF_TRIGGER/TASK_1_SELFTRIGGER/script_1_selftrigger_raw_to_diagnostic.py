@@ -41,6 +41,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
     require_current_selftrigger_generation,
+    stamp_reconstruction_artifact,
 )
 REPO_ROOT = get_repo_root()
 if str(REPO_ROOT) not in sys.path:
@@ -560,7 +561,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
 
         update_status_progress(status_path, status_filename, execution_id, 0.60)
         write_start = time.perf_counter()
-        working_df.attrs.update(source_attrs)
+        stamp_reconstruction_artifact(working_df, source_attrs, task=1, source_path=__file__, config=config)
         require_current_selftrigger_generation(directories["task0_output"], basename, working_df.attrs)
         atomic_write_parquet(
             working_df, output_path, engine="pyarrow", compression="zstd", index=False

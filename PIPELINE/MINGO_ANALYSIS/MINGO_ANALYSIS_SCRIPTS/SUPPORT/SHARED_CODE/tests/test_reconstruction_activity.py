@@ -90,3 +90,14 @@ def test_task3_charge_converts_each_accepted_strip_and_preserves_missing():
     assert frame["p1_qsum_fc"].iloc[0] == 13
     assert np.isnan(frame["p1_qsum_fc"].iloc[1])
     assert frame["p1_qsum_fc"].iloc[2] == 0
+
+
+def test_shared_selftrigger_names_preserve_population_and_resolve_station():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reprocessing_utils import (
+        canonical_processing_basename,
+        infer_station_number_from_processing_name,
+    )
+
+    filename = "calibrated_selftrigger_mi0126317171353.parquet"
+    assert canonical_processing_basename(filename) == "selftrigger_mi0126317171353"
+    assert infer_station_number_from_processing_name(filename) == 1

@@ -5107,7 +5107,7 @@ simulated_z_positions, simulated_param_hash = resolve_simulated_z_positions(
     parquet_path=Path(file_path),
 )
 
-is_simulated_file = basename_no_ext.startswith("mi00")
+is_simulated_file = basename_no_ext.removeprefix("selftrigger_").startswith("mi00")
 if is_simulated_file:
     if simulated_param_hash:
         print(f"Simulated param_hash resolved: {simulated_param_hash}")
@@ -5378,7 +5378,7 @@ save_filename = f"list_events_{save_filename_suffix}.txt"
 # ------------ Input file and data managing to select configuration -------------
 # -------------------------------------------------------------------------------
 
-is_simulated_file = basename_no_ext.startswith("mi00")
+is_simulated_file = basename_no_ext.removeprefix("selftrigger_").startswith("mi00")
 used_input_file = False
 z_source = "unset"
 

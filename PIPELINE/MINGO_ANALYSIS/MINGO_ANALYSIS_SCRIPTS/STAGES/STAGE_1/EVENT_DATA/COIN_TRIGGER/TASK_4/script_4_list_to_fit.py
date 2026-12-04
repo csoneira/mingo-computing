@@ -5668,7 +5668,7 @@ save_filename = f"list_events_{save_filename_suffix}.txt"
 # ------------ Input file and data managing to select configuration -------------
 # -------------------------------------------------------------------------------
 
-is_simulated_file = basename_no_ext.startswith("mi00")
+is_simulated_file = basename_no_ext.removeprefix("selftrigger_").startswith("mi00")
 used_input_file = False
 z_source = "unset"
 task3_geometry = uniform_event_geometry(working_df, f"{basename_no_ext} TASK_3 parquet")

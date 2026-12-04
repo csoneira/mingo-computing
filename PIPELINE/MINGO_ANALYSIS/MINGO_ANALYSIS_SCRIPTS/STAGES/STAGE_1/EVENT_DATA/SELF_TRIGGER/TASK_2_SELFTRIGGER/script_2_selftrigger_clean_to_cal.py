@@ -44,6 +44,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
     require_current_selftrigger_generation,
+    stamp_reconstruction_artifact,
 )
 REPO_ROOT = get_repo_root()
 if str(REPO_ROOT) not in sys.path:
@@ -749,6 +750,14 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
             plane, strip = divmod(bit, 4)
             charge = working_df[f"p{plane + 1}_s{strip + 1}_qsum_cal"].to_numpy()
             pos[~np.isfinite(charge) | (charge <= 0)] &= np.uint16(0xFFFF ^ (1 << bit))
+        accepted_components = {}
+        for bit in range(16):
+            plane, strip = divmod(bit, 4)
+            prefix = f"p{plane + 1}_s{strip + 1}"
+            accepted = (pos & (1 << bit)) != 0
+            for name in ("qsum", "qdif", "tsum", "tdif"):
+                accepted_components[f"{prefix}_{name}_task2"] = working_df[f"{prefix}_{name}_cal"].where(accepted, 0)
+        working_df = pd.concat([working_df, pd.DataFrame(accepted_components, index=working_df.index)], axis=1)
         working_df["pre_strip_activity"] = pre
         working_df["pos_strip_activity"] = pos
         working_df["topology_task2_strip"] = [format(mask, "016b")[::-1] for mask in pos]
@@ -826,7 +835,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         update_status_progress(status_path, basename, execution_id, 0.70)
 
         write_start = time.perf_counter()
-        working_df.attrs.update(source_attrs)
+        stamp_reconstruction_artifact(working_df, source_attrs, task=2, source_path=__file__, config={"task": config, "filter": filter_config, "calibration": matrices})
         require_current_selftrigger_generation(directories["task0_output"], basename, working_df.attrs)
         atomic_write_parquet(
             working_df, output_path, engine="pyarrow", compression="zstd", index=False

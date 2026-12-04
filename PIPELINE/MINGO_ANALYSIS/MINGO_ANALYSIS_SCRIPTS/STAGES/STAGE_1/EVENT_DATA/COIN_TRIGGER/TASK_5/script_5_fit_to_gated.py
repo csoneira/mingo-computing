@@ -2674,7 +2674,7 @@ reprocessing_parameters = pd.DataFrame()
 # ------------ Input file and data managing to select configuration -------------
 # -------------------------------------------------------------------------------
 
-is_simulated_file = basename_no_ext.startswith("mi00")
+is_simulated_file = basename_no_ext.removeprefix("selftrigger_").startswith("mi00")
 used_input_file = False
 # Geometry is resolved once below, before metadata publication.
 
