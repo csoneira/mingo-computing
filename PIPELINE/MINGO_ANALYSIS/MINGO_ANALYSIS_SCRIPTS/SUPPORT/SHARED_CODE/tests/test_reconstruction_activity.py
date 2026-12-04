@@ -425,3 +425,15 @@ def test_comparison_population_is_defined_by_activity_not_numerical_values():
     mask = np.array([3, 1, 2, 0], dtype=np.uint16)
     assert eligible_component_pair(mask, 0, 1).tolist() == [True, False, False, False]
     assert eligible_component_pair(mask, 0, 0).tolist() == [True, True, False, False]
+
+
+def test_extracted_task4_plot_is_read_only():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_diagnostic_plots import plot_ts_with_side_hist
+    frame = pd.DataFrame({"datetime": pd.date_range("2026-01-01", periods=3), "x": [0., 1., 2.]})
+    original = frame.copy(deep=True)
+    titles = []
+    plot_ts_with_side_hist(frame, ["x"], "datetime", "test",
+                           hist_params=lambda values, max_bins: (3, (0., 3.)),
+                           finish=lambda fig, title: titles.append(title))
+    assert titles == ["test"]
+    pd.testing.assert_frame_equal(frame, original)
