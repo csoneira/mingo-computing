@@ -148,19 +148,6 @@ def estimate_transport_columns(
     dataframe[INTERNAL_SOURCE_START_COLUMN] = [source_start] * len(dataframe)
 
     inferred_transport = False
-    for output_column in value_columns:
-        count_column = internal_count_column(output_column)
-        if count_column in dataframe.columns:
-            dataframe[count_column] = pd.to_numeric(dataframe[count_column], errors="coerce").fillna(0.0)
-            continue
-        if output_column in dataframe.columns:
-            dataframe[count_column] = (
-                pd.to_numeric(dataframe[output_column], errors="coerce").fillna(0.0) * 60.0
-            )
-        else:
-            dataframe[count_column] = 0.0
-        inferred_transport = True
-
     if INTERNAL_BIN_LIVE_SECONDS_COLUMN in dataframe.columns:
         dataframe[INTERNAL_BIN_LIVE_SECONDS_COLUMN] = (
             pd.to_numeric(dataframe[INTERNAL_BIN_LIVE_SECONDS_COLUMN], errors="coerce")
@@ -181,6 +168,23 @@ def estimate_transport_columns(
                         1.0,
                         60.0 - start_offset,
                     )
+
+    # A legacy rate is already normalized. If counts are absent, infer
+    # their transport representation using the SAME exposure that will be
+    # used by the output normalization. These are not measured counts.
+    for output_column in value_columns:
+        count_column = internal_count_column(output_column)
+        if count_column in dataframe.columns:
+            dataframe[count_column] = pd.to_numeric(dataframe[count_column], errors="coerce").fillna(0.0)
+            continue
+        if output_column in dataframe.columns:
+            dataframe[count_column] = (
+                pd.to_numeric(dataframe[output_column], errors="coerce").fillna(0.0)
+                * dataframe[INTERNAL_BIN_LIVE_SECONDS_COLUMN]
+            )
+        else:
+            dataframe[count_column] = 0.0
+        inferred_transport = True
 
     dataframe[INTERNAL_TRANSPORT_INFERRED_COLUMN] = inferred_transport
     return dataframe
@@ -282,8 +286,8 @@ def read_with_metadata(path: Path, value_columns: Sequence[str]) -> pd.DataFrame
         raise ValueError(f"Column 'Time' not present in {path}.")
 
     dataframe["Time"] = pd.to_datetime(dataframe["Time"], errors="coerce")
-    if "acquisition_coverage_days" in metadata and dataframe["Time"].isna().any():
-        raise ValueError(f"{path}: invalid timestamps in authoritative accumulation")
+    if dataframe["Time"].isna().any():
+        raise ValueError(f"{path}: invalid timestamps in accumulation")
     dataframe = dataframe.dropna(subset=["Time"]).reset_index(drop=True)
 
     raw_basenames = metadata.get("source_basenames")

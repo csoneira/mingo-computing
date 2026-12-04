@@ -121,6 +121,14 @@ def split_and_place_file(
     df["date_bucket"] = df["Time"].dt.date
     groups = dict(tuple(df.groupby("date_bucket", sort=True)))
     if coverage is not None:
+        # Validate all declared days before publishing the first split.
+        # Otherwise a malformed later day leaves a partially distributed file.
+        for day_key, names in coverage.items():
+            parsed_day = pd.Timestamp(day_key)
+            if pd.isna(parsed_day) or day_key != parsed_day.strftime("%Y-%m-%d"):
+                raise ValueError("Invalid calendar day in coverage metadata.")
+            if not isinstance(names, list) or not names or not all(isinstance(n, str) and n for n in names):
+                raise ValueError("Invalid acquisition identities in coverage metadata.")
         declared_days = {pd.Timestamp(day).date() for day in coverage}
         if not set(groups) <= declared_days:
             raise ValueError("Accumulated data outside declared coverage days.")
@@ -151,8 +159,6 @@ def split_and_place_file(
         if coverage is not None:
             day_key = date_bucket.strftime("%Y-%m-%d")
             names = coverage[day_key]
-            if not isinstance(names, list) or not names or not all(isinstance(n,str) and n for n in names):
-                raise ValueError("Invalid acquisition identities in coverage metadata.")
             day_headers = [line for line in header_lines if not line.startswith((prefix, "# source_basenames="))]
             day_headers += ["# source_basenames=" + ";".join(names),
                             prefix + json.dumps({day_key:names}, separators=(",", ":"))]
@@ -212,6 +218,7 @@ def main() -> int:
         f"Processing {len(source_files)} accumulated CSV file(s) for station {station}{archive_note}..."
     )
 
+    failed_files = 0
     for csv_file in source_files:
         print(f"  > {csv_file.name}")
         try:
@@ -222,6 +229,7 @@ def main() -> int:
                 dry_run=args.dry_run,
             )
         except Exception as exc:
+            failed_files += 1
             print(f"    ! Failed to distribute {csv_file.name}: {exc}")
             continue
 
@@ -238,8 +246,8 @@ def main() -> int:
             else:
                 print(f"    Archived original to: {archived}")
 
-    print("Distribution complete.")
-    return 0
+    print(f"Distribution complete. Failed files: {failed_files}.")
+    return int(failed_files > 0)
 
 
 if __name__ == "__main__":

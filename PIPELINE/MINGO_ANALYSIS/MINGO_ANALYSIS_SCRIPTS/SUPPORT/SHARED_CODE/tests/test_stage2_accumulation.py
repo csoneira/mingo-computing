@@ -279,3 +279,41 @@ def test_same_execution_date_conflicting_authoritative_empty_replacement(tmp_pat
     write_stage2_csv(original.iloc[:0], tmp_path / "empty.csv", replacement_header)
     joined = merge_day_files(list(tmp_path.glob("*.csv")))
     assert joined.empty and joined.attrs["authoritative_empty"]
+
+
+def test_legacy_rate_transport_preserves_rate_with_partial_exposure():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_2.EVENT_DATA.STEP_2_DAILY_EVENT_DATA.TASK_2.distributed_joiner import (
+        estimate_transport_columns,
+    )
+    frame = pd.DataFrame({"Time": [at(0), at(60)], KEY: [2., 3.]})
+    result = estimate_transport_columns(frame, basenames=["mi0126001000030"],
+                                        value_columns=[KEY])
+    assert result[LIVE].tolist() == [30., 60.]
+    assert result[COUNT + KEY].tolist() == [60., 180.]
+    assert (result[COUNT + KEY] / result[LIVE]).tolist() == [2., 3.]
+    frame[LIVE] = [10., 20.]
+    result = estimate_transport_columns(frame, basenames=["A"], value_columns=[KEY])
+    assert result[COUNT + KEY].tolist() == [20., 60.]
+
+
+def test_daily_join_rejects_invalid_legacy_timestamps(tmp_path):
+    path = tmp_path / "bad.csv"
+    path.write_text("# source_basenames=A\nTime,rate\n2026-01-01,2\ninvalid,3\n")
+    with pytest.raises(ValueError, match="invalid timestamps in accumulation"):
+        merge_day_files([path])
+
+
+def test_distributor_prevalidates_all_coverage_days(tmp_path):
+    import json
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_2.EVENT_DATA.STEP_2_DAILY_EVENT_DATA.TASK_1.accumulated_distributor import split_and_place_file
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import write_stage2_csv
+    inputs = [("A", source("A", [0], 0, 0))]
+    path = tmp_path / "accumulated_A.csv"
+    write_stage2_csv(accumulate_sources(inputs), path, (
+        "# source_basenames=A", "# execution_date=2026-01-01",
+        "# acquisition_coverage_days=" + json.dumps({"2026-01-01": ["A"], "2026-01-02": []}),
+    ))
+    with pytest.raises(ValueError, match="Invalid acquisition identities"):
+        split_and_place_file(path, tmp_path / "daily", tmp_path / "archive")
+    assert path.exists()
+    assert not list((tmp_path / "daily").rglob("*.csv"))
