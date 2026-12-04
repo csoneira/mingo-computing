@@ -200,15 +200,8 @@ def test_tdif_cdf_diagnostic_renders_candidate_and_reference_curves(tmp_path: Pa
     exec(compile(ast.Module(body=[plot_node], type_ignores=[]), str(SCRIPT_PATH), "exec"), namespace)
     rng = np.random.default_rng(991)
     values = rng.uniform(-2.0, 3.0, size=1000)
-    fit_tree = ast.parse(_source())
-    fit_node = next(
-        node for node in fit_tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "_fit_tdif_top_hat_cdf"
-    )
-    fit_namespace: dict[str, object] = {"np": np}
-    exec(compile(ast.Module(body=[fit_node], type_ignores=[]), str(SCRIPT_PATH), "exec"), fit_namespace)
-    fit = fit_namespace["_fit_tdif_top_hat_cdf"](values)
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_estimators import fit_tdif_top_hat_cdf
+    fit = fit_tdif_top_hat_cdf(values)
     diagnostic = {
         (plane, strip): {
             "fit": fit,
