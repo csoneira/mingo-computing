@@ -260,3 +260,11 @@ def test_event_charge_does_not_count_inactive_or_missing_as_measured():
         "p4_qsum": [99., 100., 50., 0.],
     })
     np.testing.assert_equal(accepted_plane_event_charge(frame), [30., np.nan, 0., 0.])
+
+
+def test_channel_activity_flags_do_not_reject_single_plane_observations():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import channel_activity_flags
+    channels = np.array([0, 0x11, 0x80000000, 0x101, 0x80000001], dtype=np.uint32)
+    active, coincidence = channel_activity_flags(channels)
+    assert active.tolist() == [False, True, True, True, True]
+    assert coincidence.tolist() == [False, False, False, True, True]

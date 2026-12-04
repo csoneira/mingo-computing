@@ -37,6 +37,10 @@ Task 4 materializes accepted Task 3 plane observables and Task 2 strip quantitie
 
 Task 4 computes native-unit event charge once from the accepted planes and preserves it through the output projection; Task 5 validates that charge against the same plane mask. Missing charge labels can be derived only from accepted planes, never from a fitter-dependent or diagnostic strip sum. Compact Task 4 output retains acquisition routing keys during joined processing, acquisition type when available, the Task 2 accepted strip charge, and available per-strip and per-plane fC quantities. This does not switch existing native-unit filters to fC.
 
+### Task 1 activity versus coincidence diagnostics
+
+`filter_task1_tt_task1_clean_pass` now means nonempty accepted channel activity, including single-plane observations. The separate `filter_task1_coincidence_pass` retains the historical multi-plane criterion. The historical `tt_task1_clean_lt_10_rows_removed_pct` is zero because no rows are removed by this topology check; the flagged coincidence and inactive fractions have distinct metadata fields. The post-filter diagnostic re-evaluates the accepted channel population, not the original rejected channels.
+
 ## Historical compatibility
 
 Task 1 can recover measurement activity from complete historical Task 0 measurements. Task 2 can recover a historical coincidence endpoint population from the original measurements plus the Task 1 pass bitmask. Task 3 requires the authoritative Task 2 strip mask and accepted numerical columns because older Task 2 outputs can have discarded single-plane information. Task 4 requires the Task 3 plane mask and measured X. Task 5 requires the activity propagated through Task 4. Rebuild only the affected acquisitions from the first missing boundary. Existing production data remain available to historical readers.

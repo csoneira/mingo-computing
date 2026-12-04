@@ -223,3 +223,9 @@ def accepted_plane_event_charge(frame):
         raise ValueError("Event charge requires all four accepted plane charge columns")
     charges = frame[columns].to_numpy(dtype=float)
     return np.where(active, np.where(np.isfinite(charges), charges, np.nan), 0.0).sum(axis=1)
+
+
+def channel_activity_flags(channels):
+    """Distinguish accepted detector activity from a multi-plane coincidence."""
+    topology = plane_topology(channels, 8)
+    return channels != 0, topology >= 10

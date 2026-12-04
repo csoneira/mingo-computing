@@ -99,7 +99,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrix_metadata,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_pattern_strings, plane_topology,
+    CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_activity_flags, channel_pattern_strings, plane_topology,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
@@ -3342,6 +3342,8 @@ FILTER_METRIC_NAMES: tuple[str, ...] = (
     "valid_lines_in_file_percentage",
     "data_purity_percentage",
     "tt_task1_clean_lt_10_rows_removed_pct",
+    "tt_task1_clean_lt_10_rows_flagged_pct",
+    "tt_task1_clean_inactive_rows_flagged_pct",
 )
 NOISE_CONTROL_RATE_DENOMINATOR_COLUMN = "count_rate_denominator_seconds"
 TASK1_NOISE_CONTROL_METRIC_NAMES: tuple[str, ...] = tuple(
@@ -5305,20 +5307,37 @@ working_df["topology_task1_channel"] = channel_pattern_strings(pos_channel_activ
 # and record the final trigger-condition failure instead of removing events.
 working_df["tt_task1_clean"] = plane_topology(pos_channel_activity, bits_per_plane=8)
 tt_task1_clean_total = len(working_df)
-tt_task1_clean_mask = working_df["tt_task1_clean"].notna() & (working_df["tt_task1_clean"] >= 10)
-channel_qt_removed_tt_task1_clean = int((~tt_task1_clean_mask & row_mismatch_mask.reindex(working_df.index, fill_value=False)).sum())
-working_df.loc[:, "filter_task1_tt_task1_clean_pass"] = tt_task1_clean_mask.to_numpy(dtype=bool)
-record_filter_metric(
+tt_task1_clean_mask, task1_coincidence_mask = channel_activity_flags(pos_channel_activity)
+working_df.loc[:, "filter_task1_tt_task1_clean_pass"] = tt_task1_clean_mask
+working_df.loc[:, "filter_task1_coincidence_pass"] = task1_coincidence_mask
+# Preserve the old coincidence diagnostic, but do not describe retained rows
+# or single-plane observations as physically removed.
+record_activity_metric(
     "tt_task1_clean_lt_10_rows_flagged_pct",
-    tt_task1_clean_total - int(tt_task1_clean_mask.sum()),
-    tt_task1_clean_total if tt_task1_clean_total else 0,
+    tt_task1_clean_total - int(task1_coincidence_mask.sum()),
+    tt_task1_clean_total,
+    label="rows without a multi-plane coincidence",
 )
+record_activity_metric(
+    "tt_task1_clean_inactive_rows_flagged_pct",
+    tt_task1_clean_total - int(tt_task1_clean_mask.sum()),
+    tt_task1_clean_total,
+    label="rows without accepted channel activity",
+)
+record_filter_metric("tt_task1_clean_lt_10_rows_removed_pct", 0, tt_task1_clean_total)
 channel_qt_retained_final = int(row_mismatch_mask.reindex(working_df.index, fill_value=False).sum())
+channel_qt_removed_tt_task1_clean = 0
 record_activity_metric(
     "channel_qt_mismatch_rows_removed_tt_task1_clean_of_mismatch_pct",
     channel_qt_removed_tt_task1_clean,
     channel_qt_rows_affected,
-    label="mismatch-touched rows later removed by tt_task1_clean filter",
+    label="mismatch-touched rows actually removed by tt_task1_clean filter",
+)
+record_activity_metric(
+    "channel_qt_mismatch_rows_inactive_final_of_mismatch_pct",
+    int((~tt_task1_clean_mask & row_mismatch_mask.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)).sum()),
+    channel_qt_rows_affected,
+    label="mismatch-touched rows retained with no accepted channels",
 )
 record_activity_metric(
     "channel_qt_mismatch_rows_retained_final_of_mismatch_pct",
@@ -5340,6 +5359,7 @@ task1_final_filter_dry_run_summary = apply_task1_plane_combination_filter(
     working_df,
     relation_limits_by_type=task1_channel_combination_limits_by_relation,
     apply_changes=False,
+    accepted_channels=pos_channel_activity,
 )
 task1_final_filter_dry_run_has_effect = int(
     (
