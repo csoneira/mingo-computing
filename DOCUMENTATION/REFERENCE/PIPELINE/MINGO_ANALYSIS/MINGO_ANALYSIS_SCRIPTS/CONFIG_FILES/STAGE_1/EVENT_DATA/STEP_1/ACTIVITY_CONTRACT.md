@@ -35,7 +35,7 @@ Stage 2 masks its adapted angular and position columns when an explicit `track_f
 
 Task 4 materializes accepted Task 3 plane observables and Task 2 strip quantities per acquisition, even when diagnostic raw aliases were dropped by compact upstream outputs. Missing accepted columns fail explicitly instead of falling back to unfiltered data. Inactive plane/strip values are zeroed using their respective authoritative masks, and zero-valued accepted coordinates remain legitimate observations.
 
-Task 4 computes native-unit event charge once from the accepted planes and preserves it through the output projection; Task 5 validates that charge against the same plane mask. Missing charge labels can be derived only from accepted planes, never from a fitter-dependent or diagnostic strip sum. Compact Task 4 output retains acquisition routing keys during joined processing, acquisition type when available, the Task 2 accepted strip charge, and available per-strip and per-plane fC quantities. This does not switch existing native-unit filters to fC.
+Task 4 computes native-unit event charge once from the accepted planes and preserves it through the output projection; Task 5 validates that charge against the same plane mask. Missing charge labels can be derived only from accepted planes, never from a fitter-dependent or diagnostic strip sum. Compact Task 4 output retains acquisition routing keys during joined processing, acquisition type when available, the Task 2 accepted strip charge, and available per-strip and per-plane fC quantities. Compact output also preserves available Task 1–3 topology labels, including the separate Task 3 charge classification. This does not switch existing native-unit filters to fC.
 
 ### Task 1 activity versus coincidence diagnostics
 
@@ -51,7 +51,7 @@ Sparse channels are not grounds for rejecting an acquisition in Task 1. Task 4 d
 
 ### Local filter masks and self-trigger processing
 
-When `passes_task_N` is published, `pos_activity == pre_activity & passes_task_N` must hold. The Task 3 finite-observable check contributes to that task's local mask rather than acting as an unrecorded separate selection. Task 4's `passes_task_4` represents the detector-event filter, while `filter_task4_final_pass` and `track_fit_accepted` retain the fit-specific criteria.
+For Tasks 1–4, `passes_task_N` is mandatory at publication and `pos_activity == pre_activity & passes_task_N` must hold. Reserved bits in the Task 3 and Task 4 filter masks are invalid. Task 0 has no additional measurement filter, so its pre/post measurement activity must be identical. The Task 3 finite-observable check contributes to that task's local mask rather than acting as an unrecorded separate selection. Task 4's `passes_task_4` represents the detector-event filter, while `filter_task4_final_pass` and `track_fit_accepted` retain the fit-specific criteria.
 
 Self-trigger Task 2 defines calibrated strip quantities before evaluating its endpoint safety limits. The limits remove bits from the local strip acceptance mask without overwriting raw endpoint values. The previous numerical-zeroing counters remain zero, with new flagged-measurement counters reporting the affected active endpoints. Cross-plane timing diagnostics use accepted strip time quantities and their masks, including legitimate zero times. This preserves existing safety bounds and calibrated quantities for accepted strips; pre-filter diagnostic spectra intentionally include unfiltered measurements.
 
@@ -65,7 +65,7 @@ Tasks 1–3 publish their local pass mask, post-activity mask and topology label
 
 ### Plotting separation
 
-Task 4 time-series, residual and uncertainty histogram rendering is in `SUPPORT/SHARED_CODE/task4_diagnostic_plots.py`. The entry point retains only thin adapters for runtime plot numbering and publication. Self-trigger one-plane charge spectra are in `selftrigger_diagnostic_plots.py`. Plotting functions receive data and explicit rendering/publication dependencies rather than importing a running reconstruction script. This is an incremental extraction, not a wholesale rewrite of the remaining plotting and calibration diagnostics.
+Task 4 time-series, residual and uncertainty histogram rendering is in `SUPPORT/SHARED_CODE/task4_diagnostic_plots.py`. The entry point retains only thin adapters for runtime plot numbering and publication. Self-trigger one-plane charge spectra are in `selftrigger_diagnostic_plots.py`. Plotting functions receive data and explicit rendering/publication dependencies rather than importing a running reconstruction script. Task 3 before/after plane-observable histograms, detector-pair cut-limit distributions and activation-matrix rendering are in `task3_diagnostic_plots.py`. The histogram populations use finite values selected by the pre/post plane masks, including valid zero coordinates; candidate spectra remain visible even if no value survives. The Task 3 script keeps the runtime publication adapters and filenames. This is an incremental extraction, not a wholesale rewrite of the remaining plotting and calibration diagnostics.
 
 ### Raw and self-trigger topology
 
