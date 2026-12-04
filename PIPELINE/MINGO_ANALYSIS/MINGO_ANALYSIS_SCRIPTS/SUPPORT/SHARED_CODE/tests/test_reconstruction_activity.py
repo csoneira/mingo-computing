@@ -165,3 +165,29 @@ def test_task5_rejects_missing_or_wrong_mask_dtype():
     frame["pos_strip_activity"] = frame["pos_strip_activity"].astype(float)
     with pytest.raises(ValueError, match="uint16"):
         validate_task5_activity(frame)
+
+
+@pytest.mark.parametrize("activity_column,topology_column,bits,dtype,activity,expected", [
+    ("pos_strip_activity", "tt_task2_cal", 4, np.uint16, [0, 0x0043, 0x8000], [0, 12, 4]),
+    ("pos_plane_activity", "tt_task3_list", 1, np.uint8, [0, 3, 8], [0, 12, 4]),
+])
+def test_upstream_topology_is_derived_only_from_activity(activity_column, topology_column, bits, dtype, activity, expected):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import ensure_activity_topology
+    frame = pd.DataFrame({activity_column: np.array(activity, dtype=dtype),
+                          "p1_s1_qsum": [100., 0., np.nan], "p4_qsum": [100., 0., 0.]})
+    ensure_activity_topology(frame, activity_column, topology_column, bits)
+    assert frame[topology_column].tolist() == expected
+    ensure_activity_topology(frame, activity_column, topology_column, bits)
+    for wrong in (1234, np.nan, 12.5):
+        bad = frame.copy()
+        bad[topology_column] = bad[topology_column].astype(float)
+        bad.loc[1, topology_column] = wrong
+        with pytest.raises(ValueError, match="disagrees"):
+            ensure_activity_topology(bad, activity_column, topology_column, bits)
+
+
+def test_activity_topology_rejects_invalid_plane_bits():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import ensure_activity_topology
+    frame = pd.DataFrame({"pos_plane_activity": np.array([16], dtype=np.uint8)})
+    with pytest.raises(ValueError, match="invalid plane bits"):
+        ensure_activity_topology(frame, "pos_plane_activity", "tt_task3_list", 1)

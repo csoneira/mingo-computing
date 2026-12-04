@@ -115,7 +115,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (acquisition_event_uniform, aggregate_strip_times)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    plane_topology, planes_from_strips, strips_in_accepted_planes,
+    ensure_activity_topology, plane_topology, planes_from_strips, strips_in_accepted_planes,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
@@ -5198,8 +5198,7 @@ for joined_record in joined_input_records:
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
-    if "pos_strip_activity" not in joined_frame or joined_frame["pos_strip_activity"].dtype != np.uint16:
-        raise ValueError(f"{joined_path}: Task 2 must be rerun to provide accepted strip activity")
+    ensure_activity_topology(joined_frame, "pos_strip_activity", "tt_task2_cal", 4)
     uniform = acquisition_event_uniform(joined_record["basename_no_ext"], joined_frame["event_id"])
     for plane in range(1, 5):
         joined_frame[f"__strip_uniform_{plane}"] = uniform[:, plane - 1]
@@ -5289,31 +5288,7 @@ if task3_plot_enabled("incoming_parquet_main_columns_debug"):
             max_cols_per_fig=20,
         )
 
-tt_task2_cal_columns: dict[int, list[str]] = {}
-for plane in range(1, 5):
-    tt_task2_cal_columns[plane] = [
-        (
-            f"p{plane}_s{strip}_qsum_task2"
-            if f"p{plane}_s{strip}_qsum_task2" in working_df.columns
-            else f"p{plane}_s{strip}_qsum_cal"
-            if f"p{plane}_s{strip}_qsum_cal" in working_df.columns
-            else f"p{plane}_s{strip}_qsum"
-        )
-        for strip in range(1, 5)
-        if f"p{plane}_s{strip}_qsum_task2" in working_df.columns
-        or f"p{plane}_s{strip}_qsum_cal" in working_df.columns
-        or f"p{plane}_s{strip}_qsum" in working_df.columns
-    ]
-
-# Keep tt_task2_cal from Task 2 when present; compute only if missing.
-if "tt_task2_cal" not in working_df.columns:
-    working_df = compute_tt(working_df, "tt_task2_cal", tt_task2_cal_columns)
-else:
-    working_df.loc[:, "tt_task2_cal"] = (
-        pd.to_numeric(working_df["tt_task2_cal"], errors="coerce")
-        .fillna(0)
-        .astype(int)
-    )
+# The per-acquisition input boundary has already validated tt_task2_cal against the strip mask.
 original_number_of_events = len(working_df)
 print(f"Original number of events in the dataframe: {original_number_of_events}")
 if status_execution_date is not None:

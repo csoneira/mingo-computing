@@ -138,3 +138,17 @@ def validate_task5_activity(frame):
         raise ValueError("Task 5 accepted event lacks an accepted plane")
     if not np.array_equal(frame["tt_task4_fit"].to_numpy(), plane_topology(planes, 1)):
         raise ValueError("Task 5 measured topology disagrees with accepted planes")
+
+
+def ensure_activity_topology(frame, activity_column, topology_column, bits_per_plane):
+    """Recover a missing topology from its authoritative activity; reject conflicts."""
+    dtype = {1: np.uint8, 4: np.uint16, 8: np.uint32, 16: np.uint64}[bits_per_plane]
+    if activity_column not in frame or frame[activity_column].dtype != dtype:
+        raise ValueError(f"{activity_column} must be present as {np.dtype(dtype)}; rebuild the upstream acquisition")
+    activity = frame[activity_column].to_numpy()
+    if bits_per_plane == 1 and np.any(activity > 15):
+        raise ValueError(f"{activity_column} contains invalid plane bits")
+    expected = plane_topology(activity, bits_per_plane)
+    if topology_column in frame and not np.array_equal(frame[topology_column].to_numpy(), expected):
+        raise ValueError(f"{topology_column} disagrees with {activity_column}; rebuild the upstream acquisition")
+    frame[topology_column] = expected
