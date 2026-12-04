@@ -34,3 +34,35 @@ def plane_topology(activity, bits_per_plane):
         active = ((activity >> ((plane - 1) * bits_per_plane)) & block) != 0
         topology[active] = 10 * topology[active] + plane
     return topology
+
+
+def accepted_measurements(frame):
+    """Legacy Task 0 files retain the measurements needed to recover occupancy."""
+    if "pos_column_activity" not in frame:
+        return measurement_activity(frame)
+    column = frame["pos_column_activity"]
+    if column.dtype != np.uint64:
+        raise ValueError("pos_column_activity must be stored as uint64")
+    return column.to_numpy()
+
+
+def channel_activity(measurements, *, require_both):
+    """Reduce charge/time pairs to channels, optionally requiring both bits."""
+    channels = np.zeros(len(measurements), dtype=np.uint32)
+    for bit in range(len(CHANNEL_KEYS)):
+        pair = (measurements >> (2 * bit)) & 3
+        present = pair == 3 if require_both else pair != 0
+        channels[present] |= np.uint32(1 << bit)
+    return channels
+
+
+def channel_pattern_strings(activity):
+    """Keep the legacy diagnostic string order of plane, strip, then endpoint."""
+    index = {key: bit for bit, key in enumerate(CHANNEL_KEYS)}
+    bits = [
+        index[plane, side, strip]
+        for plane in range(1, 5)
+        for strip in range(1, 5)
+        for side in ("F", "B")
+    ]
+    return ["".join("1" if value & (1 << bit) else "0" for bit in bits) for value in activity.tolist()]

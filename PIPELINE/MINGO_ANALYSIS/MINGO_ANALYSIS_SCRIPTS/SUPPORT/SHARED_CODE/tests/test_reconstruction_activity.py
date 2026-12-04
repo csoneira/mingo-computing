@@ -27,3 +27,19 @@ def test_measurement_activity_parquet_round_trip_and_plane_order(tmp_path):
     assert restored["pos_column_activity"].tolist() == pre.tolist()
     assert plane_topology(pre, 16).tolist() == [14, 0]
     assert plane_topology(pre & 0x5555555555555555, 16).tolist() == [1, 0]
+
+
+def test_channel_activity_requires_both_measurements_for_coincidence():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        channel_activity,
+        channel_pattern_strings,
+    )
+
+    columns = np.array([3 | (1 << 2) | (2 << 62)], dtype=np.uint64)
+    pre = channel_activity(columns, require_both=False)
+    matched = channel_activity(columns, require_both=True)
+    assert pre.tolist() == [3 | (1 << 31)]
+    assert matched.tolist() == [1]
+    assert (matched & ~pre).tolist() == [0]
+    assert plane_topology(matched, 8).tolist() == [1]
+    assert channel_pattern_strings(matched) == ["1" + "0" * 31]

@@ -35,6 +35,9 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[8]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+    accepted_measurements, channel_activity, channel_pattern_strings, plane_topology,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
     require_current_selftrigger_generation,
@@ -51,7 +54,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_sel
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.plot_utils import runtime_plot_directory_name
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
-    add_topology_task1_channel,
     add_topology_task1_channel_qt,
     add_topology_task1_column,
     add_normalized_count_metadata,
@@ -338,7 +340,7 @@ def _trigger_type_metadata(
         "param_hash": param_hash,
         "count_rate_denominator_seconds": denominator_seconds,
     }
-    for column in ("tt_task0_acq", "tt_task0_raw"):
+    for column in ("tt_task0_acq", "tt_task0_raw", "tt_task1_clean"):
         if column not in frame.columns:
             continue
         values = pd.to_numeric(frame[column], errors="coerce").dropna()
@@ -456,7 +458,14 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         read_seconds = time.perf_counter() - read_start
         if working_df.empty:
             raise ValueError("Input parquet contains no self-trigger rows")
-        working_df = add_topology_task1_channel(working_df)
+        # Self-trigger Task 1 is diagnostic and leaves acquisition activity intact.
+        measurements = accepted_measurements(working_df)
+        active = channel_activity(measurements, require_both=False)
+        working_df["pos_column_activity"] = measurements
+        working_df["pre_channel_activity"] = active
+        working_df["pos_channel_activity"] = active
+        working_df["topology_task1_channel"] = channel_pattern_strings(active)
+        working_df["tt_task1_clean"] = plane_topology(active, bits_per_plane=8)
         working_df = add_topology_task1_column(working_df)
         working_df = add_topology_task1_channel_qt(working_df)
         # Preserve the event data while ensuring this self-trigger branch carries
@@ -601,7 +610,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
             "event_rate_hz": rate_metadata.get("events_per_second_global_rate", 0),
             **time_metadata,
         }
-        for column in ("tt_task0_acq", "tt_task0_raw"):
+        for column in ("tt_task0_acq", "tt_task0_raw", "tt_task1_clean"):
             if column in working_df.columns:
                 specific_metadata[f"{column}_distinct_values"] = int(working_df[column].nunique(dropna=True))
         save_metadata(
