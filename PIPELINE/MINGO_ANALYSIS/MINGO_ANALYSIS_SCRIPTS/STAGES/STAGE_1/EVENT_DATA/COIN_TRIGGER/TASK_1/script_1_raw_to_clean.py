@@ -98,6 +98,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrices_by_tt_metadata,
     store_activation_matrix_metadata,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_activity_flags, channel_pattern_strings, plane_topology,
 )
@@ -109,6 +110,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     reconstruction_input_metadata,
     reject_production_row_limit,
     require_event_ids,
+    capture_event_population,
+    validate_joined_event_populations,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_topology_task1_channel,
@@ -3983,6 +3986,7 @@ joined_source_file_column = "__task1_joined_source_file__"
 joined_source_basename_column = "__task1_joined_source_basename__"
 source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
+source_event_populations = {}
 read_lines = 0
 written_lines = 0
 for joined_record in joined_input_records:
@@ -3994,7 +3998,7 @@ for joined_record in joined_input_records:
     )
     if joined_is_task0_raw_parquet:
         joined_frame = pd.read_parquet(joined_path)
-        require_event_ids(joined_frame, source=joined_path)
+        source_event_populations[joined_record["file_name"]] = capture_event_population(joined_frame, source=joined_path)
         joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
         source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
         joined_frame = canonicalize_step1_columns(joined_frame)
@@ -4302,7 +4306,8 @@ task1_join_source_columns = [
 ]
 task1_preserved_raw_columns = [
     col
-    for col in ("tt_task0_acq", "tt_task0_raw", "param_hash", "acquisition_type", "pre_column_activity", "pos_column_activity", "filter_task1_datetime_in_range_pass")
+    for col in ("tt_task0_acq", "tt_task0_raw", "param_hash", "acquisition_type", "pre_column_activity", "pos_column_activity", "filter_task1_datetime_in_range_pass", "filter_task0_datetime_in_range_pass",
+                "acquisition_start_utc", "acquisition_end_utc", "acquisition_exposure_basis")
     if col in working_df.columns
 ]
 if keep_all_columns_output:
@@ -4852,22 +4857,12 @@ if task1_plot_enabled("tq_scatter_filtered"):
     plt.close(fig_TQ)
 
 
-nonzero_counts = (working_df != 0).sum()
-
-# Identify columns with fewer than 100 nonzero values
+# Sparse channels are a diagnostic, never a reason to discard an acquisition.
+nonzero_counts = (working_df.loc[:, list(MEASUREMENT_COLUMNS)] != 0).sum()
 low_value_cols = nonzero_counts[nonzero_counts < 100].index.tolist()
-
+global_variables["task1_sparse_measurement_column_count"] = len(low_value_cols)
 if low_value_cols:
-    print(f"Warning: The following columns contain fewer than 100 nonzero values and may require review: {low_value_cols}")
-    print("Rejecting file due to insufficient data.")
-
-    # Move the file to the error directory
-    final_path = os.path.join(base_directories["error_directory"], file_name)
-    print(f"Moving {file_path} to the error directory {final_path}...")
-    safe_move(file_path, final_path)
-    now = time.time()
-    os.utime(final_path, (now, now))
-    sys.exit(1)
+    print(f"Warning: fewer than 100 nonzero measurements in {low_value_cols}; retaining every row")
 
 print("Task 1 applies one unified channel-combination filter over self, same-strip, same-plane, and any-channel relations.")
 
@@ -5886,7 +5881,12 @@ _t_sec = time.perf_counter()
 # Ensure no figure handles remain open before persistence/final move.
 plt.close("all")
 
-if joined_analysis_active and joined_source_file_column in working_df.columns:
+validate_activity_transition(working_df, 1)
+validate_joined_event_populations(
+    working_df, source_event_populations,
+    source_column=joined_source_file_column if joined_analysis_active else None,
+)
+if joined_analysis_active:
     for joined_record in joined_input_records:
         joined_file_name = joined_record["file_name"]
         joined_basename = joined_record["basename_no_ext"]

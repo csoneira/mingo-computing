@@ -35,11 +35,14 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[8]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     accepted_measurements, channel_activity, channel_pattern_strings, plane_topology,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
+    capture_event_population,
+    validate_event_population,
     require_current_selftrigger_generation,
     stamp_reconstruction_artifact,
 )
@@ -454,6 +457,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
     read_start = time.perf_counter()
     try:
         working_df = pd.read_parquet(processing_path, engine="pyarrow")
+        source_population = capture_event_population(working_df, source=processing_path)
         source_attrs = dict(working_df.attrs)
         require_current_selftrigger_generation(directories["task0_output"], basename, source_attrs)
         read_seconds = time.perf_counter() - read_start
@@ -563,6 +567,8 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         write_start = time.perf_counter()
         stamp_reconstruction_artifact(working_df, source_attrs, task=1, source_path=__file__, config=config)
         require_current_selftrigger_generation(directories["task0_output"], basename, working_df.attrs)
+        validate_activity_transition(working_df, 1)
+        validate_event_population(working_df, source_population, source=processing_path)
         atomic_write_parquet(
             working_df, output_path, engine="pyarrow", compression="zstd", index=False
         )

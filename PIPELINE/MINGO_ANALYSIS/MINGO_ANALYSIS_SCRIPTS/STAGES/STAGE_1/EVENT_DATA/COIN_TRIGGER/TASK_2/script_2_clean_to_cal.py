@@ -163,6 +163,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
     gaussian_timing_fit, timing_graph_offsets, summarize_equivalent_crt_ps,
     validate_tsum_offset_matrix,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     accepted_channels, plane_topology, positive_calibrated_strip, strip_activity,
 )
@@ -173,6 +174,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_write_parquet,
     reconstruction_input_metadata,
     require_event_ids,
+    capture_event_population,
+    validate_joined_event_populations,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_trigger_type_total_offender_threshold_metadata,
@@ -12352,10 +12355,11 @@ joined_source_file_column = "__task2_joined_source_file__"
 joined_source_basename_column = "__task2_joined_source_basename__"
 source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
+source_event_populations = {}
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
-    require_event_ids(joined_frame, source=joined_path)
+    source_event_populations[joined_record["file_name"]] = capture_event_population(joined_frame, source=joined_path)
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
@@ -18972,7 +18976,12 @@ plt.close("all")
 
 # Save calibrated dataframe(s). Joined analysis writes one output per original
 # input file while preserving the shared processing/calibration context.
-if joined_analysis_active and joined_source_file_column in working_df.columns:
+validate_activity_transition(working_df, 2)
+validate_joined_event_populations(
+    working_df, source_event_populations,
+    source_column=joined_source_file_column if joined_analysis_active else None,
+)
+if joined_analysis_active:
     for joined_record in joined_input_records:
         joined_file_name = joined_record["file_name"]
         joined_basename = joined_record["basename_no_ext"]

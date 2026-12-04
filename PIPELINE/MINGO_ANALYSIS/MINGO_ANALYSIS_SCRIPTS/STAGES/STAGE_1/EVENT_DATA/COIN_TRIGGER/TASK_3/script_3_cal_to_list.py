@@ -114,6 +114,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrix_metadata,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (acquisition_event_uniform, aggregate_strip_times)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     ensure_activity_topology, plane_topology, planes_from_strips, strips_in_accepted_planes,
 )
@@ -124,6 +125,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_write_parquet,
     reconstruction_input_metadata,
     require_event_ids,
+    capture_event_population,
+    validate_joined_event_populations,
     require_current_shared_selftrigger,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
@@ -5187,10 +5190,11 @@ joined_source_file_column = "__task3_joined_source_file__"
 joined_source_basename_column = "__task3_joined_source_basename__"
 source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
+source_event_populations = {}
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
-    require_event_ids(joined_frame, source=joined_path)
+    source_event_populations[joined_record["file_name"]] = capture_event_population(joined_frame, source=joined_path)
     require_current_shared_selftrigger(
         station_directory, joined_record["basename_no_ext"], joined_frame.attrs
     )
@@ -8139,7 +8143,12 @@ working_df.drop(columns=[f"__strip_uniform_{plane}" for plane in range(1, 5)], i
 # Ensure no figure handles remain open before persistence/final move.
 plt.close("all")
 
-if joined_analysis_active and joined_source_file_column in working_df.columns:
+validate_activity_transition(working_df, 3)
+validate_joined_event_populations(
+    working_df, source_event_populations,
+    source_column=joined_source_file_column if joined_analysis_active else None,
+)
+if joined_analysis_active:
     for joined_record in joined_input_records:
         joined_file_name = joined_record["file_name"]
         joined_basename = joined_record["basename_no_ext"]

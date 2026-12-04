@@ -107,6 +107,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (reference_plane_charge, slopes_from_angles)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge, wilson_binomial_bounds
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     accepted_plane_event_charge, materialize_task4_observables, plane_topology, task4_compact_columns,
 )
@@ -117,6 +118,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_write_parquet,
     reconstruction_input_metadata,
     require_event_ids,
+    capture_event_population,
+    validate_joined_event_populations,
     require_current_shared_selftrigger,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
@@ -5378,10 +5381,11 @@ joined_source_file_column = "__task4_joined_source_file__"
 joined_source_basename_column = "__task4_joined_source_basename__"
 source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
+source_event_populations = {}
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
-    require_event_ids(joined_frame, source=joined_path)
+    source_event_populations[joined_record["file_name"]] = capture_event_population(joined_frame, source=joined_path)
     require_current_shared_selftrigger(
         station_directory, joined_record["basename_no_ext"], joined_frame.attrs
     )
@@ -7281,10 +7285,10 @@ working_df["track_fit_successful"] = working_df["track_fit_attempted"] & np.isfi
     working_df.loc[:, ["x", "y", "theta", "phi", "s", "t0"]].to_numpy(dtype=float)
 ).all(axis=1)
 
-working_df, task4_final_filter_rejected_df, task4_final_filter_summary = apply_task4_final_filter(
+working_df, _, task4_final_filter_summary = apply_task4_final_filter(
     working_df,
     apply_changes=True,
-    collect_rejected=bool(create_reject_plots),
+    collect_rejected=False,
 )
 working_df["track_fit_accepted"] = (
     working_df["track_fit_successful"] & working_df["filter_task4_final_pass"]
@@ -7375,45 +7379,9 @@ for col in required_nonzero_cols:
 
 task4_plot_tt_column = get_task4_tt_column(working_df) or TASK4_PRIMARY_TT_COLUMN
 
-if create_reject_plots and not task4_final_filter_rejected_df.empty:
-    save_plots = True
-    reject_plot_directory = os.path.join(
-        base_directories["ancillary_directory"],
-        "REJECTED_FILES",
-        "REJECTED_PLOTS",
-        f"FIGURES_EXEC_ON_{date_execution}",
-    )
-    os.makedirs(reject_plot_directory, exist_ok=True)
-    original_figure_dir = base_directories["figure_directory"]
-    original_plot_list = plot_list if "plot_list" in globals() else []
-    base_directories["figure_directory"] = reject_plot_directory
-    plot_list = []
-    fig_idx_backup = globals().get("fig_idx")
-
-    if "datetime" in task4_final_filter_rejected_df.columns:
-        cols = [c for c in ("x", "y", "theta", "phi", "s", "t0") if c in task4_final_filter_rejected_df.columns]
-        if cols:
-            plot_ts_with_side_hist(
-                task4_final_filter_rejected_df,
-                cols,
-                "datetime",
-                f"rejected_final_filtering_{basename_no_ext}",
-            )
-
-    plot_reject_diagnostics(
-        task4_final_filter_rejected_df,
-        "rejected_final_filtering",
-        basename_no_ext,
-        hist_bins=reject_plot_hist_bins,
-        cols_per_fig=reject_plot_hist_cols_per_fig,
-        scatter_max=reject_plot_scatter_max_points,
-    )
-
-    base_directories["figure_directory"] = original_figure_dir
-    plot_list = original_plot_list
-    if fig_idx_backup is not None:
-        fig_idx = fig_idx_backup
-
+# Rejected observations remain in the main event table with their reason flags.
+if create_reject_plots:
+    print("Task 4 rejected-event copy disabled; use task4_reject_reason in the full event artifact.")
 
 print("----------------------------------------------------------------------")
 for tt_col in ("tt_task0_raw", "tt_task1_clean", "tt_task2_cal", "tt_task3_list", "tt_task4_fit"):
@@ -7916,9 +7884,7 @@ if component_cols:
     component_data = working_df[component_cols].fillna(0)
     all_zero_mask = (component_data == 0).all(axis=1)
     flagged_all_zero = int(all_zero_mask.sum())
-    if "passes_task_4" not in working_df.columns:
-        working_df.loc[:, "passes_task_4"] = np.uint8(1)
-    working_df.loc[all_zero_mask, "passes_task_4"] = np.uint8(0)
+    # Numerical-zero counts are diagnostics only; never change accepted activity here.
     working_df.loc[:, "filter_task4_all_components_nonzero_pass"] = ~all_zero_mask
     record_filter_metric(
         "all_components_zero_rows_flagged_pct",
@@ -8579,7 +8545,12 @@ for _artifact_metadata in source_artifact_metadata.values():
 # Ensure no figure handles remain open before persistence/final move.
 plt.close("all")
 
-if joined_analysis_active and joined_source_file_column in working_df.columns:
+validate_activity_transition(working_df, 4)
+validate_joined_event_populations(
+    working_df, source_event_populations,
+    source_column=joined_source_file_column if joined_analysis_active else None,
+)
+if joined_analysis_active:
     for joined_record in joined_input_records:
         joined_file_name = joined_record["file_name"]
         joined_basename = joined_record["basename_no_ext"]

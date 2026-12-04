@@ -59,6 +59,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     atomic_write_parquet,
+    capture_event_population,
+    validate_event_population,
     write_selftrigger_generation_state,
     reconstruction_input_metadata,
     reject_production_row_limit,
@@ -355,6 +357,7 @@ directories = {
     "error": task_directory / "INPUT_FILES" / "ERROR_DIRECTORY",
     "empty": task_directory / "ANCILLARY" / "EMPTY_FILES",
     "rejected": task_directory / "ANCILLARY" / "REJECTED_FILES",
+    "auxiliary_triggers": task_directory / "ANCILLARY" / "AUXILIARY_TRIGGER_FILES",
     "metadata": task_directory / "METADATA",
     "output": task_directory / "OUTPUT_FILES",
     "pdf": task_directory / "PLOTS" / "PDF_DIRECTORY",
@@ -536,7 +539,8 @@ if read_df.empty:
 
 left_limit_time = pd.to_datetime("1-1-2000", format="%d-%m-%Y")
 right_limit_time = pd.to_datetime("1-1-2200", format="%d-%m-%Y")
-read_df = read_df.loc[read_df["datetime"].between(left_limit_time, right_limit_time)].copy()
+read_df["filter_task0_datetime_in_range_pass"] = read_df["datetime"].between(left_limit_time, right_limit_time)
+parsed_population = capture_event_population(read_df, source=file_name)
 read_df = stamp_acquisition_exposure(read_df, basis="task0_parsed_acquisition_span")
 source_artifact_metadata = reconstruction_input_metadata(read_df)
 read_df = read_df.rename(columns=raw_channel_rename_map())
@@ -616,8 +620,12 @@ if create_debug_plots and task0_plot_enabled("debug_suite"):
     )
 
 
+validate_event_population(read_df, parsed_population, source=file_name)
 coincidence_df = read_df.loc[coincidence_mask].copy()
 self_trigger_df = read_df.loc[self_trigger_mask].copy()
+auxiliary_df = canonicalize_step1_columns(read_df.loc[other_trigger_mask].copy())
+if len(coincidence_df) + len(self_trigger_df) + len(auxiliary_df) != len(read_df):
+    raise RuntimeError("Task 0 acquisition routing changed the event population")
 coincidence_df.loc[:, "transferred_task0_acq_to_raw"] = (
     pd.to_numeric(coincidence_df["tt_task0_acq"], errors="coerce").fillna(0).astype(int).astype(str)
     + pd.to_numeric(coincidence_df["tt_task0_raw"], errors="coerce").fillna(0).astype(int).astype(str)
@@ -634,6 +642,13 @@ if not self_trigger_df.empty:
 
 raw_output_path = directories["output"] / f"raw_{basename_no_ext}.parquet"
 selftrigger_output_path = directories["output"] / f"selftrigger_raw_{basename_no_ext}.parquet"
+auxiliary_output_path = directories["auxiliary_triggers"] / f"auxiliary_{basename_no_ext}.parquet"
+if not auxiliary_df.empty:
+    atomic_write_parquet(stamp_reconstruction_artifact(auxiliary_df, source_artifact_metadata,
+        task=0, source_path=__file__, config=config), auxiliary_output_path,
+        engine="pyarrow", compression="zstd", index=False)
+else:
+    auxiliary_output_path.unlink(missing_ok=True)
 write_selftrigger_generation_state(directories["output"], basename_no_ext, state="pending")
 
 atomic_write_parquet(stamp_reconstruction_artifact(coincidence_df, source_artifact_metadata,
@@ -670,6 +685,8 @@ metadata_row = {
     "coincidence_rows": int(len(coincidence_df)),
     "self_trigger_rows": int(len(self_trigger_df)),
     "other_trigger_rows": int(other_trigger_mask.sum()),
+    "auxiliary_trigger_output_path": "" if auxiliary_df.empty else str(auxiliary_output_path),
+    "datetime_outside_diagnostic_range_rows": int((~read_df["filter_task0_datetime_in_range_pass"]).sum()),
     "total_first_datetime": total_first,
     "total_last_datetime": total_last,
     "coincidence_first_datetime": coincidence_first,
@@ -691,7 +708,7 @@ metadata_row = {
     # the optional test-mode limit. Use retained rows for a rate against the
     # selected dataframe's duration, and keep the full parsed count separately.
     "input_rows_used_for_rate": int(len(read_df)),
-    "input_valid_line_rate_numerator_basis": "rows_retained_in_task0_dataframe_after_selection_and_datetime_filter",
+    "input_valid_line_rate_numerator_basis": "all_valid_parsed_acquisition_rows",
     "input_valid_line_rate_hz": rate_hz(len(read_df), total_duration_seconds),
     "total_execution_time_minutes": round(float(execution_time_minutes), 4),
     "raw_channel_order_conf": "" if task0_conf_value is None else task0_conf_value,

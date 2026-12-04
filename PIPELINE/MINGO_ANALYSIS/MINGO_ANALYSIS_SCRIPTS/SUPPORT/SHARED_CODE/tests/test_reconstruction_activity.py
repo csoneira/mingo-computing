@@ -268,3 +268,53 @@ def test_channel_activity_flags_do_not_reject_single_plane_observations():
     active, coincidence = channel_activity_flags(channels)
     assert active.tolist() == [False, True, True, True, True]
     assert coincidence.tolist() == [False, False, False, True, True]
+
+
+def test_population_contract_detects_loss_duplication_reorder_and_reactivation():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
+        capture_event_population, validate_event_population,
+    )
+    frame = pd.DataFrame({"event_id": [2, 5, 9], "pos_strip_activity": np.array([3, 0, 1], dtype=np.uint16)})
+    expected = capture_event_population(frame, source="A")
+    validate_event_population(frame.assign(qsum=[1., 0., 2.]), expected, source="A")
+    for changed in (frame.iloc[:2], frame.iloc[::-1], frame.iloc[[0, 0, 2]], frame.assign(event_id=[2, 5, 10])):
+        with pytest.raises(ValueError):
+            validate_event_population(changed, expected, source="A")
+    modified = frame.copy()
+    modified.loc[1, "pos_strip_activity"] = 1
+    with pytest.raises(ValueError, match="upstream activity"):
+        validate_event_population(modified, expected, source="A")
+
+
+def test_joined_population_contract_allows_acquisition_local_id_overlap_and_empty_partition():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
+        capture_event_population, validate_joined_event_populations,
+    )
+    a = pd.DataFrame({"event_id": [1, 2]})
+    b = pd.DataFrame({"event_id": [1, 3]})
+    expected = {key: capture_event_population(frame, source=key)
+                for key, frame in (("A", a), ("B", b), ("C", a.iloc[:0]))}
+    joined = pd.concat([a.assign(source="A"), b.assign(source="B")], ignore_index=True)
+    validate_joined_event_populations(joined, expected, source_column="source")
+    for changed in (joined.iloc[:-1], joined.drop(columns="source"), joined.assign(source="A")):
+        with pytest.raises(ValueError):
+            validate_joined_event_populations(changed, expected, source_column="source")
+
+
+def test_activity_transition_rejects_reactivation_and_wrong_derived_mask():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
+    frame = pd.DataFrame({
+        "pos_strip_activity": np.array([0x0013, 0, 0x8000], dtype=np.uint16),
+        "pre_plane_activity": np.array([3, 0, 8], dtype=np.uint8),
+        "pos_plane_activity": np.array([1, 0, 8], dtype=np.uint8),
+        "pos_strip_activity_in_accepted_planes": np.array([3, 0, 0x8000], dtype=np.uint16),
+    })
+    validate_activity_transition(frame, 3)
+    bad = frame.copy()
+    bad.loc[1, "pos_plane_activity"] = 1
+    with pytest.raises(ValueError, match="reactivated"):
+        validate_activity_transition(bad, 3)
+    bad = frame.copy()
+    bad.loc[0, "pre_plane_activity"] = 7
+    with pytest.raises(ValueError, match="disagrees"):
+        validate_activity_transition(bad, 3)

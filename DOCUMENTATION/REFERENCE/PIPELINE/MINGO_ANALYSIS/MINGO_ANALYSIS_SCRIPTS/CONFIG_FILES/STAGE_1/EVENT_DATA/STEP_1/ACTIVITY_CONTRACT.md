@@ -41,6 +41,14 @@ Task 4 computes native-unit event charge once from the accepted planes and prese
 
 `filter_task1_tt_task1_clean_pass` now means nonempty accepted channel activity, including single-plane observations. The separate `filter_task1_coincidence_pass` retains the historical multi-plane criterion. The historical `tt_task1_clean_lt_10_rows_removed_pct` is zero because no rows are removed by this topology check; the flagged coincidence and inactive fractions have distinct metadata fields. The post-filter diagnostic re-evaluates the accepted channel population, not the original rejected channels.
 
+### Non-destructive event publication
+
+Every Task 1–5 production artifact must contain exactly the acquisition-local event IDs supplied by its input, in the same order. Existing activity masks are immutable across task boundaries. Joined processing validates every acquisition partition before publishing any of them; the same invariant applies to the two dedicated self-trigger tasks. Newly produced pre/post masks are validated for monotonicity and derivation from accepted upstream activity. A failing invariant aborts publication rather than publishing an incomplete acquisition.
+
+Task 0 retains all syntactically valid parsed records, including dates outside the former secondary date range, and records the range check as a diagnostic. Coincidence and self-trigger routing remain separate; other valid trigger codes are archived in `TASK_0/ANCILLARY/AUXILIARY_TRIGGER_FILES` rather than silently omitted from the parsed record products. Malformed input lines remain in the existing raw rejection log, not fabricated as detector events. The recorded exposure is based on all valid parsed timestamps.
+
+Sparse channels are not grounds for rejecting an acquisition in Task 1. Task 4 does not construct a separate rejected-event dataframe in production, and its late all-zero numerical diagnostic no longer changes any pass state. Fit failures remain represented by the fit flags and reject reason in the original event table. Calibration and diagnostic subsets are temporary populations, not production event selection.
+
 ## Historical compatibility
 
 Task 1 can recover measurement activity from complete historical Task 0 measurements. Task 2 can recover a historical coincidence endpoint population from the original measurements plus the Task 1 pass bitmask. Task 3 requires the authoritative Task 2 strip mask and accepted numerical columns because older Task 2 outputs can have discarded single-plane information. Task 4 requires the Task 3 plane mask and measured X. Task 5 requires the activity propagated through Task 4. Rebuild only the affected acquisitions from the first missing boundary. Existing production data remain available to historical readers.

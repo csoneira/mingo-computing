@@ -38,11 +38,14 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[8]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     accepted_channels, accepted_measurements, channel_activity, measurement_activity, plane_topology, strip_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
+    capture_event_population,
+    validate_event_population,
     require_current_selftrigger_generation,
     stamp_reconstruction_artifact,
 )
@@ -725,6 +728,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
     try:
         read_start = time.perf_counter()
         working_df = canonicalize_step1_columns(pd.read_parquet(processing_path, engine="pyarrow"))
+        source_population = capture_event_population(working_df, source=processing_path)
         source_attrs = dict(working_df.attrs)
         require_current_selftrigger_generation(directories["task0_output"], basename, source_attrs)
         read_seconds = time.perf_counter() - read_start
@@ -741,10 +745,15 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
             accepted_channels(working_df) if "pos_channel_activity" in working_df
             else channel_activity(accepted_measurements(working_df), require_both=False)
         )
+        working_df["pos_channel_activity"] = channels
         pre = strip_activity(channels)
+        # Preserve acquisition endpoints; safety filtering acts only on a working copy.
+        original_endpoints = working_df.loc[:, [name for name in working_df.columns if CHANNEL_COLUMN.fullmatch(str(name))]].copy()
         filter_metrics = _apply_safety_filter(working_df, filter_config)
         surviving_channels = channels & channel_activity(measurement_activity(working_df), require_both=True)
         working_df = _build_and_calibrate_components(working_df, matrices)
+        for name in original_endpoints.columns:
+            working_df[f"{name}_task2_input"] = original_endpoints[name]
         pos = pre & strip_activity(surviving_channels)
         for bit in range(16):
             plane, strip = divmod(bit, 4)
@@ -837,6 +846,8 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         write_start = time.perf_counter()
         stamp_reconstruction_artifact(working_df, source_attrs, task=2, source_path=__file__, config={"task": config, "filter": filter_config, "calibration": matrices})
         require_current_selftrigger_generation(directories["task0_output"], basename, working_df.attrs)
+        validate_activity_transition(working_df, 2)
+        validate_event_population(working_df, source_population, source=processing_path)
         atomic_write_parquet(
             working_df, output_path, engine="pyarrow", compression="zstd", index=False
         )

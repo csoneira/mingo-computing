@@ -229,3 +229,41 @@ def channel_activity_flags(channels):
     """Distinguish accepted detector activity from a multi-plane coincidence."""
     topology = plane_topology(channels, 8)
     return channels != 0, topology >= 10
+
+
+def validate_activity_transition(frame, task):
+    """Validate the new local mask pair and its derivation from upstream activity."""
+    levels = {0: ("column", np.uint64), 1: ("channel", np.uint32),
+              2: ("strip", np.uint16), 3: ("plane", np.uint8),
+              4: ("event", np.uint8)}
+    if task == 5:
+        validate_task5_activity(frame)
+        return
+    level, dtype = levels[task]
+    names = [f"pre_{level}_activity", f"pos_{level}_activity"]
+    for name in names:
+        if name not in frame or frame[name].dtype != dtype:
+            raise ValueError(f"Task {task} requires {name} as {np.dtype(dtype)}")
+    pre, pos = (frame[name].to_numpy() for name in names)
+    if np.any(pos & ~pre):
+        raise ValueError(f"Task {task} activity reactivated a rejected component")
+    if task == 0:
+        expected = measurement_activity(frame)
+    elif task == 1:
+        expected = channel_activity(accepted_measurements(frame), require_both=False)
+    elif task == 2:
+        expected = strip_activity(accepted_channels(frame))
+    elif task == 3:
+        expected = planes_from_strips(frame["pos_strip_activity"].to_numpy())
+    else:
+        expected = (frame["pos_plane_activity"].to_numpy() != 0).astype(np.uint8)
+    if not np.array_equal(pre, expected):
+        raise ValueError(f"Task {task} pre-activity disagrees with accepted upstream activity")
+    if task == 3:
+        effective = frame.get("pos_strip_activity_in_accepted_planes")
+        if (effective is None or effective.dtype != np.uint16
+                or not np.array_equal(effective.to_numpy(), strips_in_accepted_planes(
+                    frame["pos_strip_activity"].to_numpy(), pos))):
+            raise ValueError("Task 3 effective strip activity is inconsistent")
+    if task == 4:
+        validate_task5_activity(frame)
