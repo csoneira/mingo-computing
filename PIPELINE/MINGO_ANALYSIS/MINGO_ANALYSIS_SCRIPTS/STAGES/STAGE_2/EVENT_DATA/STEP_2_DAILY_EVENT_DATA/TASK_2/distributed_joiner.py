@@ -390,9 +390,19 @@ def resolve_time_group(group: pd.DataFrame, value_columns: Sequence[str],
                 versions[key] = contribution
         updated = combine_transports(exact[TRANSPORT], columns, timestamp=timestamp, width=width)
         sources = set(json.loads(updated[TRANSPORT]))
-        for source_names in ordered.loc[ordered[TRANSPORT].isna(), "source_basenames"]:
-            if not set(source_names) <= sources:
+        exact_dates = {}
+        for _, row in exact.iterrows():
+            for source in json.loads(row[TRANSPORT]):
+                exact_dates[source] = row["execution_date"]
+        for _, row in ordered.loc[ordered[TRANSPORT].isna()].iterrows():
+            source_names = set(row["source_basenames"])
+            if not source_names <= sources:
                 raise ValueError("Legacy accumulation has contributions without exact source counts/exposure")
+            # An older complete exact snapshot cannot silently replace a
+            # newer indivisible legacy result, even if the source sets match.
+            if any(pd.isna(row["execution_date"]) or pd.isna(exact_dates[name])
+                   or row["execution_date"] >= exact_dates[name] for name in source_names):
+                raise ValueError("Cannot establish that exact contributions supersede legacy accumulation")
         if not sources:
             return []
         result = exact.iloc[-1].copy()
@@ -418,6 +428,7 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
     output_value_columns = list(output_schema["value_columns"])
     authoritative = {}
     authoritative_versions = {}
+    authoritative_conflicts = set()
     for csv_file in sorted(csv_files):
         metadata = parse_metadata(csv_file)
         if "acquisition_coverage_days" in metadata:
@@ -455,11 +466,17 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
             for name, snapshot in snapshots.items():
                 key = (day_key, name, execution)
                 if key in authoritative_versions and authoritative_versions[key] != snapshot:
-                    raise ValueError(f"{name}: conflicting authoritative snapshots with the same execution date")
+                    authoritative_conflicts.add(key)
                 authoritative_versions[key] = snapshot
         if dataframe.empty:
             continue
         frames.append(dataframe)
+
+    # A strictly newer authoritative snapshot resolves older ambiguity.
+    # Do not require deletion of archived inputs to recover an affected day.
+    for _, name, execution in authoritative_conflicts:
+        if authoritative[name] == execution:
+            raise ValueError(f"{name}: conflicting authoritative snapshots with the same execution date")
 
     def empty_result():
         result = pd.DataFrame(columns=["Time", *output_value_columns])

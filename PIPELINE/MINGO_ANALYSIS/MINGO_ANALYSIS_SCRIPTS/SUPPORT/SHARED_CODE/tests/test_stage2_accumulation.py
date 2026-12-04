@@ -317,3 +317,35 @@ def test_distributor_prevalidates_all_coverage_days(tmp_path):
         split_and_place_file(path, tmp_path / "daily", tmp_path / "archive")
     assert path.exists()
     assert not list((tmp_path / "daily").rglob("*.csv"))
+
+
+def test_newer_authoritative_snapshot_resolves_older_conflict(tmp_path):
+    import json
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import write_stage2_csv
+    original = accumulate_sources([("A", source("A", [0], 0, 1))])
+    header = ("# source_basenames=A", "# execution_date=2026-01-01 01:00:00",
+              "# acquisition_coverage_days=" + json.dumps({"2026-01-01": ["A"]}))
+    write_stage2_csv(original, tmp_path / "a.csv", header)
+    write_stage2_csv(original.iloc[:0], tmp_path / "b.csv", header)
+    with pytest.raises(ValueError, match="conflicting authoritative snapshots"):
+        merge_day_files(list(tmp_path.glob("*.csv")))
+    newer = (header[0], "# execution_date=2026-01-01 01:00:01", header[2])
+    write_stage2_csv(original, tmp_path / "new.csv", newer)
+    joined = merge_day_files(list(tmp_path.glob("*.csv")))
+    assert joined[COUNT + KEY].tolist() == [1]
+
+
+@pytest.mark.parametrize("legacy_time", [at(0), at(1), pd.NaT])
+def test_exact_transport_does_not_silently_supersede_newer_or_unordered_legacy(legacy_time):
+    exact = accumulate_sources([("A", source("A", [0], 0, 1))]).iloc[0]
+    group = pd.DataFrame([
+        {"Time": at(0), "source_basenames": ("A",), "execution_date": at(0),
+         TRANSPORT: exact[TRANSPORT]},
+        {"Time": at(0), "source_basenames": ("A",), "execution_date": legacy_time,
+         TRANSPORT: None},
+    ])
+    with pytest.raises(ValueError, match="Cannot establish that exact contributions supersede legacy"):
+        resolve_time_group(group, [COUNT + KEY])
+    group.loc[1, "execution_date"] = at(-1)
+    result = resolve_time_group(group, [COUNT + KEY])
+    assert result[0][COUNT + KEY] == 1
