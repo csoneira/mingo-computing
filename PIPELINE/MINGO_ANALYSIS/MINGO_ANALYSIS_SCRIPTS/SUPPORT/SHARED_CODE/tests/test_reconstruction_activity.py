@@ -491,3 +491,46 @@ def test_task0_cannot_silently_clear_measurements():
     frame["pos_column_activity"] = np.array([0], dtype=np.uint64)
     with pytest.raises(ValueError, match="pre/post activity must agree"):
         validate_activity_transition(frame, 0)
+
+def test_task3_extracted_histogram_populations_preserve_zero_and_rejected_rows():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_diagnostic_plots import (
+        plane_observable_populations, render_plane_observable_histograms,
+    )
+    import matplotlib.pyplot as plt
+    frame = pd.DataFrame({
+        "pre_plane_activity": np.array([1, 1, 0, 1], dtype=np.uint8),
+        "pos_plane_activity": np.array([1, 0, 0, 0], dtype=np.uint8),
+        "p1_xpos_task3_input": [0., 12., 50., np.nan],
+        "p1_xpos_task3": [0., 12., 50., 0.],
+    }, index=[3, 5, 9, 15])
+    original = frame.copy(deep=True)
+    before, after = plane_observable_populations(frame, 1, "xpos")
+    np.testing.assert_array_equal(before, [0., 12.])
+    np.testing.assert_array_equal(after, [0.])
+    fig = render_plane_observable_histograms(frame, {})
+    try:
+        assert len(fig.axes) == 24
+    finally:
+        plt.close(fig)
+    pd.testing.assert_frame_equal(frame, original)
+    with pytest.raises(ValueError, match="requires pos_plane_activity"):
+        plane_observable_populations(frame.drop(columns="pos_plane_activity"), 1, "xpos")
+
+
+def test_task3_extracted_activation_renderer_is_read_only():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_diagnostic_plots import render_plane_activation_before_after
+    import matplotlib.pyplot as plt
+    before = np.array([[1., .5], [.8, 1.]])
+    after = np.array([[1., .25], [1., 1.]])
+    labels = ["P1", "P2"]
+    initial = {"labels": labels, "signal_matrix": before}
+    filtered = {"labels": labels, "signal_matrix": after}
+    fig = render_plane_activation_before_after(initial, filtered)
+    try:
+        assert fig is not None
+        assert len(fig.axes) == 3
+    finally:
+        plt.close(fig)
+    np.testing.assert_array_equal(before, [[1., .5], [.8, 1.]])
+    np.testing.assert_array_equal(after, [[1., .25], [1., 1.]])
+    assert render_plane_activation_before_after(initial, {"labels": labels, "signal_matrix": np.ones((1, 1))}) is None
