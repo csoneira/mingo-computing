@@ -598,3 +598,78 @@ def test_local_acceptance_blocks_precede_monitoring():
         start_at = source.index(start)
         finish_at = source.index(finish, start_at)
         assert finish_at < source.index(monitoring, start_at)
+
+
+def test_task3_diagnostic_populations_use_explicit_pre_and_post_masks():
+    snapshot = load_function(3, "_task3_plane_charge_arrays")
+    pattern = load_function(3, "build_task3_full_strip_pattern_series")
+    frame = pd.DataFrame({
+        "pre_plane_activity": np.array([3, 5, 0], dtype=np.uint8),
+        "pos_plane_activity": np.array([1, 4, 0], dtype=np.uint8),
+        "pos_strip_activity": np.array([0x0013, 0x0201, 0], dtype=np.uint16),
+        "pos_strip_activity_in_accepted_planes": np.array([3, 0x0200, 0], dtype=np.uint16),
+        **{f"p{p}_qsum": [0., 200., 999.] for p in range(1, 5)},
+        **{f"p{p}_qsum_task3": [0., 200., 999.] for p in range(1, 5)},
+    }, index=[20, 40, 90])
+    original = frame.copy(deep=True)
+    _, pre_q, pre_signals = snapshot(frame, "initial")
+    _, post_q, post_signals = snapshot(frame, "filtered")
+    np.testing.assert_array_equal(np.column_stack(pre_signals), [
+        [True, True, False, False], [True, False, True, False], [False]*4,
+    ])
+    np.testing.assert_array_equal(np.column_stack(post_signals), [
+        [True, False, False, False], [False, False, True, False], [False]*4,
+    ])
+    assert pre_q[0][0] == post_q[0][0] == 0.
+    assert np.isnan(post_q[0][1]) and np.isnan(post_q[0][2])
+    assert np.isnan(post_q[1]).all()
+    assert pattern(frame, "pos_strip_activity").tolist() == [
+        "1100100000000000", "1000000001000000", "0"*16,
+    ]
+    assert pattern(frame, "pos_strip_activity_in_accepted_planes").tolist() == [
+        "1100000000000000", "0000000001000000", "0"*16,
+    ]
+    pd.testing.assert_frame_equal(frame, original)
+
+
+def test_task3_charge_topology_does_not_reactivate_rejected_planes():
+    classify = load_function(3, "compute_task3_charge_topology_codes")
+    frame = pd.DataFrame({
+        "pos_plane_activity": np.array([1, 4, 0], dtype=np.uint8),
+        **{f"p{p}_qsum_task3": [0., 200., 999.] for p in range(1, 5)},
+        "topology_task2_strip": ["1100100000000000", "1000000001000000", "0"*16],
+    }, index=[20, 40, 90])
+    original = frame.copy(deep=True)
+    codes, digits = classify(frame, 100.)
+    assert codes.tolist() == ["1000", "0020", "0000"]
+    assert codes.index.equals(frame.index)
+    assert digits[0+1].tolist() == [1, 0, 0]
+    assert digits[3].tolist() == [0, 2, 0]
+    pd.testing.assert_frame_equal(frame, original)
+    with pytest.raises(ValueError, match="finite and positive"):
+        classify(frame, np.nan)
+    frame.loc[20, "p1_qsum_task3"] = np.inf
+    with pytest.raises(ValueError, match="nonfinite accepted plane charge"):
+        classify(frame, 100.)
+
+
+def test_task3_missing_streamer_threshold_is_not_inactive_detector_metadata():
+    store = load_function(3, "store_task3_charge_topology_metadata")
+    frame = pd.DataFrame({"pos_plane_activity": np.array([1, 0], dtype=np.uint8)})
+    metadata = {}
+    store(metadata, frame, None, None, None, None, None, None, None)
+    assert metadata == {
+        "charge_topology_total_events": 2,
+        "charge_topology_streamer_threshold_qsum": "",
+        "charge_topology_unclassified_event_count": 2,
+    }
+
+
+def test_legacy_plane_charge_topology_alias_is_distinct_from_strip_pattern():
+    frame = pd.DataFrame({
+        "plane_charge_topology_code": ["1020", "0000"],
+        "topology_task2_strip": ["1000000010000000", "0"*16],
+    })
+    canonical = canonicalize_step1_columns(frame)
+    assert canonical["topology_task3_charge"].tolist() == ["1020", "0000"]
+    assert canonical["topology_task2_strip"].tolist() == frame["topology_task2_strip"].tolist()
