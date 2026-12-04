@@ -2105,6 +2105,19 @@ def _task2_strip_component_columns_map(
     return strip_map
 
 
+def build_task2_combined_strip_pass_bits(df, offender_masks):
+    """Combine the preceding calibrated gate and the unified offender solve."""
+    bits = np.full(len(df), np.uint16(0xFFFF), dtype=np.uint16)
+    for bit_index, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
+        gate_column = f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"
+        gate_pass = df[gate_column].fillna(False).to_numpy(dtype=bool)
+        offender = offender_masks[(plane, strip)].reindex(
+            df.index, fill_value=False
+        ).to_numpy(dtype=bool)
+        bits[~gate_pass | offender] &= np.uint16(~(1 << bit_index) & 0xFFFF)
+    return bits
+
+
 def _task2_strip_order_key(strip_key: tuple[int, int]) -> tuple[int, int]:
     return strip_key
 
@@ -17318,15 +17331,9 @@ strip_combination_summary = apply_task2_unified_strip_combination_filter(
     snapshot_originals=snapshot_original_columns_once,
     apply_changes=False,
 )
-passes_task_2 = np.full(len(working_df), np.uint16(0xFFFF), dtype=np.uint16)
-strip_fail_masks = strip_combination_summary.get("selected_offender_mask_by_strip", {})
-if isinstance(strip_fail_masks, dict):
-    for bit_idx, strip_key in enumerate(TASK2_STRIP_KEYS):
-        fail_series = strip_fail_masks.get(strip_key)
-        if fail_series is None:
-            continue
-        fail_mask = fail_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
-        passes_task_2[fail_mask] &= np.uint16(~(1 << bit_idx) & 0xFFFF)
+passes_task_2 = build_task2_combined_strip_pass_bits(
+    working_df, strip_combination_summary["selected_offender_mask_by_strip"]
+)
 if _plot_strip_combination_cut_limits:
     _plot_task2_strip_combination_cut_limits(
         {
@@ -18981,6 +18988,7 @@ _crosstalk_widths = {
 }
 for _artifact_metadata in source_artifact_metadata.values():
     _artifact_metadata["task2_crosstalk_widths"] = dict(_crosstalk_widths)
+    _artifact_metadata["task2_qdif_convention"] = "back_minus_front"
 # Only write a calibration row if at least one calibration was freshly computed
 # (make mode). null and file modes produce no new information worth persisting.
 if apply_T_dif_calibration or any(m == "make" for m in [charge_side_mode, charge_front_back_mode,

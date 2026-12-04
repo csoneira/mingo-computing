@@ -21,6 +21,7 @@
   columns, not applied pedestal offsets. The tool reports per-end sample counts.
 - Unified production strip filtering and its plots/dry run read only accepted
   _task2 values from the preceding calibrated-strip gate. No fallback to _cal
-  or raw components is permitted. The _cal columns remain intact. Existing
+  or raw components is permitted. The combined passes_task_2 mask reflects
+  both gates. The _cal columns remain intact. Existing
   nonzero Q_dif/T_dif requirements are unchanged by explicit request.
 - No changes to Task 1, Task 3, Task 4 or Task 5 selection policy.

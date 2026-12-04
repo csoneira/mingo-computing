@@ -416,7 +416,7 @@ def test_unified_filter_never_uses_strip_rejected_by_final_gate() -> None:
     names = {"_task2_strip_component_columns_map", "_task2_strip_order_key",
              "_task2_strip_relation_type", "_iter_task2_strip_relation_pairs",
              "_task2_empty_strip_combination_relation_summary", "apply_task2_unified_strip_combination_filter",
-             "apply_task2_final_calibrated_strip_gate", "_coerce_config_bool"}
+             "apply_task2_final_calibrated_strip_gate", "_coerce_config_bool", "build_task2_combined_strip_pass_bits"}
     constants = {"TASK2_STRIP_KEYS", "TASK2_STRIP_COMBINATION_RELATION_TYPES",
                  "TASK2_STRIP_COMBINATION_COMPONENT_LABELS", "TASK2_SELECTED_OFFENDER_CARDINALITY_VALUES",
                  "TASK2_STRIP_VAR_ORDER"}
@@ -445,6 +445,24 @@ def test_unified_filter_never_uses_strip_rejected_by_final_gate() -> None:
         frame, limits_by_relation={r: limits for r in ("same_strip", "same_plane", "any")}, apply_changes=False)
     assert summary["valid_pair_observations"] == 1
     assert summary["selected_offender_strips"] == 0
+    bits = ns["build_task2_combined_strip_pass_bits"](frame, summary["selected_offender_mask_by_strip"])
+    assert int(bits[0]) & 1
+    assert not (int(bits[0]) & (1 << 4))
     assert frame.loc[0, "p1_s1_qsum_task2"] == 20.
     assert frame.loc[0, "p2_s1_qsum_task2"] == 0.
     pd.testing.assert_frame_equal(frame[before.columns], before)
+
+
+def test_frozen_pedestal_medians_use_latest_direct_center_per_acquisition() -> None:
+    import runpy
+    generate = runpy.run_path(str(SCRIPT_PATH.with_name("generate_pedestal_fallback_medians.py")))["historical_medians"]
+    frame = pd.DataFrame({
+        "filename_base": ["a", "a", "b", "c"],
+        "execution_timestamp": ["2026-11-01", "2026-11-02", "2026-11-01", "2026-11-01"],
+        "P1_s1_Q_offset_crosstalk_sigmoid_3strip_front": [88., 92., 94., np.nan],
+        "P1_s1_Q_offset_applied_front": [88., 92., 94., 100.],
+        "P1_s1_Q_crosstalk_center_3strip_pooled": [89., 93., 95., 100.],
+    })
+    medians, counts = generate(frame)
+    assert medians == {"P1_s1_F": 93.}
+    assert counts == {"P1_s1_F": 2}
