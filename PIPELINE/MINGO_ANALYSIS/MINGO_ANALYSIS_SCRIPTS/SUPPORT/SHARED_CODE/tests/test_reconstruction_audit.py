@@ -10,6 +10,10 @@ import pandas as pd
 import pytest
 from scipy.special import ndtri
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import (
+    resolve_simulated_z_positions,
+)
+
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     align_event_values, require_event_ids, canonicalize_step1_columns, same_reconstruction_generation,
     acquisition_exposure_intervals, reconstruction_input_metadata,
@@ -17,12 +21,42 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     reject_production_row_limit,
 )
 
+
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
     acquisition_event_uniform, active_timing_strips, aggregate_strip_times,
     gaussian_timing_fit, reference_plane_charge, slopes_from_angles,
     timing_graph_offsets, timing_truth_residuals, summarize_equivalent_crt_ps,
     validate_tsum_offset_matrix, resolve_complete_event_charge, wilson_binomial_bounds,
 )
+
+
+def test_recover_pruned_simulation_geometry_only_for_exact_acquisition(tmp_path):
+    registry = tmp_path / "step_final_simulation_params.csv"
+    archive = tmp_path / f"rejected_{registry.name}"
+    basename = "mi0010258000000"
+    dat = tmp_path / f"{basename}.dat"
+    dat.write_text("# param_hash=recorded_hash\n")
+    row = {
+        "file_name": dat.name,
+        "param_hash": "recorded_hash",
+        "reject_reason": "not_found_in_live_or_metadata",
+        **{f"z_plane_{plane}": z for plane, z in enumerate([0, 145, 290, 435], 1)},
+    }
+
+    def resolve():
+        return resolve_simulated_z_positions(basename, tmp_path, registry, dat_path=dat)
+
+    pd.DataFrame([
+        {**row, "param_hash": "another_hash"},
+        {**row, "file_name": "mi0010259000000.dat"},
+        {**row, "reject_reason": "duplicate_file_name_older_row"},
+    ]).to_csv(archive, index=False)
+    assert resolve() == (None, "recorded_hash")
+    pd.DataFrame([row]).to_csv(archive, index=False)
+    assert resolve() == ([0.0, 145.0, 290.0, 435.0], "recorded_hash")
+    pd.DataFrame([row, {**row, "z_plane_4": 450}]).to_csv(archive, index=False)
+    with pytest.raises(ValueError, match="conflicting archived simulation geometries"):
+        resolve()
 
 
 def load_function(task, name, **scope):

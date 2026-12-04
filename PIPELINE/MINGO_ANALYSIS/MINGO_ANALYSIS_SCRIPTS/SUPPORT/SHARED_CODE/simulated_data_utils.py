@@ -260,5 +260,27 @@ def resolve_simulated_z_positions(
 
     resolved_hash = best_hash or file_hash
     if resolved_hash:
+        # A temporarily absent acquisition can reappear after registry pruning.
+        # Recover only a record tied to this exact file and its recorded hash.
+        archive = _load_sim_params_df(
+            sim_params_path.with_name(f"rejected_{sim_params_path.name}")
+        )
+        columns = [f"z_plane_{plane}" for plane in range(1, 5)]
+        if archive is not None and {
+            "file_name", "param_hash", "reject_reason", *columns
+        }.issubset(archive.columns):
+            matches = archive.loc[
+                archive["file_name"].eq(f"{basename_no_ext}.dat")
+                & archive["param_hash"].eq(resolved_hash)
+                & archive["reject_reason"].eq("not_found_in_live_or_metadata"),
+                columns,
+            ].drop_duplicates()
+            if len(matches) > 1:
+                raise ValueError(f"{basename_no_ext}: conflicting archived simulation geometries")
+            if len(matches) == 1:
+                from .input_file_config import validate_detector_z
+
+                positions = validate_detector_z(matches.iloc[0].tolist(), source=basename_no_ext)
+                return positions.tolist(), resolved_hash
         return None, resolved_hash
     return None, None
