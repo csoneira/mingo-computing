@@ -5390,7 +5390,9 @@ pivoted[output_time_column] = pd.to_datetime(
 
 stripped_sources = [normalise_basename(name) for name in used_files_names]
 sources_comment = "# source_basenames=" + ";".join(stripped_sources)
-execution_comment = "# execution_date=" + execution_time
+# Preserve subsecond ordering for replacements without changing the historical
+# local-clock convention used by existing accumulation metadata.
+execution_comment = "# execution_date=" + start_execution_time_counting.isoformat(sep=" ", timespec="microseconds")
 
 coverage_comment = "# acquisition_coverage_days=" + json.dumps(acquisition_coverage_days(source_time_intervals), separators=(",", ":"))
 write_stage2_csv(pivoted, save_path, (sources_comment, execution_comment, coverage_comment), float_format="%.5g")

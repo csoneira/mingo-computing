@@ -373,6 +373,17 @@ def resolve_time_group(group: pd.DataFrame, value_columns: Sequence[str],
         columns = [column[len(INTERNAL_COUNT_COLUMN_PREFIX):] for column in value_columns
                    if column.startswith(INTERNAL_COUNT_COLUMN_PREFIX)]
         timestamp = exact.iloc[0]["Time"] if width is not None else None
+        # Stable sorting alone would silently choose the last file for equal
+        # execution times, including unknown times. Equal versions must agree.
+        versions = {}
+        for _, row in exact.iterrows():
+            execution = row["execution_date"]
+            version = None if pd.isna(execution) else execution
+            for source, contribution in json.loads(row[TRANSPORT]).items():
+                key = (source, version)
+                if key in versions and versions[key] != contribution:
+                    raise ValueError(f"{source}: conflicting contributions with the same execution date")
+                versions[key] = contribution
         updated = combine_transports(exact[TRANSPORT], columns, timestamp=timestamp, width=width)
         sources = set(json.loads(updated[TRANSPORT]))
         for source_names in ordered.loc[ordered[TRANSPORT].isna(), "source_basenames"]:
@@ -402,6 +413,7 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
     output_schema = load_output_schema()
     output_value_columns = list(output_schema["value_columns"])
     authoritative = {}
+    authoritative_versions = {}
     for csv_file in sorted(csv_files):
         metadata = parse_metadata(csv_file)
         if "acquisition_coverage_days" in metadata:
@@ -417,16 +429,32 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
             for name in names:
                 authoritative[name] = max(execution, authoritative.get(name, execution))
         dataframe = read_with_metadata(csv_file, output_value_columns)
-        if dataframe.empty:
-            continue
         if "acquisition_coverage_days" in metadata:
             day_key = next(iter(coverage))
-            if not dataframe["Time"].dt.strftime("%Y-%m-%d").eq(day_key).all():
-                raise ValueError("Authoritative accumulation outside declared day")
-            if TRANSPORT not in dataframe or dataframe[TRANSPORT].isna().any():
-                raise ValueError("Authoritative accumulation lacks exact contributions")
-            if any(not set(json.loads(payload)) <= names for payload in dataframe[TRANSPORT]):
-                raise ValueError("Undeclared acquisition in authoritative contributions")
+            snapshots = {name: {} for name in names}
+            if not dataframe.empty:
+                if not dataframe["Time"].dt.strftime("%Y-%m-%d").eq(day_key).all():
+                    raise ValueError("Authoritative accumulation outside declared day")
+                if TRANSPORT not in dataframe or dataframe[TRANSPORT].isna().any():
+                    raise ValueError("Authoritative accumulation lacks exact contributions")
+                for _, row in dataframe.iterrows():
+                    payload = json.loads(row[TRANSPORT])
+                    if not set(payload) <= names:
+                        raise ValueError("Undeclared acquisition in authoritative contributions")
+                    for name, contribution in payload.items():
+                        timestamp = row["Time"]
+                        if timestamp in snapshots[name] and snapshots[name][timestamp] != contribution:
+                            raise ValueError(f"{name}: conflicting contributions within an authoritative file")
+                        snapshots[name][timestamp] = contribution
+            # A header-only replacement is also a version. Compare complete
+            # day snapshots so a same-time tombstone cannot be ignored.
+            for name, snapshot in snapshots.items():
+                key = (day_key, name, execution)
+                if key in authoritative_versions and authoritative_versions[key] != snapshot:
+                    raise ValueError(f"{name}: conflicting authoritative snapshots with the same execution date")
+                authoritative_versions[key] = snapshot
+        if dataframe.empty:
+            continue
         frames.append(dataframe)
 
     def empty_result():

@@ -237,3 +237,45 @@ def test_stage2_preserves_coincidence_selftrigger_and_unknown_counts():
     }
     assert frame[COUNT + KEY].iat[0] == 4
     assert frame[LIVE].iat[0] == 2
+
+
+@pytest.mark.parametrize("column", ["Time", "__acquisition", "_output_group", "region"])
+def test_accumulator_rejects_missing_accepted_event_keys(column):
+    frame, intervals = source("A", [0], 0, 0)
+    frame = frame.assign(_output_group="g", region="R")
+    frame.loc[frame.index[0], column] = None
+    with pytest.raises(ValueError, match="Accepted Stage 2 event has missing"):
+        accumulate(frame, {"A": intervals}, time_column="Time",
+                   width=pd.Timedelta(minutes=1), output_columns=[KEY],
+                   group_columns={("g", "R"): KEY})
+
+
+def test_same_execution_date_conflicting_exact_contributions(tmp_path):
+    a = ("A", source("A", [0], 0, 1))
+    b = ("A", source("A", [0, 1], 0, 1))
+    for label, inputs in (("a", [a]), ("b", [b])):
+        with (tmp_path / f"{label}.csv").open("w") as handle:
+            handle.write("# source_basenames=A\n# execution_date=2026-01-01 01:00:00\n")
+            accumulate_sources(inputs).to_csv(handle, index=False)
+    with pytest.raises(ValueError, match="conflicting contributions with the same execution date"):
+        merge_day_files(list(tmp_path.glob("*.csv")))
+
+
+def test_same_execution_date_conflicting_authoritative_empty_replacement(tmp_path):
+    import json
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import write_stage2_csv
+    inputs = [("A", source("A", [0], 0, 1))]
+    header = ("# source_basenames=A", "# execution_date=2026-01-01 01:00:00",
+              "# acquisition_coverage_days=" + json.dumps({"2026-01-01": ["A"]}))
+    original = accumulate_sources(inputs)
+    write_stage2_csv(original, tmp_path / "a.csv", header)
+    write_stage2_csv(original, tmp_path / "copy.csv", header)
+    joined = merge_day_files(list(tmp_path.glob("*.csv")))
+    assert joined[COUNT + KEY].tolist() == [1]
+    write_stage2_csv(original.iloc[:0], tmp_path / "empty.csv", header)
+    with pytest.raises(ValueError, match="conflicting authoritative snapshots with the same execution date"):
+        merge_day_files(list(tmp_path.glob("*.csv")))
+    replacement_header = (header[0], "# execution_date=2026-01-01 01:00:00.000001", header[2])
+    write_stage2_csv(original.iloc[:0], tmp_path / "empty.csv", replacement_header)
+    joined = merge_day_files(list(tmp_path.glob("*.csv")))
+    assert joined.empty and joined.attrs["authoritative_empty"]

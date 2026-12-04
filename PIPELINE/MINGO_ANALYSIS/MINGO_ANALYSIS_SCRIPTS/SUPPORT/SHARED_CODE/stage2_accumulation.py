@@ -163,7 +163,12 @@ def accumulate(frame, sources, *, time_column, width, output_columns, group_colu
             by_bin.setdefault(timestamp, {})[source] = {
                 "intervals": segments, "counts": {}, "charge_sum": 0.0, "charge_count": 0,
             }
-    frame = frame.dropna(subset=[time_column]).copy()
+    # The caller has already selected the accepted population. Missing group,
+    # acquisition or time keys would otherwise silently disappear in groupby.
+    required = [time_column, SOURCE, "_output_group", "region"]
+    if frame[required].isna().any().any():
+        raise ValueError("Accepted Stage 2 event has missing time, acquisition or output classification")
+    frame = frame.copy()
     seconds = frame[time_column].astype("datetime64[ns]").astype("int64") // 10**9
     frame["_recorded_second"] = seconds
     for start, stop in exclusions:
