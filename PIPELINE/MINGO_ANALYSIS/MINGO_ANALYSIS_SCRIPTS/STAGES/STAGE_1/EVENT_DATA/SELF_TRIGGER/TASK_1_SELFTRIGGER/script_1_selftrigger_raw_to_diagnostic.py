@@ -35,7 +35,7 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[8]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import finalize_component_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     accepted_measurements, channel_activity, channel_pattern_strings, plane_topology,
 )
@@ -468,10 +468,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         active = channel_activity(measurements, require_both=False)
         working_df["pos_column_activity"] = measurements
         working_df["pre_channel_activity"] = active
-        working_df["pos_channel_activity"] = active
-        working_df["passes_task_1"] = np.full(len(working_df), np.uint32(0xFFFFFFFF), dtype=np.uint32)
-        working_df["topology_task1_channel"] = channel_pattern_strings(active)
-        working_df["tt_task1_clean"] = plane_topology(active, bits_per_plane=8)
+        finalize_component_activity(working_df, 1, np.full(len(working_df), np.uint32(0xFFFFFFFF), dtype=np.uint32))
         working_df = add_topology_task1_column(working_df)
         working_df = add_topology_task1_channel_qt(working_df)
         # Preserve the event data while ensuring this self-trigger branch carries
@@ -569,6 +566,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         stamp_reconstruction_artifact(working_df, source_attrs, task=1, source_path=__file__, config=config)
         require_current_selftrigger_generation(directories["task0_output"], basename, working_df.attrs)
         validate_activity_transition(working_df, 1)
+        validate_component_topology(working_df, 1)
         validate_event_population(working_df, source_population, source=processing_path)
         atomic_write_parquet(
             working_df, output_path, engine="pyarrow", compression="zstd", index=False

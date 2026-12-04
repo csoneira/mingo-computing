@@ -373,3 +373,18 @@ def eligible_component_pair(activity, first_bit, second_bit):
     """Comparison membership is defined by the candidate mask."""
     required = (1 << first_bit) | (1 << second_bit)
     return (activity & required) == required
+
+
+def raw_charge_activity(measurements):
+    """Charge-only projection of the raw measurement pattern, not a new gate."""
+    return measurements & np.uint64(0x5555555555555555)
+
+
+def any_endpoint_strip_activity(channels):
+    """Raw diagnostic strip occupancy with at least one active endpoint."""
+    strips = np.zeros(len(channels), dtype=np.uint16)
+    for plane in range(4):
+        front = channels >> (8 * plane)
+        back = channels >> (8 * plane + 4)
+        strips |= ((front | back) & 15).astype(np.uint16) << (4 * plane)
+    return strips

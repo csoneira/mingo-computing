@@ -98,7 +98,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrices_by_tt_metadata,
     store_activation_matrix_metadata,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, finalize_component_activity, validate_activity_transition, validate_component_topology
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, finalize_component_activity, raw_charge_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_activity_flags, channel_pattern_strings, plane_topology,
 )
@@ -4366,12 +4366,13 @@ for key, idx_range in column_indices.items():
         global_variables[global_var_name] = count
 _prof["s_frame_init_s"] = round(time.perf_counter() - _t_frame_init, 2)
 _t_tt_task0_raw_overview = time.perf_counter()
-if "tt_task0_raw" in working_df.columns:
-    working_df.loc[:, "tt_task0_raw"] = pd.to_numeric(working_df["tt_task0_raw"], errors="coerce").fillna(0).astype(int)
-    print("Task 1 using tt_task0_raw provided by Task 0 raw parquet.")
+# Preserve the charge-only meaning of the historical Task 0 topology.
+expected_raw_topology = plane_topology(raw_charge_activity(accepted_measurements(working_df)), 16)
+if "tt_task0_raw" in working_df:
+    if not np.array_equal(working_df["tt_task0_raw"].to_numpy(), expected_raw_topology):
+        raise ValueError("Task 0 topology disagrees with authoritative measurement activity")
 else:
-    print("Warning: Task 1 input lacks tt_task0_raw; computing fallback tt_task0_raw for backward compatibility.")
-    working_df = compute_tt(working_df, "tt_task0_raw")
+    working_df["tt_task0_raw"] = expected_raw_topology
 
 tt_task0_raw_counts = working_df["tt_task0_raw"].value_counts()
 

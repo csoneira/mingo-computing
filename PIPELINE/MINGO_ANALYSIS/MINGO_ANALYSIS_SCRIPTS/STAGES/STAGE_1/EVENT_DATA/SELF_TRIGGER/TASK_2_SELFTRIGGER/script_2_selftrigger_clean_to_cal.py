@@ -36,7 +36,7 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[8]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import any_endpoint_strip_activity, finalize_component_activity, raw_charge_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     MEASUREMENT_COLUMNS, accepted_channels, accepted_measurements, accepted_strip_plane_mean, channel_activity,
     measurement_safety_activity, plane_topology, positive_calibrated_strip, strip_activity,
@@ -143,6 +143,8 @@ def _raw_strip_activity_and_qsum(
     """Snapshot strip activity and raw Q_sum before safety filtering."""
     activity: dict[int, np.ndarray] = {}
     qsum: dict[int, np.ndarray] = {}
+    charge_channels = channel_activity(raw_charge_activity(accepted_measurements(frame)), require_both=False)
+    raw_strips = any_endpoint_strip_activity(charge_channels)
     for plane in range(1, 5):
         plane_activity = []
         plane_qsum = []
@@ -153,10 +155,7 @@ def _raw_strip_activity_and_qsum(
             qb = pd.to_numeric(
                 frame[f"p{plane}_s{strip}_eb_q"], errors="coerce"
             ).to_numpy(dtype=float)
-            active = (
-                (np.isfinite(qf) & (qf != 0))
-                | (np.isfinite(qb) & (qb != 0))
-            )
+            active = (raw_strips & (1 << (4 * (plane - 1) + strip - 1))) != 0
             plane_activity.append(active)
             plane_qsum.append((qf + qb) / 2.0)
         activity[plane] = np.column_stack(plane_activity)
@@ -431,25 +430,8 @@ def _selftrigger_tt_codes(frame: pd.DataFrame) -> np.ndarray:
 
 
 def _raw_channel_tt_codes(frame: pd.DataFrame) -> np.ndarray:
-    """Classify event TT from the unfiltered Task-1 channel charges."""
-    if "tt_task0_raw" in frame.columns:
-        saved_tt = pd.to_numeric(frame["tt_task0_raw"], errors="coerce").to_numpy(dtype=float)
-        if np.isfinite(saved_tt).all():
-            return np.rint(saved_tt).astype(int)
-    plane_hits = []
-    for plane in range(1, 5):
-        columns = [
-            f"p{plane}_s{strip}_e{side}_q"
-            for strip in range(1, 5)
-            for side in ("f", "b")
-        ]
-        values = frame[columns].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
-        plane_hits.append((np.isfinite(values) & (values != 0)).any(axis=1))
-    hit_matrix = np.column_stack(plane_hits)
-    return np.asarray([
-        int("".join(str(plane + 1) for plane, active in enumerate(row) if active) or "0")
-        for row in hit_matrix
-    ], dtype=int)
+    """Raw charge-only diagnostic topology, projected from measurement bits."""
+    return plane_topology(raw_charge_activity(accepted_measurements(frame)), 16)
 
 
 def _trigger_metadata(frame: pd.DataFrame, basename: str, execution_id: str) -> dict[str, object]:
@@ -592,6 +574,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         # Derive production strip quantities from the accepted channel population.
         # The original endpoint columns remain untouched in the published table.
         working_df = _build_and_calibrate_components(working_df, matrices, pre)
+        working_df["pre_strip_activity"] = pre
         surviving_measurements, filter_metrics = measurement_safety_activity(working_df, filter_config)
         surviving_channels = channels & channel_activity(surviving_measurements, require_both=True)
         pos = pre & strip_activity(surviving_channels)
@@ -600,6 +583,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
             columns = [f"p{plane + 1}_s{strip + 1}_{name}_cal" for name in ("qsum", "qdif", "tsum", "tdif")]
             valid = positive_calibrated_strip(working_df[columns].to_numpy(dtype=float))
             pos[~valid] &= np.uint16(0xFFFF ^ (1 << bit))
+        pos = finalize_component_activity(working_df, 2, ~pre | pos)
         accepted_components = {}
         for bit in range(16):
             plane, strip = divmod(bit, 4)
@@ -608,11 +592,6 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
             for name in ("qsum", "qdif", "tsum", "tdif"):
                 accepted_components[f"{prefix}_{name}_task2"] = working_df[f"{prefix}_{name}_cal"].where(accepted, 0)
         working_df = pd.concat([working_df, pd.DataFrame(accepted_components, index=working_df.index)], axis=1)
-        working_df["pre_strip_activity"] = pre
-        working_df["pos_strip_activity"] = pos
-        working_df["passes_task_2"] = ~pre | pos
-        working_df["topology_task2_strip"] = [format(mask, "016b")[::-1] for mask in pos]
-        working_df["tt_task2_cal"] = plane_topology(pos, bits_per_plane=4)
         working_df, delta_columns = _add_cross_plane_delta_tsum(working_df)
         update_status_progress(status_path, basename, execution_id, 0.45)
 
@@ -689,6 +668,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         stamp_reconstruction_artifact(working_df, source_attrs, task=2, source_path=__file__, config={"task": config, "filter": filter_config, "calibration": matrices})
         require_current_selftrigger_generation(directories["task0_output"], basename, working_df.attrs)
         validate_activity_transition(working_df, 2)
+        validate_component_topology(working_df, 2)
         validate_event_population(working_df, source_population, source=processing_path)
         atomic_write_parquet(
             working_df, output_path, engine="pyarrow", compression="zstd", index=False

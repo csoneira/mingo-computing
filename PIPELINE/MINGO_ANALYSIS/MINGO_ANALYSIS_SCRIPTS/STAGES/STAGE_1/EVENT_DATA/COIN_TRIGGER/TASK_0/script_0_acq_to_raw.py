@@ -55,6 +55,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_c
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     measurement_activity,
     plane_topology,
+    raw_charge_activity,
     validate_activity_transition,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
@@ -581,9 +582,9 @@ else:
 read_df["pre_column_activity"] = measurement_activity(read_df)
 read_df["pos_column_activity"] = read_df["pre_column_activity"]
 # Preserve the charge-based acquisition topology as a diagnostic.
-raw_charge_activity = read_df["pos_column_activity"].to_numpy() & 0x5555555555555555
-read_df["tt_task0_raw"] = plane_topology(raw_charge_activity, bits_per_plane=16)
-read_df = compute_tt_task0_acq(read_df)
+read_df["tt_task0_raw"] = plane_topology(raw_charge_activity(read_df["pos_column_activity"].to_numpy()), bits_per_plane=16)
+# Both historical labels describe the same charge-only projection at this boundary.
+read_df["tt_task0_acq"] = read_df["tt_task0_raw"].copy()
 read_df = add_topology_task1_channel(read_df)
 
 saved_plot_paths: list[Path] = []
@@ -632,14 +633,12 @@ coincidence_df.loc[:, "transferred_task0_acq_to_raw"] = (
     pd.to_numeric(coincidence_df["tt_task0_acq"], errors="coerce").fillna(0).astype(int).astype(str)
     + pd.to_numeric(coincidence_df["tt_task0_raw"], errors="coerce").fillna(0).astype(int).astype(str)
 )
-coincidence_df = add_topology_task1_channel(coincidence_df)
 coincidence_df = canonicalize_step1_columns(coincidence_df)
 if not self_trigger_df.empty:
     self_trigger_df.loc[:, "transferred_task0_acq_to_raw"] = (
         pd.to_numeric(self_trigger_df["tt_task0_acq"], errors="coerce").fillna(0).astype(int).astype(str)
         + pd.to_numeric(self_trigger_df["tt_task0_raw"], errors="coerce").fillna(0).astype(int).astype(str)
     )
-    self_trigger_df = add_topology_task1_channel(self_trigger_df)
     self_trigger_df = canonicalize_step1_columns(self_trigger_df)
 
 raw_output_path = directories["output"] / f"raw_{basename_no_ext}.parquet"

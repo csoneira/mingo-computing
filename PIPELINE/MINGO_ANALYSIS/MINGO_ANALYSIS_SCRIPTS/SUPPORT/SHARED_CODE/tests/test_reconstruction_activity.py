@@ -437,3 +437,24 @@ def test_extracted_task4_plot_is_read_only():
                            finish=lambda fig, title: titles.append(title))
     assert titles == ["test"]
     pd.testing.assert_frame_equal(frame, original)
+
+
+def test_legacy_topology_helpers_prefer_persisted_masks():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
+        add_topology_task1_channel, add_topology_task1_column,
+        add_topology_task1_channel_qt, add_topology_task2_strip,
+    )
+    # Raw numerical columns are deliberately absent. The bit pattern alone is sufficient.
+    frame = pd.DataFrame({"pos_column_activity": np.array([3, 0x100, 0], dtype=np.uint64)})
+    add_topology_task1_channel(frame)
+    assert frame["topology_task1_channel"].str.count("1").tolist() == [1, 1, 0]
+    add_topology_task1_column(frame)
+    assert frame["topology_task1_column"].str.count("1").tolist() == [1, 1, 0]
+    add_topology_task1_channel_qt(frame)
+    assert frame["topology_task1_channel_qt"].str.count("1").tolist() == [1, 0, 0]
+    frame["pos_channel_activity"] = np.array([0, 1, 0], dtype=np.uint32)
+    add_topology_task1_channel(frame)
+    assert frame["topology_task1_channel"].str.count("1").tolist() == [0, 1, 0]
+    frame["pos_strip_activity"] = np.array([0, 1, 0x8000], dtype=np.uint16)
+    add_topology_task2_strip(frame, {(1, 1): 9999.})
+    assert frame["topology_task2_strip"].tolist() == ["0" * 16, "1" + "0" * 15, "0" * 15 + "1"]

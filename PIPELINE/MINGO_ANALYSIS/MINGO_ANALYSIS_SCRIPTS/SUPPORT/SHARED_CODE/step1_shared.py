@@ -26,6 +26,9 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+    accepted_measurements, any_endpoint_strip_activity, channel_activity, channel_pattern_strings, raw_charge_activity,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.config_loader import (
     load_declared_parameter_names,
     load_parameter_overrides,
@@ -584,6 +587,14 @@ def canonicalize_step1_columns(
 
 
 def add_topology_task1_channel(df: pd.DataFrame) -> pd.DataFrame:
+    if "pos_channel_activity" in df:
+        df["topology_task1_channel"] = channel_pattern_strings(df["pos_channel_activity"].to_numpy())
+        return df
+    if "pos_column_activity" in df:
+        charges = channel_activity(raw_charge_activity(accepted_measurements(df)), require_both=False)
+        df["topology_task1_channel"] = channel_pattern_strings(charges)
+        return df
+    # Standalone legacy callers without a persisted mask.
     columns = [
         raw_end_column(plane, strip, end, "q")
         for plane in range(1, 5)
@@ -602,6 +613,11 @@ def add_topology_task1_channel(df: pd.DataFrame) -> pd.DataFrame:
 
 def add_topology_task1_column(df: pd.DataFrame) -> pd.DataFrame:
     """Add one bit per plane/strip, active when either end has raw charge."""
+    if "pos_column_activity" in df:
+        charges = channel_activity(raw_charge_activity(accepted_measurements(df)), require_both=False)
+        strips = any_endpoint_strip_activity(charges)
+        df["topology_task1_column"] = [format(mask, "016b")[::-1] for mask in strips]
+        return df
     columns_by_strip = [
         [raw_end_column(plane, strip, end, "q") for end in ("ef", "eb")]
         for plane in range(1, 5)
@@ -620,7 +636,11 @@ def add_topology_task1_column(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_topology_task1_channel_qt(df: pd.DataFrame) -> pd.DataFrame:
-    """Add one bit per end channel, active only when both Q and T are nonzero."""
+    """Add one bit per end channel, active only when both Q and T are present."""
+    if "pos_column_activity" in df:
+        matched = channel_activity(accepted_measurements(df), require_both=True)
+        df["topology_task1_channel_qt"] = channel_pattern_strings(matched)
+        return df
     channel_columns = [
         (raw_end_column(plane, strip, end, "q"), raw_end_column(plane, strip, end, "t"))
         for plane in range(1, 5)
@@ -652,6 +672,9 @@ def add_topology_task2_strip(
     ``qsum > threshold``. The default preserves the historical ``qsum > 0``
     rule for call sites that do not have Task-2 crosstalk calibration.
     """
+    if "pos_strip_activity" in df:
+        df["topology_task2_strip"] = [format(mask, "016b")[::-1] for mask in df["pos_strip_activity"].to_numpy()]
+        return df
     columns = []
     for plane in range(1, 5):
         for strip in range(1, 5):
