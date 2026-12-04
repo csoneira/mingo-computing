@@ -588,24 +588,14 @@ def _task3_drop_legacy_deep_filter_field(column_name: str) -> bool:
         or column_name in TASK3_DEEP_FILTER_LEGACY_COLUMNS
     )
 
-def build_task3_full_strip_pattern_series(df: pd.DataFrame) -> pd.Series:
-    """Encode the four per-plane active-strip labels as one deterministic 16-bit string."""
-    pattern_arrays: list[np.ndarray] = []
-    for col_name in TASK3_ACTIVE_STRIP_COLUMNS:
-        if col_name in df.columns:
-            values = df[col_name].fillna("0000").astype(str).to_numpy(copy=False)
-        else:
-            print(f"Warning: missing active-strip column '{col_name}' while building TASK_3 patterns.")
-            values = np.full(len(df), "0000", dtype="<U4")
-        pattern_arrays.append(values)
-
-    if not pattern_arrays:
-        return pd.Series(dtype="object", index=df.index)
-
-    full_pattern = pattern_arrays[0].copy()
-    for values in pattern_arrays[1:]:
-        full_pattern = np.char.add(full_pattern, values)
-    return pd.Series(full_pattern, index=df.index, dtype="object")
+def build_task3_full_strip_pattern_series(df: pd.DataFrame, activity_column: str) -> pd.Series:
+    """Project the explicitly selected strip mask; never infer occupancy from charge."""
+    if activity_column not in df or df[activity_column].dtype != np.uint16:
+        raise ValueError(f"Task 3 requires {activity_column} as uint16")
+    return pd.Series(
+        [format(mask, "016b")[::-1] for mask in df[activity_column].to_numpy()],
+        index=df.index, dtype="object",
+    )
 
 def store_pattern_rates(metadata: dict[str, object], patterns: pd.Series, prefix: str, df: pd.DataFrame) -> None:
     phase_meta = build_events_per_second_metadata(df)
@@ -620,19 +610,28 @@ def store_pattern_rates(metadata: dict[str, object], patterns: pd.Series, prefix
         metadata[f"{prefix}_{pattern}_rate_hz"] = rate_hz
 
 
-def _task3_plane_charge_arrays(df: pd.DataFrame) -> tuple[list[str], list[np.ndarray]]:
-    labels: list[str] = []
-    arrays: list[np.ndarray] = []
+def _task3_plane_charge_arrays(
+    df: pd.DataFrame, snapshot_label: str
+) -> tuple[list[str], list[np.ndarray], list[np.ndarray]]:
+    """Select the candidate or accepted plane population for diagnostic calculations."""
+    if snapshot_label not in ("initial", "filtered"):
+        raise ValueError(f"Unknown Task 3 activation snapshot: {snapshot_label}")
+    filtered = snapshot_label == "filtered"
+    mask_column = "pos_plane_activity" if filtered else "pre_plane_activity"
+    if mask_column not in df or df[mask_column].dtype != np.uint8:
+        raise ValueError(f"Task 3 requires {mask_column} as uint8")
+    activity = df[mask_column].to_numpy()
+    if np.any(activity > 15):
+        raise ValueError(f"Task 3 {mask_column} contains invalid plane bits")
+    labels, arrays, signals = [], [], []
     for plane in range(1, 5):
-        column_name = f"p{plane}_qsum"
-        if column_name in df.columns:
-            arr = pd.to_numeric(df[column_name], errors="coerce").to_numpy(dtype=float)
-        else:
-            arr = np.full(len(df), np.nan, dtype=float)
+        column_name = f"p{plane}_qsum" + ("_task3" if filtered else "")
+        active = (activity & (1 << (plane - 1))) != 0
+        values = df[column_name].to_numpy(dtype=float)
         labels.append(f"P{plane}")
-        arrays.append(arr)
-    return labels, arrays
-
+        arrays.append(np.where(active, values, np.nan))
+        signals.append(active)
+    return labels, arrays, signals
 
 def _task3_charge_spectrum_fwhm(values: np.ndarray) -> tuple[float | str, int]:
     """Estimate FWHM on a fixed 0–4000 fC axis for cross-file comparability."""
@@ -698,8 +697,7 @@ def store_task3_plane_activation_snapshot(
     streamer_high_charge_factor_value: float,
     streamer_threshold_override: float | None = None,
 ) -> dict[str, object]:
-    labels, charge_arrays = _task3_plane_charge_arrays(df)
-    signal_arrays = [np.isfinite(arr) & (arr > 0) for arr in charge_arrays]
+    labels, charge_arrays, signal_arrays = _task3_plane_charge_arrays(df, snapshot_label)
     signal_matrix, signal_given_counts = compute_conditional_matrix_from_boolean_arrays(
         labels,
         signal_arrays,
@@ -731,8 +729,10 @@ def store_task3_plane_activation_snapshot(
     )
 
     q_sum_cols = [f"p{plane}_qsum" for plane in range(1, 5)]
+    # Threshold estimation also uses only the population selected for this snapshot.
+    charge_frame = pd.DataFrame(dict(zip(q_sum_cols, charge_arrays)), index=df.index)
     streamer_threshold, _ = select_task3_streamer_threshold(
-        df,
+        charge_frame,
         q_sum_cols,
         streamer_threshold_override,
     )
@@ -1063,37 +1063,30 @@ def select_task3_streamer_threshold(
 def compute_task3_charge_topology_codes(
     df: pd.DataFrame,
     streamer_threshold: float,
-    active_strips_by_plane: dict[int, np.ndarray] | None = None,
 ) -> tuple[pd.Series, dict[int, np.ndarray]]:
+    """Classify accepted planes without redefining their occupancy from charge."""
+    if not np.isfinite(streamer_threshold) or streamer_threshold <= 0:
+        raise ValueError("Task 3 streamer threshold must be finite and positive")
+    if "pos_plane_activity" not in df or df["pos_plane_activity"].dtype != np.uint8:
+        raise ValueError("Task 3 requires pos_plane_activity as uint8")
+    activity = df["pos_plane_activity"].to_numpy()
+    if np.any(activity > 15):
+        raise ValueError("Task 3 pos_plane_activity contains invalid plane bits")
     topology_digits_by_plane: dict[int, np.ndarray] = {}
     topology_code_arrays: list[np.ndarray] = []
-
     for plane in range(1, 5):
-        q_sum_col = f"p{plane}_qsum"
-        if q_sum_col in df.columns:
-            q_sum_values = pd.to_numeric(df[q_sum_col], errors="coerce").to_numpy(dtype=float)
-        else:
-            q_sum_values = np.full(len(df), np.nan, dtype=float)
-
-        if active_strips_by_plane is not None and plane in active_strips_by_plane:
-            plane_has_charge = np.asarray(active_strips_by_plane[plane], dtype=bool)
-        else:
-            plane_has_charge = np.isfinite(q_sum_values) & (q_sum_values > 0)
-        plane_is_streamer = plane_has_charge & (q_sum_values > float(streamer_threshold))
-        plane_digits = np.where(plane_is_streamer, 2, np.where(plane_has_charge, 1, 0)).astype(np.int8)
-
-        topology_digits_by_plane[plane] = plane_digits
-        topology_code_arrays.append(plane_digits.astype(str))
-
-    if not topology_code_arrays:
-        return pd.Series(index=df.index, dtype="object"), topology_digits_by_plane
-
+        plane_active = (activity & (1 << (plane - 1))) != 0
+        charge = df[f"p{plane}_qsum_task3"].to_numpy(dtype=float)
+        if not np.isfinite(charge[plane_active]).all():
+            raise ValueError(f"Task 3 nonfinite accepted plane charge: P{plane}")
+        plane_is_streamer = plane_active & (charge > float(streamer_threshold))
+        digits = np.where(plane_is_streamer, 2, np.where(plane_active, 1, 0)).astype(np.int8)
+        topology_digits_by_plane[plane] = digits
+        topology_code_arrays.append(digits.astype(str))
     topology_code = topology_code_arrays[0]
     for next_digits in topology_code_arrays[1:]:
         topology_code = np.char.add(topology_code, next_digits)
-
     return pd.Series(topology_code, index=df.index, dtype="object"), topology_digits_by_plane
-
 
 def load_task3_crosstalk_thresholds(
     task2_metadata_path: Path,
@@ -1232,6 +1225,11 @@ def store_task3_charge_topology_metadata(
         if streamer_threshold is not None and np.isfinite(streamer_threshold)
         else ""
     )
+
+    if streamer_threshold is None or not np.isfinite(streamer_threshold):
+        metadata["charge_topology_unclassified_event_count"] = total_events
+        return
+    metadata["charge_topology_unclassified_event_count"] = 0
 
     phase_meta = build_events_per_second_metadata(df)
     try:
@@ -5216,6 +5214,12 @@ for joined_record in joined_input_records:
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     ensure_activity_topology(joined_frame, "pos_strip_activity", "tt_task2_cal", 4)
+    strip_pattern = build_task3_full_strip_pattern_series(joined_frame, "pos_strip_activity")
+    if "topology_task2_strip" in joined_frame and not np.array_equal(
+        joined_frame["topology_task2_strip"].to_numpy(), strip_pattern.to_numpy()
+    ):
+        raise ValueError("Task 3 upstream topology_task2_strip disagrees with pos_strip_activity")
+    joined_frame["topology_task2_strip"] = strip_pattern
     uniform = acquisition_event_uniform(joined_record["basename_no_ext"], joined_frame["event_id"])
     for plane in range(1, 5):
         joined_frame[f"__strip_uniform_{plane}"] = uniform[:, plane - 1]
@@ -5560,7 +5564,7 @@ global_variables["dis_count"] = _n_dis
 global_variables["dis_fraction"] = round(_n_dis / _n_total_adj_dis, 6) if _n_total_adj_dis > 0 else 0.0
 print(f"Task 3 adjacent/dispersed strip summary: adj={_n_adj:,}  dis={_n_dis:,}  dis_fraction={global_variables['dis_fraction']:.4f}")
 
-cal_strip_patterns = build_task3_full_strip_pattern_series(working_df)
+cal_strip_patterns = build_task3_full_strip_pattern_series(working_df, "pos_strip_activity")
 store_pattern_rates(pattern_metadata, cal_strip_patterns, "cal_strip_pattern", working_df)
 _prof["s_topology_core_s"] = round(time.perf_counter() - _t_topology_core, 2)
 
@@ -7660,23 +7664,13 @@ task3_plane_activation_filtered = store_task3_plane_activation_snapshot(
 )
 
 task3_q_sum_final_cols = [
-    f"p{i_plane}_qsum" for i_plane in range(1, 5) if f"p{i_plane}_qsum" in working_df.columns
+    f"p{i_plane}_qsum_task3" for i_plane in range(1, 5)
 ]
 task3_streamer_threshold, task3_streamer_threshold_source = select_task3_streamer_threshold(
     working_df,
     task3_q_sum_final_cols,
     streamer_charge_sum_threshold,
 )
-task3_active_plane_by_plane = {
-    plane: (
-        working_df[f"active_strips_P{plane}"]
-        .fillna("0000")
-        .astype(str)
-        .str.contains("1", regex=False)
-        .to_numpy(dtype=bool)
-    )
-    for plane in range(1, 5)
-}
 task3_topology_digits_by_plane: dict[int, np.ndarray] = {
     plane: np.zeros(len(working_df), dtype=np.int8) for plane in range(1, 5)
 }
@@ -7690,7 +7684,6 @@ if task3_streamer_threshold is not None:
     ) = compute_task3_charge_topology_codes(
         working_df,
         task3_streamer_threshold,
-        active_strips_by_plane=task3_active_plane_by_plane,
     )
     task3_topology_tt_streamer_as_avalanche = compute_task3_tt_from_topology_codes(
         task3_topology_digits_by_plane,
@@ -7708,12 +7701,15 @@ if task3_streamer_threshold is not None:
         exclude_streamer_events=True,
         index=working_df.index,
     )
-    working_df.loc[:, "topology_task2_strip"] = task3_topology_code_series
+    working_df["topology_task3_charge"] = task3_topology_code_series
 else:
-    working_df.loc[:, "topology_task2_strip"] = "0000"
+    # Classification is unavailable; this is not evidence of inactive planes.
+    working_df["topology_task3_charge"] = pd.Series(pd.NA, index=working_df.index, dtype="string")
 
 
-list_strip_patterns = build_task3_full_strip_pattern_series(working_df)
+list_strip_patterns = build_task3_full_strip_pattern_series(
+    working_df, "pos_strip_activity_in_accepted_planes"
+)
 store_pattern_rates(pattern_metadata, list_strip_patterns, "list_strip_pattern", working_df)
 
 if task3_plot_enabled("strip_activation_matrix_before_after"):
@@ -7971,16 +7967,16 @@ tot_charge_calibration = TotChargeCalibration.from_csv(
 )
 task3_metadata_spectra = calibration_order_arrays(working_df, tot_charge_calibration)
 store_task3_charge_spectrum_fwhm(global_variables, task3_metadata_spectra)
-global_variables["charge_topology_code_column"] = "topology_task2_strip"
+global_variables["charge_topology_code_column"] = "topology_task3_charge"
 global_variables["charge_topology_streamer_threshold_source"] = task3_streamer_threshold_source
 global_variables["charge_topology_activity_rule"] = (
-    "a plane is active when any calibrated strip qsum is above the Task-2 "
-    "three-strip crosstalk sigmoid right-hand x90 edge"
+    "plane occupancy is the Task 3 post-filter activity mask; "
+    "accepted plane charge is used only for avalanche/streamer classification"
 )
 store_task3_charge_topology_metadata(
     global_variables,
     working_df,
-    working_df["topology_task2_strip"].astype(str),
+    working_df["topology_task3_charge"],
     task3_topology_digits_by_plane,
     pd.to_numeric(working_df["tt_task3_list"], errors="coerce").astype("Int64"),
     task3_topology_tt_streamer_as_avalanche,
@@ -8169,6 +8165,7 @@ plt.close("all")
 
 validate_activity_transition(working_df, 3)
 validate_component_topology(working_df, 3)
+validate_component_topology(working_df, 2)
 validate_joined_event_populations(
     working_df, source_event_populations,
     source_column=joined_source_file_column if joined_analysis_active else None,
