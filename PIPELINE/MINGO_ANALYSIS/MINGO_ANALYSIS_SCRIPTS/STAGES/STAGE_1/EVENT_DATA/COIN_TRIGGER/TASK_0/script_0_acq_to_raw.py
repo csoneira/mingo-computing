@@ -55,6 +55,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_c
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     measurement_activity,
     plane_topology,
+    validate_activity_transition,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
@@ -620,6 +621,7 @@ if create_debug_plots and task0_plot_enabled("debug_suite"):
     )
 
 
+validate_activity_transition(read_df, 0)
 validate_event_population(read_df, parsed_population, source=file_name)
 coincidence_df = read_df.loc[coincidence_mask].copy()
 self_trigger_df = read_df.loc[self_trigger_mask].copy()

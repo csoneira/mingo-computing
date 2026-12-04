@@ -165,7 +165,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    accepted_channels, plane_topology, positive_calibrated_strip, strip_activity,
+    accepted_channels, ensure_activity_topology, plane_topology, positive_calibrated_strip, strip_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
@@ -12365,6 +12365,7 @@ for joined_record in joined_input_records:
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     joined_frame["pos_channel_activity"] = accepted_channels(joined_frame)
+    ensure_activity_topology(joined_frame, "pos_channel_activity", "tt_task1_clean", 8)
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
     joined_frames.append(joined_frame)
@@ -12494,19 +12495,7 @@ if status_execution_date is not None:
         param_hash=str(global_variables.get("param_hash", "")),
     )
 
-# Keep tt_task1_clean from Task 1 when present; compute only if missing.
-if "tt_task1_clean" not in working_df.columns:
-    working_df = compute_tt(working_df, "tt_task1_clean")
-    working_df = working_df.copy()
-else:
-    snapshot_original_columns_once(working_df, ["tt_task1_clean"])
-    working_df.loc[:, "tt_task1_clean"] = (
-        pd.to_numeric(working_df["tt_task1_clean"], errors="coerce")
-        .fillna(0)
-        .astype(int)
-    )
-
-# Remove rows in which tt_task1_clean is NaN (invalid TT)
+# The Task 1 topology was already checked against accepted channel activity per acquisition.
 if create_debug_plots and "tt_task1_clean" in working_df.columns:
     debug_fig_idx = plot_debug_histograms(
         working_df,

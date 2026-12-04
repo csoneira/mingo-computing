@@ -109,7 +109,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge, wilson_binomial_bounds
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    accepted_plane_event_charge, materialize_task4_observables, plane_topology, task4_compact_columns,
+    accepted_plane_event_charge, ensure_activity_topology, materialize_task4_observables, plane_topology, task4_compact_columns,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
@@ -2281,8 +2281,11 @@ def apply_task4_final_filter(
     working["task4_reject_reason"] = fail_reason_parts
     if "pre_event_activity" in working:
         event_charge_pass &= np.isfinite(working["event_charge"].to_numpy(dtype=float))
-        working["pos_event_activity"] = working["pre_event_activity"].to_numpy() & event_charge_pass
-    working.loc[:, "passes_task_4"] = np.where(final_mask, np.uint8(1), np.uint8(0))
+        working["passes_task_4"] = event_charge_pass.astype(np.uint8)
+        working["pos_event_activity"] = working["pre_event_activity"].to_numpy() & working["passes_task_4"].to_numpy()
+        working["filter_task4_event_pass"] = working["pos_event_activity"].ne(0)
+    else:
+        working.loc[:, "passes_task_4"] = np.where(final_mask, np.uint8(1), np.uint8(0))
     working.loc[:, "filter_task4_final_pass"] = final_mask
     summary["post_event_rows_affected"] = 0
     summary["post_event_values_zeroed"] = 0
@@ -5393,6 +5396,7 @@ for joined_record in joined_input_records:
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
+    ensure_activity_topology(joined_frame, "pos_strip_activity", "tt_task2_cal", 4)
     materialize_task4_observables(joined_frame)
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
@@ -5508,9 +5512,7 @@ for tt_value, count in tt_task3_list_counts_initial.items():
     global_variables[f"tt_task3_list_{tt_label}_count"] = int(count)
 working_df["tt_task3_list"] = working_df["tt_task3_list"].astype(int)
 
-# Ensure tt_task2_cal is present for downstream correlations
-if "tt_task2_cal" not in working_df.columns:
-    working_df["tt_task2_cal"] = working_df["tt_task3_list"]
+# tt_task2_cal was derived from Task 2 strip activity, not from Task 3 topology.
 
 # List all names of columns
 
@@ -8044,6 +8046,7 @@ task4_pass_filter_cols = [
         "passes_task_3",
         "passes_task_4",
         "filter_task4_final_pass",
+        "filter_task4_event_pass",
         "filter_task4_all_components_nonzero_pass",
     )
     if col_name in working_df.columns

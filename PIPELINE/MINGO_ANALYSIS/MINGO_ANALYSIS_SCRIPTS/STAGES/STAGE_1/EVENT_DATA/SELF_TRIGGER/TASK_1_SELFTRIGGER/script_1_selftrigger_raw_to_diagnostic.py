@@ -469,6 +469,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         working_df["pos_column_activity"] = measurements
         working_df["pre_channel_activity"] = active
         working_df["pos_channel_activity"] = active
+        working_df["passes_task_1"] = np.full(len(working_df), np.uint32(0xFFFFFFFF), dtype=np.uint32)
         working_df["topology_task1_channel"] = channel_pattern_strings(active)
         working_df["tt_task1_clean"] = plane_topology(active, bits_per_plane=8)
         working_df = add_topology_task1_column(working_df)

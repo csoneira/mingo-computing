@@ -218,7 +218,9 @@ def test_coincidence_input_boundaries_require_original_event_ids():
     for task in range(1, 6):
         path, = scripts.glob(f"STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
         source = path.read_text()
-        assert "require_event_ids(joined_frame, source=joined_path)" in source
+        assert "capture_event_population(joined_frame, source=joined_path)" in source
+        assert "validate_joined_event_populations(" in source
+        assert source.index("capture_event_population(joined_frame") < source.index("validate_joined_event_populations(")
         assert "current row order for" not in source
 
 

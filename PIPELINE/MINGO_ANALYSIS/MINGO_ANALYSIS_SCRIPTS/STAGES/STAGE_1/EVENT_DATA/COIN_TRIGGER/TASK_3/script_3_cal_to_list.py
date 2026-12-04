@@ -7039,6 +7039,7 @@ if isinstance(plane_fail_masks, dict):
             continue
         fail_mask = fail_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
         passes_task_3[fail_mask] &= np.uint8(~(1 << bit_idx) & 0x0F)
+passes_task_3 &= ~(pre_plane_activity & ~valid_plane_activity)
 working_df.loc[:, "passes_task_3"] = passes_task_3
 
 plane_metric_specs = (
@@ -7514,7 +7515,7 @@ record_filter_metric(
 
 print(f"Original number of events in the dataframe: {original_number_of_events}")
 # ACCEPTED OBSERVABLES AND TOPOLOGY
-pos_plane_activity = valid_plane_activity & passes_task_3
+pos_plane_activity = pre_plane_activity & passes_task_3
 working_df["pos_plane_activity"] = pos_plane_activity
 working_df["pos_strip_activity_in_accepted_planes"] = strips_in_accepted_planes(
     working_df["pos_strip_activity"].to_numpy(), pos_plane_activity,

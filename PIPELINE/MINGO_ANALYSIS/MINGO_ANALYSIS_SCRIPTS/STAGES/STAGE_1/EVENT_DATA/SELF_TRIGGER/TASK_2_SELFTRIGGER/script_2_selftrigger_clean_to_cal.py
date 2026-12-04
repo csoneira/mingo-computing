@@ -2,13 +2,12 @@
 """Apply the initial, deliberately small calibration chain to self-trigger data.
 
 The script consumes ``selftrigger_cleaned_*.parquet`` from self-trigger Task 1,
-applies configured broad channel-value filters and four supplied offset
-matrices, then writes ``selftrigger_calibrated_*.parquet``. It also stages a
+applies four supplied offset matrices and evaluates configured broad
+endpoint bounds in the strip acceptance mask, then writes ``selftrigger_calibrated_*.parquet``. It also stages a
 hard-linked (or copied) ``calibrated_selftrigger_*.parquet`` into the ordinary
 Task 2 output directory. That handoff reuses the established Task 3 plane
-aggregation and Task 4/5 fitting/post-processing chain. Task 4's existing
-trigger-count filter rejects one-plane events while retaining multi-plane
-self-trigger combinations for the ordinary fits.
+aggregation and Task 4/5 fitting/post-processing chain. Task 4 retains single-plane observations without fitting them, alongside
+multi-plane self-trigger combinations eligible for trajectory fits.
 """
 from __future__ import annotations
 
@@ -40,7 +39,8 @@ if str(_REPO_IMPORT_ROOT) not in sys.path:
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    accepted_channels, accepted_measurements, channel_activity, measurement_activity, plane_topology, strip_activity,
+    accepted_channels, accepted_measurements, accepted_strip_plane_mean, channel_activity,
+    measurement_safety_activity, plane_topology, positive_calibrated_strip, strip_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
@@ -427,26 +427,6 @@ def _load_calibration_matrices(path: Path) -> dict[str, np.ndarray]:
     return matrices
 
 
-def _apply_safety_filter(frame: pd.DataFrame, config: dict) -> dict[str, int]:
-    counts = {"charge_values_zeroed": 0, "time_values_zeroed": 0}
-    if not bool(config.get("enabled", True)):
-        return counts
-    for column in frame.columns:
-        match = CHANNEL_COLUMN.fullmatch(str(column))
-        if match is None:
-            continue
-        quantity = "charge" if str(column).lower().endswith("_q") else "time"
-        low, high = config[quantity]
-        values = pd.to_numeric(frame[column], errors="coerce").to_numpy(dtype=float)
-        outside = ~np.isfinite(values) | (values < low) | (values > high)
-        counts[f"{quantity}_values_zeroed"] += int(outside.sum())
-        if outside.any():
-            filtered = values.copy()
-            filtered[outside] = 0.0
-            frame.loc[:, column] = filtered
-    return counts
-
-
 def _require_input_channels(frame: pd.DataFrame, source: Path) -> None:
     required = [
         f"p{plane}_s{strip}_e{end}_{quantity}"
@@ -515,29 +495,8 @@ def _build_and_calibrate_components(
 def _add_cross_plane_delta_tsum(
     frame: pd.DataFrame,
 ) -> tuple[pd.DataFrame, list[str]]:
-    plane_time_columns: dict[int, np.ndarray] = {}
-    for plane in range(1, 5):
-        times = np.column_stack([
-            pd.to_numeric(frame[f"p{plane}_s{strip}_tsum_cal"], errors="coerce").to_numpy(dtype=float)
-            for strip in range(1, 5)
-        ])
-        front = np.column_stack([
-            pd.to_numeric(frame[f"p{plane}_s{strip}_qf_cal"], errors="coerce").to_numpy(dtype=float)
-            for strip in range(1, 5)
-        ])
-        back = np.column_stack([
-            pd.to_numeric(frame[f"p{plane}_s{strip}_qb_cal"], errors="coerce").to_numpy(dtype=float)
-            for strip in range(1, 5)
-        ])
-        active = np.isfinite(times) & np.isfinite(front) & np.isfinite(back) & ((front != 0) | (back != 0)) & (times != 0)
-        counts = active.sum(axis=1)
-        plane_times = np.divide(
-            np.where(active, times, 0.0).sum(axis=1),
-            counts,
-            out=np.full(len(frame), np.nan, dtype=float),
-            where=counts > 0,
-        )
-        plane_time_columns[plane] = plane_times
+    plane_times = accepted_strip_plane_mean(frame, "tsum")
+    plane_time_columns = {plane: plane_times[:, plane - 1] for plane in range(1, 5)}
 
     columns: list[str] = []
     delta_columns: dict[str, np.ndarray] = {}
@@ -747,18 +706,17 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         )
         working_df["pos_channel_activity"] = channels
         pre = strip_activity(channels)
-        # Preserve acquisition endpoints; safety filtering acts only on a working copy.
-        original_endpoints = working_df.loc[:, [name for name in working_df.columns if CHANNEL_COLUMN.fullmatch(str(name))]].copy()
-        filter_metrics = _apply_safety_filter(working_df, filter_config)
-        surviving_channels = channels & channel_activity(measurement_activity(working_df), require_both=True)
+        # Define strip quantities before filtering. The endpoint bounds now
+        # contribute to the strip mask without overwriting raw endpoint values.
         working_df = _build_and_calibrate_components(working_df, matrices)
-        for name in original_endpoints.columns:
-            working_df[f"{name}_task2_input"] = original_endpoints[name]
+        surviving_measurements, filter_metrics = measurement_safety_activity(working_df, filter_config)
+        surviving_channels = channels & channel_activity(surviving_measurements, require_both=True)
         pos = pre & strip_activity(surviving_channels)
         for bit in range(16):
             plane, strip = divmod(bit, 4)
-            charge = working_df[f"p{plane + 1}_s{strip + 1}_qsum_cal"].to_numpy()
-            pos[~np.isfinite(charge) | (charge <= 0)] &= np.uint16(0xFFFF ^ (1 << bit))
+            columns = [f"p{plane + 1}_s{strip + 1}_{name}_cal" for name in ("qsum", "qdif", "tsum", "tdif")]
+            valid = positive_calibrated_strip(working_df[columns].to_numpy(dtype=float))
+            pos[~valid] &= np.uint16(0xFFFF ^ (1 << bit))
         accepted_components = {}
         for bit in range(16):
             plane, strip = divmod(bit, 4)
@@ -769,6 +727,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         working_df = pd.concat([working_df, pd.DataFrame(accepted_components, index=working_df.index)], axis=1)
         working_df["pre_strip_activity"] = pre
         working_df["pos_strip_activity"] = pos
+        working_df["passes_task_2"] = ~pre | pos
         working_df["topology_task2_strip"] = [format(mask, "016b")[::-1] for mask in pos]
         working_df["tt_task2_cal"] = plane_topology(pos, bits_per_plane=4)
         working_df, delta_columns = _add_cross_plane_delta_tsum(working_df)
@@ -778,8 +737,8 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
             print(
                 f"Self-trigger Task 2 station={station} rows={len(working_df)} "
                 f"filter_enabled={bool(filter_config.get('enabled', True))} "
-                f"zeroed_Q={filter_metrics['charge_values_zeroed']} "
-                f"zeroed_T={filter_metrics['time_values_zeroed']}"
+                f"flagged_Q={filter_metrics['charge_values_flagged']} "
+                f"flagged_T={filter_metrics['time_values_flagged']}"
             )
 
         plot_dir = directories["plots"] / runtime_plot_directory_name(basename, execution_id)
@@ -888,6 +847,8 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
                 "filtering_enabled": bool(filter_config.get("enabled", True)),
                 "charge_values_zeroed": filter_metrics["charge_values_zeroed"],
                 "time_values_zeroed": filter_metrics["time_values_zeroed"],
+                "charge_values_flagged": filter_metrics["charge_values_flagged"],
+                "time_values_flagged": filter_metrics["time_values_flagged"],
                 "calibration_config": calibration_file.name,
                 "execution_time_minutes": round((time.perf_counter() - start) / 60.0, 4),
                 **data_time,
@@ -901,6 +862,8 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
             "plot_count": len(saved_plots),
             "filter_charge_values_zeroed": filter_metrics["charge_values_zeroed"],
             "filter_time_values_zeroed": filter_metrics["time_values_zeroed"],
+            "filter_charge_values_flagged": filter_metrics["charge_values_flagged"],
+            "filter_time_values_flagged": filter_metrics["time_values_flagged"],
             "calibration_tdif_matrix": json.dumps(matrices["tdif"].tolist()),
             "calibration_tsum_matrix": json.dumps(matrices["tsum"].tolist()),
             "calibration_qf_matrix": json.dumps(matrices["qf"].tolist()),

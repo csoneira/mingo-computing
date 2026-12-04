@@ -318,3 +318,51 @@ def test_activity_transition_rejects_reactivation_and_wrong_derived_mask():
     bad.loc[0, "pre_plane_activity"] = 7
     with pytest.raises(ValueError, match="disagrees"):
         validate_activity_transition(bad, 3)
+
+
+def test_local_filter_mask_must_explain_every_activity_change():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
+    frame = pd.DataFrame({
+        "pos_strip_activity": np.array([0x0013], dtype=np.uint16),
+        "pre_plane_activity": np.array([3], dtype=np.uint8),
+        "pos_plane_activity": np.array([1], dtype=np.uint8),
+        "pos_strip_activity_in_accepted_planes": np.array([3], dtype=np.uint16),
+        "passes_task_3": np.array([13], dtype=np.uint8),
+    })
+    validate_activity_transition(frame, 3)
+    frame["passes_task_3"] = np.array([15], dtype=np.uint8)
+    with pytest.raises(ValueError, match="local filter mask"):
+        validate_activity_transition(frame, 3)
+
+
+def test_selftrigger_safety_gate_does_not_modify_raw_or_reactivate_measurements():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        MEASUREMENT_COLUMNS, measurement_activity, measurement_safety_activity, channel_activity, strip_activity,
+    )
+    frame = pd.DataFrame({name: [100. if name.endswith("_q") else -120.] * 3 for name in MEASUREMENT_COLUMNS})
+    frame.loc[0, "p1_s1_ef_q"] = 1000.
+    frame.loc[1, "p1_s1_eb_t"] = 0.
+    frame["pos_column_activity"] = measurement_activity(frame)
+    # A numerical value on a previously rejected measurement cannot reactivate it.
+    frame.loc[2, "pos_column_activity"] = np.uint64(frame.loc[2, "pos_column_activity"]) & ~np.uint64(1)
+    original = frame.copy(deep=True)
+    mask, counts = measurement_safety_activity(frame, {"enabled": True, "charge": [80., 200.], "time": [-200., -50.]})
+    assert counts["charge_values_flagged"] == 1
+    assert counts["time_values_flagged"] == 0
+    assert counts["charge_values_zeroed"] == 0
+    assert (strip_activity(channel_activity(mask, require_both=True)) & 1).tolist() == [0, 0, 0]
+    pd.testing.assert_frame_equal(frame, original)
+
+
+def test_accepted_strip_mean_uses_mask_instead_of_zero_as_missing():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import accepted_strip_plane_mean
+    frame = pd.DataFrame({"pos_strip_activity": np.array([3, 0, 0x10], dtype=np.uint16)})
+    for plane in range(1, 5):
+        for strip in range(1, 5):
+            frame[f"p{plane}_s{strip}_tsum_task2"] = [100., 100., 100.]
+    frame["p1_s1_tsum_task2"] = [0., 0., 0.]
+    frame["p1_s2_tsum_task2"] = [8., 8., 8.]
+    values = accepted_strip_plane_mean(frame, "tsum")
+    assert values[0, 0] == 4.
+    assert np.isnan(values[0, 1]) and np.isnan(values[1]).all()
+    assert values[2, 1] == 100.

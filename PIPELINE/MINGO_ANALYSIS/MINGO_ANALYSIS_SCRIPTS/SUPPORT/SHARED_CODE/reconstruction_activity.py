@@ -247,6 +247,11 @@ def validate_activity_transition(frame, task):
     pre, pos = (frame[name].to_numpy() for name in names)
     if np.any(pos & ~pre):
         raise ValueError(f"Task {task} activity reactivated a rejected component")
+    filter_column = f"passes_task_{task}"
+    if filter_column in frame:
+        passed = frame[filter_column]
+        if passed.dtype != dtype or not np.array_equal(pre & passed.to_numpy(), pos):
+            raise ValueError(f"Task {task} post-activity disagrees with local filter mask")
     if task == 0:
         expected = measurement_activity(frame)
     elif task == 1:
@@ -267,3 +272,41 @@ def validate_activity_transition(frame, task):
             raise ValueError("Task 3 effective strip activity is inconsistent")
     if task == 4:
         validate_task5_activity(frame)
+
+
+def measurement_safety_activity(frame, config):
+    """Apply endpoint-range criteria to the existing measurement mask, without
+    editing acquisition values. Return the surviving mask and counts of newly
+    flagged active measurements by quantity.
+    """
+    surviving = accepted_measurements(frame).copy()
+    counts = {"charge_values_flagged": 0, "time_values_flagged": 0,
+              "charge_values_zeroed": 0, "time_values_zeroed": 0}
+    if not bool(config.get("enabled", True)):
+        return surviving, counts
+    for bit, name in enumerate(MEASUREMENT_COLUMNS):
+        quantity = "charge" if name.endswith("_q") else "time"
+        lower, upper = config[quantity]
+        values = frame[name].to_numpy(dtype=float)
+        flag = np.uint64(1) << np.uint64(bit)
+        failed = ((surviving & flag) != 0) & (
+            ~np.isfinite(values) | (values < lower) | (values > upper)
+        )
+        counts[f"{quantity}_values_flagged"] += int(failed.sum())
+        surviving[failed] &= ~flag
+    return surviving, counts
+
+
+def accepted_strip_plane_mean(frame, variable):
+    """Mean of the accepted Task 2 strip quantities, retaining physical zeros."""
+    strips = frame["pos_strip_activity"].to_numpy()
+    results = []
+    for plane in range(1, 5):
+        bits = np.arange(4, dtype=np.uint16) + 4 * (plane - 1)
+        active = ((strips[:, None] >> bits) & 1) != 0
+        values = frame[[f"p{plane}_s{s}_{variable}_task2" for s in range(1, 5)]].to_numpy(dtype=float)
+        count = active.sum(axis=1)
+        mean = np.divide(np.where(active, values, 0.).sum(axis=1), count,
+                         out=np.full(len(frame), np.nan), where=count > 0)
+        results.append(mean)
+    return np.column_stack(results)

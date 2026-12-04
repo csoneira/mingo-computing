@@ -49,6 +49,12 @@ Task 0 retains all syntactically valid parsed records, including dates outside t
 
 Sparse channels are not grounds for rejecting an acquisition in Task 1. Task 4 does not construct a separate rejected-event dataframe in production, and its late all-zero numerical diagnostic no longer changes any pass state. Fit failures remain represented by the fit flags and reject reason in the original event table. Calibration and diagnostic subsets are temporary populations, not production event selection.
 
+### Local filter masks and self-trigger processing
+
+When `passes_task_N` is published, `pos_activity == pre_activity & passes_task_N` must hold. The Task 3 finite-observable check contributes to that task's local mask rather than acting as an unrecorded separate selection. Task 4's `passes_task_4` represents the detector-event filter, while `filter_task4_final_pass` and `track_fit_accepted` retain the fit-specific criteria.
+
+Self-trigger Task 2 defines calibrated strip quantities before evaluating its endpoint safety limits. The limits remove bits from the local strip acceptance mask without overwriting raw endpoint values. The previous numerical-zeroing counters remain zero, with new flagged-measurement counters reporting the affected active endpoints. Cross-plane timing diagnostics use accepted strip time quantities and their masks, including legitimate zero times. This preserves existing safety bounds and calibrated quantities for accepted strips; pre-filter diagnostic spectra intentionally include unfiltered measurements.
+
 ## Historical compatibility
 
 Task 1 can recover measurement activity from complete historical Task 0 measurements. Task 2 can recover a historical coincidence endpoint population from the original measurements plus the Task 1 pass bitmask. Task 3 requires the authoritative Task 2 strip mask and accepted numerical columns because older Task 2 outputs can have discarded single-plane information. Task 4 requires the Task 3 plane mask and measured X. Task 5 requires the activity propagated through Task 4. Rebuild only the affected acquisitions from the first missing boundary. Existing production data remain available to historical readers.
