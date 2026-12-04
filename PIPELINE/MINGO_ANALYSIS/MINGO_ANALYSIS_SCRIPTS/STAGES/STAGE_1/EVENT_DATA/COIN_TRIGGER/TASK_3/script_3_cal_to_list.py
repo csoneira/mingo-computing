@@ -7548,7 +7548,7 @@ task3_plane_activation_initial = store_task3_plane_activation_snapshot(
     scalar_meta={},
     df=working_df,
     snapshot_label="initial",
-    tt_series=pd.to_numeric(working_df["tt_task3_list"], errors="coerce"),
+    tt_series=pd.Series(plane_topology(pre_plane_activity, 1), index=working_df.index),
     streamer_high_charge_factor_value=streamer_high_charge_factor,
     streamer_threshold_override=streamer_charge_sum_threshold,
 )
@@ -7558,7 +7558,7 @@ if "tt_task3_list" in working_df.columns and task3_plot_enabled("prefilter_tt_ta
         working_df,
         ["tt_task3_list"],
         {"tt_task3_list": [10]},
-        title=f"Task 3 pre-filter: tt_task3_list >= 10 [NON-TUNABLE] (station {station})",
+        title=f"Task 3 accepted plane topology (station {station})",
         out_dir=debug_plot_directory,
         fig_idx=debug_fig_idx,
     )

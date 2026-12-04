@@ -99,7 +99,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrix_metadata,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    CHANNEL_KEYS, accepted_measurements, channel_activity, channel_pattern_strings, plane_topology,
+    CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_pattern_strings, plane_topology,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
@@ -410,6 +410,15 @@ def _compute_channel_contagion_inputs(
     df: pd.DataFrame,
 ) -> tuple[list[str], np.ndarray] | None:
     """Return channel labels and active-mask matrix (rows=events, cols=channels)."""
+    for activity_column in ("pos_channel_activity", "pre_channel_activity"):
+        if activity_column in df.columns:
+            bit_by_key = {key: bit for bit, key in enumerate(TASK1_CHANNEL_KEYS)}
+            indices = np.array([
+                bit_by_key[plane, side, strip] for plane, strip, side in TASK1_CHANNEL_PATTERN_ORDER
+            ], dtype=np.uint32)
+            labels = [f"P{plane}S{strip}{side}" for plane, strip, side in TASK1_CHANNEL_PATTERN_ORDER]
+            active = ((df[activity_column].to_numpy()[:, None] >> indices) & 1).astype(bool)
+            return labels, active
     ch_labels: list[str] = []
     ch_cols: list[str] = []
     for _p, _s, _sd in TASK1_CHANNEL_PATTERN_ORDER:
@@ -3988,6 +3997,8 @@ for joined_record in joined_input_records:
         source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
         joined_frame = canonicalize_step1_columns(joined_frame)
         joined_frame["pos_column_activity"] = accepted_measurements(joined_frame)
+        if "pre_column_activity" not in joined_frame:
+            joined_frame["pre_column_activity"] = joined_frame["pos_column_activity"]
         joined_frame = add_topology_task1_channel(joined_frame)
         if limit:
             joined_frame = joined_frame.head(int(limit_number)).copy()
@@ -4588,7 +4599,12 @@ snapshot_original_columns_once(
     working_df,
     [col for col in working_df.columns if working_df[col].isna().any()],
 )
-working_df.fillna(0, inplace=True)
+nullable_diagnostics = [
+    column for column in working_df.columns
+    if column not in MEASUREMENT_COLUMNS and working_df[column].isna().any()
+]
+if nullable_diagnostics:
+    working_df[nullable_diagnostics] = working_df[nullable_diagnostics].fillna(0)
 T_F_cols = collect_columns(working_df.columns, T_FRONT_PATTERN)
 T_B_cols = collect_columns(working_df.columns, T_BACK_PATTERN)
 Q_F_cols = collect_columns(working_df.columns, Q_FRONT_PATTERN)

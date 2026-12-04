@@ -17099,24 +17099,6 @@ working_df = _append_or_replace_dataframe_columns(working_df, deferred_calibrati
 adjacent_charge_ratio_cut = float(config.get("adjacent_strip_charge_ratio_cut", 0.1))
 if not np.isfinite(adjacent_charge_ratio_cut) or not 0.0 <= adjacent_charge_ratio_cut <= 1.0:
     raise ValueError("adjacent_strip_charge_ratio_cut must be finite and within [0, 1].")
-task2_topology_crosstalk_thresholds, task2_topology_missing_widths = (
-    _task2_crosstalk_topology_thresholds(_charge_pedestal_crosstalk_fits)
-)
-if task2_topology_missing_widths:
-    _missing_topology_labels = ", ".join(
-        f"P{plane}s{strip}" for plane, strip in task2_topology_missing_widths
-    )
-    print(
-        "Warning: Task-2 crosstalk width unavailable even after pooling end "
-        "samples for topology in "
-        f"{_missing_topology_labels}; using zero threshold there."
-    )
-else:
-    print(
-        "Task-2 strip topology uses calibrated qsum greater than the right "
-        "(90%) edge of the three-strip crosstalk sigmoid."
-    )
-
 if task2_plot_requested("adjacent_strip_charge_ratio"):
     _ratio_figure = _plot_adjacent_strip_charge_ratios(
         working_df,
@@ -17138,6 +17120,9 @@ if task2_plot_requested("adjacent_strip_charge_ratio"):
     plt.close(_ratio_figure)
 
 if task2_plot_requested("plane_total_charge_vs_adjacent_asymmetry"):
+    task2_topology_crosstalk_thresholds, _ = _task2_crosstalk_topology_thresholds(
+        _charge_pedestal_crosstalk_fits
+    )
     _asymmetry_figure = _plot_plane_total_charge_vs_adjacent_asymmetry(
         working_df,
         task2_topology_crosstalk_thresholds,
