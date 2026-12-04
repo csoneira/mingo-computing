@@ -77,3 +77,15 @@ def test_training_joins_each_acquisition_even_when_parameter_hashes_match(tmp_pa
     assert frame["file_id"].tolist() == ["file-a", "file-b"]
     assert frame["observed_rate"].tolist() == [7.0, 19.0]
     assert frame["eff_lut_1"].tolist() == [0.7, 0.8]
+
+
+def test_post_task5_efficiency_ratio_requires_finite_nonnegative_rates():
+    frame = pd.DataFrame({"n": [0., 4., 4., 4., np.inf, 0.],
+                          "m": [4., 0., -1., np.inf, 2., 0.]})
+    specs = [
+        {"rate_column": "tt_task5_post_1234_rate_hz", "canonical_rate_column": "n"},
+        {"rate_column": "tt_task5_post_234_rate_hz", "canonical_rate_column": "m"},
+    ]
+    result = _add_trigger_ratio_efficiencies(frame, specs)["eff_trigger_ratio_1"]
+    assert result.iloc[:2].tolist() == [0., 1.]
+    assert result.iloc[2:].isna().all()

@@ -126,6 +126,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_sel
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import (
     select_closest_valid_z_configuration,
+    validate_detector_z,
     select_input_file_configuration,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import (
@@ -158,13 +159,17 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrices_by_tt_metadata,
     store_activation_matrix_metadata,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (gaussian_timing_fit, timing_graph_offsets)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
+    gaussian_timing_fit, timing_graph_offsets, summarize_equivalent_crt_ps,
+    validate_tsum_offset_matrix,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
     atomic_move_file,
     atomic_write_parquet,
     reconstruction_input_metadata,
+    require_event_ids,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_topology_task1_channel,
@@ -6964,19 +6969,13 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
         CRT = sigma / np.sqrt(2) if np.isfinite(sigma) else np.nan
         crt_values[f'CRT_{var_name}'] = CRT
     print("CRT values:", crt_values)
-    crt_array = np.array([value for value in crt_values.values() if np.isfinite(value)], dtype=float)
-    if crt_array.size > 0:
-        Q1, Q3 = np.percentile(crt_array, [25, 75])
-        crt_array = crt_array[crt_array <= 1]
-        filtered_crt_values = crt_array[
-            (crt_array >= Q1 - 1.5 * (Q3 - Q1))
-            & (crt_array <= Q3 + 1.5 * (Q3 - Q1))
-        ]
-        global_variables['CRT_avg'] = np.mean(filtered_crt_values) * 1000 if filtered_crt_values.size else 0
-        global_variables['CRT_std'] = np.std(filtered_crt_values) * 1000 if filtered_crt_values.size else 0
-    else:
-        global_variables['CRT_avg'] = 0
-        global_variables['CRT_std'] = 0
+    crt_avg, crt_std, crt_count = summarize_equivalent_crt_ps(list(crt_values.values()))
+    global_variables["CRT_avg"] = crt_avg
+    global_variables["CRT_std"] = crt_std
+    global_variables["CRT_valid_pair_count"] = crt_count
+    # Pair width / sqrt(2) is an equivalent single-strip resolution,
+    # assuming independent strips with equal timing variance.
+    print(f"Equivalent single-strip CRT: {crt_count} accepted pairs.")
     print("---------------------------")
     print(f"CRT Avg: {global_variables['CRT_avg']:.4g} ps")
     print(f"CRT Std: {global_variables['CRT_std']:.4g} ps")
@@ -6987,10 +6986,13 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
     offsets, components = timing_graph_offsets(rows, pair_offset_lookup, pair_uncertainties)
     global_variables['tsum_calibration_connected_components'] = components
     global_variables['tsum_calibration_supported_edges'] = len(pair_uncertainties) // 2
-    if components > 1:
-        print(f"Warning: T_sum calibration has {components} disconnected strip groups; "
-              "relative offsets between groups are unmeasured.")
-    calibration_times = offsets.reshape(4, 4)
+    if components != 1:
+        raise ValueError(
+            f"T_sum calibration has {components} disconnected strip groups; "
+            "relative offsets between groups are unmeasured. "
+            "Refusing to apply or publish a globally unidentifiable calibration."
+        )
+    calibration_times = validate_tsum_offset_matrix(offsets.reshape(4, 4))
     print("Calculated calibration times:\n", calibration_times)
     return calibration_times.tolist()
 
@@ -12289,17 +12291,12 @@ joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    require_event_ids(joined_frame, source=joined_path)
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     joined_frame = add_topology_task1_channel(joined_frame)
-    if "event_id" not in joined_frame.columns:
-        print(
-            "Warning: 'event_id' missing in Task 2 input; reconstructing from "
-            f"current row order for {joined_record['file_name']}."
-        )
-        joined_frame.insert(0, "event_id", np.arange(len(joined_frame), dtype=np.int64))
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
     joined_frames.append(joined_frame)
@@ -12792,7 +12789,7 @@ elif exists_input_file:
         except (TypeError, ValueError):
             conf_value = None
         current_conf_number = conf_value
-        z_source = f"input_file_conf_{selected_conf.get('conf')}"
+        z_source = f"input_file_conf_{selected_conf.get('conf')}:{selection_result.reason}"
     else:
         print("Warning: Input configuration file has no valid selectable rows. Using default z_positions.")
         z_positions = np.array([0, 150, 300, 450])  # In mm
@@ -12803,7 +12800,7 @@ else:
     current_conf_number = None
     z_source = "default_no_input_file"
 # If any z_positions is NaN or all zeros, find the closest non-zero configuration.
-if np.isnan(z_positions).any() or np.all(z_positions == 0):
+if not np.isfinite(z_positions).all() or len(np.unique(z_positions)) != 4:
     if used_input_file:
         print("Warning: Invalid z_positions in selected configuration; searching for closest non-zero configuration.")
         selected_conf = select_closest_valid_z_configuration(
@@ -12828,8 +12825,15 @@ if np.isnan(z_positions).any() or np.all(z_positions == 0):
         z_positions = np.array([0, 150, 300, 450])  # In mm
         z_source = "default_invalid_without_input"
 
-# Print the resulting z_positions
+# Validate and record the actual source, including date fallbacks.
+if z_source.startswith("default_"):
+    raise ValueError(f"{basename_no_ext}: no usable detector geometry ({z_source}).")
+z_positions = validate_detector_z(z_positions, source=basename_no_ext)
 z_positions = z_positions - z_positions[0]
+global_variables["geometry_source"] = z_source
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task2_geometry"] = {"source": z_source, "z_mm": z_positions.tolist()}
+
 print(f"Z positions: {z_positions}")
 z_vector_mm = [round(float(value), 3) for value in z_positions.tolist()]
 print(
@@ -16647,9 +16651,26 @@ if task2_tsum_enabled and time_calibration_mode is not None:
             calibration_time_pair_residuals_df,
         )
     if apply_T_sum_calibration:
+        Tsum_cal = validate_tsum_offset_matrix(Tsum_cal).tolist()
         print(f"Final calibration in times used (mode={time_calibration_mode}):", _format_value_for_print(Tsum_cal))
 else:
     print("Skipping time calibration (mode=null).")
+
+# Persist validity provenance in each per-acquisition output. A finite matrix
+# loaded from a legacy file is not proof of graph connectivity.
+_tsum_validity = {
+    "mode": time_calibration_mode if apply_T_sum_calibration else None,
+    "status": (
+        "connected_fit" if calculate_T_sum_calibration
+        else "file_connectivity_unverified" if apply_T_sum_calibration
+        else "not_applied"
+    ),
+    "connected_components": global_variables.get("tsum_calibration_connected_components"),
+    "supported_edges": global_variables.get("tsum_calibration_supported_edges"),
+}
+global_variables["tsum_calibration_status"] = _tsum_validity["status"]
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task2_tsum_calibration"] = dict(_tsum_validity)
 
 if (
     _plot_slewing_delta_t_centroid_by_qsum_cuts
@@ -18884,6 +18905,18 @@ calibration_variables = extract_calibration_metadata(
     global_variables,
     remove_from_source=True,
 )
+# Bind crosstalk measurements directly to the calibrated artifact. Missing
+# values remain missing rather than borrowing coefficients from a newer run.
+_crosstalk_widths = {
+    key: float(value) for key, value in calibration_variables.items()
+    if ("Q_width_crosstalk_sigmoid_3strip_10_90_" in key
+        or "Q_crosstalk_width_10_90_" in key)
+    and value is not None and np.isscalar(value)
+    and np.isfinite(pd.to_numeric(value, errors="coerce"))
+    and float(value) > 0
+}
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task2_crosstalk_widths"] = dict(_crosstalk_widths)
 # Only write a calibration row if at least one calibration was freshly computed
 # (make mode). null and file modes produce no new information worth persisting.
 if apply_T_dif_calibration or any(m == "make" for m in [charge_side_mode, charge_front_back_mode,
@@ -18979,7 +19012,7 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
         )
         joined_output_df = canonicalize_step1_columns(joined_output_df)
         stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
-                                      task=2, source_path=__file__, config=config)
+                                      task=2, source_path=__file__, config=config, execution_timestamp=execution_timestamp)
         atomic_write_parquet(joined_output_df,
             joined_out_path,
             engine="pyarrow",
@@ -18997,7 +19030,7 @@ else:
     )
     output_df = canonicalize_step1_columns(output_df)
     stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
-                                  task=2, source_path=__file__, config=config)
+                                  task=2, source_path=__file__, config=config, execution_timestamp=execution_timestamp)
     atomic_write_parquet(output_df, OUT_PATH, engine="pyarrow", compression="zstd", index=False)
     print(f"Calibrated dataframe saved to: {OUT_PATH}")
 _prof["s_output_write_s"] = round(time.perf_counter() - _t_sec, 2)

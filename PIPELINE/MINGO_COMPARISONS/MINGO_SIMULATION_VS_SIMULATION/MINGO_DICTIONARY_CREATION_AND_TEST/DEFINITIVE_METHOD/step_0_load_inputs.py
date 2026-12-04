@@ -246,7 +246,10 @@ def _add_trigger_ratio_efficiencies(dataframe: pd.DataFrame, rate_specs: list[di
             continue
         missing_plane_rate = pd.to_numeric(result[missing_plane_column], errors="coerce")
         denominator = numerator + missing_plane_rate
-        derived = numerator.div(denominator.where(denominator > 0))
+        valid = (np.isfinite(numerator) & numerator.ge(0)
+                 & np.isfinite(missing_plane_rate) & missing_plane_rate.ge(0)
+                 & np.isfinite(denominator) & denominator.gt(0))
+        derived = numerator.div(denominator.where(valid))
         result[f"eff_trigger_ratio_{plane}"] = derived
     return result
 

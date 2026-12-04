@@ -43,9 +43,8 @@ def prepare_task5_input(frame, source):
     frame[SOURCE] = source
     frame["_geographic_azimuth"] = frame.attrs.get("azimuth_frame") == "geographic"
     frame["definitive_tt"] = accepted_topology(frame)
-    recorded = frame.attrs.get("acquisition_intervals_utc")
-    if recorded is None:
-        recorded = acquisition_exposure_intervals(frame)
+    recorded = acquisition_exposure_intervals(frame)
+    if frame.attrs.get("acquisition_intervals_utc") is None:
         if not recorded and frame["Time"].notna().any():
             recorded = [(frame["Time"].min(), frame["Time"].max())]
     return frame, recorded
@@ -87,11 +86,14 @@ def interval_union(intervals):
 
 
 def recorded_intervals(intervals):
-    return interval_union([
-        (pd.Timestamp(start).floor("s").value // 10**9,
-         pd.Timestamp(end).floor("s").value // 10**9 + 1)
-        for start, end in intervals
-    ])
+    result = []
+    for start, end in intervals:
+        start, end = pd.to_datetime(start, utc=True), pd.to_datetime(end, utc=True)
+        if pd.isna(start) or pd.isna(end) or end < start:
+            raise ValueError("Invalid acquisition exposure interval.")
+        result.append((start.floor("s").value // 10**9,
+                       end.floor("s").value // 10**9 + 1))
+    return interval_union(result)
 
 
 def acquisition_coverage_days(sources):
@@ -161,7 +163,12 @@ def accumulate(frame, sources, *, time_column, width, output_columns, group_colu
             by_bin.setdefault(timestamp, {})[source] = {
                 "intervals": segments, "counts": {}, "charge_sum": 0.0, "charge_count": 0,
             }
-    frame = frame.dropna(subset=[time_column]).copy()
+    # The caller has already selected the accepted population. Missing group,
+    # acquisition or time keys would otherwise silently disappear in groupby.
+    required = [time_column, SOURCE, "_output_group", "region"]
+    if frame[required].isna().any().any():
+        raise ValueError("Accepted Stage 2 event has missing time, acquisition or output classification")
+    frame = frame.copy()
     seconds = frame[time_column].astype("datetime64[ns]").astype("int64") // 10**9
     frame["_recorded_second"] = seconds
     for start, stop in exclusions:
@@ -179,6 +186,18 @@ def accumulate(frame, sources, *, time_column, width, output_columns, group_colu
             raise ValueError(f"{source}: events outside recorded exposure in bin {timestamp}")
         for (group, region), count in events.groupby(["_output_group", "region"]).size().items():
             contribution["counts"][group_columns[group, region]] = int(count)
+        # Retain sampling populations without assuming they share a physical
+        # live time or changing the configured inclusive rate.
+        source_types = events.get("acquisition_type", pd.Series(pd.NA, index=events.index))
+        codes = pd.to_numeric(source_types, errors="coerce")
+        labels = codes.where(np.isfinite(codes) & codes.between(-128, 127) & (codes % 1 == 0)).astype("Int64")
+        labels = labels.astype("string").fillna("unknown")
+        by_type = {}
+        for (code, group, region), count in events.groupby(
+            [labels, "_output_group", "region"]
+        ).size().items():
+            by_type.setdefault(str(code), {})[group_columns[group, region]] = int(count)
+        contribution["counts_by_acquisition_type"] = by_type
         if "charge_event" in events:
             charge = pd.to_numeric(events["charge_event"], errors="coerce")
             charge = charge[np.isfinite(charge)]

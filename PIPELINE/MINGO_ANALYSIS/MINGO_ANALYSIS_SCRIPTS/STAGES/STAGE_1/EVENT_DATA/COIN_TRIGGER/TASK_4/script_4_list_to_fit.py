@@ -76,6 +76,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_sel
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import (
     select_closest_valid_z_configuration,
+    validate_detector_z,
     select_input_file_configuration,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import (
@@ -105,12 +106,15 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
     resolve_simulated_z_positions,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (reference_plane_charge, slopes_from_angles)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge, wilson_binomial_bounds
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
     atomic_move_file,
     atomic_write_parquet,
     reconstruction_input_metadata,
+    require_event_ids,
+    require_current_shared_selftrigger,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_trigger_type_total_offender_threshold_metadata,
@@ -283,46 +287,14 @@ def save_plot_figure(
 def _resolve_task4_total_event_charge_series(
     df: pd.DataFrame,
 ) -> tuple[pd.Series | None, str | None]:
-    for charge_column in ("event_charge", "tim_event_charge"):
-        if charge_column not in df.columns:
-            continue
-        candidate = pd.to_numeric(df[charge_column], errors="coerce")
-        if candidate.notna().sum() > 0 and (candidate > 0).any():
-            return candidate.astype(float), charge_column
-
-    plane_sum_columns = [
-        column_name
-        for column_name in ("p1_qsum", "p2_qsum", "p3_qsum", "p4_qsum")
-        if column_name in df.columns
-    ]
-    if plane_sum_columns:
-        candidate = (
-            df.loc[:, plane_sum_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
-        )
-        if candidate.notna().sum() > 0 and (candidate > 0).any():
-            return candidate, "+".join(plane_sum_columns)
-
-    strip_columns = [
-        column_name
-        for column_name in df.columns
-        if re.fullmatch(r"p[1-4]_s[1-4]_qsum", str(column_name))
-    ]
-    if strip_columns:
-        candidate = (
-            df.loc[:, strip_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
-        )
-        if candidate.notna().sum() > 0 and (candidate > 0).any():
-            return candidate, "+".join(strip_columns)
-
-    return None, None
+    return resolve_complete_event_charge(
+        df,
+        total_columns=("event_charge", "tim_event_charge"),
+        component_groups=(
+            tuple(f"p{p}_qsum" for p in range(1, 5)),
+            tuple(f"p{p}_s{s}_qsum" for p in range(1, 5) for s in range(1, 5)),
+        ),
+    )
 
 
 def _coerce_config_bool(value: object, default: bool = False) -> bool:
@@ -1655,7 +1627,7 @@ def plot_ts_err_with_hist(df, base_cols, time_col, title):
 
 
 def combine_fit_estimates(detached, timtrack, detached_valid, timtrack_valid, *, circular=False):
-    """Average two valid estimates or retain the sole valid result."""
+    """Average valid estimates; return signed half-difference, not fit uncertainty."""
     use_detached = detached_valid & np.isfinite(detached)
     use_timtrack = timtrack_valid & np.isfinite(timtrack)
     both = use_detached & use_timtrack
@@ -1678,7 +1650,8 @@ def timtrack_solution_converged(parameters, distance, iterations, cut):
     )
 
 
-def fmahd(npar, vin1, vin2, merr): # Mahalanobis distance
+def fmahd(npar, vin1, vin2, merr):
+    """Diagonal variance-normalized iteration distance (not full Mahalanobis)."""
     merr_diag = np.diag(merr) if merr.ndim > 1 else merr
     acc = 0.0
     for i in range(npar):
@@ -1699,26 +1672,53 @@ def fmahd(npar, vin1, vin2, merr): # Mahalanobis distance
             return float("inf")
     return math.sqrt(acc)
 
-def solve_only(matrix, rhs):
-    """Solve matrix @ x = rhs (fast path for code paths that do not need covariance)."""
+def _solve_scaled_normal_system(matrix, rhs, *, covariance):
+    """Solve a symmetric positive-definite normal system in scaled units.
+
+    The condition limit applies after diagonal equilibration, not to the
+    dimensional normal matrix. Reject non-identifiable or numerically unstable
+    fits instead of returning apparently finite but unreliable parameters.
+    """
+    matrix = np.asarray(matrix, dtype=float)
+    rhs = np.asarray(rhs, dtype=float)
+    missing = np.full_like(rhs, np.nan, dtype=float)
+    failed = (missing, missing.copy()) if covariance else missing
+    if matrix.shape != (rhs.size, rhs.size) or not np.isfinite(matrix).all() or not np.isfinite(rhs).all():
+        return failed
+    diagonal = np.diag(matrix)
+    if np.any(diagonal <= 0):
+        return failed
+    scale = np.sqrt(diagonal)
+    scaled = (matrix / scale[:, None]) / scale[None, :]
+    if not np.allclose(scaled, scaled.T, rtol=1e-10, atol=1e-12):
+        return failed
     try:
-        return np.linalg.solve(matrix, rhs)
+        eigenvalues = np.linalg.eigvalsh(scaled)
+        if eigenvalues[0] <= 0 or eigenvalues[-1] / eigenvalues[0] > 1e12:
+            return failed
+        scaled_rhs = rhs / scale
+        if not covariance:
+            solution = np.linalg.solve(scaled, scaled_rhs) / scale
+            return solution if np.isfinite(solution).all() else failed
+        # Solve for the estimate and covariance columns together; do not
+        # compute the estimate by multiplying an explicit matrix inverse.
+        solutions = np.linalg.solve(scaled, np.column_stack((scaled_rhs, np.eye(rhs.size))))
+        solution = solutions[:, 0] / scale
+        variance = np.diag(solutions[:, 1:]) / diagonal
+        if not np.isfinite(solution).all() or not np.isfinite(variance).all() or np.any(variance <= 0):
+            return failed
+        return solution, variance
     except np.linalg.LinAlgError:
-        return np.full_like(rhs, np.nan, dtype=float)
+        return failed
+
+
+def solve_only(matrix, rhs):
+    return _solve_scaled_normal_system(matrix, rhs, covariance=False)
+
 
 def solve_and_covdiag(matrix, rhs):
-    """Solve matrix @ x = rhs and return (x, diag(inv(matrix))) with one factorization.
+    return _solve_scaled_normal_system(matrix, rhs, covariance=True)
 
-    Fast path computes inverse once and reuses it for both the linear solve and
-    covariance-diagonal extraction. Unidentifiable systems report failure.
-    """
-    try:
-        inv_matrix = np.linalg.inv(matrix)
-        sol = inv_matrix @ rhs
-        inv_diag = np.diag(inv_matrix)
-        return sol, inv_diag
-    except np.linalg.LinAlgError:
-        return np.full_like(rhs, np.nan, dtype=float), np.full_like(rhs, np.nan, dtype=float)
 
 def _accumulate_mk_va(npar, vs, ydat, tsdat, tddat, zi, w_arr, ss, lenx, sc_val, fixed_speed_flag, mk, va):
     """In-place TimTrack accumulator: adds one plane contribution into mk and va.
@@ -2506,19 +2506,18 @@ def _make_efficiency_curve(values, fired, bins):
     vals = np.asarray(values, dtype=float)
     fire = np.asarray(fired, dtype=float)
     centers = 0.5 * (bins[:-1] + bins[1:])
-    num, _ = np.histogram(vals[fire > 0.5], bins=bins)
-    den, _ = np.histogram(vals, bins=bins)
+    valid = np.isfinite(vals) & ((fire == 0) | (fire == 1))
+    num, _ = np.histogram(vals[valid & (fire == 1)], bins=bins)
+    den, _ = np.histogram(vals[valid], bins=bins)
     with np.errstate(invalid="ignore", divide="ignore"):
         eff = np.where(den > 0, num / den, np.nan)
-        unc = np.where(
-            den > 0,
-            np.sqrt(np.maximum(eff * (1.0 - eff) / np.maximum(den, 1), 0.0)),
-            np.nan,
-        )
+    lower, upper = wilson_binomial_bounds(num, den)
     return {
         "centers": centers.astype(float),
         "eff": np.asarray(eff, dtype=float),
-        "unc": np.asarray(unc, dtype=float),
+        "unc": (upper - lower) / 2,
+        "ci_low": lower,
+        "ci_high": upper,
         "den": np.asarray(den, dtype=float),
     }
 
@@ -2759,6 +2758,8 @@ def _compute_efficiency_scalar_summary(axis_payload, axis_name, cfg_eff):
     out = {
         "eff": np.nan,
         "unc": np.nan,
+        "ci_low": np.nan,
+        "ci_high": np.nan,
         "n_denom": 0,
         "n_bins_used": int(np.sum(valid)),
         "selected_center": np.nan,
@@ -2772,8 +2773,10 @@ def _compute_efficiency_scalar_summary(axis_payload, axis_name, cfg_eff):
         # not by the maximum efficiency inside the fiducial theta band.
         best_local = valid_idx[np.nanargmin(np.abs(centers[valid_idx]))]
         out["eff"] = float(eff_vals[best_local])
-        out["unc"] = float(unc_vals[best_local]) if best_local < len(unc_vals) else np.nan
         out["n_denom"] = int(den_vals[best_local]) if best_local < len(den_vals) else 0
+        lower, upper = wilson_binomial_bounds(out["eff"] * out["n_denom"], out["n_denom"])
+        out["ci_low"], out["ci_high"] = float(lower), float(upper)
+        out["unc"] = float((upper - lower) / 2)
         out["selected_center"] = float(centers[best_local])
         return out
 
@@ -2785,7 +2788,9 @@ def _compute_efficiency_scalar_summary(axis_payload, axis_name, cfg_eff):
     num = float(np.sum(den_region * eff_region))
     eff_mean = num / denom
     out["eff"] = float(eff_mean)
-    out["unc"] = float(np.sqrt(max(eff_mean * (1.0 - eff_mean) / denom, 0.0)))
+    lower, upper = wilson_binomial_bounds(num, denom)
+    out["ci_low"], out["ci_high"] = float(lower), float(upper)
+    out["unc"] = float((upper - lower) / 2)
     out["n_denom"] = int(round(denom))
     return out
 
@@ -2845,6 +2850,21 @@ def _resolve_efficiency_edges(
         "theta": np.linspace(theta_min_deg, theta_max_deg, int(cfg_eff["theta_bin_count"]) + 1),
         "phi": np.linspace(phi_min_deg, phi_max_deg, int(cfg_eff["phi_bin_count"]) + 1),
     }
+
+def _resolve_track_efficiency_plane_bounds(cfg_fiducial, plane, strip_half, width_half):
+    """Clip each axis to its own physical detector extent."""
+    plane_x_cfg = cfg_fiducial.get("x_by_plane", {}).get(plane, {})
+    x_left, x_right = _task4_resolve_region_bounds(
+        plane_x_cfg.get("left", None), plane_x_cfg.get("right", None),
+        -float(strip_half), float(strip_half),
+    )
+    plane_y_cfg = cfg_fiducial.get("y_by_plane", {}).get(plane, {})
+    y_left, y_right = _task4_resolve_region_bounds(
+        plane_y_cfg.get("left", None), plane_y_cfg.get("right", None),
+        -float(width_half), float(width_half),
+    )
+    return x_left, x_right, y_left, y_right
+
 
 def _compute_track_based_efficiency_payload(
     df_plot,
@@ -3009,25 +3029,8 @@ def _compute_track_based_efficiency_payload(
         charge_pred = reference_plane_charge(df_plot, plane)[pool_mask]
         fired = (dtt_all[pool_mask] == 1234).astype(float)
 
-        # x_left, x_right = _task4_resolve_region_bounds(
-        #     cfg_fiducial.get("x_left", None),
-        #     cfg_fiducial.get("x_right", None),
-        #     -float(strip_half),
-        #     float(strip_half),
-        # )
-        plane_x_cfg = cfg_fiducial.get("x_by_plane", {}).get(plane, {})
-        x_left, x_right = _task4_resolve_region_bounds(
-            plane_x_cfg.get("left", None),
-            plane_x_cfg.get("right", None),
-            -float(width_half),
-            float(width_half),
-        )
-        plane_y_cfg = cfg_fiducial.get("y_by_plane", {}).get(plane, {})
-        y_left, y_right = _task4_resolve_region_bounds(
-            plane_y_cfg.get("left", None),
-            plane_y_cfg.get("right", None),
-            -float(width_half),
-            float(width_half),
+        x_left, x_right, y_left, y_right = _resolve_track_efficiency_plane_bounds(
+            cfg_fiducial, plane, strip_half, width_half,
         )
 
         accepted_region = (
@@ -3282,6 +3285,9 @@ def _flatten_track_based_efficiency_metadata(
         "execution_timestamp": execution_timestamp,
         "param_hash": param_hash,
         "efficiency_metadata_available": bool(isinstance(payload, dict) and payload.get("available", False)),
+        "efficiency_metadata_interval_method": "Wilson score",
+        "efficiency_metadata_interval_confidence": 0.6826894921370859,
+        "efficiency_metadata_unc_definition": "Wilson interval half-width",
         "efficiency_metadata_reason": (
             str(payload.get("reason", "")) if isinstance(payload, dict) else "payload_missing"
         ),
@@ -3316,6 +3322,8 @@ def _flatten_track_based_efficiency_metadata(
             summary = scalar_summary.get(axis_name, {})
             row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_eff"] = summary.get("eff", "")
             row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_unc"] = summary.get("unc", "")
+            row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_ci_low"] = summary.get("ci_low", "")
+            row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_ci_high"] = summary.get("ci_high", "")
             row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_n_denom"] = summary.get("n_denom", "")
             row[f"efficiency_scalar_p{plane}_{axis_name}_fiducial_n_bins_used"] = summary.get("n_bins_used", "")
             if axis_name == "theta":
@@ -3329,6 +3337,9 @@ def _flatten_track_based_efficiency_metadata(
             eff_vals = np.asarray(axis_payload.get("eff", []), dtype=float)
             unc_vals = np.asarray(axis_payload.get("unc", []), dtype=float)
             center_field = _efficiency_center_field(axis_name)
+            ci_low = np.asarray(axis_payload.get("ci_low", []), dtype=float)
+            ci_high = np.asarray(axis_payload.get("ci_high", []), dtype=float)
+            den_vals = np.asarray(axis_payload.get("den", []), dtype=float)
             n_bins = max(len(centers), len(eff_vals), len(unc_vals))
             for idx in range(n_bins):
                 prefix = f"efficiency_vector_p{plane}_{axis_name}_bin_{idx:03d}"
@@ -3338,6 +3349,9 @@ def _flatten_track_based_efficiency_metadata(
                 row[f"{prefix}_{center_field}"] = center_val
                 row[f"{prefix}_eff"] = eff_val
                 row[f"{prefix}_unc"] = unc_val
+                row[f"{prefix}_ci_low"] = ci_low[idx] if idx < len(ci_low) else np.nan
+                row[f"{prefix}_ci_high"] = ci_high[idx] if idx < len(ci_high) else np.nan
+                row[f"{prefix}_n_denom"] = den_vals[idx] if idx < len(den_vals) else np.nan
     return row
 
 def _format_task4_efficiency_vector_title_line(payload) -> str:
@@ -5339,16 +5353,14 @@ joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    require_event_ids(joined_frame, source=joined_path)
+    require_current_shared_selftrigger(
+        station_directory, joined_record["basename_no_ext"], joined_frame.attrs
+    )
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
-    if "event_id" not in joined_frame.columns:
-        print(
-            "Warning: 'event_id' missing in Task 4 input; reconstructing from "
-            f"current row order for {joined_record['file_name']}."
-        )
-        joined_frame.insert(0, "event_id", np.arange(len(joined_frame), dtype=np.int64))
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
     joined_frames.append(joined_frame)
@@ -5614,8 +5626,8 @@ if not reprocessing_parameters.empty:
     }
 
 # The interval midpoint is another candidate timestamp for calibration metadata.
-datetime_value = working_df['datetime'].iloc[0]
-end_datetime_value = working_df['datetime'].iloc[-1]
+datetime_value = working_df['datetime'].min()
+end_datetime_value = working_df['datetime'].max()
 
 start_time = datetime_value
 end_time = end_datetime_value
@@ -5646,7 +5658,8 @@ z_positions_from_task3 = None if task3_geometry is None else np.asarray(task3_ge
 if z_positions_from_task3 is not None and not np.all(z_positions_from_task3 == 0):
     z_positions = z_positions_from_task3
     found_matching_conf = True
-    z_source = "task3_parquet_z_columns"
+    _upstream_geometry = source_artifact_metadata[basename_no_ext].get("task3_geometry", {})
+    z_source = "task3_parquet_z_columns:" + str(_upstream_geometry.get("source", "legacy_unverified"))
     print("Using z_positions from TASK_3 parquet columns (z_p1..z_p4).")
 elif simulated_z_positions is not None:
     z_positions = np.array(simulated_z_positions, dtype=float)
@@ -5679,7 +5692,7 @@ elif exists_input_file:
         z_positions = np.array([selected_conf.get(f"P{i}", np.nan) for i in range(1, 5)])
         found_matching_conf = True
         print(selected_conf['conf'])
-        z_source = f"input_file_conf_{selected_conf.get('conf')}"
+        z_source = f"input_file_conf_{selected_conf.get('conf')}:{selection_result.reason}"
     else:
         print("Warning: Input configuration file has no valid selectable rows. Using default z_positions.")
         z_positions = np.array([0, 150, 300, 450])  # In mm
@@ -5689,7 +5702,7 @@ else:
     z_positions = np.array([0, 150, 300, 450])  # In mm
     z_source = "default_no_input_file"
 # If any z_positions is NaN or all zeros, find the closest non-zero configuration.
-if np.isnan(z_positions).any() or np.all(z_positions == 0):
+if not np.isfinite(z_positions).all() or len(np.unique(z_positions)) != 4:
     if used_input_file:
         print("Warning: Invalid z_positions in selected configuration; searching for closest non-zero configuration.")
         selected_conf = select_closest_valid_z_configuration(
@@ -5709,8 +5722,15 @@ if np.isnan(z_positions).any() or np.all(z_positions == 0):
         z_positions = np.array([0, 150, 300, 450])  # In mm
         z_source = "default_invalid_without_input"
 
-# Print the resulting z_positions
+# Validate and record the actual source, including date fallbacks.
+if z_source.startswith("default_"):
+    raise ValueError(f"{basename_no_ext}: no usable detector geometry ({z_source}).")
+z_positions = validate_detector_z(z_positions, source=basename_no_ext)
 z_positions = z_positions - z_positions[0]
+global_variables["geometry_source"] = z_source
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task4_geometry"] = {"source": z_source, "z_mm": z_positions.tolist()}
+
 print(f"Z positions: {z_positions}")
 z_vector_mm = [round(float(value), 3) for value in z_positions.tolist()]
 print(
@@ -6520,6 +6540,10 @@ working_df["xp"], working_df["yp"] = slopes_from_angles(working_df["theta"], wor
 # Defrag after all combined-column writes are complete
 working_df = working_df.copy()
 
+# Preserve the legacy signed fitter-disagreement convention, consistently
+# using the same half-difference computed for all other combined components.
+if "s_err" in working_df.columns:
+    working_df["event_s_err"] = working_df["s_err"]
 if "event_s_err" not in working_df.columns:
     det_s_vals = pd.to_numeric(working_df.get("det_s"), errors="coerce") if "det_s" in working_df.columns else None
     tim_s_vals = pd.to_numeric(working_df.get("tim_s"), errors="coerce") if "tim_s" in working_df.columns else None
@@ -7860,22 +7884,7 @@ if os.path.exists(figure_directory):
 _prof["s_pdf_finalize_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
 
-# Move the original datafile to COMPLETED -------------------------------------
-print("Moving file to COMPLETED directory...")
-
-if user_file_selection == False:
-    if os.path.exists(file_path):
-        safe_move(file_path, completed_file_path)
-        now = time.time()
-        os.utime(completed_file_path, (now, now))
-        print("************************************************************")
-        print(f"File moved from\n{file_path}\nto:\n{completed_file_path}")
-        print("************************************************************")
-    else:
-        print(f"Input file already absent (maybe previously processed): {file_path}")
-        print("Skipping move; fitted output stays in OUTPUT_FILES.")
-_prof["s_file_move_s"] = round(time.perf_counter() - _t_sec, 2)
-_t_sec = time.perf_counter()
+# Input completion is deferred until the fitted parquet is published below.
 
 # Store the current time at the end
 end_execution_time_counting = datetime.now()
@@ -8032,7 +8041,7 @@ else:
 
 tt_columns_desired = [
     'event_id', 'datetime', 'tt_task0_raw', 'tt_task1_clean', 'tt_task2_cal',
-    'tt_task3_list', 'tt_task4_fit', 'tt_task3_list', 'tt_task4_fit'
+    'tt_task3_list', 'tt_task4_fit'
 ]
 tt_columns_present = [col for col in tt_columns_desired if col in working_df.columns]
 param_hash_cols = ["param_hash"] if "param_hash" in working_df.columns else []
@@ -8560,7 +8569,13 @@ if _task4_charge_source is not None:
 if _task4_charge_series is not None:
     working_df["event_charge"] = _task4_charge_series.astype(float)
 else:
+    working_df["event_charge"] = np.nan
     print("[WARN] TASK_4 could not persist a usable event_charge column.")
+
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task4_fit_error_definition"] = "signed_half_difference_between_valid_fitters"
+    _artifact_metadata["task4_iteration_distance"] = "diagonal_variance_normalized"
+    _artifact_metadata["task4_normal_matrix_condition_limit_scaled"] = 1e12
 
 # Ensure no figure handles remain open before persistence/final move.
 plt.close("all")
@@ -8575,7 +8590,10 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             columns=[joined_source_file_column, joined_source_basename_column],
             errors="ignore",
         )
-        joined_output_df = canonicalize_step1_columns(joined_output_df)
+        joined_output_df = canonicalize_step1_columns(joined_output_df, validate_conflicts=False)
+        require_current_shared_selftrigger(
+            station_directory, joined_basename, source_artifact_metadata[joined_basename]
+        )
         stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
                                       task=4, source_path=__file__, config=config,
                                       execution_timestamp=execution_timestamp)
@@ -8591,7 +8609,10 @@ else:
         columns=[joined_source_file_column, joined_source_basename_column],
         errors="ignore",
     )
-    output_df = canonicalize_step1_columns(output_df)
+    output_df = canonicalize_step1_columns(output_df, validate_conflicts=False)
+    require_current_shared_selftrigger(
+        station_directory, basename_no_ext, source_artifact_metadata[basename_no_ext]
+    )
     stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
                                   task=4, source_path=__file__, config=config,
                                       execution_timestamp=execution_timestamp)

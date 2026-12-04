@@ -55,7 +55,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.status_c
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     atomic_write_parquet,
+    write_selftrigger_generation_state,
     reconstruction_input_metadata,
+    reject_production_row_limit,
     stamp_reconstruction_artifact,
     stamp_acquisition_exposure,
     add_topology_task1_channel,
@@ -194,6 +196,16 @@ def build_task0_gate_test_metadata(
 
 
 
+def _task0_configuration_time_bounds(frame, coincidence_mask):
+    """Use coincidence timestamps when available, independently of row ordering."""
+    times = pd.to_datetime(frame.loc[coincidence_mask, "datetime"], errors="coerce").dropna()
+    if times.empty:
+        times = pd.to_datetime(frame["datetime"], errors="coerce").dropna()
+    if times.empty:
+        return None
+    return times.min(), times.max()
+
+
 def _resolve_station_conf_value(
     *,
     config_root: Path,
@@ -300,6 +312,7 @@ config = resolve_step1_effective_task_config(
     use_filter_parameter_config=False,
     log_fn=print,
 )
+reject_production_row_limit(config)
 config["_plot_station_id"] = station
 config["_plot_task_number"] = task_number
 task0_plot_status_by_alias = load_step1_task_plot_catalog(
@@ -446,7 +459,7 @@ if not user_file_selection:
     processing_file_path = directories["processing"] / file_name
     if source_path != processing_file_path:
         if processing_file_path.exists():
-            processing_file_path.unlink()
+            raise FileExistsError(f"Refusing to overwrite an existing Task 0 processing file: {processing_file_path}")
         safe_move(source_path, processing_file_path)
 else:
     processing_file_path = Path(selected_input_file).expanduser()
@@ -535,18 +548,15 @@ acquisition_type = pd.to_numeric(read_df["acquisition_type"], errors="coerce")
 coincidence_mask = acquisition_type.eq(1)
 self_trigger_mask = acquisition_type.eq(2)
 other_trigger_mask = ~(coincidence_mask | self_trigger_mask)
-conf_time_source = read_df.loc[coincidence_mask, "datetime"]
-if conf_time_source.dropna().empty:
-    conf_time_source = read_df["datetime"]
-conf_time_source = pd.to_datetime(conf_time_source, errors="coerce").dropna()
+conf_time_bounds = _task0_configuration_time_bounds(read_df, coincidence_mask)
 task0_conf_value = None
 task0_channel_swap_applied = False
-if not conf_time_source.empty:
+if conf_time_bounds is not None:
     task0_conf_value = _resolve_station_conf_value(
         config_root=config_root,
         station=station,
-        start_time=conf_time_source.iloc[0],
-        end_time=conf_time_source.iloc[-1],
+        start_time=conf_time_bounds[0],
+        end_time=conf_time_bounds[1],
     )
     task0_channel_swap_applied = _apply_task0_raw_channel_ordering(
         read_df,
@@ -613,12 +623,15 @@ if not self_trigger_df.empty:
 
 raw_output_path = directories["output"] / f"raw_{basename_no_ext}.parquet"
 selftrigger_output_path = directories["output"] / f"selftrigger_raw_{basename_no_ext}.parquet"
+write_selftrigger_generation_state(directories["output"], basename_no_ext, state="pending")
 
 atomic_write_parquet(stamp_reconstruction_artifact(coincidence_df, source_artifact_metadata,
         task=0, source_path=__file__, config=config), raw_output_path, engine="pyarrow", compression="zstd", index=False)
 print(f"Task 0 coincidence raw parquet saved: {raw_output_path} rows={len(coincidence_df)}", force=True)
 
 if self_trigger_df.empty:
+    # Do not leave an obsolete output from an earlier Task 0 generation.
+    selftrigger_output_path.unlink(missing_ok=True)
     print("Task 0 self-trigger raw parquet skipped: no self-trigger rows.", force=True)
 else:
     atomic_write_parquet(stamp_reconstruction_artifact(self_trigger_df, source_artifact_metadata,
@@ -731,6 +744,12 @@ save_metadata(
     replace_existing_basename=True,
 )
 print(f"Task 0 gate-test metadata updated at: {csv_path_gate_test}", force=True)
+write_selftrigger_generation_state(
+    directories["output"], basename_no_ext,
+    state="empty" if self_trigger_df.empty else "ready",
+    generation_id=None if self_trigger_df.empty else
+        self_trigger_df.attrs["reconstruction_provenance"]["0"]["generation_id"],
+)
 
 if not user_file_selection and completed_file_path is not None and processing_file_path.exists():
     if completed_file_path.exists():

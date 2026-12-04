@@ -31,9 +31,9 @@ jobs:
 
       - name: Run repository test suites
         run: |
-          mapfile -d '' -t test_modules < <(git ls-files -z -- '*/tests/test_*.py')
+          mapfile -d '' -t test_modules < <(git ls-files -z -- '*/tests/test_*.py' '*/TASK_2/test_calibration_flow.py')
           test "${#test_modules[@]}" -gt 0
-          python -m pytest -q "${test_modules[@]}"
+          python -m pytest -q -ra "${test_modules[@]}"
 
       - name: Validate recovery manifests without activating services
         run: |

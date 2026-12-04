@@ -170,3 +170,182 @@ def test_r47_coverage_includes_fully_excluded_calendar_day():
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import acquisition_coverage_days
     assert acquisition_coverage_days({"A":[(at(86399),at(86400))]}) == {
         "2026-01-01":["A"],"2026-01-02":["A"]}
+
+
+def test_stage2_validates_subsecond_exposure_before_rounding():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import recorded_intervals
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import acquisition_exposure_intervals
+    start, end = "2026-01-01T00:00:00.900Z", "2026-01-01T00:00:00.100Z"
+    frame = pd.DataFrame({"datetime": [EPOCH], "tt_task5_post": [123]})
+    frame.attrs["acquisition_intervals_utc"] = [(start, end)]
+    for validate in (lambda: acquisition_exposure_intervals(frame),
+                     lambda: prepare_task5_input(frame, "A"),
+                     lambda: recorded_intervals([(start, end)])):
+        with pytest.raises(ValueError, match="Invalid acquisition exposure"):
+            validate()
+    frame.attrs["acquisition_intervals_utc"] = [(end, start)]
+    _, intervals = prepare_task5_input(frame, "A")
+    assert recorded_intervals(intervals) == [(EPOCH.value // 10**9, EPOCH.value // 10**9 + 1)]
+    frame.attrs["acquisition_intervals_utc"] = []
+    assert prepare_task5_input(frame, "A")[1] == []
+
+
+def test_stage2_charge_recovery_is_applied_to_every_acquisition(tmp_path):
+    import ast
+    from pathlib import Path
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import require_current_shared_selftrigger
+    script = Path(__file__).resolve().parents[3] / "STAGES/STAGE_2/EVENT_DATA/STEP_1_ACCUMULATION/corrected_to_accumulated.py"
+    tree = ast.parse(script.read_text())
+    names = {"_derive_charge_event_from_dataframe", "resolve_charge_event_series", "prepare_accumulation_source"}
+    namespace = {"pd": pd, "np": np, "Path": Path, "prepare_task5_input": prepare_task5_input,
+                 "resolve_complete_event_charge": resolve_complete_event_charge,
+                 "require_current_shared_selftrigger": require_current_shared_selftrigger}
+    exec(compile(ast.Module(body=[node for node in tree.body if isinstance(node, ast.FunctionDef)
+                                 and node.name in names], type_ignores=[]), str(script), "exec"), namespace)
+    prepare = namespace["prepare_accumulation_source"]
+    a = pd.DataFrame({"datetime": [at(0)], "tt_task5_post": [123], "event_charge": [10.]})
+    b = pd.DataFrame({"datetime": [at(1)], "tt_task5_post": [123], "event_charge": [np.inf],
+                      "p1_qsum": [1.], "p2_qsum": [2.], "p3_qsum": [3.], "p4_qsum": [4.]})
+    inputs = []
+    for name, frame in (("A", a), ("B", b)):
+        prepared, intervals, charge_source = prepare(frame, station_root=tmp_path, basename_no_ext=name)
+        assert prepared["charge_event"].tolist() == [10.]
+        assert charge_source is not None
+        inputs.append((name, (prepared, intervals)))
+    result = accumulate_sources(inputs)
+    assert result["Q_event_sum"].tolist() == [20.]
+    assert result["Q_event_count"].tolist() == [2]
+    import json
+    reversed_result = accumulate_sources(inputs[::-1])
+    pd.testing.assert_frame_equal(result.drop(columns=TRANSPORT), reversed_result.drop(columns=TRANSPORT))
+    assert json.loads(result[TRANSPORT].iat[0]) == json.loads(reversed_result[TRANSPORT].iat[0])
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Name) and node.func.id == "prepare_accumulation_source"]
+    assert len(calls) == 2  # reference and multiple-file paths
+
+
+def test_stage2_preserves_coincidence_selftrigger_and_unknown_counts():
+    import json
+
+    events, coverage = source("mixed", [0, 0, 0, 1], 0, 1)
+    events["acquisition_type"] = [1, 2, np.nan, 2]
+    frame = accumulate_sources([("mixed", (events, coverage))])
+    contribution = json.loads(frame[TRANSPORT].iat[0])["mixed"]
+    assert contribution["counts_by_acquisition_type"] == {
+        "1": {KEY: 1}, "2": {KEY: 2}, "unknown": {KEY: 1},
+    }
+    assert frame[COUNT + KEY].iat[0] == 4
+    assert frame[LIVE].iat[0] == 2
+
+
+@pytest.mark.parametrize("column", ["Time", "__acquisition", "_output_group", "region"])
+def test_accumulator_rejects_missing_accepted_event_keys(column):
+    frame, intervals = source("A", [0], 0, 0)
+    frame = frame.assign(_output_group="g", region="R")
+    frame.loc[frame.index[0], column] = None
+    with pytest.raises(ValueError, match="Accepted Stage 2 event has missing"):
+        accumulate(frame, {"A": intervals}, time_column="Time",
+                   width=pd.Timedelta(minutes=1), output_columns=[KEY],
+                   group_columns={("g", "R"): KEY})
+
+
+def test_same_execution_date_conflicting_exact_contributions(tmp_path):
+    a = ("A", source("A", [0], 0, 1))
+    b = ("A", source("A", [0, 1], 0, 1))
+    for label, inputs in (("a", [a]), ("b", [b])):
+        with (tmp_path / f"{label}.csv").open("w") as handle:
+            handle.write("# source_basenames=A\n# execution_date=2026-01-01 01:00:00\n")
+            accumulate_sources(inputs).to_csv(handle, index=False)
+    with pytest.raises(ValueError, match="conflicting contributions with the same execution date"):
+        merge_day_files(list(tmp_path.glob("*.csv")))
+
+
+def test_same_execution_date_conflicting_authoritative_empty_replacement(tmp_path):
+    import json
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import write_stage2_csv
+    inputs = [("A", source("A", [0], 0, 1))]
+    header = ("# source_basenames=A", "# execution_date=2026-01-01 01:00:00",
+              "# acquisition_coverage_days=" + json.dumps({"2026-01-01": ["A"]}))
+    original = accumulate_sources(inputs)
+    write_stage2_csv(original, tmp_path / "a.csv", header)
+    write_stage2_csv(original, tmp_path / "copy.csv", header)
+    joined = merge_day_files(list(tmp_path.glob("*.csv")))
+    assert joined[COUNT + KEY].tolist() == [1]
+    write_stage2_csv(original.iloc[:0], tmp_path / "empty.csv", header)
+    with pytest.raises(ValueError, match="conflicting authoritative snapshots with the same execution date"):
+        merge_day_files(list(tmp_path.glob("*.csv")))
+    replacement_header = (header[0], "# execution_date=2026-01-01 01:00:00.000001", header[2])
+    write_stage2_csv(original.iloc[:0], tmp_path / "empty.csv", replacement_header)
+    joined = merge_day_files(list(tmp_path.glob("*.csv")))
+    assert joined.empty and joined.attrs["authoritative_empty"]
+
+
+def test_legacy_rate_transport_preserves_rate_with_partial_exposure():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_2.EVENT_DATA.STEP_2_DAILY_EVENT_DATA.TASK_2.distributed_joiner import (
+        estimate_transport_columns,
+    )
+    frame = pd.DataFrame({"Time": [at(0), at(60)], KEY: [2., 3.]})
+    result = estimate_transport_columns(frame, basenames=["mi0126001000030"],
+                                        value_columns=[KEY])
+    assert result[LIVE].tolist() == [30., 60.]
+    assert result[COUNT + KEY].tolist() == [60., 180.]
+    assert (result[COUNT + KEY] / result[LIVE]).tolist() == [2., 3.]
+    frame[LIVE] = [10., 20.]
+    result = estimate_transport_columns(frame, basenames=["A"], value_columns=[KEY])
+    assert result[COUNT + KEY].tolist() == [20., 60.]
+
+
+def test_daily_join_rejects_invalid_legacy_timestamps(tmp_path):
+    path = tmp_path / "bad.csv"
+    path.write_text("# source_basenames=A\nTime,rate\n2026-01-01,2\ninvalid,3\n")
+    with pytest.raises(ValueError, match="invalid timestamps in accumulation"):
+        merge_day_files([path])
+
+
+def test_distributor_prevalidates_all_coverage_days(tmp_path):
+    import json
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_2.EVENT_DATA.STEP_2_DAILY_EVENT_DATA.TASK_1.accumulated_distributor import split_and_place_file
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import write_stage2_csv
+    inputs = [("A", source("A", [0], 0, 0))]
+    path = tmp_path / "accumulated_A.csv"
+    write_stage2_csv(accumulate_sources(inputs), path, (
+        "# source_basenames=A", "# execution_date=2026-01-01",
+        "# acquisition_coverage_days=" + json.dumps({"2026-01-01": ["A"], "2026-01-02": []}),
+    ))
+    with pytest.raises(ValueError, match="Invalid acquisition identities"):
+        split_and_place_file(path, tmp_path / "daily", tmp_path / "archive")
+    assert path.exists()
+    assert not list((tmp_path / "daily").rglob("*.csv"))
+
+
+def test_newer_authoritative_snapshot_resolves_older_conflict(tmp_path):
+    import json
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import write_stage2_csv
+    original = accumulate_sources([("A", source("A", [0], 0, 1))])
+    header = ("# source_basenames=A", "# execution_date=2026-01-01 01:00:00",
+              "# acquisition_coverage_days=" + json.dumps({"2026-01-01": ["A"]}))
+    write_stage2_csv(original, tmp_path / "a.csv", header)
+    write_stage2_csv(original.iloc[:0], tmp_path / "b.csv", header)
+    with pytest.raises(ValueError, match="conflicting authoritative snapshots"):
+        merge_day_files(list(tmp_path.glob("*.csv")))
+    newer = (header[0], "# execution_date=2026-01-01 01:00:01", header[2])
+    write_stage2_csv(original, tmp_path / "new.csv", newer)
+    joined = merge_day_files(list(tmp_path.glob("*.csv")))
+    assert joined[COUNT + KEY].tolist() == [1]
+
+
+@pytest.mark.parametrize("legacy_time", [at(0), at(1), pd.NaT])
+def test_exact_transport_does_not_silently_supersede_newer_or_unordered_legacy(legacy_time):
+    exact = accumulate_sources([("A", source("A", [0], 0, 1))]).iloc[0]
+    group = pd.DataFrame([
+        {"Time": at(0), "source_basenames": ("A",), "execution_date": at(0),
+         TRANSPORT: exact[TRANSPORT]},
+        {"Time": at(0), "source_basenames": ("A",), "execution_date": legacy_time,
+         TRANSPORT: None},
+    ])
+    with pytest.raises(ValueError, match="Cannot establish that exact contributions supersede legacy"):
+        resolve_time_group(group, [COUNT + KEY])
+    group.loc[1, "execution_date"] = at(-1)
+    result = resolve_time_group(group, [COUNT + KEY])
+    assert result[0][COUNT + KEY] == 1

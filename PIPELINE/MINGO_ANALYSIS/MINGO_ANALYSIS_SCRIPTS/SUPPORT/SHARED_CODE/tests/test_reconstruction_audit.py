@@ -10,10 +10,18 @@ import pandas as pd
 import pytest
 from scipy.special import ndtri
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
+    align_event_values, require_event_ids, canonicalize_step1_columns, same_reconstruction_generation,
+    acquisition_exposure_intervals, reconstruction_input_metadata,
+    write_selftrigger_generation_state, require_current_selftrigger_generation,
+    reject_production_row_limit,
+)
+
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
     acquisition_event_uniform, active_timing_strips, aggregate_strip_times,
     gaussian_timing_fit, reference_plane_charge, slopes_from_angles,
-    timing_graph_offsets, timing_truth_residuals,
+    timing_graph_offsets, timing_truth_residuals, summarize_equivalent_crt_ps,
+    validate_tsum_offset_matrix, resolve_complete_event_charge, wilson_binomial_bounds,
 )
 
 
@@ -132,3 +140,334 @@ def test_r53_weighted_timing_graph_downweights_imprecise_edge():
     offsets, components = timing_graph_offsets(["A","B","C"], edges, errors)
     assert components == 1
     assert np.max(np.abs(offsets)) < .001
+
+
+@pytest.mark.parametrize("frame", [
+    pd.DataFrame({"q": [1.0]}),
+    pd.DataFrame({"event_id": [1, 1]}),
+    pd.DataFrame({"event_id": [1.0, 2.0]}),
+    pd.DataFrame({"event_id": [True, False]}),
+    pd.DataFrame({"event_id": [1, -2]}),
+    pd.DataFrame({"event_id": pd.Series([1, None], dtype="Int64")}),
+    pd.DataFrame({"event_id": pd.Series([2**63], dtype="uint64")}),
+])
+def test_event_identity_rejects_missing_or_invalid_ids(frame):
+    with pytest.raises(ValueError, match="event_id"):
+        require_event_ids(frame, source="test acquisition")
+
+
+def test_event_identity_and_charge_alignment_preserve_sparse_ids_and_index():
+    target = pd.Series([9, 2, 4], index=[70, 20, 50], dtype="int64")
+    lookup = pd.DataFrame({"event_id": [2, 9], "event_charge": [12.0, 99.0]})
+    aligned = align_event_values(target, lookup, "event_charge", source="listed")
+    assert aligned.index.equals(target.index)
+    np.testing.assert_allclose(aligned, [99.0, 12.0, np.nan], equal_nan=True)
+    with pytest.raises(ValueError, match="duplicate event_id"):
+        align_event_values(target, pd.concat([lookup, lookup]), "event_charge", source="listed")
+    with pytest.raises(ValueError, match="duplicate event_id"):
+        align_event_values(pd.Series([9, 9]), lookup, "event_charge", source="listed")
+    empty = pd.DataFrame({"event_id": pd.Series(dtype="int64")})
+    assert require_event_ids(empty, source="empty acquisition").empty
+
+
+def test_source_tt_min_charge_requires_every_trigger_plane():
+    compute = load_function(3, "compute_source_tt_min_charge", tt_value_to_planes=lambda _: [1, 2, 3])
+    incomplete = pd.DataFrame({"p1_qsum": [10.0], "p2_qsum": [20.0]})
+    assert compute(incomplete, 123).isna().all()
+    complete = incomplete.assign(p3_qsum=5.0)
+    assert compute(complete, 123).tolist() == [5.0]
+    assert compute(complete.assign(p3_qsum=np.nan), 123).isna().all()
+
+
+def test_coincidence_input_boundaries_require_original_event_ids():
+    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    for task in range(1, 6):
+        path, = scripts.glob(f"STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+        source = path.read_text()
+        assert "require_event_ids(joined_frame, source=joined_path)" in source
+        assert "current row order for" not in source
+
+
+@pytest.mark.parametrize("values", [[], [np.nan, np.inf], [1.1, 1.2], [-1.0]])
+def test_crt_with_no_accepted_pairs_is_missing(values):
+    mean, spread, count = summarize_equivalent_crt_ps(values)
+    assert np.isnan(mean) and np.isnan(spread)
+    assert count == 0
+
+
+def test_crt_summary_retains_existing_selection_and_units():
+    mean, spread, count = summarize_equivalent_crt_ps([0.1, 0.2, 0.3, np.nan])
+    assert count == 3
+    assert mean == pytest.approx(200)
+    assert spread == pytest.approx(np.std([100, 200, 300]))
+
+
+@pytest.mark.parametrize("offsets", [np.zeros((4, 3)), np.full((4, 4), np.nan),
+                                    [[None] * 4] * 4, np.full((4, 4), np.inf)])
+def test_invalid_tsum_matrix_is_rejected(offsets):
+    with pytest.raises(ValueError, match="finite 4x4"):
+        validate_tsum_offset_matrix(offsets)
+
+
+def test_task2_tsum_calibration_rejects_disconnected_graph():
+    metadata = {}
+    calculate = load_function(
+        2, "calculate_task2_tsum_calibration_from_pair_residuals",
+        pair_offset_lookup={}, global_variables=metadata,
+        tsum_river_config={"fit_mask": {
+            "use_high_common_charge_cut": False, "high_common_charge_quantiles": [0.0],
+            "minimum_events_per_pair": 2, "minimum_events_per_charge_cut": 2,
+        }},
+        _coerce_config_bool=lambda value, default: bool(value),
+        summary=np.mean, gaussian_timing_fit=gaussian_timing_fit,
+        CRT_gaussian_fit_quantile=0.0, timing_graph_offsets=timing_graph_offsets,
+        summarize_equivalent_crt_ps=summarize_equivalent_crt_ps,
+        validate_tsum_offset_matrix=validate_tsum_offset_matrix,
+    )
+    pairs = pd.DataFrame({
+        "label1": ["P1s1", "P1s1"], "label2": ["P3s1", "P3s1"],
+        "Q_sum_1": [10., 10.], "Q_sum_2": [20., 20.],
+        "delta_t_corrected": [0.1, 0.3],
+    })
+    with pytest.raises(ValueError, match="disconnected strip groups"):
+        calculate(pairs)
+    assert metadata["tsum_calibration_connected_components"] == 15
+    assert metadata["tsum_calibration_supported_edges"] == 1
+    assert metadata["CRT_valid_pair_count"] == 1
+    # Supply all 16 strips with cross-plane connections and known offsets.
+    offsets = {f"P{p}s{s}": (p - 1) * 0.1 + (s - 1) * 0.01
+               for p in range(1, 5) for s in range(1, 5)}
+    connected = []
+    for a, b in [(1, 3), (1, 4), (2, 4), (3, 4), (1, 2), (2, 3)]:
+        for i, j in [(s, s) for s in range(1, 5)] + [(s, s + 1) for s in range(1, 4)]:
+            left, right = f"P{a}s{i}", f"P{b}s{j}"
+            for noise in [-0.01, 0.01]:
+                connected.append((left, right, 10., 20., offsets[left] - offsets[right] + noise))
+    matrix = calculate(pd.DataFrame(connected, columns=pairs.columns))
+    np.testing.assert_allclose(matrix, np.array(list(offsets.values())).reshape(4, 4), atol=1e-12)
+    assert metadata["tsum_calibration_connected_components"] == 1
+
+
+def test_charge_recovery_does_not_invent_zero_for_missing_components():
+    frame = pd.DataFrame({
+        "p1_qsum": [10., 10., 0., 10.],
+        "p2_qsum": [20., np.nan, 0., np.inf],
+        "p3_qsum": [0., 0., 0., 0.],
+        "p4_qsum": [0., 0., 0., 0.],
+    }, index=[9, 2, 8, 3])
+    groups = (tuple(f"p{p}_qsum" for p in range(1, 5)),)
+    result, source = resolve_complete_event_charge(frame, total_columns=(), component_groups=groups)
+    assert result.index.equals(frame.index)
+    np.testing.assert_allclose(result, [30., np.nan, 0., np.nan], equal_nan=True)
+    assert source == "+".join(groups[0])
+    assert resolve_complete_event_charge(
+        frame.drop(columns="p4_qsum"), total_columns=(), component_groups=groups
+    ) == (None, None)
+
+
+def test_charge_recovery_prefers_more_complete_local_source_and_sanitizes_infinity():
+    frame = pd.DataFrame({"event_charge": [99., np.inf, np.nan], "other": [1., 2., 3.]})
+    result, source = resolve_complete_event_charge(
+        frame, total_columns=("event_charge", "other"), component_groups=()
+    )
+    assert source == "other" and result.tolist() == [1., 2., 3.]
+    result, source = resolve_complete_event_charge(
+        frame, total_columns=("event_charge",), component_groups=()
+    )
+    np.testing.assert_allclose(result, [99., np.nan, np.nan], equal_nan=True)
+    frame["event_charge"] = 0.
+    result, source = resolve_complete_event_charge(
+        frame, total_columns=("event_charge",), component_groups=()
+    )
+    assert source == "event_charge" and result.tolist() == [0., 0., 0.]
+
+
+def test_wilson_efficiency_bounds_include_boundary_uncertainty():
+    lo, hi = wilson_binomial_bounds([0, 10, 0], [10, 10, 0])
+    np.testing.assert_allclose(lo[:2], [0., 10 / 11])
+    np.testing.assert_allclose(hi[:2], [1 / 11, 1.])
+    assert np.isnan(lo[2]) and np.isnan(hi[2])
+
+
+def test_efficiency_curve_excludes_unknown_trials_and_has_finite_boundary_interval():
+    curve = load_function(4, "_make_efficiency_curve", wilson_binomial_bounds=wilson_binomial_bounds)
+    payload = curve([0.1, 0.2, 0.3, 0.4, 1.2], [1, 1, np.nan, 2, 0], np.array([0., 1., 2., 3.]))
+    np.testing.assert_allclose(payload["den"], [2., 1., 0.])
+    np.testing.assert_allclose(payload["eff"], [1., 0., np.nan], equal_nan=True)
+    np.testing.assert_allclose(payload["ci_low"], [2 / 3, 0., np.nan], equal_nan=True)
+    np.testing.assert_allclose(payload["ci_high"], [1., 0.5, np.nan], equal_nan=True)
+    assert (payload["unc"][:2] > 0).all()
+
+
+@pytest.mark.parametrize("task, name", [(1, "raw_to_diagnostic"), (2, "clean_to_cal")])
+def test_selftrigger_completion_follows_all_metadata_writes(task, name):
+    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    path = scripts / f"STAGE_1/EVENT_DATA/SELF_TRIGGER/TASK_{task}_SELFTRIGGER/script_{task}_selftrigger_{name}.py"
+    tree = ast.parse(path.read_text())
+    metadata_writes = [node.lineno for node in ast.walk(tree)
+                       if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                       and node.func.id == "save_metadata"]
+    completion = [node.lineno for node in ast.walk(tree)
+                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                  and node.func.id == "_move" and len(node.args) == 2
+                  and isinstance(node.args[1], ast.Name) and node.args[1].id == "completed_path"]
+    assert metadata_writes and len(completion) == 1
+    assert completion[0] > max(metadata_writes)
+
+
+def test_canonicalization_rejects_conflicting_aliases_and_exact_duplicates():
+    good = pd.DataFrame({"p1_qsum": [1., np.nan], "P1_Q_sum_final": [1., np.nan]})
+    assert canonicalize_step1_columns(good).columns.tolist() == ["p1_qsum"]
+    with pytest.raises(ValueError, match="Conflicting STEP_1 columns"):
+        canonicalize_step1_columns(good.assign(P1_Q_sum_final=[2., np.nan]))
+    duplicate = pd.DataFrame([[1, 2]], columns=["p1_qsum", "p1_qsum"])
+    with pytest.raises(ValueError, match="Conflicting STEP_1 columns"):
+        canonicalize_step1_columns(duplicate)
+    collision = pd.DataFrame({"P1_Q_sum_final": [1], "charge_1": [2]})
+    with pytest.raises(ValueError, match="Conflicting STEP_1 columns"):
+        canonicalize_step1_columns(collision)
+
+
+def test_geometry_reads_canonical_columns_and_rejects_invalid_positions():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import uniform_event_geometry
+    frame = pd.DataFrame({f"z_p{p}": [float(p * 100)] for p in range(1, 5)})
+    assert uniform_event_geometry(frame, "canonical") == [100., 200., 300., 400.]
+    with pytest.raises(ValueError, match="distinct finite"):
+        uniform_event_geometry(frame.assign(z_p2=100.), "duplicate plane")
+    with pytest.raises(ValueError, match="incomplete"):
+        uniform_event_geometry(frame.drop(columns="z_p4"), "partial")
+
+
+def test_charge_fallback_requires_shared_explicit_generation():
+    attrs = {"reconstruction_provenance": {"3": {"generation_id": "original"}}}
+    other = {"reconstruction_provenance": {"3": {"generation_id": "rerun"}}}
+    assert same_reconstruction_generation(attrs, attrs, task=3)
+    assert not same_reconstruction_generation(attrs, other, task=3)
+    assert not same_reconstruction_generation(attrs, {}, task=3)
+    assert not same_reconstruction_generation({}, {}, task=3)
+
+
+def test_task3_crosstalk_uses_artifact_not_newer_metadata(tmp_path):
+    load = load_function(3, "load_task3_crosstalk_thresholds", Path=Path)
+    path = tmp_path / "calibration.csv"
+    field = "P1_s1_Q_width_crosstalk_sigmoid_3strip_10_90_front"
+    pd.DataFrame([
+        {"filename_base": "run", "execution_timestamp": "a", field: 4.},
+        {"filename_base": "run", "execution_timestamp": "b", field: 20.},
+    ]).to_csv(path, index=False)
+    widths, missing = load(path, "run", artifact_widths={field: 6.})
+    assert widths[(1, 1)] == 3.
+    assert (1, 1) not in missing and len(missing) == 15
+    widths, missing = load(path, "run", artifact_widths={})
+    assert widths[(1, 1)] == 0. and len(missing) == 16
+    widths, missing = load(path, "run", execution_timestamp="a")
+    assert widths[(1, 1)] == 2.
+    widths, missing = load(path, "run", execution_timestamp="absent")
+    assert len(missing) == 16
+
+
+def test_stored_exposure_is_validated_and_union_does_not_double_count():
+    frame = pd.DataFrame()
+    frame.attrs["acquisition_intervals_utc"] = [
+        ["2026-01-01T00:00:02Z", "2026-01-01T00:00:04Z"],
+        ["2026-01-01T00:00:00Z", "2026-01-01T00:00:03Z"],
+    ]
+    assert acquisition_exposure_intervals(frame) == [
+        (pd.Timestamp("2026-01-01T00:00:00Z"), pd.Timestamp("2026-01-01T00:00:04Z"))
+    ]
+    assert reconstruction_input_metadata(frame)["acquisition_exposure_is_measured_live_time"] is False
+    frame.attrs["acquisition_intervals_utc"] = [["2026-01-02", "2026-01-01"]]
+    with pytest.raises(ValueError, match="Invalid acquisition exposure"):
+        acquisition_exposure_intervals(frame)
+
+
+def test_selftrigger_safety_filter_rejects_nonfinite_values():
+    path = Path(__file__).resolve().parents[3] / "STAGES/STAGE_1/EVENT_DATA/SELF_TRIGGER/TASK_2_SELFTRIGGER/script_2_selftrigger_clean_to_cal.py"
+    node = next(n for n in ast.parse(path.read_text()).body
+                if isinstance(n, ast.FunctionDef) and n.name == "_apply_safety_filter")
+    namespace = {"np": np, "pd": pd, "CHANNEL_COLUMN": re.compile(r"p[1-4]_s[1-4]_e[fb]_[qt]")}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"), namespace)
+    frame = pd.DataFrame({"p1_s1_ef_q": [np.nan, np.inf, -np.inf, 5., 200.]})
+    counts = namespace["_apply_safety_filter"](frame, {"enabled": True, "charge": (0, 100), "time": (-100, 100)})
+    assert frame["p1_s1_ef_q"].tolist() == [0., 0., 0., 5., 0.]
+    assert counts["charge_values_zeroed"] == 4
+
+
+def test_selftrigger_generation_guard_blocks_empty_pending_and_stale_products(tmp_path):
+    attrs = {"reconstruction_provenance": {"0": {"generation_id": "first"}}}
+    require_current_selftrigger_generation(tmp_path, "run", attrs)  # legacy
+    write_selftrigger_generation_state(tmp_path, "run", state="ready", generation_id="first")
+    require_current_selftrigger_generation(tmp_path, "run", attrs)
+    with pytest.raises(ValueError, match="stale or unavailable"):
+        require_current_selftrigger_generation(tmp_path, "run", {})
+    for state in ("pending", "empty"):
+        write_selftrigger_generation_state(tmp_path, "run", state=state)
+        with pytest.raises(ValueError, match="stale or unavailable"):
+            require_current_selftrigger_generation(tmp_path, "run", attrs)
+    write_selftrigger_generation_state(tmp_path, "run", state="ready", generation_id="second")
+    with pytest.raises(ValueError, match="stale or unavailable"):
+        require_current_selftrigger_generation(tmp_path, "run", attrs)
+
+
+def test_production_row_limit_is_rejected_before_publication():
+    reject_production_row_limit({"last_file_test": False, "limit_number": 10})
+    reject_production_row_limit({"last_file_test": True, "limit_number": None})
+    with pytest.raises(ValueError, match="cannot publish production"):
+        reject_production_row_limit({"last_file_test": True, "limit_number": 10})
+
+
+def test_connected_weighted_graph_rejects_numerically_rank_deficient_solution():
+    labels = ["A", "B", "C"]
+    edges = {("A", "B"): 2., ("B", "C"): 3.}
+    errors = {("A", "B"): 0.001, ("B", "C"): 1e15}
+    with pytest.raises(ValueError, match="numerically rank-deficient"):
+        timing_graph_offsets(labels, edges, errors)
+
+
+def test_weighted_connected_graph_recovers_identifiable_offsets():
+    labels = ["A", "B", "C"]
+    edges = {("A", "B"): 2., ("B", "C"): 3.}
+    errors = {("A", "B"): 0.001, ("B", "C"): 1.}
+    offsets, components = timing_graph_offsets(labels, edges, errors)
+    assert components == 1
+    np.testing.assert_allclose(offsets, [0., -2., -5.], atol=1e-12, rtol=0)
+
+
+def test_disconnected_graph_still_reports_component_count():
+    offsets, components = timing_graph_offsets(["A", "B", "C"], {("A", "B"): 2.})
+    assert components == 2
+    np.testing.assert_allclose(offsets, [0., -2., 0.])
+
+
+def test_task0_configuration_bounds_are_order_independent():
+    bounds = load_function(0, "_task0_configuration_time_bounds")
+    frame = pd.DataFrame({"datetime": pd.to_datetime(["2025-01-02", "2025-01-03", "2025-01-01", "2025-01-05"])})
+    mask = pd.Series([True, True, True, False])
+    expected = (pd.Timestamp("2025-01-01"), pd.Timestamp("2025-01-03"))
+    assert bounds(frame, mask) == expected
+    assert bounds(frame.iloc[::-1], mask.iloc[::-1]) == expected
+
+
+def test_task0_configuration_bounds_fallback_to_valid_all_trigger_times():
+    bounds = load_function(0, "_task0_configuration_time_bounds")
+    frame = pd.DataFrame({"datetime": ["2025-01-05", "invalid", "2025-01-02"]})
+    assert bounds(frame, pd.Series([False, True, False])) == (pd.Timestamp("2025-01-02"), pd.Timestamp("2025-01-05"))
+    assert bounds(frame.iloc[1:2], pd.Series([True], index=[1])) is None
+
+
+def test_source_tt_min_charge_requires_finite_measurements():
+    compute = load_function(3, "compute_source_tt_min_charge", tt_value_to_planes=lambda _: [1, 2, 3])
+    frame = pd.DataFrame({"p1_qsum": [10., 10., 10., 10.],
+                          "p2_qsum": [20., 20., 20., 20.],
+                          "p3_qsum": [np.inf, -np.inf, np.nan, 0.]}, index=[8, 3, 10, 4])
+    result = compute(frame, 123)
+    assert result.index.equals(frame.index)
+    np.testing.assert_allclose(result.to_numpy(), [np.nan, np.nan, np.nan, 0.], equal_nan=True)
+
+
+def test_efficiency_fiducial_bounds_use_independent_axis_dimensions():
+    resolve_region = load_function(4, "_task4_resolve_region_bounds")
+    bounds = load_function(4, "_resolve_track_efficiency_plane_bounds", _task4_resolve_region_bounds=resolve_region)
+    assert bounds({}, 1, 150., 100.) == (-150., 150., -100., 100.)
+    cfg = {"x_by_plane": {1: {"left": -130., "right": 140.}}, "y_by_plane": {1: {"left": -120., "right": 80.}}}
+    assert bounds(cfg, 1, 150., 100.) == (-130., 140., -100., 80.)

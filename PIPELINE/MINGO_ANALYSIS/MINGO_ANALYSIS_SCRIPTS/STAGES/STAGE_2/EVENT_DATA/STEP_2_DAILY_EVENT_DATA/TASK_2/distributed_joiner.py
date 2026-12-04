@@ -148,19 +148,6 @@ def estimate_transport_columns(
     dataframe[INTERNAL_SOURCE_START_COLUMN] = [source_start] * len(dataframe)
 
     inferred_transport = False
-    for output_column in value_columns:
-        count_column = internal_count_column(output_column)
-        if count_column in dataframe.columns:
-            dataframe[count_column] = pd.to_numeric(dataframe[count_column], errors="coerce").fillna(0.0)
-            continue
-        if output_column in dataframe.columns:
-            dataframe[count_column] = (
-                pd.to_numeric(dataframe[output_column], errors="coerce").fillna(0.0) * 60.0
-            )
-        else:
-            dataframe[count_column] = 0.0
-        inferred_transport = True
-
     if INTERNAL_BIN_LIVE_SECONDS_COLUMN in dataframe.columns:
         dataframe[INTERNAL_BIN_LIVE_SECONDS_COLUMN] = (
             pd.to_numeric(dataframe[INTERNAL_BIN_LIVE_SECONDS_COLUMN], errors="coerce")
@@ -181,6 +168,23 @@ def estimate_transport_columns(
                         1.0,
                         60.0 - start_offset,
                     )
+
+    # A legacy rate is already normalized. If counts are absent, infer
+    # their transport representation using the SAME exposure that will be
+    # used by the output normalization. These are not measured counts.
+    for output_column in value_columns:
+        count_column = internal_count_column(output_column)
+        if count_column in dataframe.columns:
+            dataframe[count_column] = pd.to_numeric(dataframe[count_column], errors="coerce").fillna(0.0)
+            continue
+        if output_column in dataframe.columns:
+            dataframe[count_column] = (
+                pd.to_numeric(dataframe[output_column], errors="coerce").fillna(0.0)
+                * dataframe[INTERNAL_BIN_LIVE_SECONDS_COLUMN]
+            )
+        else:
+            dataframe[count_column] = 0.0
+        inferred_transport = True
 
     dataframe[INTERNAL_TRANSPORT_INFERRED_COLUMN] = inferred_transport
     return dataframe
@@ -282,8 +286,8 @@ def read_with_metadata(path: Path, value_columns: Sequence[str]) -> pd.DataFrame
         raise ValueError(f"Column 'Time' not present in {path}.")
 
     dataframe["Time"] = pd.to_datetime(dataframe["Time"], errors="coerce")
-    if "acquisition_coverage_days" in metadata and dataframe["Time"].isna().any():
-        raise ValueError(f"{path}: invalid timestamps in authoritative accumulation")
+    if dataframe["Time"].isna().any():
+        raise ValueError(f"{path}: invalid timestamps in accumulation")
     dataframe = dataframe.dropna(subset=["Time"]).reset_index(drop=True)
 
     raw_basenames = metadata.get("source_basenames")
@@ -373,11 +377,32 @@ def resolve_time_group(group: pd.DataFrame, value_columns: Sequence[str],
         columns = [column[len(INTERNAL_COUNT_COLUMN_PREFIX):] for column in value_columns
                    if column.startswith(INTERNAL_COUNT_COLUMN_PREFIX)]
         timestamp = exact.iloc[0]["Time"] if width is not None else None
+        # Stable sorting alone would silently choose the last file for equal
+        # execution times, including unknown times. Equal versions must agree.
+        versions = {}
+        for _, row in exact.iterrows():
+            execution = row["execution_date"]
+            version = None if pd.isna(execution) else execution
+            for source, contribution in json.loads(row[TRANSPORT]).items():
+                key = (source, version)
+                if key in versions and versions[key] != contribution:
+                    raise ValueError(f"{source}: conflicting contributions with the same execution date")
+                versions[key] = contribution
         updated = combine_transports(exact[TRANSPORT], columns, timestamp=timestamp, width=width)
         sources = set(json.loads(updated[TRANSPORT]))
-        for source_names in ordered.loc[ordered[TRANSPORT].isna(), "source_basenames"]:
-            if not set(source_names) <= sources:
+        exact_dates = {}
+        for _, row in exact.iterrows():
+            for source in json.loads(row[TRANSPORT]):
+                exact_dates[source] = row["execution_date"]
+        for _, row in ordered.loc[ordered[TRANSPORT].isna()].iterrows():
+            source_names = set(row["source_basenames"])
+            if not source_names <= sources:
                 raise ValueError("Legacy accumulation has contributions without exact source counts/exposure")
+            # An older complete exact snapshot cannot silently replace a
+            # newer indivisible legacy result, even if the source sets match.
+            if any(pd.isna(row["execution_date"]) or pd.isna(exact_dates[name])
+                   or row["execution_date"] >= exact_dates[name] for name in source_names):
+                raise ValueError("Cannot establish that exact contributions supersede legacy accumulation")
         if not sources:
             return []
         result = exact.iloc[-1].copy()
@@ -402,6 +427,8 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
     output_schema = load_output_schema()
     output_value_columns = list(output_schema["value_columns"])
     authoritative = {}
+    authoritative_versions = {}
+    authoritative_conflicts = set()
     for csv_file in sorted(csv_files):
         metadata = parse_metadata(csv_file)
         if "acquisition_coverage_days" in metadata:
@@ -417,17 +444,39 @@ def merge_day_files(csv_files: Sequence[Path]) -> pd.DataFrame:
             for name in names:
                 authoritative[name] = max(execution, authoritative.get(name, execution))
         dataframe = read_with_metadata(csv_file, output_value_columns)
-        if dataframe.empty:
-            continue
         if "acquisition_coverage_days" in metadata:
             day_key = next(iter(coverage))
-            if not dataframe["Time"].dt.strftime("%Y-%m-%d").eq(day_key).all():
-                raise ValueError("Authoritative accumulation outside declared day")
-            if TRANSPORT not in dataframe or dataframe[TRANSPORT].isna().any():
-                raise ValueError("Authoritative accumulation lacks exact contributions")
-            if any(not set(json.loads(payload)) <= names for payload in dataframe[TRANSPORT]):
-                raise ValueError("Undeclared acquisition in authoritative contributions")
+            snapshots = {name: {} for name in names}
+            if not dataframe.empty:
+                if not dataframe["Time"].dt.strftime("%Y-%m-%d").eq(day_key).all():
+                    raise ValueError("Authoritative accumulation outside declared day")
+                if TRANSPORT not in dataframe or dataframe[TRANSPORT].isna().any():
+                    raise ValueError("Authoritative accumulation lacks exact contributions")
+                for _, row in dataframe.iterrows():
+                    payload = json.loads(row[TRANSPORT])
+                    if not set(payload) <= names:
+                        raise ValueError("Undeclared acquisition in authoritative contributions")
+                    for name, contribution in payload.items():
+                        timestamp = row["Time"]
+                        if timestamp in snapshots[name] and snapshots[name][timestamp] != contribution:
+                            raise ValueError(f"{name}: conflicting contributions within an authoritative file")
+                        snapshots[name][timestamp] = contribution
+            # A header-only replacement is also a version. Compare complete
+            # day snapshots so a same-time tombstone cannot be ignored.
+            for name, snapshot in snapshots.items():
+                key = (day_key, name, execution)
+                if key in authoritative_versions and authoritative_versions[key] != snapshot:
+                    authoritative_conflicts.add(key)
+                authoritative_versions[key] = snapshot
+        if dataframe.empty:
+            continue
         frames.append(dataframe)
+
+    # A strictly newer authoritative snapshot resolves older ambiguity.
+    # Do not require deletion of archived inputs to recover an affected day.
+    for _, name, execution in authoritative_conflicts:
+        if authoritative[name] == execution:
+            raise ValueError(f"{name}: conflicting authoritative snapshots with the same execution date")
 
     def empty_result():
         result = pd.DataFrame(columns=["Time", *output_value_columns])

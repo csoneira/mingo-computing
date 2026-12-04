@@ -18,7 +18,6 @@ tracks execution metadata, and emits run-level summaries consumed by the rest
 of the Stage 1 event workflow.
 """
 # Standard Library
-from array import array
 import builtins
 from datetime import datetime
 import gc
@@ -69,6 +68,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_sel
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import (
     select_closest_valid_z_configuration,
+    validate_detector_z,
     select_input_file_configuration,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import (
@@ -104,6 +104,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_move_file,
     atomic_write_parquet,
     reconstruction_input_metadata,
+    reject_production_row_limit,
+    require_event_ids,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_topology_task1_channel,
@@ -2268,72 +2270,6 @@ def _build_task1_input_dataframe(
 ) -> tuple[pd.DataFrame, int, int]:
     """Parse the raw .dat file in one pass and build the typed input dataframe."""
     return build_step1_raw_input_dataframe(source_path, rejected_path, expected_columns, limit_rows)
-    read_lines = 0
-    written_lines = 0
-    stored_rows = 0
-    flat_values = array("d")
-    event_ids: list[int] = []
-
-    with open(source_path, "r") as infile, open(rejected_path, "w") as rejectfile:
-        for i, line in enumerate(infile, start=1):
-            if line.lstrip().startswith("#"):
-                continue
-            read_lines += 1
-
-            parsed_values = _parse_raw_line_fast(line, expected_columns)
-            if parsed_values is None:
-                cleaned_line = process_line(line)
-                cleaned_values = cleaned_line.split(",")
-
-                if len(cleaned_values) < 3 or not is_valid_date(cleaned_values[:3]):
-                    rejectfile.write(f"Line {i} (Invalid date): {line.strip()}\n")
-                    continue
-
-                if contains_malformed_numbers(line):
-                    rejectfile.write(f"Line {i} (Malformed number): {line.strip()}\n")
-                    continue
-
-                if len(cleaned_values) != expected_columns:
-                    rejectfile.write(f"Line {i} (Wrong column count): {line.strip()}\n")
-                    continue
-
-                parsed_values = np.fromstring(
-                    cleaned_line.replace(",", " "),
-                    sep=" ",
-                    dtype=np.float64,
-                )
-                if parsed_values.size != expected_columns:
-                    rejectfile.write(f"Line {i} (Wrong column count): {line.strip()}\n")
-                    continue
-
-            written_lines += 1
-            if limit_rows is None or stored_rows < limit_rows:
-                flat_values.extend(parsed_values)
-                event_ids.append(i)
-                stored_rows += 1
-
-    if stored_rows == 0:
-        return pd.DataFrame(), read_lines, written_lines
-
-    raw_matrix = np.frombuffer(flat_values, dtype=np.float64).reshape(stored_rows, expected_columns)
-    datetime_components = {
-        "year": np.rint(raw_matrix[:, 0]).astype(np.int16, copy=False),
-        "month": np.rint(raw_matrix[:, 1]).astype(np.int8, copy=False),
-        "day": np.rint(raw_matrix[:, 2]).astype(np.int8, copy=False),
-        "hour": np.rint(raw_matrix[:, 3]).astype(np.int8, copy=False),
-        "minute": np.rint(raw_matrix[:, 4]).astype(np.int8, copy=False),
-        "second": np.rint(raw_matrix[:, 5]).astype(np.int8, copy=False),
-    }
-    datetime_series = pd.to_datetime(datetime_components)
-
-    value_columns = [f"column_{i}" for i in range(6, expected_columns)]
-    value_data = raw_matrix[:, 6:].astype(np.float32, copy=False)
-    parsed_df = pd.DataFrame(value_data, columns=value_columns, copy=False)
-    # Stable per-file event identity: raw file line number before any Task 1 filtering.
-    parsed_df.insert(0, "event_id", np.asarray(event_ids, dtype=np.int64))
-    parsed_df.insert(0, "datetime", datetime_series)
-    parsed_df["column_6"] = np.rint(raw_matrix[:, 6]).astype(np.int8, copy=False)
-    return parsed_df, read_lines, written_lines
 
 
 def _zpos_from_conf(row):
@@ -2523,6 +2459,7 @@ config = resolve_step1_effective_task_config(
     filter_parameter_config_file_path=filter_parameter_config_file_path,
     log_fn=print,
 )
+reject_production_row_limit(config)
 config["_plot_station_id"] = station
 config["_plot_task_number"] = task_number
 file_selection_mode = str(config.get("file_selection_mode", "new")).strip().lower()
@@ -4039,6 +3976,7 @@ for joined_record in joined_input_records:
     )
     if joined_is_task0_raw_parquet:
         joined_frame = pd.read_parquet(joined_path)
+        require_event_ids(joined_frame, source=joined_path)
         joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
         source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
         joined_frame = canonicalize_step1_columns(joined_frame)
@@ -4159,8 +4097,8 @@ if datetime_series.empty:
         print(f"Moving file '{file_name}' to ERROR directory: {error_file_path}")
         process_file(file_path, error_file_path)
     sys.exit(0)
-datetime_value = datetime_series.iloc[0]
-end_datetime_value = datetime_series.iloc[-1]
+datetime_value = datetime_series.min()
+end_datetime_value = datetime_series.max()
 
 start_time = datetime_value
 end_time = end_datetime_value
@@ -4230,7 +4168,7 @@ elif exists_input_file:
             conf_value = None
         found_matching_conf = True
         print(selected_conf['conf'])
-        z_source = f"input_file_conf_{selected_conf.get('conf')}"
+        z_source = f"input_file_conf_{selected_conf.get('conf')}:{selection_result.reason}"
     else:
         print("Warning: Input configuration file has no valid selectable rows. Using default z_positions.")
         z_positions = np.array([0, 150, 300, 450])  # In mm
@@ -4240,7 +4178,7 @@ else:
     z_positions = np.array([0, 150, 300, 450])  # In mm
     z_source = "default_no_input_file"
 # If any z_positions is NaN or all zeros, find the closest non-zero configuration.
-if np.isnan(z_positions).any() or np.all(z_positions == 0):
+if not np.isfinite(z_positions).all() or len(np.unique(z_positions)) != 4:
     if used_input_file:
         print("Warning: Invalid z_positions in selected configuration; searching for closest non-zero configuration.")
         selected_conf = select_closest_valid_z_configuration(
@@ -4264,8 +4202,13 @@ if np.isnan(z_positions).any() or np.all(z_positions == 0):
         z_positions = np.array([0, 150, 300, 450])  # In mm
         z_source = "default_invalid_without_input"
 
-# Print the resulting z_positions
+# Validate and record the actual source, including date fallbacks.
+z_positions = validate_detector_z(z_positions, source=basename_no_ext)
 z_positions = z_positions - z_positions[0]
+global_variables["geometry_source"] = z_source
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task1_geometry"] = {"source": z_source, "z_mm": z_positions.tolist()}
+
 print(f"Z positions: {z_positions}")
 z_vector_mm = [round(float(value), 3) for value in z_positions.tolist()]
 print(

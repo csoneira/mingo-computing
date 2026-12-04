@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import importlib.util
+import ast
+import tempfile
 import unittest
 
 import numpy as np
@@ -89,6 +91,49 @@ class Task5StripTopologyGateTests(unittest.TestCase):
         aliases = final_plotting._enabled_aliases(config)
         self.assertEqual(aliases, config["-plot"])
         self.assertEqual(len(aliases), len(set(aliases)))
+
+
+class Task5GateValidationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        path = TASK_DIR / "script_5_fit_to_post.py"
+        names = {
+            "Task5GateConfigError", "Task5GateEvaluationError",
+            "_load_task5_gate_config", "_evaluate_task5_gate_expression",
+        }
+        nodes = [
+            node for node in ast.parse(path.read_text()).body
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef)) and node.name in names
+        ]
+        assert len(nodes) == len(names)
+        cls.namespace = {"np": np, "pd": pd, "yaml": yaml, "Path": Path}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), cls.namespace)
+
+    def test_numeric_gate_is_rejected(self):
+        frame = pd.DataFrame({"q": [0.0, 2.0, -1.0, np.nan]})
+        evaluate = self.namespace["_evaluate_task5_gate_expression"]
+        with self.assertRaises(self.namespace["Task5GateEvaluationError"]):
+            evaluate(frame, {"name": "bad", "expression": "q"})
+        np.testing.assert_array_equal(
+            evaluate(frame, {"name": "valid", "expression": "q > 0"}),
+            [False, True, False, False],
+        )
+
+    def test_gate_bit_requires_integer(self):
+        load = self.namespace["_load_task5_gate_config"]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "gates.yaml"
+            for value in (2.9, True, "2"):
+                with self.subTest(value=value):
+                    path.write_text(yaml.safe_dump({"gates": {
+                        "test": {"bit": value, "expression": "q > 0"}
+                    }}))
+                    with self.assertRaises(self.namespace["Task5GateConfigError"]):
+                        load(path)
+            path.write_text(yaml.safe_dump({"gates": {
+                "test": {"bit": 63, "expression": "q > 0"}
+            }}))
+            self.assertEqual(int(load(path)[0]["bit_value"]), 1 << 63)
 
 
 if __name__ == "__main__":

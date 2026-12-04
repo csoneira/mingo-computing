@@ -70,6 +70,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_sel
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import (
     select_closest_valid_z_configuration,
+    validate_detector_z,
     select_input_file_configuration,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import (
@@ -119,6 +120,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_move_file,
     atomic_write_parquet,
     reconstruction_input_metadata,
+    require_event_ids,
+    require_current_shared_selftrigger,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_topology_task3_plane,
@@ -1030,12 +1033,12 @@ def compute_source_tt_min_charge(df: pd.DataFrame, source_tt: object) -> pd.Seri
     if not planes:
         return pd.Series(np.nan, index=df.index, dtype=float)
 
-    cols = [f"p{plane}_qsum" for plane in planes if f"p{plane}_qsum" in df.columns]
-    if not cols:
+    cols = [f"p{plane}_qsum" for plane in planes]
+    if not all(column in df.columns for column in cols):
         return pd.Series(np.nan, index=df.index, dtype=float)
 
     charge_df = df.loc[:, cols].apply(pd.to_numeric, errors="coerce")
-    return charge_df.min(axis=1, skipna=False)
+    return charge_df.where(np.isfinite(charge_df)).min(axis=1, skipna=False)
 
 
 def select_task3_streamer_threshold(
@@ -1090,6 +1093,9 @@ def compute_task3_charge_topology_codes(
 def load_task3_crosstalk_thresholds(
     task2_metadata_path: Path,
     filename_base: str,
+    *,
+    artifact_widths: dict | None = None,
+    execution_timestamp: str | None = None,
 ) -> tuple[dict[tuple[int, int], float], list[tuple[int, int]]]:
     """Load per-strip 3-strip crosstalk widths for one Task-2 input file.
 
@@ -1102,39 +1108,48 @@ def load_task3_crosstalk_thresholds(
     """
     widths = {(plane, strip): 0.0 for plane in range(1, 5) for strip in range(1, 5)}
     missing: list[tuple[int, int]] = []
-    if not task2_metadata_path.is_file():
-        return widths, list(widths)
+    if artifact_widths is not None:
+        row = pd.Series(artifact_widths, dtype=object)
+    else:
+        if not task2_metadata_path.is_file():
+            return widths, list(widths)
 
-    requested_columns = {"filename_base", "execution_timestamp"}
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            for side in ("front", "back"):
+        requested_columns = {"filename_base", "execution_timestamp"}
+        for plane in range(1, 5):
+            for strip in range(1, 5):
+                for side in ("front", "back"):
+                    requested_columns.add(
+                        f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_{side}"
+                    )
+                    requested_columns.add(f"P{plane}_s{strip}_Q_crosstalk_width_10_90_{side}")
                 requested_columns.add(
-                    f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_{side}"
+                    f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_pooled"
                 )
-                requested_columns.add(f"P{plane}_s{strip}_Q_crosstalk_width_10_90_{side}")
-            requested_columns.add(
-                f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_pooled"
+
+        try:
+            metadata = pd.read_csv(
+                task2_metadata_path,
+                usecols=lambda column: column in requested_columns,
+                low_memory=False,
             )
+        except (OSError, pd.errors.ParserError, ValueError) as exc:
+            print(f"Warning: cannot read Task-2 crosstalk widths from {task2_metadata_path}: {exc}")
+            return widths, list(widths)
 
-    try:
-        metadata = pd.read_csv(
-            task2_metadata_path,
-            usecols=lambda column: column in requested_columns,
-            low_memory=False,
-        )
-    except (OSError, pd.errors.ParserError, ValueError) as exc:
-        print(f"Warning: cannot read Task-2 crosstalk widths from {task2_metadata_path}: {exc}")
-        return widths, list(widths)
-
-    if "filename_base" not in metadata.columns:
-        return widths, list(widths)
-    matching = metadata.loc[metadata["filename_base"].astype(str).eq(str(filename_base))].copy()
-    if matching.empty:
-        return widths, list(widths)
-    if "execution_timestamp" in matching.columns:
-        matching = matching.sort_values("execution_timestamp", kind="stable")
-    row = matching.iloc[-1]
+        if "filename_base" not in metadata.columns:
+            return widths, list(widths)
+        matching = metadata.loc[metadata["filename_base"].astype(str).eq(str(filename_base))].copy()
+        if matching.empty:
+            return widths, list(widths)
+        if execution_timestamp is not None:
+            if "execution_timestamp" not in matching.columns:
+                return widths, list(widths)
+            matching = matching.loc[matching["execution_timestamp"].astype(str).eq(execution_timestamp)]
+            if len(matching) != 1:
+                return widths, list(widths)
+        elif "execution_timestamp" in matching.columns:
+            matching = matching.sort_values("execution_timestamp", kind="stable")
+        row = matching.iloc[-1]
 
     for plane in range(1, 5):
         for strip in range(1, 5):
@@ -5176,14 +5191,31 @@ joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    require_event_ids(joined_frame, source=joined_path)
+    require_current_shared_selftrigger(
+        station_directory, joined_record["basename_no_ext"], joined_frame.attrs
+    )
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
+    _artifact_metadata = source_artifact_metadata[joined_record["basename_no_ext"]]
+    _embedded_widths = _artifact_metadata.get("task2_crosstalk_widths")
+    _task2_timestamp = _artifact_metadata.get("reconstruction_provenance", {}).get("2", {}).get("execution_timestamp")
     crosstalk_thresholds, missing_crosstalk_widths = load_task3_crosstalk_thresholds(
         task2_metadata_path,
         joined_record["basename_no_ext"],
+        artifact_widths=_embedded_widths,
+        execution_timestamp=_task2_timestamp,
     )
+    _artifact_metadata["task3_crosstalk_source"] = (
+        "embedded_task2_artifact" if _embedded_widths is not None
+        else "matching_execution_csv" if _task2_timestamp is not None
+        else "legacy_latest_csv_unverified"
+    )
+    _artifact_metadata["task3_crosstalk_missing_strips"] = [
+        f"p{plane}_s{strip}" for plane, strip in missing_crosstalk_widths
+    ]
     source_artifact_metadata[joined_record["basename_no_ext"]]["task3_crosstalk_thresholds"] = {
         f"p{plane}_s{strip}": float(value)
         for (plane, strip), value in crosstalk_thresholds.items()
@@ -5196,12 +5228,6 @@ for joined_record in joined_input_records:
             "Warning: Task-2 crosstalk width unavailable for "
             f"{joined_record['basename_no_ext']} ({missing_labels}); using the legacy zero threshold there."
         )
-    if "event_id" not in joined_frame.columns:
-        print(
-            "Warning: 'event_id' missing in Task 3 input; reconstructing from "
-            f"current row order for {joined_record['file_name']}."
-        )
-        joined_frame.insert(0, "event_id", np.arange(len(joined_frame), dtype=np.int64))
     uniform = acquisition_event_uniform(joined_record["basename_no_ext"], joined_frame["event_id"])
     for plane in range(1, 5):
         joined_frame[f"__strip_uniform_{plane}"] = uniform[:, plane - 1]
@@ -5357,8 +5383,8 @@ if datetime_series.empty:
         )
     sys.exit(0)
 
-datetime_value = datetime_series.iloc[0]
-end_datetime_value = datetime_series.iloc[-1]
+datetime_value = datetime_series.min()
+end_datetime_value = datetime_series.max()
 
 start_time = datetime_value
 end_time = end_datetime_value
@@ -5415,7 +5441,7 @@ elif exists_input_file:
         z_positions = np.array([selected_conf.get(f"P{i}", np.nan) for i in range(1, 5)])
         found_matching_conf = True
         print(selected_conf['conf'])
-        z_source = f"input_file_conf_{selected_conf.get('conf')}"
+        z_source = f"input_file_conf_{selected_conf.get('conf')}:{selection_result.reason}"
     else:
         print("Warning: Input configuration file has no valid selectable rows. Using default z_positions.")
         z_positions = np.array([0, 150, 300, 450])  # In mm
@@ -5425,7 +5451,7 @@ else:
     z_positions = np.array([0, 150, 300, 450])  # In mm
     z_source = "default_no_input_file"
 # If any z_positions is NaN or all zeros, find the closest non-zero configuration.
-if np.isnan(z_positions).any() or np.all(z_positions == 0):
+if not np.isfinite(z_positions).all() or len(np.unique(z_positions)) != 4:
     if used_input_file:
         print("Warning: Invalid z_positions in selected configuration; searching for closest non-zero configuration.")
         selected_conf = select_closest_valid_z_configuration(
@@ -5445,8 +5471,20 @@ if np.isnan(z_positions).any() or np.all(z_positions == 0):
         z_positions = np.array([0, 150, 300, 450])  # In mm
         z_source = "default_invalid_without_input"
 
-# Print the resulting z_positions
+# Validate and record the actual source, including date fallbacks.
+if z_source.startswith("default_"):
+    raise ValueError(f"{basename_no_ext}: no usable detector geometry ({z_source}).")
+z_positions = validate_detector_z(z_positions, source=basename_no_ext)
 z_positions = z_positions - z_positions[0]
+global_variables["geometry_source"] = z_source
+for _artifact_metadata in source_artifact_metadata.values():
+    _task2_geometry = _artifact_metadata.get("task2_geometry")
+    if _task2_geometry is not None and not np.allclose(
+        z_positions, _task2_geometry["z_mm"], rtol=0, atol=1e-9
+    ):
+        raise ValueError(f"{basename_no_ext}: Task 3 geometry differs from Task 2 calibration geometry.")
+    _artifact_metadata["task3_geometry"] = {"source": z_source, "z_mm": z_positions.tolist()}
+
 print(f"Z positions: {z_positions}")
 z_vector_mm = [round(float(value), 3) for value in z_positions.tolist()]
 print(
@@ -8187,6 +8225,9 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             errors="ignore",
         )
         joined_output_df = canonicalize_step1_columns(joined_output_df)
+        require_current_shared_selftrigger(
+            station_directory, joined_basename, source_artifact_metadata[joined_basename]
+        )
         stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
                                       task=3, source_path=__file__, config=config)
         atomic_write_parquet(joined_output_df,
@@ -8206,6 +8247,9 @@ else:
         errors="ignore",
     )
     output_df = canonicalize_step1_columns(output_df)
+    require_current_shared_selftrigger(
+        station_directory, basename_no_ext, source_artifact_metadata[basename_no_ext]
+    )
     stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
                                   task=3, source_path=__file__, config=config)
     atomic_write_parquet(output_df,

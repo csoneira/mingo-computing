@@ -66,7 +66,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_sel
     select_latest_candidate,
     sync_unprocessed_with_date_range,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import select_input_file_configuration
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import select_input_file_configuration, validate_detector_z
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import (
     resolve_home_path_from_config,
     resolve_master_config_root_from_config,
@@ -90,12 +90,17 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
     load_qa_reprocessing_context_for_file,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import resolve_simulated_z_positions
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
     atomic_move_file,
     atomic_write_parquet,
     reconstruction_input_metadata,
+    require_event_ids,
+    require_current_shared_selftrigger,
+    align_event_values,
+    same_reconstruction_generation,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_trigger_type_total_offender_threshold_metadata,
@@ -187,46 +192,14 @@ except Exception:  # pragma: no cover - pyarrow is already required for parquet 
 def _derive_event_charge_from_dataframe(
     dataframe: pd.DataFrame,
 ) -> tuple[pd.Series | None, str | None]:
-    for column_name in ("event_charge", "tim_event_charge"):
-        if column_name not in dataframe.columns:
-            continue
-        series = pd.to_numeric(dataframe[column_name], errors="coerce")
-        if _charge_series_is_usable(series):
-            return series.astype(float), column_name
-
-    plane_sum_columns = [
-        column_name
-        for column_name in dataframe.columns
-        if TASK5_PLANE_Q_SUM_COLUMN_RE.fullmatch(str(column_name))
-    ]
-    if plane_sum_columns:
-        plane_sum_series = (
-            dataframe.loc[:, plane_sum_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
-        )
-        if _charge_series_is_usable(plane_sum_series):
-            return plane_sum_series, "+".join(plane_sum_columns)
-
-    strip_q_columns = [
-        column_name
-        for column_name in dataframe.columns
-        if TASK5_STRIP_Q_COLUMN_RE.fullmatch(str(column_name))
-    ]
-    if strip_q_columns:
-        strip_q_series = (
-            dataframe.loc[:, strip_q_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
-        )
-        if _charge_series_is_usable(strip_q_series):
-            return strip_q_series, "+".join(strip_q_columns)
-
-    return None, None
+    return resolve_complete_event_charge(
+        dataframe,
+        total_columns=("event_charge", "tim_event_charge"),
+        component_groups=(
+            tuple(f"p{p}_qsum" for p in range(1, 5)),
+            tuple(f"p{p}_s{s}_qsum" for p in range(1, 5) for s in range(1, 5)),
+        ),
+    )
 
 
 def _ensure_task5_internal_event_aliases(dataframe: pd.DataFrame) -> pd.DataFrame:
@@ -256,7 +229,9 @@ def _load_task5_gate_config(config_path: str | Path) -> list[dict[str, object]]:
         if "expression" not in gate_config or not str(gate_config["expression"]).strip():
             raise Task5GateConfigError(f"Gate '{gate_name}' is missing its expression.")
 
-        bit = int(gate_config["bit"])
+        bit = gate_config["bit"]
+        if type(bit) is not int:
+            raise Task5GateConfigError(f"Gate '{gate_name}' must use an integer bit index.")
         if bit < 0 or bit > 63:
             raise Task5GateConfigError(f"Gate '{gate_name}' uses bit {bit}; valid bits are 0 through 63.")
         if bit in seen_bits:
@@ -294,6 +269,10 @@ def _evaluate_task5_gate_expression(dataframe: pd.DataFrame, gate_definition: di
         raise Task5GateEvaluationError(
             f"Task 5 gate '{gate_name}' returned {len(result)} rows, expected {len(dataframe)}."
         )
+    if not pd.api.types.is_bool_dtype(result.dtype):
+        raise Task5GateEvaluationError(
+            f"Task 5 gate '{gate_name}' must return a Boolean Series, got {result.dtype}."
+        )
     return result.fillna(False).to_numpy(dtype=bool)
 
 
@@ -322,6 +301,7 @@ def _load_event_charge_from_task4_listed(
     station_root: str | Path,
     basename_no_ext: str,
     event_ids: pd.Series,
+    target_attrs: dict,
 ) -> tuple[pd.Series | None, str | None]:
     if event_ids.empty:
         return None, None
@@ -349,32 +329,22 @@ def _load_event_charge_from_task4_listed(
             continue
         if "event_id" not in task4_df.columns:
             continue
-
-        present_charge_columns = [
-            column_name
-            for column_name in TASK4_CHARGE_SUM_COLUMNS
-            if column_name in task4_df.columns
-        ]
-        if not present_charge_columns:
+        if not same_reconstruction_generation(target_attrs, task4_df.attrs, task=3):
+            print(f"Warning: skipping charge fallback with unverified Task 3 generation: {candidate_path}")
             continue
 
-        charge_lookup = task4_df.loc[:, ["event_id", *present_charge_columns]].copy()
-        charge_lookup["event_charge"] = (
-            charge_lookup.loc[:, present_charge_columns]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0.0)
-            .sum(axis=1)
-            .astype(float)
+        candidate, _ = resolve_complete_event_charge(
+            task4_df, total_columns=(), component_groups=(TASK4_CHARGE_SUM_COLUMNS,)
         )
-        charge_lookup = charge_lookup.loc[:, ["event_id", "event_charge"]]
-        charge_lookup = charge_lookup.drop_duplicates(subset=["event_id"], keep="last")
-
-        aligned = pd.DataFrame({"event_id": event_ids}).merge(
-            charge_lookup,
-            on="event_id",
-            how="left",
-        )["event_charge"]
-        if _charge_series_is_usable(aligned):
+        if candidate is None:
+            continue
+        charge_lookup = pd.DataFrame({
+            "event_id": task4_df["event_id"], "event_charge": candidate,
+        })
+        aligned = align_event_values(
+            event_ids, charge_lookup, "event_charge", source=candidate_path
+        )
+        if np.isfinite(aligned.to_numpy(dtype=float)).any():
             return aligned.astype(float), str(candidate_path)
 
     return None, None
@@ -394,7 +364,8 @@ def resolve_event_charge_series(
         return _load_event_charge_from_task4_listed(
             station_root,
             basename_no_ext,
-            pd.to_numeric(dataframe["event_id"], errors="coerce"),
+            dataframe["event_id"],
+            dataframe.attrs,
         )
 
     return None, None
@@ -1989,17 +1960,15 @@ joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    require_event_ids(joined_frame, source=joined_path)
+    require_current_shared_selftrigger(
+        station_directory, joined_record["basename_no_ext"], joined_frame.attrs
+    )
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     joined_frame = _ensure_task5_internal_event_aliases(joined_frame)
-    if "event_id" not in joined_frame.columns:
-        print(
-            "Warning: 'event_id' missing in Task 5 input; reconstructing from "
-            f"current row order for {joined_record['file_name']}."
-        )
-        joined_frame.insert(0, "event_id", np.arange(len(joined_frame), dtype=np.int64))
     event_charge_series, event_charge_source = resolve_event_charge_series(
         joined_frame,
         station_root=station_directory,
@@ -2009,6 +1978,7 @@ for joined_record in joined_input_records:
         joined_frame["event_charge"] = event_charge_series
         print(f"Recovered event_charge for TASK_5 using: {event_charge_source}")
     else:
+        joined_frame["event_charge"] = np.nan
         print(f"[WARN] event_charge could not be reconstructed in TASK_5 for {joined_record['file_name']}.")
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
@@ -2676,8 +2646,8 @@ if datetime_series.empty:
         )
     sys.exit(0)
 
-datetime_value = datetime_series.iloc[0]
-end_datetime_value = datetime_series.iloc[-1]
+datetime_value = datetime_series.min()
+end_datetime_value = datetime_series.max()
 
 start_time = datetime_value
 end_time = end_datetime_value
@@ -2709,58 +2679,7 @@ reprocessing_parameters = pd.DataFrame()
 
 is_simulated_file = basename_no_ext.startswith("mi00")
 used_input_file = False
-
-if simulated_z_positions is not None:
-    z_positions = np.array(simulated_z_positions, dtype=float)
-    found_matching_conf = True
-    print(f"Using simulated z_positions from param_hash={simulated_param_hash}")
-elif is_simulated_file:
-    raise ValueError(f"{basename_no_ext}: no authoritative simulation geometry is available.")
-elif exists_input_file:
-    used_input_file = True
-    selection_result = select_input_file_configuration(
-        input_file,
-        start_time=start_time,
-        end_time=end_time,
-    )
-    print(selection_result.matching_confs)
-
-    if selection_result.selected_conf is not None:
-        if selection_result.reason == "exact_overlap_latest_start":
-            print(
-                "Warning:\n"
-                "Multiple configurations match the date range\n"
-                f"{start_time} to {end_time}.\n"
-                "Selecting the matching configuration with the most recent start date."
-            )
-        elif selection_result.reason != "exact":
-            print("Warning: No matching configuration for the date range; selecting closest configuration.")
-        selected_conf = selection_result.selected_conf
-        print(f"Selected configuration: {selected_conf['conf']}")
-        z_positions = np.array([selected_conf.get(f"P{i}", np.nan) for i in range(1, 5)])
-        found_matching_conf = True
-        print(selected_conf['conf'])
-    else:
-        print("Warning: Input configuration file has no valid selectable rows. Using default z_positions.")
-        z_positions = np.array([0, 150, 300, 450])  # In mm
-else:
-    print("Error: No input file. Using default z_positions.")
-    z_positions = np.array([0, 150, 300, 450])  # In mm
-
-# If any of the z_positions is NaN, use default values
-if np.isnan(z_positions).any():
-    print("Error: Incomplete z_positions in the selected configuration. Using default z_positions.")
-    z_positions = np.array([0, 150, 300, 450])  # In mm
-
-# Print the resulting z_positions
-z_positions = z_positions - z_positions[0]
-print(f"Z positions: {z_positions}")
-
-# Save the z_positions in the metadata file
-global_variables['z_p1'] =  z_positions[0]
-global_variables['z_p2'] =  z_positions[1]
-global_variables['z_p3'] =  z_positions[2]
-global_variables['z_p4'] =  z_positions[3]
+# Geometry is resolved once below, before metadata publication.
 
 fast_mode = False
 debug_mode = False
@@ -2980,8 +2899,13 @@ if not reprocessing_parameters.empty:
 # -------------------------------------------------------------------------------
 
 z_source = "unset"
+_upstream_geometry = source_artifact_metadata[basename_no_ext].get("task4_geometry")
 
-if simulated_z_positions is not None:
+if _upstream_geometry is not None:
+    z_positions = validate_detector_z(_upstream_geometry["z_mm"], source=basename_no_ext)
+    z_source = "task4_artifact:" + str(_upstream_geometry["source"])
+    found_matching_conf = True
+elif simulated_z_positions is not None:
     z_positions = np.array(simulated_z_positions, dtype=float)
     found_matching_conf = True
     print(f"Using simulated z_positions from param_hash={simulated_param_hash}")
@@ -3011,7 +2935,7 @@ elif exists_input_file:
         z_positions = np.array([selected_conf.get(f"P{i}", np.nan) for i in range(1, 5)])
         found_matching_conf = True
         print(selected_conf['conf'])
-        z_source = f"input_file_conf_{selected_conf.get('conf')}"
+        z_source = f"input_file_conf_{selected_conf.get('conf')}:{selection_result.reason}"
     else:
         print("Warning: Input configuration file has no valid selectable rows. Using default z_positions.")
         z_positions = np.array([0, 150, 300, 450])  # In mm
@@ -3021,8 +2945,13 @@ else:
     z_positions = np.array([0, 150, 300, 450])  # In mm
     z_source = "default_no_input_file"
 
-# Print the resulting z_positions
+if z_source.startswith("default_"):
+    raise ValueError(f"{basename_no_ext}: no usable detector geometry ({z_source}).")
+z_positions = validate_detector_z(z_positions, source=basename_no_ext)
 z_positions = z_positions - z_positions[0]
+global_variables["geometry_source"] = z_source
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task5_geometry"] = {"source": z_source, "z_mm": z_positions.tolist()}
 print(f"Z positions: {z_positions}")
 z_vector_mm = [round(float(value), 3) for value in z_positions.tolist()]
 print(
@@ -3402,7 +3331,10 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             columns=[joined_source_file_column, joined_source_basename_column],
             errors="ignore",
         )
-        joined_output_df = canonicalize_step1_columns(joined_output_df)
+        joined_output_df = canonicalize_step1_columns(joined_output_df, validate_conflicts=False)
+        require_current_shared_selftrigger(
+            station_directory, joined_basename, source_artifact_metadata[joined_basename]
+        )
         stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
                                       task=5, source_path=__file__, config=config)
         atomic_write_parquet(joined_output_df,
@@ -3417,7 +3349,10 @@ else:
         columns=[joined_source_file_column, joined_source_basename_column],
         errors="ignore",
     )
-    output_df = canonicalize_step1_columns(output_df)
+    output_df = canonicalize_step1_columns(output_df, validate_conflicts=False)
+    require_current_shared_selftrigger(
+        station_directory, basename_no_ext, source_artifact_metadata[basename_no_ext]
+    )
     stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
                                   task=5, source_path=__file__, config=config)
     atomic_write_parquet(output_df,

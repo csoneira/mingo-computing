@@ -15,7 +15,7 @@ def kernels():
     names = {
         "_accumulate_mk_va", "_build_mk_va_base", "_accumulate_mk_va_dynamic_g1",
         "_build_loo_single_step_system", "_detached_vectorized", "combine_fit_estimates",
-        "solve_and_covdiag", "solve_only", "fmahd", "timtrack_solution_converged", "normalize_task4_event_component_blocks",
+        "_solve_scaled_normal_system", "solve_and_covdiag", "solve_only", "fmahd", "timtrack_solution_converged", "normalize_task4_event_component_blocks",
     }
     nodes = [
         node for node in ast.parse(path.read_text()).body
@@ -134,3 +134,43 @@ def test_convergence_requires_a_finite_solution_within_cut(kernels):
     assert not converged(np.zeros(6), 0.2, 25, 0.1)
     assert not converged(np.zeros(6), 0, 0, 0.1)
     assert not converged(np.full(6, np.nan), 0.01, 2, 0.1)
+
+
+def test_input_completion_follows_fitted_output_publication():
+    """Guard against the old duplicate premature completion block."""
+    path = Path(__file__).resolve().parents[1] / "script_4_list_to_fit.py"
+    tree = ast.parse(path.read_text())
+    moves = [
+        node.lineno for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        and node.func.id == "safe_move" and len(node.args) >= 2
+        and isinstance(node.args[1], ast.Name)
+        and node.args[1].id in {"completed_file_path", "joined_completed_path"}
+    ]
+    writes = [
+        node.lineno for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        and node.func.id == "atomic_write_parquet" and node.args
+        and isinstance(node.args[0], ast.Name)
+        and node.args[0].id in {"output_df", "joined_output_df"}
+    ]
+    assert len(writes) == 2
+    assert len(moves) == 1
+    assert min(moves) > max(writes)
+
+
+def test_scaled_normal_solver_rejects_near_singular_and_indefinite_systems(kernels):
+    for matrix in (np.array([[1., 1.], [1., 1.]]),
+                   np.array([[1., 1. - 1e-14], [1. - 1e-14, 1.]]),
+                   np.array([[1., 2.], [2., 1.]])):
+        result, variance = kernels["solve_and_covdiag"](matrix, np.ones(2))
+        assert np.isnan(result).all() and np.isnan(variance).all()
+        assert np.isnan(kernels["solve_only"](matrix, np.ones(2))).all()
+
+
+def test_scaled_normal_solver_handles_different_parameter_units(kernels):
+    matrix = np.diag([1e-12, 1e12])
+    expected = np.array([3., 4.])
+    result, variance = kernels["solve_and_covdiag"](matrix, matrix @ expected)
+    np.testing.assert_allclose(result, expected)
+    np.testing.assert_allclose(variance, [1e12, 1e-12])

@@ -60,9 +60,114 @@ def atomic_write_parquet(frame, destination, **kwargs):
     return destination
 
 
+def require_event_ids(frame: pd.DataFrame, *, source: str | Path) -> pd.Series:
+    """Validate acquisition-local identity; never invent IDs from filtered row order."""
+    guidance = "Reprocess from the acquisition artifact that preserves original event IDs."
+    if "event_id" not in frame.columns:
+        raise ValueError(f"{source}: missing event_id. {guidance}")
+    ids = frame["event_id"]
+    if (
+        not isinstance(ids, pd.Series)
+        or not pd.api.types.is_integer_dtype(ids.dtype)
+        or ids.isna().any()
+        or (ids < 0).any()
+        or (ids > np.iinfo(np.int64).max).any()
+    ):
+        raise ValueError(f"{source}: event_id must contain nonnegative int64-compatible integers. {guidance}")
+    if ids.duplicated().any():
+        raise ValueError(f"{source}: duplicate event_id within acquisition. {guidance}")
+    return ids
+
+
+def align_event_values(
+    event_ids: pd.Series, lookup: pd.DataFrame, value_column: str, *, source: str | Path
+) -> pd.Series:
+    """Perform a one-to-one acquisition-local lookup, retaining target order and index."""
+    target_ids = require_event_ids(
+        event_ids.rename("event_id").to_frame(), source=f"{source} (target IDs)"
+    )
+    source_ids = require_event_ids(lookup, source=source)
+    values = pd.Series(lookup[value_column].to_numpy(), index=source_ids.to_numpy())
+    return target_ids.map(values).rename(value_column)
+
+
+def reject_production_row_limit(config):
+    """Truncated diagnostic samples must not enter production task directories."""
+    if config.get("last_file_test", False) and config.get("limit_number") is not None:
+        raise ValueError(
+            "Row-limited test mode cannot publish production acquisition artifacts. "
+            "Use an isolated test dataset or set limit_number to null."
+        )
+
+
+def task0_output_directory(station_root):
+    return Path(station_root) / "STAGE_1" / "EVENT_DATA" / "STEP_1" / "TASK_0" / "OUTPUT_FILES"
+
+
+def write_selftrigger_generation_state(output_directory, basename, *, state, generation_id=None):
+    """Atomically publish a Task 0 self-trigger generation marker.
+
+    Mark pending before publication and ready/empty after mandatory metadata.
+    No downstream archives are deleted.
+    """
+    if state not in {"pending", "ready", "empty"} or (state == "ready" and not generation_id):
+        raise ValueError("Invalid self-trigger generation state.")
+    path = Path(output_directory) / f"selftrigger_state_{basename}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                     prefix=f".{path.name}.", delete=False) as handle:
+        temp = Path(handle.name)
+        try:
+            json.dump({"state": state, "generation_id": generation_id}, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+            handle.close()
+            os.replace(temp, path)
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+    return path
+
+
+def require_current_selftrigger_generation(output_directory, basename, attrs):
+    """Reject stale/newly invalidated self-trigger products at processing boundaries.
+
+    Pre-marker acquisitions remain readable for legacy compatibility.
+    """
+    marker = Path(output_directory) / f"selftrigger_state_{basename}.json"
+    if not marker.is_file():
+        return
+    state = json.loads(marker.read_text(encoding="utf-8"))
+    actual = attrs.get("reconstruction_provenance", {}).get("0", {}).get("generation_id")
+    expected = state.get("generation_id")
+    if state.get("state") != "ready" or not expected or actual != expected:
+        raise ValueError(
+            f"{basename}: stale or unavailable self-trigger generation "
+            f"(Task 0 state={state.get('state')!r}); reprocess or archive the obsolete input."
+        )
+
+
+def require_current_shared_selftrigger(station_root, basename, attrs):
+    """Check self-trigger inputs flowing through the shared Tasks 3–5/Stage 2."""
+    if str(basename).startswith("selftrigger_"):
+        require_current_selftrigger_generation(
+            task0_output_directory(station_root), str(basename)[len("selftrigger_"):], attrs
+        )
+
+
+def same_reconstruction_generation(target_attrs, source_attrs, *, task):
+    """Require a shared, explicit generation identity before cross-file recovery."""
+    key = str(task)
+    target = target_attrs.get("reconstruction_provenance", {}).get(key, {}).get("generation_id")
+    source = source_attrs.get("reconstruction_provenance", {}).get(key, {}).get("generation_id")
+    return isinstance(target, str) and bool(target) and target == source
+
+
 def reconstruction_input_metadata(frame):
     """Retain exposure and per-stage provenance even after all rows are removed."""
     inherited = dict(frame.attrs)
+    # Event timestamp bounds represent recorded span, not measured DAQ live time.
+    inherited.setdefault("acquisition_exposure_is_measured_live_time", False)
     if "acquisition_intervals_utc" not in inherited:
         inherited["acquisition_intervals_utc"] = [
             [start.isoformat(), end.isoformat()] for start, end in acquisition_exposure_intervals(frame)
@@ -74,6 +179,7 @@ def stamp_reconstruction_artifact(frame, inherited, *, task, source_path, config
                                   execution_timestamp=None):
     """Record the executing source and resolved config alongside the archive ID."""
     import hashlib
+    from uuid import uuid4
 
     from .execution_provenance import execution_provenance
 
@@ -82,6 +188,7 @@ def stamp_reconstruction_artifact(frame, inherited, *, task, source_path, config
     stage = {
         **execution_provenance(get_repo_root(), "task_scripts"),
         "script": Path(source_path).name,
+        "generation_id": uuid4().hex,
         "script_sha256": hashlib.sha256(Path(source_path).read_bytes()).hexdigest(),
         "effective_config_sha256": hashlib.sha256(
             json.dumps(config, sort_keys=True, default=str).encode()
@@ -360,8 +467,32 @@ STEP1_OBSOLETE_COLUMNS: frozenset[str] = frozenset(
 )
 
 
-def canonicalize_step1_columns(df: pd.DataFrame, *, drop_obsolete: bool = True) -> pd.DataFrame:
-    """Normalize legacy STEP_1 column names once at dataframe boundaries."""
+def canonicalize_step1_columns(
+    df: pd.DataFrame, *, drop_obsolete: bool = True, validate_conflicts: bool = True
+) -> pd.DataFrame:
+    """Normalize legacy STEP_1 names, rejecting conflicting aliases by default.
+
+    Writers that intentionally maintain non-equivalent internal fit aliases
+    may opt out explicitly; duplicate exact labels still require agreement.
+    """
+    def require_equal(left, right, label):
+        try:
+            pd.testing.assert_series_equal(
+                left, right, check_names=False, check_dtype=False, check_exact=True
+            )
+        except AssertionError as exc:
+            raise ValueError(f"Conflicting STEP_1 columns for {label!r}") from exc
+
+    def drop_equal_duplicates(frame):
+        if not frame.columns.has_duplicates:
+            return frame
+        for label in frame.columns[frame.columns.duplicated()].unique():
+            positions = np.flatnonzero(frame.columns == label)
+            for position in positions[1:]:
+                require_equal(frame.iloc[:, positions[0]], frame.iloc[:, position], label)
+        return frame.loc[:, ~frame.columns.duplicated()].copy()
+
+    df = drop_equal_duplicates(df)
     rename_map = {
         old_name: new_name
         for old_name, new_name in STEP1_LEGACY_COLUMN_RENAME_MAP.items()
@@ -378,6 +509,7 @@ def canonicalize_step1_columns(df: pd.DataFrame, *, drop_obsolete: bool = True) 
                 rename_map.setdefault(column_name, new_column_name)
     if rename_map:
         df = df.rename(columns=rename_map)
+    df = drop_equal_duplicates(df)
     duplicate_legacy = [
         old_name
         for old_name, new_name in STEP1_LEGACY_COLUMN_RENAME_MAP.items()
@@ -392,9 +524,11 @@ def canonicalize_step1_columns(df: pd.DataFrame, *, drop_obsolete: bool = True) 
         )
     )
     if duplicate_legacy:
+        if validate_conflicts:
+            for old_name in duplicate_legacy:
+                new_name = STEP1_LEGACY_COLUMN_RENAME_MAP.get(old_name, f"event_{old_name}")
+                require_equal(df[old_name], df[new_name], new_name)
         df = df.drop(columns=duplicate_legacy, errors="ignore")
-    if df.columns.has_duplicates:
-        df = df.loc[:, ~df.columns.duplicated()].copy()
     if drop_obsolete:
         obsolete_columns = [
             col
@@ -1401,6 +1535,17 @@ def build_step1_raw_input_dataframe(
                     rejectfile.write(f"Line {i} (Invalid timestamp): {line.strip()}\n")
                     continue
 
+            # Validate before narrowing to int8, preserving representable auxiliary
+            # trigger codes without rounding or wrapping malformed values.
+            acquisition_type = parsed_values[6]
+            if (
+                not np.isfinite(acquisition_type)
+                or acquisition_type != np.trunc(acquisition_type)
+                or not -128 <= acquisition_type <= 127
+            ):
+                rejectfile.write(f"Line {i} (Invalid acquisition type): {line.strip()}\n")
+                continue
+
             written_lines += 1
             if limit_rows is None or stored_rows < limit_rows:
                 flat_values.extend(parsed_values)
@@ -1426,7 +1571,7 @@ def build_step1_raw_input_dataframe(
     read_df = pd.DataFrame(value_data, columns=value_columns, copy=False)
     read_df.insert(0, "event_id", np.asarray(event_ids, dtype=np.int64))
     read_df.insert(0, "datetime", datetime_series)
-    read_df["column_6"] = np.rint(raw_matrix[:, 6]).astype(np.int8, copy=False)
+    read_df["column_6"] = raw_matrix[:, 6].astype(np.int8, copy=False)
     return read_df, read_lines, written_lines
 
 
@@ -3119,15 +3264,20 @@ def acquisition_exposure_intervals(frame: pd.DataFrame) -> list[tuple[pd.Timesta
     """Return disjoint inclusive recorded-second intervals without bridging acquisition gaps."""
     stored = frame.attrs.get("acquisition_intervals_utc")
     if stored is not None:
-        return [(pd.Timestamp(start), pd.Timestamp(end)) for start, end in stored]
-    start_col, end_col, _ = ACQUISITION_EXPOSURE_COLUMNS
-    if not all(column in frame for column in (start_col, end_col)):
-        return []
-    pairs = frame[[start_col, end_col]].drop_duplicates()
-    starts = pd.to_datetime(pairs[start_col], errors="coerce", utc=True).dt.floor("s")
-    ends = pd.to_datetime(pairs[end_col], errors="coerce", utc=True).dt.floor("s")
+        pairs = pd.DataFrame(stored, columns=["start", "end"])
+        starts = pd.to_datetime(pairs["start"], errors="coerce", utc=True)
+        ends = pd.to_datetime(pairs["end"], errors="coerce", utc=True)
+    else:
+        start_col, end_col, _ = ACQUISITION_EXPOSURE_COLUMNS
+        if not all(column in frame for column in (start_col, end_col)):
+            return []
+        pairs = frame[[start_col, end_col]].drop_duplicates()
+        starts = pd.to_datetime(pairs[start_col], errors="coerce", utc=True)
+        ends = pd.to_datetime(pairs[end_col], errors="coerce", utc=True)
     if starts.isna().any() or ends.isna().any() or (ends < starts).any():
         raise ValueError("Invalid acquisition exposure interval.")
+    starts = starts.dt.floor("s")
+    ends = ends.dt.floor("s")
     intervals = []
     for start, end in sorted(zip(starts, ends)):
         if intervals and (start - intervals[-1][1]).total_seconds() <= 1:

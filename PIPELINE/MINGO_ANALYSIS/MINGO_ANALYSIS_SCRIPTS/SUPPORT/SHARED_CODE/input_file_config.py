@@ -16,12 +16,20 @@ class InputFileConfigSelection:
     reason: str
 
 
+def validate_detector_z(values, *, source):
+    """Four distinct finite plane positions, in mm; preserve plane ordering."""
+    z = np.asarray(values, dtype=float)
+    if z.shape != (4,) or not np.isfinite(z).all() or len(np.unique(z)) != 4:
+        raise ValueError(f"{source}: detector geometry requires four distinct finite z positions.")
+    return z
+
+
 def select_closest_valid_z_configuration(
     input_file: pd.DataFrame,
     *,
     reference_time: object,
 ) -> Optional[pd.Series]:
-    """Return the nearest row with four finite, not-all-zero plane positions."""
+    """Return the nearest row with four distinct finite plane positions."""
     required = ["start", "P1", "P2", "P3", "P4"]
     if input_file.empty or any(column not in input_file.columns for column in required):
         return None
@@ -39,8 +47,8 @@ def select_closest_valid_z_configuration(
         pd.to_numeric, errors="coerce",
     )
     finite = np.isfinite(z_values.to_numpy(dtype=float)).all(axis=1)
-    not_all_zero = z_values.ne(0).any(axis=1).to_numpy()
-    valid = work.loc[work["start_day"].notna() & finite & not_all_zero].copy()
+    distinct = z_values.nunique(axis=1).eq(4).to_numpy()
+    valid = work.loc[work["start_day"].notna() & finite & distinct].copy()
     if valid.empty:
         return None
 

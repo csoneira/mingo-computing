@@ -644,3 +644,19 @@ def test_grouped_only_local_linear_uses_group_embeddings() -> None:
 
     assert np.isfinite(float(out.loc[0, "est_flux_cm2_min"]))
     assert np.isfinite(float(out.loc[0, "est_eff_sim_1"]))
+
+
+def test_efficiency_vector_weights_use_denominators_not_wilson_half_widths():
+    prefix = "efficiency_vector_p1_x_bin_000"
+    frame = pd.DataFrame({
+        prefix + "_eff": [0.5, 0.5],
+        prefix + "_unc": [0.01, 0.01],
+        prefix + "_n_denom": [4, 100],
+        prefix + "_center_mm": [0, 0],
+    })
+    payload, = _prepare_efficiency_vector_group_payloads(dict_df=frame, data_df=frame)
+    np.testing.assert_allclose(payload["dict_unc"][:, 0], [0.25, 0.05])
+    legacy = frame.drop(columns=prefix + "_n_denom")
+    payload, = _prepare_efficiency_vector_group_payloads(dict_df=legacy, data_df=frame)
+    assert np.isnan(payload["dict_unc"]).all()
+    assert np.isnan(payload["data_unc"]).all()
