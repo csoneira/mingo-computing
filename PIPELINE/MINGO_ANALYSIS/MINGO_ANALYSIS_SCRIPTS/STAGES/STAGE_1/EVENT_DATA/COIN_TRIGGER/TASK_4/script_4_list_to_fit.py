@@ -107,6 +107,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (reference_plane_charge, slopes_from_angles)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge, wilson_binomial_bounds
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import plane_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -130,7 +131,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     extract_chi2_four_plane_metadata,
     extract_rate_histogram_metadata,
     extract_trigger_type_metadata,
-    ensure_plane_xpos_columns,
     is_trigger_type_file_column,
     is_trigger_type_metadata_column,
     is_specific_metadata_excluded_column,
@@ -822,7 +822,10 @@ def refresh_task4_trigger_columns(
         df_output.loc[:, "tt_task3_list"] = (
             tt_task3_values
         )
-    tt_task4_fit_series = compute_tt_task4_fit_from_charge(df_output)
+    if "pos_plane_activity" in df_output:
+        tt_task4_fit_series = plane_topology(df_output["pos_plane_activity"].to_numpy(), 1)
+    else:
+        tt_task4_fit_series = compute_tt_task4_fit_from_charge(df_output)
     if TASK4_PRIMARY_TT_COLUMN in df_output.columns and pd.api.types.is_integer_dtype(df_output[TASK4_PRIMARY_TT_COLUMN].dtype):
         tt_task4_fit_series = np.asarray(tt_task4_fit_series, dtype=df_output[TASK4_PRIMARY_TT_COLUMN].dtype)
     df_output.loc[:, TASK4_PRIMARY_TT_COLUMN] = tt_task4_fit_series
@@ -1414,6 +1417,7 @@ def _detached_vectorized(
     n, nplan,
     fit_res, slow_res,
     ext_res_ystr, ext_res_tsum, ext_res_tdif,
+    *, measured_x=False,
 ):
     _sx2sy2sz2 = float(anc_sx**2 + anc_sy**2 + anc_sz**2)
 
@@ -1461,7 +1465,7 @@ def _detached_vectorized(
         return k, b, chi2, res, rdist
 
     q_pos = (
-        (det_Q > 0) & np.isfinite(det_Q) & np.isfinite(det_Tdif)
+        ((det_Q if measured_x else det_Q > 0)) & np.isfinite(det_Q) & np.isfinite(det_Tdif)
         & np.isfinite(det_Y) & np.isfinite(det_Tsum)
     )
     bitmask = (q_pos * (1 << np.arange(nplan))).sum(axis=1).astype(np.int32)
@@ -1480,7 +1484,7 @@ def _detached_vectorized(
         Tdif_g    = det_Tdif[np.ix_(g_idx, active_idx)]
         Y_g       = det_Y   [np.ix_(g_idx, active_idx)]
         Tsum_g    = det_Tsum[np.ix_(g_idx, active_idx)]
-        x_g       = tdiff_to_x * Tdif_g
+        x_g       = Tdif_g if measured_x else tdiff_to_x * Tdif_g
         y_g       = Y_g
 
         # --- Primary fit ---
@@ -1720,7 +1724,7 @@ def solve_and_covdiag(matrix, rhs):
     return _solve_scaled_normal_system(matrix, rhs, covariance=True)
 
 
-def _accumulate_mk_va(npar, vs, ydat, tsdat, tddat, zi, w_arr, ss, lenx, sc_val, fixed_speed_flag, mk, va):
+def _accumulate_mk_va(npar, vs, ydat, tsdat, tddat, zi, w_arr, ss, lenx, sc_val, fixed_speed_flag, mk, va, x_observation=False):
     """In-place TimTrack accumulator: adds one plane contribution into mk and va.
 
     Avoids per-plane temporary (npar x npar) and (npar,) allocations from
@@ -1747,8 +1751,8 @@ def _accumulate_mk_va(npar, vs, ydat, tsdat, tddat, zi, w_arr, ss, lenx, sc_val,
     g1_3 = kzi * S0 * YP * zi
     g1_4 = 1.0
 
-    g2_0 = ss
-    g2_1 = sszi
+    g2_0 = 1.0 if x_observation else ss
+    g2_1 = zi if x_observation else sszi
 
     # Timing uses m - f(p) + J p for a direct parameter update.
     vd0 = ydat
@@ -2010,6 +2014,7 @@ def apply_task4_final_filter(
     df_input: pd.DataFrame,
     *,
     apply_changes: bool,
+    collect_rejected: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int | float]]:
     input_rows = int(len(df_input))
     if input_rows == 0:
@@ -2026,6 +2031,11 @@ def apply_task4_final_filter(
         }
 
     working = df_input.copy() if apply_changes else df_input
+    fit_successful = (
+        working["track_fit_successful"].to_numpy(dtype=bool)
+        if "track_fit_successful" in working else np.ones(input_rows, dtype=bool)
+    )
+    event_charge_pass = np.ones(input_rows, dtype=bool)
     summary: dict[str, int | float] = {
         "input_rows": input_rows,
         "rows_affected": 0,
@@ -2081,7 +2091,7 @@ def apply_task4_final_filter(
     tt_task4_fit_min = TASK4_FINAL_FIT_TT_MIN
     tt_task4_fit_series = get_task4_tt_series(working, preferred=TASK4_PRIMARY_TT_COLUMN)
     tt_task4_fit_pass = tt_task4_fit_series >= tt_task4_fit_min
-    tt_task4_fit_fail = ~tt_task4_fit_pass.to_numpy(dtype=bool, copy=False)
+    tt_task4_fit_fail = fit_successful & ~tt_task4_fit_pass.to_numpy(dtype=bool, copy=False)
     summary["rows_failed_tt_task4_fit_min"] = int(tt_task4_fit_fail.sum())
     final_mask &= ~tt_task4_fit_fail
     fail_reason_parts[tt_task4_fit_fail] = np.where(
@@ -2104,7 +2114,7 @@ def apply_task4_final_filter(
             zero_count_per_row += zero_or_invalid.astype(int)
             primary_assign_mask = (primary_zero_col == "") & zero_or_invalid
             primary_zero_col[primary_assign_mask] = col
-        nonzero_fail = ~nonzero_mask
+        nonzero_fail = fit_successful & ~nonzero_mask
         summary["rows_failed_nonzero_required"] = int(nonzero_fail.sum())
         summary["rows_failed_nonzero_single"] = int(np.count_nonzero(nonzero_fail & (zero_count_per_row == 1)))
         summary["rows_failed_nonzero_multi"] = int(np.count_nonzero(nonzero_fail & (zero_count_per_row >= 2)))
@@ -2143,7 +2153,11 @@ def apply_task4_final_filter(
             pass_mask &= values >= left_limit
         if right_limit is not None:
             pass_mask &= values <= right_limit
-        fail_mask = ~pass_mask
+        if reason_key == "event_charge":
+            event_charge_pass[:] = pass_mask
+            fail_mask = ~pass_mask
+        else:
+            fail_mask = fit_successful & ~pass_mask
         summary[f"rows_failed_{summary_key}"] = int(fail_mask.sum())
         final_mask &= ~fail_mask
         fail_reason_parts[fail_mask] = np.where(
@@ -2250,7 +2264,11 @@ def apply_task4_final_filter(
     if not apply_changes:
         return df_input, pd.DataFrame(), summary
 
-    rejected_df = working.loc[~final_mask].copy()
+    rejected_df = working.loc[~final_mask].copy() if collect_rejected else pd.DataFrame()
+    working["task4_reject_reason"] = fail_reason_parts
+    if "pre_event_activity" in working:
+        event_charge_pass &= np.isfinite(working["event_charge"].to_numpy(dtype=float))
+        working["pos_event_activity"] = working["pre_event_activity"].to_numpy() & event_charge_pass
     working.loc[:, "passes_task_4"] = np.where(final_mask, np.uint8(1), np.uint8(0))
     working.loc[:, "filter_task4_final_pass"] = final_mask
     summary["post_event_rows_affected"] = 0
@@ -5537,13 +5555,14 @@ globals().update(
         announce_geometry=True,
     )
 )
-task4_xpos_summary = ensure_plane_xpos_columns(working_df, tdiff_to_x, overwrite=True)
-if task4_xpos_summary["source_columns_found"] != 4:
-    raise RuntimeError(
-        "Task 4 input is missing one or more p#_tdif columns required for plane X: "
-        f"{task4_xpos_summary}"
-    )
-print(f"Task 4 plane X persistence check: {task4_xpos_summary}")
+# INPUT: accepted Task 3 plane observations and measured coordinates.
+if "pos_plane_activity" not in working_df or working_df["pos_plane_activity"].dtype != np.uint8:
+    raise ValueError("Task 4 requires pos_plane_activity; rerun Task 3 for this acquisition")
+missing_x = [f"p{plane}_xpos" for plane in range(1, 5) if f"p{plane}_xpos" not in working_df]
+if missing_x:
+    raise ValueError(f"Task 4 requires Task 3 measured X coordinates: {missing_x}")
+plane_activity = working_df["pos_plane_activity"].to_numpy()
+measured_planes = ((plane_activity[:, None] >> np.arange(4, dtype=np.uint8)) & 1).astype(bool)
 
 TRACK_COMBINATIONS: tuple[str, ...] = (
     "12", "13", "14", "23", "24", "34",
@@ -5768,8 +5787,8 @@ slow_cols = ['det_s', 'det_s_ordinate' , 'det_chi2_tsum'] + [f'det_res_tsum_{p}'
 
 # Pre-extract per-plane columns as contiguous numpy arrays (avoids per-event
 # getattr overhead in the detached fitting loop below).
-_det_Q    = np.column_stack([working_df[f'p{p}_qsum'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
-_det_Tdif = np.column_stack([working_df[f'p{p}_tdif'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
+_det_Q    = measured_planes
+_det_X = np.column_stack([working_df[f'p{p}_xpos'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
 _det_Y    = np.column_stack([working_df[f'p{p}_ypos'].to_numpy(dtype=float)     for p in range(1, nplan + 1)])
 _det_Tsum = np.column_stack([working_df[f'p{p}_tsum'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
 
@@ -5789,12 +5808,13 @@ if run_detached_fit:
         det_tt_task3_list_arr = working_df.get("tt_task3_list", pd.Series([0]*n)).astype(int).to_numpy()
 
         _detached_vectorized(
-            _det_Q, _det_Tdif, _det_Y, _det_Tsum,
+            _det_Q, _det_X, _det_Y, _det_Tsum,
             z_positions, tdiff_to_x,
             anc_sx, anc_sy, anc_sz, anc_sts,
             n, nplan,
             fit_res, slow_res,
             det_ext_res_ystr_arr, det_ext_res_tsum_arr, det_ext_res_tdif_arr,
+            measured_x=True,
         )
 
         # 4.  Assemble all results and join once
@@ -5958,11 +5978,10 @@ if missing_tim_cols:
 # _tt_vsig is constant for every plane/event so it is allocated once here.
 _tt_Q    = np.column_stack([working_df[f'p{p}_qsum'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
 _tt_Tsum = np.column_stack([working_df[f'p{p}_tsum'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
-_tt_Tdif = np.column_stack([working_df[f'p{p}_tdif'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
+_tt_X = np.column_stack([working_df[f'p{p}_xpos'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
 _tt_Y    = np.column_stack([working_df[f'p{p}_ypos'].to_numpy(dtype=float)     for p in range(1, nplan + 1)])
-_tt_vsig = [anc_sy, anc_sts, anc_std]
 # Pre-computed weight array for _fmk_and_va (constant for all events/planes/timtrack_iterations)
-_w_arr  = np.array([1.0 / anc_sy**2, 1.0 / anc_sts**2, 1.0 / anc_std**2], dtype=float)
+_w_arr  = np.array([1.0 / anc_sy**2, 1.0 / anc_sts**2, 1.0 / anc_sx**2], dtype=float)
 _sc_val = sc
 _z_pos_arr = np.asarray(z_positions, dtype=float)
 _half_lenx_ss = 0.5 * lenx * ss
@@ -6088,13 +6107,12 @@ for iteration in range(repeat + 1):
         # INTRODUCTION ------------------------------------------------------------------
         _q_row  = _tt_Q[pos]
         _ts_row = _tt_Tsum[pos]
-        _td_row = _tt_Tdif[pos]
+        _x_row  = _tt_X[pos]
         _y_row  = _tt_Y[pos]
         _valid_plane_mask = (
-            (_q_row > 0.0)
-            & np.isfinite(_q_row)
+            measured_planes[pos]
             & np.isfinite(_ts_row)
-            & np.isfinite(_td_row)
+            & np.isfinite(_x_row)
             & np.isfinite(_y_row)
         )
         plane_idx_arr = np.flatnonzero(_valid_plane_mask)
@@ -6161,10 +6179,10 @@ for iteration in range(repeat + 1):
         _build_base_fn(
             plane_idx_arr,
             _y_row,
-            _td_row,
+            _x_row,
             _z_pos_arr,
             _w_arr,
-            ss,
+            1.0,
             mk_base,
             va_base,
         )
@@ -6223,14 +6241,15 @@ for iteration in range(repeat + 1):
             xfit = X0 + XP * zi
             yr = _y_row[plane_idx] - (Y0 + YP * zi)
             tsr = _ts_row[plane_idx] - (ts_base + S0 * kz * zi)
-            tdr = _td_row[plane_idx] - ss * xfit
+            x_residual = _x_row[plane_idx] - xfit
+            tdr = x_residual * ss
 
             res_ystr += yr
             res_tsum += tsr
             res_tdif += tdr
             chi2_y += (yr / anc_sy) ** 2
             chi2_tsum += (tsr / anc_sts) ** 2
-            chi2_tdif += (tdr / anc_std) ** 2
+            chi2_tdif += (x_residual / anc_sx) ** 2
 
             if plane_idx < 4:
                 res_ystr_arr[pos, plane_idx] = yr
@@ -6273,10 +6292,10 @@ for iteration in range(repeat + 1):
                             plane_idx_ref,
                             _y_row,
                             _ts_row,
-                            _td_row,
+                            _x_row,
                             _z_pos_arr,
                             _w_arr,
-                            ss,
+                            1.0,
                             _half_lenx_ss,
                             _sc_val,
                             fixed_speed,
@@ -6290,7 +6309,7 @@ for iteration in range(repeat + 1):
                             continue
                         y_res = _y_row[plane_idx_ref] - vs_loo[2]
                         ts_res = _ts_row[plane_idx_ref] - (vs_loo[4] + _half_lenx_ss)
-                        td_res = _td_row[plane_idx_ref] - vs_loo[0] * ss
+                        td_res = (_x_row[plane_idx_ref] - vs_loo[0]) * ss
 
                         if plane_idx_ref < 4:
                             ext_res_ystr_arr[pos, plane_idx_ref] = y_res
@@ -6302,7 +6321,7 @@ for iteration in range(repeat + 1):
                         z_ref = _z_pos_arr[plane_idx_ref]
                         y_ref = _y_row[plane_idx_ref]
                         ts_ref = _ts_row[plane_idx_ref]
-                        td_ref = _td_row[plane_idx_ref]
+                        td_ref = _x_row[plane_idx_ref]
 
                         vs = vsf.copy()
                         vs[0] += XP * z_ref
@@ -6322,7 +6341,7 @@ for iteration in range(repeat + 1):
                                     vs,
                                     _y_row[plane_idx],
                                     _ts_row[plane_idx],
-                                    _td_row[plane_idx],
+                                    _x_row[plane_idx],
                                     zi,
                                     _w_arr,
                                     ss,
@@ -6331,6 +6350,7 @@ for iteration in range(repeat + 1):
                                     fixed_speed,
                                     mk_loo,
                                     va_loo,
+                                    True,
                                 )
                             istp_loo += 1
                             vs0 = vs
@@ -6345,7 +6365,7 @@ for iteration in range(repeat + 1):
                             continue
                         y_res = y_ref - vs[2]
                         ts_res = ts_ref - (vs[4] + _half_lenx_ss)
-                        td_res = td_ref - vs[0] * ss
+                        td_res = (td_ref - vs[0]) * ss
 
                         if plane_idx_ref < 4:
                             ext_res_ystr_arr[pos, plane_idx_ref] = y_res
@@ -6418,10 +6438,7 @@ for p in range(1, 5):
         working_df[f"charge_{p}"] = working_df.get(f"tim_charge_{p}", 0)
 
 # Event charge is a detector observable in either fitting mode.
-_charge_hit_mask = (
-    (_tt_Q > 0) & np.isfinite(_tt_Q) & np.isfinite(_tt_Y)
-    & np.isfinite(_tt_Tsum) & np.isfinite(_tt_Tdif)
-)
+_charge_hit_mask = measured_planes
 working_df["event_charge"] = np.where(_charge_hit_mask, _tt_Q, 0.0).sum(axis=1)
 if "timtrack_iterations" not in working_df.columns:
     working_df["timtrack_iterations"] = working_df.get("tim_timtrack_iterations", 0)
@@ -7306,9 +7323,22 @@ print(
     force=True,
 )
 
+# Event acceptance is separate from the availability and quality of a fit.
+working_df["pre_event_activity"] = (plane_activity != 0).astype(np.uint8)
+working_df["track_fit_eligible"] = measured_planes.sum(axis=1) >= 2
+working_df["track_fit_attempted"] = working_df["track_fit_eligible"] & (run_detached_fit or run_timtrack_fit)
+working_df["track_fit_successful"] = working_df["track_fit_attempted"] & np.isfinite(
+    working_df.loc[:, ["x", "y", "theta", "phi", "s", "t0"]].to_numpy(dtype=float)
+).all(axis=1)
+
 working_df, task4_final_filter_rejected_df, task4_final_filter_summary = apply_task4_final_filter(
     working_df,
     apply_changes=True,
+    collect_rejected=bool(create_reject_plots),
+)
+working_df["track_fit_accepted"] = (
+    working_df["track_fit_successful"] & working_df["filter_task4_final_pass"]
+    & working_df["pos_event_activity"].ne(0)
 )
 task4_final_filter_applied = True
 if task4_plot_enabled("filter_input_output_histograms"):
@@ -7359,20 +7389,6 @@ for col in required_nonzero_cols:
     )
 
 task4_plot_tt_column = get_task4_tt_column(working_df) or TASK4_PRIMARY_TT_COLUMN
-
-if save_rejected_rows and not task4_final_filter_rejected_df.empty:
-    os.makedirs(rejected_files_directory, exist_ok=True)
-    final_rejected_path = os.path.join(
-        rejected_files_directory,
-        f"rejected_final_filtering_{basename_no_ext}.parquet",
-    )
-    atomic_write_parquet(task4_final_filter_rejected_df,
-        final_rejected_path,
-        engine="pyarrow",
-        compression="zstd",
-        index=False,
-    )
-    print(f"Rejected rows (final filtering) saved to: {final_rejected_path}")
 
 if create_reject_plots and not task4_final_filter_rejected_df.empty:
     save_plots = True
@@ -8090,6 +8106,8 @@ columns_to_keep = (
     + task4_filter_input_columns
     + task4_strip_input_columns
     + task4_pass_filter_cols
+    + [name for name in working_df.columns if name.startswith(("pre_", "pos_")) and "activity" in name]
+    + ["track_fit_eligible", "track_fit_attempted", "track_fit_successful", "track_fit_accepted", "task4_reject_reason"]
     + [
         # New definitions
         'x', 'x_err', 'y', 'y_err', 'theta', 'theta_err', 'phi', 'phi_err', 's', 's_err',

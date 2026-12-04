@@ -174,3 +174,23 @@ def test_scaled_normal_solver_handles_different_parameter_units(kernels):
     result, variance = kernels["solve_and_covdiag"](matrix, matrix @ expected)
     np.testing.assert_allclose(result, expected)
     np.testing.assert_allclose(variance, [1e12, 1e-12])
+
+
+def test_timtrack_x_observation_preserves_normal_equations(kernels):
+    ss = 0.006
+    params = np.array([4.0, 0.25, 3.0, -0.5, 1.0, 0.0033])
+    timing_weights = np.array([0.1, 25.0, 16.0])
+    spatial_weights = timing_weights * np.array([1.0, 1.0, ss ** 2])
+    timing_mk, spatial_mk = np.zeros((6, 6)), np.zeros((6, 6))
+    timing_va, spatial_va = np.zeros(6), np.zeros(6)
+    for z, x in ((10.0, 12.0), (50.0, 23.0), (100.0, 41.0)):
+        kernels["_accumulate_mk_va"](
+            6, params, 15.0, 2.0, x * ss, z, timing_weights, ss, 300.0,
+            params[-1], False, timing_mk, timing_va,
+        )
+        kernels["_accumulate_mk_va"](
+            6, params, 15.0, 2.0, x, z, spatial_weights, ss, 300.0,
+            params[-1], False, spatial_mk, spatial_va, x_observation=True,
+        )
+    np.testing.assert_allclose(spatial_mk, timing_mk)
+    np.testing.assert_allclose(spatial_va, timing_va)
