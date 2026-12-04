@@ -6972,57 +6972,7 @@ for plane in range(1, 5):
     columns = [f"p{plane}_{name}" for name in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos")]
     finite = np.isfinite(working_df.loc[:, columns].to_numpy(dtype=float)).all(axis=1)
     valid_plane_activity[~finite] &= np.uint8(15 ^ (1 << (plane - 1)))
-task3_pre_plane_block_summary = normalize_task3_plane_component_blocks(
-    working_df,
-    snapshot_originals=snapshot_original_columns_once,
-    apply_changes=False,
-)
-print(
-    "[task3-plane-block-normalization] "
-    f"phase=pre-final-filter rows_affected={task3_pre_plane_block_summary['rows_affected']} "
-    f"planes_affected={task3_pre_plane_block_summary['planes_affected']} "
-    f"values_zeroed={task3_pre_plane_block_summary['values_zeroed']}"
-)
-record_filter6_counts(working_df, "before_filter6")
 
-_plot_plane_combination_filter_by_tt = task3_plot_enabled("plane_combination_filter_by_tt")
-_plot_filter_cut_limits = task3_plot_enabled("filter_cut_limits")
-if _plot_plane_combination_filter_by_tt or _plot_filter_cut_limits:
-    _plane_combination_diagnostic_df = working_df
-    if _plot_filter_cut_limits and not _plot_plane_combination_filter_by_tt:
-        _row_stride = max(1, int(np.ceil(len(working_df) / 5000)))
-        _plane_combination_diagnostic_df = working_df.iloc[::_row_stride]
-        print(
-            "Task-3 detector-pair cut-limit figure uses a deterministic row sample: "
-            f"{len(_plane_combination_diagnostic_df)} of {len(working_df)} rows."
-        )
-    _diagnostic_plane_mask = pd.Series(valid_plane_activity, index=working_df.index).reindex(
-        _plane_combination_diagnostic_df.index).to_numpy(dtype=np.uint8)
-    plane_combination_tt_original = pd.Series(
-        plane_topology(_diagnostic_plane_mask, 1), index=_plane_combination_diagnostic_df.index).astype(str)
-    plane_combination_self_hist_original = collect_task3_plane_combination_histogram_payload(
-        _plane_combination_diagnostic_df,
-        plane_combination_tt_original,
-        relation_type="plane",
-        eligible_planes=_diagnostic_plane_mask,
-    )
-    plane_combination_any_hist_original = collect_task3_plane_combination_histogram_payload(
-        _plane_combination_diagnostic_df,
-        plane_combination_tt_original,
-        relation_type="detector",
-        eligible_planes=_diagnostic_plane_mask,
-    )
-else:
-    plane_combination_tt_original = pd.Series(dtype=str)
-    plane_combination_self_hist_original = pd.DataFrame()
-    plane_combination_any_hist_original = pd.DataFrame()
-
-_prof["s_tsum_ref_s"] = round(time.perf_counter() - _t_sec, 2)
-_t_sec = time.perf_counter()
-print("-------------- Unified plane-combination offender filter -------------")
-
-# PRODUCTION FILTERS: reject invalid measured plane quantities before
-# applying the existing consistency bounds.
 plane_combination_summary = apply_task3_plane_combination_filter(
     working_df,
     plane_q_sum_sum_left=plane_combination_plane_q_sum_sum_left,
@@ -7076,6 +7026,57 @@ for bit_index, plane in enumerate(TASK3_PLANE_KEYS):
         working_df.loc[:, output_column] = values.where(plane_pass, 0)
 
 
+# Monitoring below reads the finalized masks and unchanged measured inputs.
+task3_pre_plane_block_summary = normalize_task3_plane_component_blocks(
+    working_df,
+    snapshot_originals=snapshot_original_columns_once,
+    apply_changes=False,
+)
+print(
+    "[task3-plane-block-normalization] "
+    f"phase=pre-final-filter rows_affected={task3_pre_plane_block_summary['rows_affected']} "
+    f"planes_affected={task3_pre_plane_block_summary['planes_affected']} "
+    f"values_zeroed={task3_pre_plane_block_summary['values_zeroed']}"
+)
+record_filter6_counts(working_df, "before_filter6")
+
+_plot_plane_combination_filter_by_tt = task3_plot_enabled("plane_combination_filter_by_tt")
+_plot_filter_cut_limits = task3_plot_enabled("filter_cut_limits")
+if _plot_plane_combination_filter_by_tt or _plot_filter_cut_limits:
+    _plane_combination_diagnostic_df = working_df
+    if _plot_filter_cut_limits and not _plot_plane_combination_filter_by_tt:
+        _row_stride = max(1, int(np.ceil(len(working_df) / 5000)))
+        _plane_combination_diagnostic_df = working_df.iloc[::_row_stride]
+        print(
+            "Task-3 detector-pair cut-limit figure uses a deterministic row sample: "
+            f"{len(_plane_combination_diagnostic_df)} of {len(working_df)} rows."
+        )
+    _diagnostic_plane_mask = pd.Series(valid_plane_activity, index=working_df.index).reindex(
+        _plane_combination_diagnostic_df.index).to_numpy(dtype=np.uint8)
+    plane_combination_tt_original = pd.Series(
+        plane_topology(_diagnostic_plane_mask, 1), index=_plane_combination_diagnostic_df.index).astype(str)
+    plane_combination_self_hist_original = collect_task3_plane_combination_histogram_payload(
+        _plane_combination_diagnostic_df,
+        plane_combination_tt_original,
+        relation_type="plane",
+        eligible_planes=_diagnostic_plane_mask,
+    )
+    plane_combination_any_hist_original = collect_task3_plane_combination_histogram_payload(
+        _plane_combination_diagnostic_df,
+        plane_combination_tt_original,
+        relation_type="detector",
+        eligible_planes=_diagnostic_plane_mask,
+    )
+else:
+    plane_combination_tt_original = pd.Series(dtype=str)
+    plane_combination_self_hist_original = pd.DataFrame()
+    plane_combination_any_hist_original = pd.DataFrame()
+
+_prof["s_tsum_ref_s"] = round(time.perf_counter() - _t_sec, 2)
+_t_sec = time.perf_counter()
+print("-------------- Unified plane-combination offender filter -------------")
+
+# Summarize the already completed local filter.
 plane_metric_specs = (
     (
         "q_sum_sum",

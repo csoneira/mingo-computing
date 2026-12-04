@@ -567,3 +567,34 @@ def test_task2_candidate_gate_only_flags_before_final_activity():
     assert frame["filter_task2_calibrated_strip_P1_s1_pass"].tolist() == [True, False, True]
     assert not any(name.endswith("_task2") for name in frame)
     pd.testing.assert_frame_equal(frame.loc[:, before.columns], before)
+
+
+def test_task5_labels_are_projection_of_overlapping_gate_bits():
+    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    path, = scripts.glob("STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_5/script_5_*.py")
+    node = next(n for n in ast.parse(path.read_text()).body
+                if isinstance(n, ast.FunctionDef) and n.name == "apply_task5_gates")
+    namespace = {"np": np, "pd": pd,
+                 "_evaluate_task5_gate_expression": lambda frame, gate: frame[gate["name"]].to_numpy(dtype=bool)}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"), namespace)
+    frame = pd.DataFrame({"first": [True, False, True, False], "second": [True, True, False, False]})
+    gates = [{"name": "first", "bit_value": 1}, {"name": "second", "bit_value": 8}]
+    result = namespace["apply_task5_gates"](frame, gates)
+    assert result["gate_mask"].tolist() == [9, 8, 1, 0]
+    assert result["gate"].tolist() == ["first|second", "second", "first", "none"]
+    assert len(result) == 4
+
+
+def test_local_acceptance_blocks_precede_monitoring():
+    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    pairs = [
+        (2, "candidate_strip_activity = pre_strip_activity & strip_input_pass", "pos_strip_activity = finalize_component_activity(working_df, 2", "plot_slewing_relative_tsum_vs_qsum_after_correction(\n    working_df,"),
+        (3, "valid_plane_activity = pre_plane_activity.copy()", "pos_plane_activity = finalize_component_activity(working_df, 3", "task3_pre_plane_block_summary = normalize_task3_plane_component_blocks("),
+        (4, "# LOCAL EVENT ACCEPTANCE:", 'working_df["track_fit_accepted"] = (', "# Monitoring below observes the completed event"),
+    ]
+    for task, start, finish, monitoring in pairs:
+        path, = scripts.glob(f"STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+        source = path.read_text()
+        start_at = source.index(start)
+        finish_at = source.index(finish, start_at)
+        assert finish_at < source.index(monitoring, start_at)

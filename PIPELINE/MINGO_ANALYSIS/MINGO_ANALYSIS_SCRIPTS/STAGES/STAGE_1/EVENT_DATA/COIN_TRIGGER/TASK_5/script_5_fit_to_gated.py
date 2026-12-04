@@ -281,11 +281,16 @@ def _evaluate_task5_gate_expression(dataframe: pd.DataFrame, gate_definition: di
 
 def apply_task5_gates(dataframe: pd.DataFrame, gate_definitions: list[dict[str, object]]) -> pd.DataFrame:
     gate_mask = np.zeros(len(dataframe), dtype=np.uint64)
-    gate_labels = np.full(len(dataframe), "none", dtype=object)
-
+    # Evaluate all gate conditions before publishing any label.
     for gate_definition in gate_definitions:
         event_mask = _evaluate_task5_gate_expression(dataframe, gate_definition)
         gate_mask[event_mask] |= np.uint64(gate_definition["bit_value"])
+
+    dataframe.loc[:, "gate_mask"] = gate_mask
+    # The human-readable label is a projection of the authoritative gate bits.
+    gate_labels = np.full(len(dataframe), "none", dtype=object)
+    for gate_definition in gate_definitions:
+        event_mask = (gate_mask & np.uint64(gate_definition["bit_value"])) != 0
         gate_name = str(gate_definition["name"])
         current_labels = gate_labels[event_mask]
         gate_labels[event_mask] = np.where(
@@ -294,8 +299,6 @@ def apply_task5_gates(dataframe: pd.DataFrame, gate_definitions: list[dict[str, 
             np.char.add(np.char.add(current_labels.astype(str), "|"), gate_name),
         )
         print(f"Task 5 gate '{gate_name}': {int(event_mask.sum())} matching rows.")
-
-    dataframe.loc[:, "gate_mask"] = gate_mask
     dataframe.loc[:, "gate"] = gate_labels
     return dataframe
 

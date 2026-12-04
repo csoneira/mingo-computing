@@ -6379,6 +6379,26 @@ if "event_s_err" not in working_df.columns:
     elif det_s_vals is not None and combo_s_vals is not None:
         working_df["event_s_err"] = det_s_vals - combo_s_vals
 
+# LOCAL EVENT ACCEPTANCE: all detector and fit quantities are defined.
+# Event acceptance is separate from the availability and quality of a fit.
+working_df["pre_event_activity"] = (plane_activity != 0).astype(np.uint8)
+working_df["track_fit_eligible"] = measured_planes.sum(axis=1) >= 2
+working_df["track_fit_attempted"] = working_df["track_fit_eligible"] & (run_detached_fit or run_timtrack_fit)
+working_df["track_fit_successful"] = working_df["track_fit_attempted"] & np.isfinite(
+    working_df.loc[:, ["x", "y", "theta", "phi", "s", "t0"]].to_numpy(dtype=float)
+).all(axis=1)
+
+working_df, _, task4_final_filter_summary = apply_task4_final_filter(
+    working_df,
+    apply_changes=True,
+    collect_rejected=False,
+)
+working_df["track_fit_accepted"] = (
+    working_df["track_fit_successful"] & working_df["filter_task4_final_pass"]
+    & working_df["pos_event_activity"].ne(0)
+)
+
+# Monitoring below observes the completed event and fit acceptance states.
 if create_debug_plots:
     def _emit_param_debug(param_label, columns, thresholds, *, tag="tunable"):
         cols_present = [col for col in columns if col in working_df.columns]
@@ -7093,23 +7113,6 @@ if time_window_fitting:
 # Last filterings -------------------------------------------------------------
 # -----------------------------------------------------------------------------
 
-# Event acceptance is separate from the availability and quality of a fit.
-working_df["pre_event_activity"] = (plane_activity != 0).astype(np.uint8)
-working_df["track_fit_eligible"] = measured_planes.sum(axis=1) >= 2
-working_df["track_fit_attempted"] = working_df["track_fit_eligible"] & (run_detached_fit or run_timtrack_fit)
-working_df["track_fit_successful"] = working_df["track_fit_attempted"] & np.isfinite(
-    working_df.loc[:, ["x", "y", "theta", "phi", "s", "t0"]].to_numpy(dtype=float)
-).all(axis=1)
-
-working_df, _, task4_final_filter_summary = apply_task4_final_filter(
-    working_df,
-    apply_changes=True,
-    collect_rejected=False,
-)
-working_df["track_fit_accepted"] = (
-    working_df["track_fit_successful"] & working_df["filter_task4_final_pass"]
-    & working_df["pos_event_activity"].ne(0)
-)
 task4_final_filter_dry_run_summary = task4_final_filter_summary
 task4_final_filter_dry_run_has_effect = int(
     (

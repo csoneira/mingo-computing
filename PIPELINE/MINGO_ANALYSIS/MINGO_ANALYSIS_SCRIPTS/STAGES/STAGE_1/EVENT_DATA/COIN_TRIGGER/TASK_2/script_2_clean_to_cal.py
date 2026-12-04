@@ -17256,6 +17256,28 @@ for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
     local_pass = gate_pass & positive_and_finite
     strip_input_pass[eligible & ~local_pass] &= np.uint16(0xFFFF ^ (1 << bit))
 candidate_strip_activity = pre_strip_activity & strip_input_pass
+
+strip_combination_summary = apply_task2_unified_strip_combination_filter(
+    working_df,
+    limits_by_relation=task2_strip_combination_limits_by_relation,
+    snapshot_originals=snapshot_original_columns_once,
+    apply_changes=False,
+    eligible_strips=candidate_strip_activity,
+)
+passes_task_2 = build_task2_combined_strip_pass_bits(
+    working_df, strip_combination_summary["selected_offender_mask_by_strip"]
+) & strip_input_pass
+
+# ACCEPTED OBSERVABLES AND TOPOLOGY
+pos_strip_activity = finalize_component_activity(working_df, 2, passes_task_2)
+for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
+    accepted = (pos_strip_activity & np.uint16(1 << bit)) != 0
+    for variable in ("qsum", "qdif", "tsum", "tdif"):
+        name = f"p{plane}_s{strip}_{variable}_task2"
+        source = f"p{plane}_s{strip}_{variable}_cal"
+        working_df[name] = working_df[source].where(accepted, 0)
+
+# Monitoring below reads the finalized masks and unchanged calibrated inputs.
 record_activity_metric(
     "final_calibrated_strip_gate_rows_affected_pct",
     final_calibrated_strip_gate_summary["rows_affected"],
@@ -17361,26 +17383,6 @@ else:
     strip_combination_self_hist_original = pd.DataFrame()
     strip_combination_same_plane_hist_original = pd.DataFrame()
     strip_combination_any_hist_original = pd.DataFrame()
-
-strip_combination_summary = apply_task2_unified_strip_combination_filter(
-    working_df,
-    limits_by_relation=task2_strip_combination_limits_by_relation,
-    snapshot_originals=snapshot_original_columns_once,
-    apply_changes=False,
-    eligible_strips=candidate_strip_activity,
-)
-passes_task_2 = build_task2_combined_strip_pass_bits(
-    working_df, strip_combination_summary["selected_offender_mask_by_strip"]
-) & strip_input_pass
-
-# ACCEPTED OBSERVABLES AND TOPOLOGY
-pos_strip_activity = finalize_component_activity(working_df, 2, passes_task_2)
-for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
-    accepted = (pos_strip_activity & np.uint16(1 << bit)) != 0
-    for variable in ("qsum", "qdif", "tsum", "tdif"):
-        name = f"p{plane}_s{strip}_{variable}_task2"
-        source = f"p{plane}_s{strip}_{variable}_cal"
-        working_df[name] = working_df[source].where(accepted, 0)
 
 if _plot_strip_combination_cut_limits:
     _plot_task2_strip_combination_cut_limits(
