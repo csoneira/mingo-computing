@@ -11804,7 +11804,7 @@ FILTER_METRIC_NAMES: tuple[str, ...] = (
     "q_sum_all_zero_rows_removed_pct",
     "data_purity_percentage",
     "all_components_zero_rows_removed_pct",
-    "tt_task2_cal_lt_10_rows_removed_pct",
+    "tt_task2_cal_inactive_rows_removed_pct",
 )
 NOISE_CONTROL_RATE_DENOMINATOR_COLUMN = "count_rate_denominator_seconds"
 TASK2_NOISE_CONTROL_METRIC_NAMES: tuple[str, ...] = tuple(
@@ -17882,7 +17882,7 @@ working_df.loc[:, "transferred_task2_clean_to_cal"] = (
     + pd.to_numeric(working_df["tt_task2_cal"], errors="coerce").fillna(0).astype(int).astype(str)
 )
 record_filter_metric(
-    "tt_task2_cal_lt_10_rows_flagged_pct",
+    "tt_task2_cal_inactive_rows_flagged_pct",
     tt_task2_cal_total - int(tt_task2_cal_mask.sum()),
     tt_task2_cal_total if tt_task2_cal_total else 0,
 )

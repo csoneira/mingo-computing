@@ -3554,7 +3554,7 @@ FILTER_METRIC_NAMES: tuple[str, ...] = (
     "q_sum_all_zero_rows_removed_pct",
     "data_purity_percentage",
     "all_components_zero_rows_removed_pct",
-    "tt_task3_list_lt_10_rows_removed_pct",
+    "tt_task3_list_inactive_rows_removed_pct",
 )
 NOISE_CONTROL_RATE_DENOMINATOR_COLUMN = "count_rate_denominator_seconds"
 TASK3_NOISE_CONTROL_METRIC_NAMES: tuple[str, ...] = tuple(
@@ -7557,7 +7557,7 @@ if "tt_task3_list" in working_df.columns and task3_plot_enabled("prefilter_tt_ta
     debug_fig_idx = plot_debug_histograms(
         working_df,
         ["tt_task3_list"],
-        {"tt_task3_list": [10]},
+        {"tt_task3_list": [1]},
         title=f"Task 3 accepted plane topology (station {station})",
         out_dir=debug_plot_directory,
         fig_idx=debug_fig_idx,
@@ -7581,7 +7581,7 @@ for bit_index, plane in enumerate(TASK3_PLANE_KEYS):
 if task3_plot_enabled("filter_input_output_histograms"):
     plot_task3_filter_input_output_histograms(working_df)
 record_filter_metric(
-    "tt_task3_list_lt_10_rows_flagged_pct",
+    "tt_task3_list_inactive_rows_flagged_pct",
     tt_task3_list_total - int(tt_task3_list_mask.sum()),
     tt_task3_list_total if tt_task3_list_total else 0,
 )

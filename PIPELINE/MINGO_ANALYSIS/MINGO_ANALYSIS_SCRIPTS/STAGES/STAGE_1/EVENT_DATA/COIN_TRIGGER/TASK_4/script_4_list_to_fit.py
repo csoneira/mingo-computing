@@ -2077,10 +2077,18 @@ def apply_task4_final_filter(
         record_filter_metric("small_values_zeroed_event_pct", 0, input_rows if input_rows else 0)
         record_filter_metric("small_values_zeroed_value_pct", 0, input_rows if input_rows else 0)
 
-    task4_pre_event_block_summary = normalize_task4_event_component_blocks(
-        working,
-        apply_changes=False,
-    )
+    if "pre_event_activity" in working:
+        no_plane = working["pre_event_activity"].to_numpy() == 0
+        final_mask &= ~no_plane
+        fail_reason_parts[no_plane] = "no_accepted_plane"
+        summary["rows_without_accepted_plane"] = int(no_plane.sum())
+        task4_pre_event_block_summary = {"rows_affected": 0, "values_zeroed": 0, "column_count": 0}
+    else:
+        task4_pre_event_block_summary = normalize_task4_event_component_blocks(
+            working,
+            apply_changes=False,
+        )
+
     summary["pre_event_rows_affected"] = int(task4_pre_event_block_summary["rows_affected"])
     summary["pre_event_values_zeroed"] = int(task4_pre_event_block_summary["values_zeroed"])
     summary["event_block_column_count"] = int(task4_pre_event_block_summary["column_count"])
@@ -7285,10 +7293,24 @@ if time_window_fitting:
 # Last filterings -------------------------------------------------------------
 # -----------------------------------------------------------------------------
 
-task4_final_filter_dry_run_summary = apply_task4_final_filter(
+# Event acceptance is separate from the availability and quality of a fit.
+working_df["pre_event_activity"] = (plane_activity != 0).astype(np.uint8)
+working_df["track_fit_eligible"] = measured_planes.sum(axis=1) >= 2
+working_df["track_fit_attempted"] = working_df["track_fit_eligible"] & (run_detached_fit or run_timtrack_fit)
+working_df["track_fit_successful"] = working_df["track_fit_attempted"] & np.isfinite(
+    working_df.loc[:, ["x", "y", "theta", "phi", "s", "t0"]].to_numpy(dtype=float)
+).all(axis=1)
+
+working_df, task4_final_filter_rejected_df, task4_final_filter_summary = apply_task4_final_filter(
     working_df,
-    apply_changes=False,
-)[2]
+    apply_changes=True,
+    collect_rejected=bool(create_reject_plots),
+)
+working_df["track_fit_accepted"] = (
+    working_df["track_fit_successful"] & working_df["filter_task4_final_pass"]
+    & working_df["pos_event_activity"].ne(0)
+)
+task4_final_filter_dry_run_summary = task4_final_filter_summary
 task4_final_filter_dry_run_has_effect = int(
     (
         int(task4_final_filter_dry_run_summary.get("rows_affected", 0)) > 0
@@ -7313,7 +7335,7 @@ global_variables["task4_final_filter_dry_run_failed_pair_any"] = int(
     task4_final_filter_dry_run_summary.get("failed_pair_any", 0)
 )
 print(
-    "[TASK4_FINAL_FILTER_DRY_RUN] "
+    "[TASK4_FINAL_FILTER] "
     f"has_effect={'yes' if task4_final_filter_dry_run_has_effect else 'no'} "
     f"input_rows={global_variables['task4_final_filter_dry_run_input_rows']} "
     f"flagged_rows={global_variables['task4_final_filter_dry_run_flagged_rows']} "
@@ -7323,23 +7345,6 @@ print(
     force=True,
 )
 
-# Event acceptance is separate from the availability and quality of a fit.
-working_df["pre_event_activity"] = (plane_activity != 0).astype(np.uint8)
-working_df["track_fit_eligible"] = measured_planes.sum(axis=1) >= 2
-working_df["track_fit_attempted"] = working_df["track_fit_eligible"] & (run_detached_fit or run_timtrack_fit)
-working_df["track_fit_successful"] = working_df["track_fit_attempted"] & np.isfinite(
-    working_df.loc[:, ["x", "y", "theta", "phi", "s", "t0"]].to_numpy(dtype=float)
-).all(axis=1)
-
-working_df, task4_final_filter_rejected_df, task4_final_filter_summary = apply_task4_final_filter(
-    working_df,
-    apply_changes=True,
-    collect_rejected=bool(create_reject_plots),
-)
-working_df["track_fit_accepted"] = (
-    working_df["track_fit_successful"] & working_df["filter_task4_final_pass"]
-    & working_df["pos_event_activity"].ne(0)
-)
 task4_final_filter_applied = True
 if task4_plot_enabled("filter_input_output_histograms"):
     plot_task4_filter_input_output_histograms(working_df)

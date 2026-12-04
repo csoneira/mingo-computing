@@ -2114,7 +2114,7 @@ FILTER_METRIC_NAMES: tuple[str, ...] = (
     "total_rows_removed_pct",
     "data_purity_percentage",
     "all_components_zero_rows_removed_pct",
-    "tt_task5_gated_lt_10_rows_removed_pct",
+    "tt_task5_gated_inactive_rows_removed_pct",
 )
 
 filter_metrics: dict[str, float] = {}
@@ -3058,8 +3058,8 @@ if create_debug_plots and GATED_TT_COLUMN in working_df.columns:
     debug_fig_idx = plot_debug_histograms(
         working_df,
         [GATED_TT_COLUMN],
-        {GATED_TT_COLUMN: [10]},
-        title=f"Task 5 pre-filter: {GATED_TT_COLUMN} >= 10 [NON-TUNABLE] (station {station})",
+        {GATED_TT_COLUMN: [1]},
+        title=f"Task 5 pre-filter: {GATED_TT_COLUMN} accepted event [NON-TUNABLE] (station {station})",
         out_dir=debug_plot_directory,
         fig_idx=debug_fig_idx,
     )
@@ -3067,7 +3067,7 @@ tt_task5_gated_total = len(working_df)
 tt_task5_gated_mask = working_df["pos_event_activity"].ne(0)
 working_df.loc[:, "filter_task5_tt_task5_gated_pass"] = tt_task5_gated_mask.to_numpy(dtype=bool)
 record_filter_metric(
-    "tt_task5_gated_lt_10_rows_flagged_pct",
+    "tt_task5_gated_inactive_rows_flagged_pct",
     tt_task5_gated_total - int(tt_task5_gated_mask.sum()),
     tt_task5_gated_total if tt_task5_gated_total else 0,
 )
