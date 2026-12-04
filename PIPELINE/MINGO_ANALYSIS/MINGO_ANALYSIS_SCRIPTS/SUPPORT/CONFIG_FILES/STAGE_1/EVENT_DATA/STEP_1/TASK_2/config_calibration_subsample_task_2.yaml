@@ -57,6 +57,17 @@ calibration_flow:
     # three-strip minimum-charge sigmoid center is the production offset;
     # derivative and gamma-CDF offsets remain calculated for comparison.
     production_offset_method: three_strip_crosstalk_sigmoid
+    # Frozen medians of successful three-strip sigmoid centers for each station/end.
+    # Keys: "0".."4", then P1_s1_F .. P4_s4_B. Populate from measured metadata
+    # using generate_pedestal_fallback_medians.py; no historical samples are tracked.
+    # If an end has no configured median, use the median of successful direct
+    # end fits for this acquisition; fail explicitly if neither source exists.
+    fallback_medians_by_station:
+      "0": {}
+      "1": {}
+      "2": {}
+      "3": {}
+      "4": {}
     # Fit a sample-weighted logistic CDF to the minimum raw channel charge
     # from events with exactly 3 or 4 original strips on that plane. The
     # configured 3-strip minimum alone defines the production pedestal.
@@ -209,6 +220,9 @@ calibration_flow:
 # If any one of these four values fails, exactly the four calibrated values of
 # that strip are zeroed. No other column and no row is changed.
 working_sample:
+  # Required only when reading Q_FB or Q_TDIF coefficients from a file.
+  # Old coefficients: front_minus_back; new coefficients: back_minus_front.
+  file_qdif_convention: null
   final_calibrated_strip_gate:
     enabled: true
     limits:

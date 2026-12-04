@@ -1565,7 +1565,7 @@ def apply_task2_charge_side_pedestals_to_components(
                 df, application_config, plane, strip, qsum_column=q_sum_col
             )
             df.loc[application_mask, q_dif_col] -= (
-                qf_pedestal[plane - 1][strip - 1] - qb_pedestal[plane - 1][strip - 1]
+                qb_pedestal[plane - 1][strip - 1] - qf_pedestal[plane - 1][strip - 1]
             ) / 2
             df.loc[application_mask, q_sum_col] -= (
                 qf_pedestal[plane - 1][strip - 1] + qb_pedestal[plane - 1][strip - 1]
@@ -2080,11 +2080,15 @@ def filter_task2_calibration_after_slewing(
     )
 
 
-def _task2_strip_component_columns_map(df: pd.DataFrame) -> dict[tuple[int, int], dict[str, str]]:
+def _task2_strip_component_columns_map(
+    df: pd.DataFrame, *, accepted_only: bool = False
+) -> dict[tuple[int, int], dict[str, str]]:
     strip_map: dict[tuple[int, int], dict[str, str]] = {}
     for plane in range(1, 5):
         for strip in range(1, 5):
             def _prefer_cal(column_name: str) -> str:
+                if accepted_only:
+                    return f"{column_name}_task2"
                 cal_column_name = f"{column_name}_cal"
                 return cal_column_name if cal_column_name in df.columns else column_name
 
@@ -2096,6 +2100,8 @@ def _task2_strip_component_columns_map(df: pd.DataFrame) -> dict[tuple[int, int]
             }
             if all(col in df.columns for col in cols.values()):
                 strip_map[(plane, strip)] = cols
+            elif accepted_only:
+                raise KeyError(f"Missing accepted Task 2 strip components: {cols}")
     return strip_map
 
 
@@ -2168,7 +2174,7 @@ def apply_task2_unified_strip_combination_filter(
     apply_changes: bool = True,
 ) -> dict[str, object]:
     """Apply same-strip, same-plane, and detector strip logic in one offender solve."""
-    strip_map = _task2_strip_component_columns_map(df_input)
+    strip_map = _task2_strip_component_columns_map(df_input, accepted_only=True)
     relation_stats = {
         relation_type: _task2_empty_strip_combination_relation_summary()
         for relation_type in TASK2_STRIP_COMBINATION_RELATION_TYPES
@@ -2568,7 +2574,7 @@ def apply_task2_unified_strip_combination_filter(
             if strip_key not in strip_map or not np.any(fail_mask):
                 continue
             cols = strip_map[strip_key]
-            # Legacy destructive mode only; final working_df calls use apply_changes=False.
+            # Only accepted Task-2 columns are eligible for masking.
             df_input.loc[fail_mask, list(cols.values())] = 0
 
     top_offenders = sorted(
@@ -2665,7 +2671,7 @@ def collect_task2_strip_combination_histogram_payload(
     relation_type: str = "any",
 ) -> pd.DataFrame:
     payload_rows: list[pd.DataFrame] = []
-    strip_map = _task2_strip_component_columns_map(df_input)
+    strip_map = _task2_strip_component_columns_map(df_input, accepted_only=True)
     relation_type = _task2_normalize_relation_type(relation_type)
     payload_columns = [
         "row_index",
@@ -3334,7 +3340,7 @@ def snapshot_column_if_changed(
         snapshot_original_columns_once(frame, [column_name])
 
 def build_task2_strip_component_columns(df: pd.DataFrame) -> pd.DataFrame:
-    """Build per-strip T/Q sum and difference columns from raw front/back inputs."""
+    """Build T/Q semisums and back-minus-front semidifferences."""
     for plane in range(1, 5):
         t_f_cols = [f"p{plane}_s{strip}_ef_t" for strip in range(1, 5)]
         t_b_cols = [f"p{plane}_s{strip}_eb_t" for strip in range(1, 5)]
@@ -3352,7 +3358,7 @@ def build_task2_strip_component_columns(df: pd.DataFrame) -> pd.DataFrame:
             df.loc[:, f"p{plane}_s{strip}_tsum"] = (t_b[:, strip_idx] + t_f[:, strip_idx]) / 2.0
             df.loc[:, f"p{plane}_s{strip}_tdif"] = (t_b[:, strip_idx] - t_f[:, strip_idx]) / 2.0
             df.loc[:, f"p{plane}_s{strip}_qsum"] = (q_f[:, strip_idx] + q_b[:, strip_idx]) / 2.0
-            df.loc[:, f"p{plane}_s{strip}_qdif"] = (q_f[:, strip_idx] - q_b[:, strip_idx]) / 2.0
+            df.loc[:, f"p{plane}_s{strip}_qdif"] = (q_b[:, strip_idx] - q_f[:, strip_idx]) / 2.0
     return df
 
 def filter_task2_calibration_rows_by_strip_t_sum_window(
@@ -4786,23 +4792,62 @@ def _estimate_charge_pedestal_offset(
     return selected, metrics, 0.0, "0.0 fallback"
 
 
+def _successful_crosstalk_center(fit):
+    if not fit or fit.get("status") != "fit_succeeded":
+        return None
+    try:
+        center = float(fit.get("center"))
+    except (TypeError, ValueError):
+        return None
+    return center if np.isfinite(center) else None
+
+
+def _resolve_crosstalk_median_fallback(plot_key, fits, historical_medians):
+    """Use a frozen same-station/end median, or the current acquisition median.
+
+    All 32 direct fits have already been calculated. Exclude pooled fits and
+    fallback values, so the current median is independent of loop order.
+    """
+    if plot_key is not None:
+        plane, strip, side = plot_key
+        label = f"P{plane}_s{strip}_{side}"
+        if label in historical_medians:
+            value = float(historical_medians[label])
+            if not np.isfinite(value):
+                raise ValueError(f"Nonfinite historical crosstalk median for {label}")
+            return value, "configured historical three-strip crosstalk median"
+    centers = [
+        center for key, result in fits.items()
+        if key[2] in ("F", "B")
+        for center in [_successful_crosstalk_center(result.get("three_strip"))]
+        if center is not None
+    ]
+    if centers:
+        return float(np.median(centers)), "current acquisition three-strip crosstalk median"
+    raise RuntimeError(
+        f"No successful three-strip crosstalk centers or configured historical median for {plot_key}; "
+        "cannot calibrate the charge pedestal coherently."
+    )
+
+
 def _select_charge_pedestal_offset(
     legacy_offset: float,
     legacy_source: str,
     crosstalk_fit: dict[str, object] | None,
     production_method: str,
+    *,
+    plot_key=None,
+    fits=None,
+    historical_medians=None,
 ) -> tuple[float, str]:
-    """Choose the production pedestal while preserving a safe legacy fallback."""
+    """Select the crosstalk center or a median of the same kind of offset."""
     if production_method == "three_strip_crosstalk_sigmoid":
-        crosstalk_fit = crosstalk_fit or {}
-        center = crosstalk_fit.get("center")
-        if (
-            crosstalk_fit.get("status") == "fit_succeeded"
-            and center is not None
-            and np.isfinite(float(center))
-        ):
-            return float(center), "three-strip minimum-charge crosstalk sigmoid"
-        return float(legacy_offset), f"legacy fallback: {legacy_source}"
+        center = _successful_crosstalk_center(crosstalk_fit)
+        if center is not None:
+            return center, "three-strip minimum-charge crosstalk sigmoid"
+        return _resolve_crosstalk_median_fallback(
+            plot_key, fits or {}, historical_medians or {}
+        )
     return float(legacy_offset), legacy_source
 
 
@@ -4825,13 +4870,6 @@ def calibrate_strip_Q_pedestal(
         _estimate_charge_pedestal_offset(q_values)
     )
 
-    if selected_q.size == 0:
-        print(
-            "Warning: charge pedestal calibration has no usable finite non-zero charge values; "
-            "using 0.0 pedestal fallback."
-        )
-        return 0.0
-
     legacy_derivative_offset = (
         float(derivative_metrics.get("offset", np.nan))
         if derivative_metrics
@@ -4847,8 +4885,11 @@ def calibrate_strip_Q_pedestal(
         pedestal_source,
         crosstalk_fit,
         _CHARGE_PEDESTAL_PRODUCTION_OFFSET_METHOD,
+        plot_key=plot_key,
+        fits=_charge_pedestal_crosstalk_fits,
+        historical_medians=_CHARGE_PEDESTAL_HISTORICAL_MEDIANS,
     )
-    if pedestal_source.startswith("legacy fallback:"):
+    if "crosstalk median" in pedestal_source:
         if plot_key is not None:
             _charge_pedestal_sigmoid_fallbacks.add(
                 (*plot_key, str(crosstalk_fit.get("status", "no channel fit")))
@@ -4873,7 +4914,7 @@ def calibrate_strip_Q_pedestal(
     # and rendered once as a 4x8 overview after all F/B offsets are calculated.
     gamma_cdf_fit = (
         _fit_shifted_gamma_to_empirical_cdf(Q_ch)
-        if (
+        if Q_ch.size and (
             _CHARGE_PEDESTAL_CROSSTALK_ENABLED
             or
             task2_plot_requested("charge_pedestal_gamma_cdf_comparison")
@@ -4906,7 +4947,7 @@ def calibrate_strip_Q_pedestal(
             "production_method": pedestal_source,
         }
 
-    if plot_key is not None and (
+    if plot_key is not None and derivative_metrics and (
         task2_plot_requested("cumulative_distribution_q_ch_before_calibration")
         or task2_plot_requested("charge_pedestal_method_example")
         or task2_plot_requested("charge_pedestal_gamma_cdf_comparison")
@@ -10992,6 +11033,15 @@ main_charge_zeroing_config = calibration_main_preprocessing["charge_zeroing"]
 main_topology_config = calibration_main_row_filters["topology"]
 main_raw_tsum_config = calibration_main_row_filters["raw_tsum"]
 charge_pedestal_river_config = calibration_flow_config["charge_pedestal"]
+_historical_by_station = charge_pedestal_river_config.get("fallback_medians_by_station", {})
+if not isinstance(_historical_by_station, dict):
+    raise ValueError("charge_pedestal.fallback_medians_by_station must be a mapping")
+_CHARGE_PEDESTAL_HISTORICAL_MEDIANS = _historical_by_station.get(str(station), {})
+if not isinstance(_CHARGE_PEDESTAL_HISTORICAL_MEDIANS, dict):
+    raise ValueError("Station crosstalk median fallback must be a mapping")
+for _label, _value in _CHARGE_PEDESTAL_HISTORICAL_MEDIANS.items():
+    if not re.fullmatch(r"P[1-4]_s[1-4]_[FB]", _label) or not np.isfinite(float(_value)):
+        raise ValueError(f"Invalid historical crosstalk median: {_label}={_value}")
 _CHARGE_PEDESTAL_GAMMA_FIT_MAX = float(
     charge_pedestal_river_config.get("gamma_fit_max_charge", 150.0)
 )
@@ -12884,6 +12934,16 @@ if any(m == "file" for m in [charge_side_mode, charge_front_back_mode,
     _cal_csv_data = pd.read_csv(_cal_csv_path)
     print(f"Calibration table loaded: {_cal_csv_path}")
 
+# Q_dif coefficients fitted under the old F-B convention must be negated.
+# Require an explicit declaration for external tables rather than guessing their sign.
+_qdif_file_sign = 1.0
+if charge_front_back_mode == "file" or q_dif_t_dif_correction_mode == "file":
+    _qdif_file_convention = working_sample_config.get("file_qdif_convention")
+    if _qdif_file_convention not in ("front_minus_back", "back_minus_front"):
+        raise ValueError("Set working_sample.file_qdif_convention explicitly for imported Q_dif coefficients.")
+    _qdif_file_sign = -1.0 if _qdif_file_convention == "front_minus_back" else 1.0
+global_variables["qdif_convention"] = "back_minus_front"
+
 # --- Derive per-calibration control flags. Disabled branches use identity values. ---
 calculate_charge_side = task2_charge_pedestal_enabled and charge_side_mode == "make"
 apply_charge_side = task2_charge_pedestal_enabled and charge_side_mode in ["make", "file"]
@@ -12934,7 +12994,9 @@ if apply_Q_FB_calibration and charge_front_back_mode == "file":
     for _M in range(1, 5):
         for _s in range(1, 5):
             _raw = get_reprocessing_value(_cal_csv_data, f"P{_M}_s{_s}_Q_FB_coeffs")
-            _coeffs = _json.loads(_raw) if isinstance(_raw, str) else list(_raw)
+            _coeffs = (_qdif_file_sign * np.asarray(
+                _json.loads(_raw) if isinstance(_raw, str) else list(_raw), dtype=float
+            )).tolist()
             global_variables[f"P{_M}_s{_s}_Q_FB_coeffs"] = _coeffs
             qfb_coefficients[(_M, _s)] = np.asarray(_coeffs, dtype=float)
 
@@ -12943,7 +13005,9 @@ if apply_Q_TDIF_calibration and q_dif_t_dif_correction_mode == "file":
     for _M in range(1, 5):
         for _s in range(1, 5):
             _raw = get_reprocessing_value(_cal_csv_data, f"P{_M}_s{_s}_Q_TDIF_coeffs")
-            _coeffs = _json.loads(_raw) if isinstance(_raw, str) else list(_raw)
+            _coeffs = (_qdif_file_sign * np.asarray(
+                _json.loads(_raw) if isinstance(_raw, str) else list(_raw), dtype=float
+            )).tolist()
             global_variables[f"P{_M}_s{_s}_Q_TDIF_coeffs"] = _coeffs
             qtdif_coefficients[(_M, _s)] = np.asarray(_coeffs, dtype=float)
 
@@ -13983,7 +14047,7 @@ if apply_charge_side:
             )
             print(
                 "[charge-pedestal-crosstalk] Per-end sigmoid fit had insufficient "
-                "usable samples; legacy derivative fallback applied to: "
+                "usable samples; crosstalk median fallback applied to: "
                 f"{_fallback_labels}"
             )
         _save_charge_pedestal_derivation_figures()
@@ -16999,7 +17063,7 @@ for plane in range(1, 5):
             strip,
             qsum_column=q_sum_col,
         )
-        q_dif_corrected[q_dif_mask] = q_dif_values[q_dif_mask] - (QF_pedestal[plane - 1][strip - 1] - QB_pedestal[plane - 1][strip - 1]) / 2
+        q_dif_corrected[q_dif_mask] = q_dif_values[q_dif_mask] - (QB_pedestal[plane - 1][strip - 1] - QF_pedestal[plane - 1][strip - 1]) / 2
         q_dif_dtype = working_df[q_dif_col].dtype
         if pd.api.types.is_float_dtype(q_dif_dtype):
             q_dif_corrected = np.asarray(q_dif_corrected, dtype=q_dif_dtype)

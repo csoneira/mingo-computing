@@ -122,34 +122,31 @@ def test_crosstalk_center_diagnostic_uses_three_and_four_strip_minima_only() -> 
     assert '"three_strip"' in pedestal_body
 
 
-def test_three_strip_sigmoid_is_selected_and_failed_fit_uses_legacy_fallback() -> None:
-    module = ast.parse(_source())
-    function = next(
-        node for node in module.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "_select_charge_pedestal_offset"
-    )
+def test_three_strip_sigmoid_and_median_fallback() -> None:
+    import pytest
+    tree = ast.parse(_source())
+    names = {"_successful_crosstalk_center", "_resolve_crosstalk_median_fallback", "_select_charge_pedestal_offset"}
+    nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
     namespace = {"np": np}
-    exec(compile(ast.Module(body=[function], type_ignores=[]), str(SCRIPT_PATH), "exec"), namespace)
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SCRIPT_PATH), "exec"), namespace)
     choose = namespace["_select_charge_pedestal_offset"]
-
-    applied, method = choose(
-        94.0,
-        "derivative of smoothed CDF",
-        {"status": "fit_succeeded", "center": 91.5},
-        "three_strip_crosstalk_sigmoid",
-    )
-    assert applied == 91.5
-    assert method == "three-strip minimum-charge crosstalk sigmoid"
-
-    applied, method = choose(
-        94.0,
-        "derivative of smoothed CDF",
-        {"status": "fit_failed"},
-        "three_strip_crosstalk_sigmoid",
-    )
-    assert applied == 94.0
-    assert method == "legacy fallback: derivative of smoothed CDF"
+    method = "three_strip_crosstalk_sigmoid"
+    success = {"status": "fit_succeeded", "center": 91.5}
+    failed = {"status": "fit_failed"}
+    assert choose(94.0, "legacy", success, method) == (91.5, "three-strip minimum-charge crosstalk sigmoid")
+    fits = {
+        (1, 1, "F"): {"three_strip": success},
+        (1, 2, "B"): {"three_strip": {"status": "fit_succeeded", "center": 94.5}},
+        (1, 3, "B"): {"three_strip": {"status": "fit_failed", "center": 99.0}},
+        (1, 4, "F"): {"three_strip": {"status": "fit_succeeded", "center": np.nan}},
+        (1, 1, "pooled"): {"three_strip": {"status": "fit_succeeded", "center": 99.5}},
+    }
+    assert choose(94.0, "legacy", failed, method, plot_key=(1, 3, "B"), fits=fits,
+                  historical_medians={"P1_s3_B": 92.5}) == (92.5, "configured historical three-strip crosstalk median")
+    assert choose(94.0, "legacy", failed, method, fits=fits) == (93.0, "current acquisition three-strip crosstalk median")
+    assert choose(94.0, "legacy", failed, method, fits=dict(reversed(list(fits.items()))))[0] == 93.0
+    with pytest.raises(RuntimeError, match="No successful"):
+        choose(94.0, "legacy", failed, method)
 
 
 def test_crosstalk_logistic_cdf_recovers_synthetic_center_and_width() -> None:
@@ -392,3 +389,62 @@ def test_final_calibrated_strip_gate_preserves_inputs_and_creates_accepted_copie
     assert summary["strip_blocks_zeroed"] == 1
     assert summary["rows_affected"] == 1
     assert summary["values_zeroed"] == 4
+
+
+def test_strip_differences_and_pedestal_share_back_minus_front_convention() -> None:
+    names = {"build_task2_strip_component_columns", "apply_task2_charge_side_pedestals_to_components",
+             "build_task2_active_strip_application_mask", "build_task2_application_mask", "_coerce_config_bool"}
+    nodes = [node for node in ast.parse(_source()).body if isinstance(node, ast.FunctionDef) and node.name in names]
+    ns = {"np": np, "pd": pd}
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SCRIPT_PATH), "exec"), ns)
+    frame = _raw_frame({1: [[100.0, 0.0, 0.0, 0.0]]})
+    frame.loc[0, "p1_s1_eb_q"] = 120.0
+    frame.loc[0, "p1_s1_ef_t"] = -120.0
+    frame.loc[0, "p1_s1_eb_t"] = -118.0
+    ns["build_task2_strip_component_columns"](frame)
+    assert frame.loc[0, "p1_s1_qdif"] == 10.0
+    assert frame.loc[0, "p1_s1_tdif"] == 1.0
+    ns["apply_task2_charge_side_pedestals_to_components"](
+        frame, np.full((4, 4), 90.0), np.full((4, 4), 94.0), {"active_strip": True})
+    assert frame.loc[0, "p1_s1_qdif"] == 8.0
+    assert frame.loc[0, "p1_s1_qsum"] == 18.0
+    assert frame.loc[0, "p1_s2_qdif"] == 0.0
+
+
+def test_unified_filter_never_uses_strip_rejected_by_final_gate() -> None:
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import select_exact_minimum_vertex_cover
+    names = {"_task2_strip_component_columns_map", "_task2_strip_order_key",
+             "_task2_strip_relation_type", "_iter_task2_strip_relation_pairs",
+             "_task2_empty_strip_combination_relation_summary", "apply_task2_unified_strip_combination_filter",
+             "apply_task2_final_calibrated_strip_gate", "_coerce_config_bool"}
+    constants = {"TASK2_STRIP_KEYS", "TASK2_STRIP_COMBINATION_RELATION_TYPES",
+                 "TASK2_STRIP_COMBINATION_COMPONENT_LABELS", "TASK2_SELECTED_OFFENDER_CARDINALITY_VALUES",
+                 "TASK2_STRIP_VAR_ORDER"}
+    nodes = [node for node in ast.parse(_source()).body
+             if (isinstance(node, ast.FunctionDef) and node.name in names)
+             or (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in constants)]
+    ns = {"np": np, "pd": pd, "Iterable": Iterable,
+          "select_exact_minimum_vertex_cover": select_exact_minimum_vertex_cover}
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SCRIPT_PATH), "exec"), ns)
+    values = {}
+    for plane in range(1, 5):
+        for strip in range(1, 5):
+            for family, value in zip(("qsum", "qdif", "tsum", "tdif"), (20., 1., -110., .2)):
+                values[f"p{plane}_s{strip}_{family}_cal"] = [value if (plane, strip) in {(1, 1), (2, 1)} else 0.]
+    frame = pd.DataFrame(values)
+    frame.loc[0, "p2_s1_qsum_cal"] = 300.
+    before = frame.copy(deep=True)
+    ns["apply_task2_final_calibrated_strip_gate"](frame, {"enabled": True, "limits": {
+        "qsum": {"min": -10, "max": 100}, "qdif": {"min": -10, "max": 10},
+        "tsum": {"min": -150, "max": -90}, "tdif": {"min": -1, "max": 1}}})
+    limits = {"q_sum_sum_left": -10., "q_sum_sum_right": 400., "q_sum_dif_threshold": 10.,
+              "q_dif_sum_threshold": 10., "q_dif_dif_threshold": 10., "t_sum_sum_left": -150.,
+              "t_sum_sum_right": -90., "t_sum_dif_threshold": 10., "t_dif_sum_threshold": 1.,
+              "t_dif_dif_threshold": 1.}
+    summary = ns["apply_task2_unified_strip_combination_filter"](
+        frame, limits_by_relation={r: limits for r in ("same_strip", "same_plane", "any")}, apply_changes=False)
+    assert summary["valid_pair_observations"] == 1
+    assert summary["selected_offender_strips"] == 0
+    assert frame.loc[0, "p1_s1_qsum_task2"] == 20.
+    assert frame.loc[0, "p2_s1_qsum_task2"] == 0.
+    pd.testing.assert_frame_equal(frame[before.columns], before)
