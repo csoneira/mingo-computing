@@ -507,3 +507,13 @@ def test_efficiency_fiducial_bounds_use_independent_axis_dimensions():
     assert bounds({}, 1, 150., 100.) == (-150., 150., -100., 100.)
     cfg = {"x_by_plane": {1: {"left": -130., "right": 140.}}, "y_by_plane": {1: {"left": -120., "right": 80.}}}
     assert bounds(cfg, 1, 150., 100.) == (-130., 140., -100., 80.)
+
+
+def test_task4_publication_does_not_quantize_scientific_observables():
+    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    path, = scripts.glob("STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_4/script_4_*.py")
+    tree = ast.parse(path.read_text())
+    # No production invocation of the legacy rounding helper.
+    assert not any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                   and node.func.id == "round_array_to_significant_digits"
+                   for node in ast.walk(tree))

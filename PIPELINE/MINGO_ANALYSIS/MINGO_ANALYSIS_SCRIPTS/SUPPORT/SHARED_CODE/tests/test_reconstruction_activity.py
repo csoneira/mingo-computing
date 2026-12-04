@@ -366,3 +366,34 @@ def test_accepted_strip_mean_uses_mask_instead_of_zero_as_missing():
     assert values[0, 0] == 4.
     assert np.isnan(values[0, 1]) and np.isnan(values[1]).all()
     assert values[2, 1] == 100.
+
+
+def test_event_retention_is_distinct_from_accepted_activity():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics
+    frame = pd.DataFrame({"pos_event_activity": np.array([1, 0, 0, 1], dtype=np.uint8)})
+    metrics = event_retention_metrics(frame, 4, "pos_event_activity")
+    assert metrics["row_retention_percentage"] == 100.
+    assert metrics["active_event_percentage"] == 50.
+    assert metrics["inactive_event_count"] == 2
+    with pytest.raises(ValueError, match="changed row count"):
+        event_retention_metrics(frame.iloc[:3], 4, "pos_event_activity")
+    empty = event_retention_metrics(frame.iloc[:0], 0, "pos_event_activity")
+    assert empty["retained_event_count"] == 0
+    assert np.isnan(empty["active_event_percentage"])
+
+
+def test_native_event_charge_survives_parquet_without_rounding(tmp_path):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import accepted_plane_event_charge
+    frame = pd.DataFrame({
+        "pos_plane_activity": np.array([3, 5], dtype=np.uint8),
+        "p1_qsum": [12.345678901, 7.654321098],
+        "p2_qsum": [21.987654321, 99.],
+        "p3_qsum": [99., 18.765432198],
+        "p4_qsum": [0., 0.],
+    })
+    frame["event_charge"] = accepted_plane_event_charge(frame)
+    path = tmp_path / "event.parquet"
+    frame.to_parquet(path, index=False)
+    read = pd.read_parquet(path)
+    pd.testing.assert_frame_equal(read, frame)
+    np.testing.assert_array_equal(read["event_charge"], accepted_plane_event_charge(read))

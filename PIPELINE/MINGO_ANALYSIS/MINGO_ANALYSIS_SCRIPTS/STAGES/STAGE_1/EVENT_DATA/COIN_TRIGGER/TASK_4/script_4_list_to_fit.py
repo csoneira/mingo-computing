@@ -107,7 +107,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (reference_plane_charge, slopes_from_angles)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge, wilson_binomial_bounds
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     accepted_plane_event_charge, ensure_activity_topology, materialize_task4_observables, plane_topology, task4_compact_columns,
 )
@@ -5574,6 +5574,24 @@ RESIDUAL_SERIES: tuple[str, ...] = (
 )
 
 FILTER_METRIC_NAMES: tuple[str, ...] = (
+    "row_retention_percentage",
+    "active_event_percentage",
+    "inactive_event_percentage",
+    "retained_event_count",
+    "active_event_count",
+    "inactive_event_count",
+    "all_components_zero_rows_flagged_pct",
+    "tt_task4_fit_lt_10_rows_flagged_pct",
+    "final_filter_rows_flagged_pct",
+    "definitive_rows_flagged_pct",
+    "definitive_flagged_single_zero_rows_pct",
+    "definitive_flagged_multi_zero_rows_pct",
+    "definitive_flagged_primary_x_zero_rows_pct",
+    "definitive_flagged_primary_y_zero_rows_pct",
+    "definitive_flagged_primary_s_zero_rows_pct",
+    "definitive_flagged_primary_t0_zero_rows_pct",
+    "definitive_flagged_primary_theta_zero_rows_pct",
+    "definitive_flagged_primary_phi_zero_rows_pct",
     "small_values_zeroed_event_pct",
     "small_values_zeroed_value_pct",
     "definitive_small_values_zeroed_event_pct",
@@ -7338,44 +7356,44 @@ if task4_plot_enabled("filter_cut_details"):
     plot_task4_filter_cut_details(task4_final_filter_summary)
 
 tt_task4_fit_total = int(task4_final_filter_summary.get("input_rows", len(working_df)))
-tt_task4_fit_removed = int(task4_final_filter_summary.get("rows_failed_tt_task4_fit_min", 0))
+tt_task4_fit_flagged = int(task4_final_filter_summary.get("rows_failed_tt_task4_fit_min", 0))
 baseline_events = original_number_of_events if original_number_of_events else tt_task4_fit_total
 record_filter_metric(
-    "tt_task4_fit_lt_10_rows_removed_pct",
-    tt_task4_fit_removed,
+    "tt_task4_fit_lt_10_rows_flagged_pct",
+    tt_task4_fit_flagged,
     tt_task4_fit_total if tt_task4_fit_total else 0,
 )
 record_filter_metric(
-    "final_filter_rows_removed_pct",
+    "final_filter_rows_flagged_pct",
     int(task4_final_filter_summary.get("rows_affected", 0)),
     tt_task4_fit_total if tt_task4_fit_total else 0,
 )
 record_filter_metric(
     "low_tt_zeroed_event_pct",
-    tt_task4_fit_removed,
+    tt_task4_fit_flagged,
     baseline_events if baseline_events else 0,
 )
 record_filter_metric(
-    "definitive_rows_removed_pct",
+    "definitive_rows_flagged_pct",
     int(task4_final_filter_summary.get("rows_affected", 0)),
     baseline_events if baseline_events else 0,
 )
 record_filter_metric(
-    "definitive_removed_single_zero_rows_pct",
+    "definitive_flagged_single_zero_rows_pct",
     int(task4_final_filter_summary.get("rows_failed_nonzero_single", 0)),
     baseline_events if baseline_events else 0,
 )
 record_filter_metric(
-    "definitive_removed_multi_zero_rows_pct",
+    "definitive_flagged_multi_zero_rows_pct",
     int(task4_final_filter_summary.get("rows_failed_nonzero_multi", 0)),
     baseline_events if baseline_events else 0,
 )
 required_nonzero_cols = list(TASK4_EVENT_ATOMIC_COLUMNS)
 for col in required_nonzero_cols:
-    rows_removed = int(task4_final_filter_summary.get(f"rows_failed_primary_zero_{col}", 0))
+    rows_flagged = int(task4_final_filter_summary.get(f"rows_failed_primary_zero_{col}", 0))
     record_filter_metric(
-        f"definitive_removed_primary_{col}_zero_rows_pct",
-        rows_removed,
+        f"definitive_flagged_primary_{col}_zero_rows_pct",
+        rows_flagged,
         baseline_events if baseline_events else 0,
     )
 
@@ -8179,15 +8197,19 @@ print(
     f"finite_nonzero_events={event_s_values.size}"
 )
 
-print("Rounding the final dataframe values.")
-for col in working_df.select_dtypes(include=[np.floating]).columns:
-    original_dtype = working_df[col].dtype
-    column_values = working_df[col].to_numpy(dtype=float, copy=False)
-    rounded_values = round_array_to_significant_digits(column_values, significant_digits=4)
-    working_df.loc[:, col] = rounded_values.astype(original_dtype, copy=False)
+# Persist the computed values at their native precision. Rounding independently
+# would violate the accepted-plane/event charge closure and alter fit observables.
 
 # Data purity
-data_purity = final_number_of_events / original_number_of_events * 100
+# Legacy purity is row retention, not detector acceptance.
+population_metrics = event_retention_metrics(working_df, original_number_of_events, "pos_event_activity")
+filter_metrics.update(population_metrics)
+global_variables.update(population_metrics)
+# Legacy fields describing deleted event rows remain zero; flags are separate.
+for metric_name in FILTER_METRIC_NAMES:
+    if "rows_removed_pct" in metric_name or "definitive_removed_" in metric_name:
+        filter_metrics[metric_name] = 0.0
+data_purity = population_metrics["row_retention_percentage"]
 
 end_time_execution = datetime.now()
 execution_time = end_time_execution - start_execution_time_counting

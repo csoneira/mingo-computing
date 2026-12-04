@@ -98,7 +98,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrices_by_tt_metadata,
     store_activation_matrix_metadata,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_activity_transition
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_activity_flags, channel_pattern_strings, plane_topology,
 )
@@ -3337,6 +3337,12 @@ TASK1_CHANNEL_COMBINATION_COMPONENT_LABELS: tuple[tuple[str, str], ...] = (
 )
 
 FILTER_METRIC_NAMES: tuple[str, ...] = (
+    "row_retention_percentage",
+    "active_event_percentage",
+    "inactive_event_percentage",
+    "retained_event_count",
+    "active_event_count",
+    "inactive_event_count",
     "plane_combination_filter_rows_affected_pct",
     "plane_combination_filter_rows_with_self_relation_failures_pct",
     "plane_combination_filter_rows_with_same_strip_relation_failures_pct",
@@ -5486,7 +5492,15 @@ _prof["s_final_counts_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
 
 # Data purity
-data_purity = final_number_of_events / original_number_of_events * 100
+# Legacy purity is row retention, not detector acceptance.
+population_metrics = event_retention_metrics(working_df, original_number_of_events, "pos_channel_activity")
+filter_metrics.update(population_metrics)
+global_variables.update(population_metrics)
+# Legacy fields describing deleted event rows remain zero; flags are separate.
+for metric_name in FILTER_METRIC_NAMES:
+    if "rows_removed_pct" in metric_name or "definitive_removed_" in metric_name:
+        filter_metrics[metric_name] = 0.0
+data_purity = population_metrics["row_retention_percentage"]
 
 end_time_execution = datetime.now()
 execution_time = end_time_execution - start_execution_time_counting

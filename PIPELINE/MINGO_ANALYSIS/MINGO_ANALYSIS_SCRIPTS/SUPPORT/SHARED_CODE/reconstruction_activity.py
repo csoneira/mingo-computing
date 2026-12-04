@@ -310,3 +310,19 @@ def accepted_strip_plane_mean(frame, variable):
                          out=np.full(len(frame), np.nan), where=count > 0)
         results.append(mean)
     return np.column_stack(results)
+
+
+def event_retention_metrics(frame, input_rows, activity_column):
+    """Distinguish retained rows from events with surviving detector activity."""
+    n = len(frame)
+    if n != input_rows:
+        raise ValueError(f"Non-destructive reconstruction changed row count: {input_rows} -> {n}")
+    active = int(np.count_nonzero(frame[activity_column].to_numpy()))
+    return {
+        "row_retention_percentage": 100.0 if n else np.nan,
+        "active_event_percentage": 100.0 * active / n if n else np.nan,
+        "inactive_event_percentage": 100.0 * (n - active) / n if n else np.nan,
+        "retained_event_count": n,
+        "active_event_count": active,
+        "inactive_event_count": n - active,
+    }

@@ -55,6 +55,10 @@ When `passes_task_N` is published, `pos_activity == pre_activity & passes_task_N
 
 Self-trigger Task 2 defines calibrated strip quantities before evaluating its endpoint safety limits. The limits remove bits from the local strip acceptance mask without overwriting raw endpoint values. The previous numerical-zeroing counters remain zero, with new flagged-measurement counters reporting the affected active endpoints. Cross-plane timing diagnostics use accepted strip time quantities and their masks, including legitimate zero times. This preserves existing safety bounds and calibrated quantities for accepted strips; pre-filter diagnostic spectra intentionally include unfiltered measurements.
 
+### Numerical precision and retention metadata
+
+Task 4 publishes floating-point observables at their computed precision. It does not independently round all columns to four significant digits after filtering; in particular this preserves the event-charge sum of accepted planes across serialization. Tasks 1–5 report row retention separately from the fractions and counts of events with nonzero accepted activity. Legacy row-removal fields in the current production filter metadata report zero actual removed rows, with new flagged-row fields for relevant historical diagnostic names. The legacy data-purity percentage remains the row-retention percentage; it is not an efficiency measurement.
+
 ## Historical compatibility
 
 Task 1 can recover measurement activity from complete historical Task 0 measurements. Task 2 can recover a historical coincidence endpoint population from the original measurements plus the Task 1 pass bitmask. Task 3 requires the authoritative Task 2 strip mask and accepted numerical columns because older Task 2 outputs can have discarded single-plane information. Task 4 requires the Task 3 plane mask and measured X. Task 5 requires the activity propagated through Task 4. Rebuild only the affected acquisitions from the first missing boundary. Existing production data remain available to historical readers.

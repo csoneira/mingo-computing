@@ -708,6 +708,8 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         pre = strip_activity(channels)
         # Define strip quantities before filtering. The endpoint bounds now
         # contribute to the strip mask without overwriting raw endpoint values.
+        # Derive production strip quantities from the accepted channel population.
+        # The original endpoint columns remain untouched in the published table.
         working_df = _build_and_calibrate_components(working_df, matrices)
         surviving_measurements, filter_metrics = measurement_safety_activity(working_df, filter_config)
         surviving_channels = channels & channel_activity(surviving_measurements, require_both=True)
