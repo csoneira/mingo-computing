@@ -21,7 +21,7 @@ TASK_TT_COLUMNS = {
     2: ("tt_task2_cal", "tt_task1_clean"),
     3: ("tt_task3_list", "tt_task2_cal"),
     4: ("tt_task4_fit", "tt_task3_list"),
-    5: ("tt_task5_post", "tt_task4_fit"),
+    5: ("tt_task5_gated", "tt_task5_post", "tt_task4_fit"),
 }
 
 

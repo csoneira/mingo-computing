@@ -1,7 +1,7 @@
 # Task 5 event gates
 
 Task 5 is the final event-processing task in the Stage-1 flow. Its gates are
-evaluated in `script_5_fit_to_post.py` and written into the Task-5 output parquet
+evaluated in `script_5_fit_to_gated.py` and written into the Task-5 output parquet
 as `gate_mask` (bit field) and `gate` (pipe-separated labels). They label events
 for analysis; they do not reject rows or change the regular processing output.
 

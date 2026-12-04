@@ -1192,7 +1192,7 @@ if side_calculations:
             # This optional charge-threshold study uses its own topology. Published
             # rates still use the authoritative Task 5 event topology.
             df_filtered["processed_tt"] = accepted_topology(
-                df_filtered.drop(columns=["tt_task5_post"], errors="ignore")
+                df_filtered.drop(columns=["tt_task5_gated", "tt_task5_post"], errors="ignore")
             )
 
             # --- Compute subdetector labels ---

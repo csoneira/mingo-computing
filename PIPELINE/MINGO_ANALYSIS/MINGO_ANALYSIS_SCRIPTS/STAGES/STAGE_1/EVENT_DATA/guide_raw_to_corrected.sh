@@ -161,7 +161,7 @@ TASK_SCRIPTS=(
   "$SCRIPT_DIR/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py"
   "$SCRIPT_DIR/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py"
   "$SCRIPT_DIR/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py"
-  "$SCRIPT_DIR/COIN_TRIGGER/TASK_5/script_5_fit_to_post.py"
+  "$SCRIPT_DIR/COIN_TRIGGER/TASK_5/script_5_fit_to_gated.py"
 )
 
 TASK_LABELS=(

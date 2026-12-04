@@ -115,7 +115,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     coerce_positive_int_config,
     extract_rate_histogram_metadata,
     extract_trigger_type_metadata,
-    ensure_plane_xpos_columns,
     is_trigger_type_file_column,
     is_trigger_type_metadata_column,
     is_specific_metadata_excluded_column,
@@ -156,7 +155,7 @@ TASK4_LISTED_FALLBACK_SUBDIRS: tuple[str, ...] = (
 )
 TASK5_STRIP_Q_COLUMN_RE = re.compile(r"^p[1-4]_s[1-4]_qsum$")
 TASK5_PLANE_Q_SUM_COLUMN_RE = re.compile(r"^p[1-4]_qsum$")
-POST_TT_COLUMN = "tt_task5_post"
+GATED_TT_COLUMN = "tt_task5_gated"
 TASK5_INTERNAL_EVENT_ALIASES: tuple[tuple[str, str], ...] = (
     ("event_x", "x"),
     ("event_y", "y"),
@@ -797,7 +796,7 @@ def _task5_load_task1_channel_combination_settings() -> tuple[
 
 
 def _task5_resolve_audit_tt_column(df_input: pd.DataFrame) -> str | None:
-    for candidate in ("tt_task0_raw", "tt_task1_clean", "tt_task2_cal", "tt_task3_list", "tt_task4_fit", POST_TT_COLUMN):
+    for candidate in ("tt_task0_raw", "tt_task1_clean", "tt_task2_cal", "tt_task3_list", "tt_task4_fit", GATED_TT_COLUMN):
         if candidate in df_input.columns:
             return candidate
     return None
@@ -2039,6 +2038,10 @@ if not simulated_param_hash and "param_hash" in working_df.columns:
 
 task5_gate_definitions = _load_task5_gate_config(task5_gate_config_path)
 print(f"Loaded {len(task5_gate_definitions)} Task 5 gate definition(s) from {task5_gate_config_path}")
+# INPUT: accepted detector activity and effective strips from Tasks 2–4.
+required_activity = {"pos_event_activity", "pos_strip_activity", "pos_strip_activity_in_accepted_planes"}
+if not required_activity.issubset(working_df):
+    raise ValueError(f"Task 5 requires upstream activity; missing {sorted(required_activity - set(working_df))}")
 working_df = add_task5_strip_topology_gate_columns(working_df)
 working_df = apply_task5_gates(working_df, task5_gate_definitions)
 working_df.drop(columns=list(TASK5_TOPOLOGY_GATE_COLUMNS), inplace=True)
@@ -2061,7 +2064,7 @@ if create_debug_plots:
     main_cols.extend(
         [
             col
-            for col in ("tt_task0_raw", "tt_task1_clean", "tt_task2_cal", "tt_task3_list", "tt_task4_fit", POST_TT_COLUMN)
+            for col in ("tt_task0_raw", "tt_task1_clean", "tt_task2_cal", "tt_task3_list", "tt_task4_fit", GATED_TT_COLUMN)
             if col in working_df.columns
         ]
     )
@@ -2111,35 +2114,29 @@ FILTER_METRIC_NAMES: tuple[str, ...] = (
     "total_rows_removed_pct",
     "data_purity_percentage",
     "all_components_zero_rows_removed_pct",
-    "tt_task5_post_lt_10_rows_removed_pct",
+    "tt_task5_gated_lt_10_rows_removed_pct",
 )
 
 filter_metrics: dict[str, float] = {}
-# Keep tt_task4_fit from Task 4 when present; compute only if missing.
-if "tt_task4_fit" not in working_df.columns:
-    working_df = compute_tt(working_df, "tt_task4_fit", tt_task4_fit_columns)
-else:
-    working_df.loc[:, "tt_task4_fit"] = (
-        pd.to_numeric(working_df["tt_task4_fit"], errors="coerce")
-        .fillna(0)
-        .astype(int)
-    )
+if "tt_task4_fit" not in working_df:
+    raise ValueError("Task 5 requires the measured Task 4 topology")
+working_df["tt_task4_fit"] = pd.to_numeric(working_df["tt_task4_fit"], errors="raise").astype(int)
 
 tt_task4_fit_counts_initial = working_df["tt_task4_fit"].value_counts()
 for tt_value, count in tt_task4_fit_counts_initial.items():
     tt_label = normalize_tt_label(tt_value)
     global_variables[f"tt_task4_fit_{tt_label}_count"] = int(count)
 
-working_df.loc[:, POST_TT_COLUMN] = (
-    pd.to_numeric(working_df["tt_task4_fit"], errors="coerce")
-    .fillna(0)
-    .astype(int)
+working_df[GATED_TT_COLUMN] = working_df["tt_task4_fit"].where(
+    working_df["pos_event_activity"].ne(0), 0,
 )
+# Compatibility alias for existing products, external readers and notebooks.
+working_df["tt_task5_post"] = working_df[GATED_TT_COLUMN]
 
-tt_task5_post_counts_initial = working_df[POST_TT_COLUMN].value_counts()
-for tt_value, count in tt_task5_post_counts_initial.items():
+tt_task5_gated_counts_initial = working_df[GATED_TT_COLUMN].value_counts()
+for tt_value, count in tt_task5_gated_counts_initial.items():
     tt_label = normalize_tt_label(tt_value)
-    global_variables[f"{POST_TT_COLUMN}_{tt_label}_count"] = int(count)
+    global_variables[f"{GATED_TT_COLUMN}_{tt_label}_count"] = int(count)
 
 fig_idx, plot_list = ensure_plot_state(globals())
 if task5_plot_enabled("channel_combination_filter_by_tt"):
@@ -2993,13 +2990,6 @@ _t_sec = time.perf_counter()
 
 # Path to save the cleaned dataframe
 # Create output directory if it does not exist.
-task5_xpos_summary = ensure_plane_xpos_columns(working_df, tdiff_to_x, overwrite=True)
-if task5_xpos_summary["source_columns_found"] != 4:
-    raise RuntimeError(
-        "Task 5 input is missing one or more p#_tdif columns required for plane X: "
-        f"{task5_xpos_summary}"
-    )
-print(f"Task 5 plane X persistence check: {task5_xpos_summary}")
 os.makedirs(f"{output_directory}", exist_ok=True)
 OUT_PATH = f"{output_directory}/postprocessed_{basename_no_ext}.parquet"
 KEY = "df"  # HDF5 key name
@@ -3064,39 +3054,39 @@ if component_cols:
     )
 
 print(f"Original number of events in the dataframe: {original_number_of_events}")
-if create_debug_plots and POST_TT_COLUMN in working_df.columns:
+if create_debug_plots and GATED_TT_COLUMN in working_df.columns:
     debug_fig_idx = plot_debug_histograms(
         working_df,
-        [POST_TT_COLUMN],
-        {POST_TT_COLUMN: [10]},
-        title=f"Task 5 pre-filter: {POST_TT_COLUMN} >= 10 [NON-TUNABLE] (station {station})",
+        [GATED_TT_COLUMN],
+        {GATED_TT_COLUMN: [10]},
+        title=f"Task 5 pre-filter: {GATED_TT_COLUMN} >= 10 [NON-TUNABLE] (station {station})",
         out_dir=debug_plot_directory,
         fig_idx=debug_fig_idx,
     )
-tt_task5_post_total = len(working_df)
-tt_task5_post_mask = working_df[POST_TT_COLUMN].notna() & (working_df[POST_TT_COLUMN] >= 10)
-working_df.loc[:, "filter_task5_tt_task5_post_pass"] = tt_task5_post_mask.to_numpy(dtype=bool)
+tt_task5_gated_total = len(working_df)
+tt_task5_gated_mask = working_df["pos_event_activity"].ne(0)
+working_df.loc[:, "filter_task5_tt_task5_gated_pass"] = tt_task5_gated_mask.to_numpy(dtype=bool)
 record_filter_metric(
-    "tt_task5_post_lt_10_rows_flagged_pct",
-    tt_task5_post_total - int(tt_task5_post_mask.sum()),
-    tt_task5_post_total if tt_task5_post_total else 0,
+    "tt_task5_gated_lt_10_rows_flagged_pct",
+    tt_task5_gated_total - int(tt_task5_gated_mask.sum()),
+    tt_task5_gated_total if tt_task5_gated_total else 0,
 )
 
-working_df.loc[:, "transferred_task5_fit_to_post"] = (
+working_df.loc[:, "transferred_task5_fit_to_gated"] = (
     pd.to_numeric(working_df["tt_task4_fit"], errors="coerce").fillna(0).astype(int).astype(str)
     + "_"
-    + pd.to_numeric(working_df[POST_TT_COLUMN], errors="coerce").fillna(0).astype(int).astype(str)
+    + pd.to_numeric(working_df[GATED_TT_COLUMN], errors="coerce").fillna(0).astype(int).astype(str)
 )
 
-tt_task5_post_counts = working_df[POST_TT_COLUMN].value_counts()
-for tt_value, count in tt_task5_post_counts.items():
+tt_task5_gated_counts = working_df[GATED_TT_COLUMN].value_counts()
+for tt_value, count in tt_task5_gated_counts.items():
     tt_label = normalize_tt_label(tt_value)
-    global_variables[f"{POST_TT_COLUMN}_{tt_label}_count"] = int(count)
+    global_variables[f"{GATED_TT_COLUMN}_{tt_label}_count"] = int(count)
 
-fit_to_post_counts = working_df["transferred_task5_fit_to_post"].value_counts()
-for combo_value, count in fit_to_post_counts.items():
+fit_to_gated_counts = working_df["transferred_task5_fit_to_gated"].value_counts()
+for combo_value, count in fit_to_gated_counts.items():
     combo_label = normalize_tt_label(combo_value)
-    global_variables[f"transferred_task5_fit_to_post_{combo_label}_count"] = int(count)
+    global_variables[f"transferred_task5_fit_to_gated_{combo_label}_count"] = int(count)
 
 # Final number of events
 final_number_of_events = len(working_df)
@@ -3232,14 +3222,14 @@ print(f"Metadata (execution) CSV updated at: {metadata_execution_csv_path}")
 # -------------------------------------------------------------------------------
 
 global_variables.update(build_events_per_second_metadata(working_df, exposure_intervals=recorded_exposure))
-ensure_global_count_keys(("tt_task4_fit", "tt_task5_post", "transferred_task5_fit_to_post"))
+ensure_global_count_keys(("tt_task4_fit", "tt_task5_gated", "transferred_task5_fit_to_gated"))
 add_normalized_count_metadata(
     global_variables,
     global_variables.get("events_per_second_total_seconds", 0),
 )
 set_global_rate_from_tt_rates(
     global_variables,
-    preferred_prefixes=("tt_task5_post", "tt_task4_fit"),
+    preferred_prefixes=("tt_task5_gated", "tt_task4_fit"),
     log_fn=print,
 )
 global_variables["filename_base"] = filename_base
@@ -3254,7 +3244,7 @@ metadata_rate_histogram_csv_path = save_metadata(
 print(f"Metadata (rate_histogram) CSV updated at: {metadata_rate_histogram_csv_path}")
 
 prune_redundant_count_metadata(global_variables, log_fn=print)
-trigger_type_prefixes = ("tt_task4_fit", "tt_task5_post", "transferred_task5_fit_to_post")
+trigger_type_prefixes = ("tt_task4_fit", "tt_task5_gated", "transferred_task5_fit_to_gated")
 legacy_trigger_type_prefixes: tuple[str, ...] = ()
 trigger_type_variables = extract_trigger_type_metadata(
     global_variables,
@@ -3269,9 +3259,14 @@ trigger_type_variables["count_rate_denominator_seconds"] = rate_histogram_variab
 add_trigger_type_total_offender_threshold_metadata(
     trigger_type_variables,
     working_df,
-    stage_tt_columns=("tt_task4_fit", "tt_task5_post"),
+    stage_tt_columns=("tt_task4_fit", "tt_task5_gated"),
     denominator_seconds=trigger_type_variables["count_rate_denominator_seconds"],
 )
+# Keep the historical metadata names readable while downstream consumers migrate.
+for key, value in tuple(trigger_type_variables.items()):
+    if key.startswith(("tt_task5_gated_", "transferred_task5_fit_to_gated_")):
+        trigger_type_variables[key.replace("gated", "post", 1)] = value
+trigger_type_prefixes += ("tt_task5_post", "transferred_task5_fit_to_post")
 metadata_trigger_type_csv_path = save_metadata(
     csv_path_trigger_type,
     trigger_type_variables,

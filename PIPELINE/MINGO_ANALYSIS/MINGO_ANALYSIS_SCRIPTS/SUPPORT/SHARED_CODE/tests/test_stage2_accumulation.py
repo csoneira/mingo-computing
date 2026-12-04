@@ -349,3 +349,11 @@ def test_exact_transport_does_not_silently_supersede_newer_or_unordered_legacy(l
     group.loc[1, "execution_date"] = at(-1)
     result = resolve_time_group(group, [COUNT + KEY])
     assert result[0][COUNT + KEY] == 1
+
+
+def test_gated_topology_is_preferred_and_legacy_name_remains_readable():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_accumulation import accepted_topology
+
+    frame = pd.DataFrame({"tt_task5_gated": [1, 0, 1234], "tt_task5_post": [123, 123, 123]})
+    assert accepted_topology(frame).tolist() == [1, 0, 1234]
+    assert accepted_topology(frame.drop(columns="tt_task5_gated")).tolist() == [123, 123, 123]

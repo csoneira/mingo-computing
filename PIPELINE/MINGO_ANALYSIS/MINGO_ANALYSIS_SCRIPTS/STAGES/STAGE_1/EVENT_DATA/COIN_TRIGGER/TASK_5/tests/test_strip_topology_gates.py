@@ -96,7 +96,7 @@ class Task5StripTopologyGateTests(unittest.TestCase):
 class Task5GateValidationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        path = TASK_DIR / "script_5_fit_to_post.py"
+        path = TASK_DIR / "script_5_fit_to_gated.py"
         names = {
             "Task5GateConfigError", "Task5GateEvaluationError",
             "_load_task5_gate_config", "_evaluate_task5_gate_expression",
@@ -138,3 +138,13 @@ class Task5GateValidationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_effective_strip_pattern_is_authoritative_even_without_charge_columns():
+    frame = pd.DataFrame({
+        "pos_strip_activity": np.array([0b1111, 0b0101], dtype=np.uint16),
+        "pos_strip_activity_in_accepted_planes": np.array([0, 0b0101], dtype=np.uint16),
+    })
+    gates = analysis.add_task5_strip_topology_gate_columns(frame)
+    assert gates["task5_gate_max_strips_per_plane"].tolist() == [0, 2]
+    assert gates["task5_gate_any_plane_nonadjacent"].tolist() == [False, True]

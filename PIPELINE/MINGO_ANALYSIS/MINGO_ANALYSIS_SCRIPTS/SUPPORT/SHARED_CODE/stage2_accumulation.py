@@ -51,8 +51,10 @@ def prepare_task5_input(frame, source):
 
 
 def accepted_topology(frame):
-    if "tt_task5_post" in frame:
-        topology = pd.to_numeric(frame["tt_task5_post"], errors="coerce")
+    for column in ("tt_task5_gated", "tt_task5_post"):
+        if column not in frame:
+            continue
+        topology = pd.to_numeric(frame[column], errors="coerce")
         if not topology.isin(VALID_TOPOLOGIES).all():
             raise ValueError("Invalid accepted Task 5 topology")
         return topology.astype("int64")
