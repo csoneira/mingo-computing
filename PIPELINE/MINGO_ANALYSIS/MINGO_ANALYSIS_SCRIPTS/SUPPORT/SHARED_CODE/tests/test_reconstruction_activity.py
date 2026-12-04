@@ -52,3 +52,41 @@ def test_strip_activity_only_pairs_corresponding_accepted_endpoints():
     strips = strip_activity(channels)
     assert strips.tolist() == [1, 0, 1 << 15]
     assert plane_topology(strips, 4).tolist() == [1, 0, 4]
+
+
+def test_rejected_planes_do_not_change_original_strip_activity():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        planes_from_strips,
+        strips_in_accepted_planes,
+    )
+
+    strips = np.array([0x0043, 0x8000], dtype=np.uint16)
+    pre = planes_from_strips(strips)
+    pos = pre & np.array([1, 15], dtype=np.uint8)
+    assert plane_topology(pos, 1).tolist() == [1, 4]
+    assert strips_in_accepted_planes(strips, pos).tolist() == [3, 0x8000]
+    assert strips.tolist() == [0x0043, 0x8000]
+
+
+def test_task3_charge_converts_each_accepted_strip_and_preserves_missing():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.tot_charge_order_comparison import (
+        add_task3_charge_fc_columns,
+    )
+
+    class NonlinearCalibration:
+        @staticmethod
+        def width_ns_to_charge_fc(widths):
+            return widths ** 2
+
+    frame = pd.DataFrame({
+        "pos_strip_activity": np.array([3, 3, 3], dtype=np.uint16),
+        "pos_strip_activity_in_accepted_planes": np.array([3, 3, 0], dtype=np.uint16),
+        "p1_s1_qsum_task2": [2, 2, 2],
+        "p1_s2_qsum_task2": [3, np.nan, 3],
+        "p1_s3_qsum_task2": [100, 100, 100],
+    })
+    add_task3_charge_fc_columns(frame, NonlinearCalibration())
+    assert frame["p1_s3_qsum_fc"].tolist() == [0, 0, 0]
+    assert frame["p1_qsum_fc"].iloc[0] == 13
+    assert np.isnan(frame["p1_qsum_fc"].iloc[1])
+    assert frame["p1_qsum_fc"].iloc[2] == 0

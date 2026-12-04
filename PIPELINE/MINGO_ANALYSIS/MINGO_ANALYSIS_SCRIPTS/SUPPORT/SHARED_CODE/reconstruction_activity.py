@@ -89,3 +89,17 @@ def strip_activity(channels):
         back = channels >> (8 * plane + 4)
         strips |= ((front & back & 15) << (4 * plane)).astype(np.uint16)
     return strips
+
+
+def planes_from_strips(strips):
+    planes = np.zeros(len(strips), dtype=np.uint8)
+    for plane in range(4):
+        planes[((strips >> (4 * plane)) & 15) != 0] |= np.uint8(1 << plane)
+    return planes
+
+
+def strips_in_accepted_planes(strips, planes):
+    mask = np.zeros(len(strips), dtype=np.uint16)
+    for plane in range(4):
+        mask[(planes & (1 << plane)) != 0] |= np.uint16(15 << (4 * plane))
+    return strips & mask

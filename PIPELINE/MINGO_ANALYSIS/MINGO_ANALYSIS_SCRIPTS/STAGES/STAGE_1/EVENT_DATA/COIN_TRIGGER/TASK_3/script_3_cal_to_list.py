@@ -113,7 +113,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrices_by_tt_metadata,
     store_activation_matrix_metadata,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (acquisition_event_uniform, active_timing_strips, aggregate_strip_times)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (acquisition_event_uniform, aggregate_strip_times)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+    plane_topology, planes_from_strips, strips_in_accepted_planes,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -124,7 +127,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     require_current_shared_selftrigger,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
-    add_topology_task3_plane,
     add_trigger_type_total_offender_threshold_metadata,
     apply_step1_periodic_plot_gate,
     build_events_per_second_metadata,
@@ -1626,6 +1628,7 @@ def apply_task3_plane_combination_filter(
     detector_y_sum_right: float,
     detector_y_dif_threshold: float,
     apply_changes: bool = True,
+    eligible_planes: np.ndarray | None = None,
 ) -> dict[str, object]:
     """
     Apply the final Task 3 plane-consistency filter in one offender pass.
@@ -1781,6 +1784,10 @@ def apply_task3_plane_combination_filter(
         valid_t_dif = np.isfinite(t_dif) & (t_dif != 0)
         valid_y = np.isfinite(y) & (y != 0)
 
+        if eligible_planes is not None:
+            eligible = (eligible_planes & (1 << (plane_key - 1))) != 0
+            valid_q_sum = valid_q_dif = valid_t_sum = valid_t_dif = valid_y = eligible
+
         fail_q_sum_sum_low = valid_q_sum & (q_sum < float(plane_q_sum_sum_left))
         fail_q_sum_sum_high = valid_q_sum & (q_sum > float(plane_q_sum_sum_right))
         fail_q_dif_sum_low = valid_q_dif & (q_dif < -plane_q_dif_sum_abs)
@@ -1856,6 +1863,9 @@ def apply_task3_plane_combination_filter(
             & (y_a != 0)
             & (y_b != 0)
         )
+        if eligible_planes is not None:
+            required = (1 << (plane_a - 1)) | (1 << (plane_b - 1))
+            valid_mask = (eligible_planes & required) == required
         if not np.any(valid_mask):
             continue
 
@@ -5175,17 +5185,6 @@ KEY = "df"
 # Load dataframe(s)
 joined_source_file_column = "__task3_joined_source_file__"
 joined_source_basename_column = "__task3_joined_source_basename__"
-task3_topology_threshold_columns = {
-    (plane, strip): f"__task3_topology_crosstalk_threshold_P{plane}_s{strip}__"
-    for plane in range(1, 5)
-    for strip in range(1, 5)
-}
-task2_metadata_path = (
-    early_metadata_directory.parents[1]
-    / "TASK_2"
-    / "METADATA"
-    / "task_2_metadata_calibration.csv"
-)
 source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
 for joined_record in joined_input_records:
@@ -5199,35 +5198,8 @@ for joined_record in joined_input_records:
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
-    _artifact_metadata = source_artifact_metadata[joined_record["basename_no_ext"]]
-    _embedded_widths = _artifact_metadata.get("task2_crosstalk_widths")
-    _task2_timestamp = _artifact_metadata.get("reconstruction_provenance", {}).get("2", {}).get("execution_timestamp")
-    crosstalk_thresholds, missing_crosstalk_widths = load_task3_crosstalk_thresholds(
-        task2_metadata_path,
-        joined_record["basename_no_ext"],
-        artifact_widths=_embedded_widths,
-        execution_timestamp=_task2_timestamp,
-    )
-    _artifact_metadata["task3_crosstalk_source"] = (
-        "embedded_task2_artifact" if _embedded_widths is not None
-        else "matching_execution_csv" if _task2_timestamp is not None
-        else "legacy_latest_csv_unverified"
-    )
-    _artifact_metadata["task3_crosstalk_missing_strips"] = [
-        f"p{plane}_s{strip}" for plane, strip in missing_crosstalk_widths
-    ]
-    source_artifact_metadata[joined_record["basename_no_ext"]]["task3_crosstalk_thresholds"] = {
-        f"p{plane}_s{strip}": float(value)
-        for (plane, strip), value in crosstalk_thresholds.items()
-    }
-    for (plane, strip), threshold_column in task3_topology_threshold_columns.items():
-        joined_frame.loc[:, threshold_column] = crosstalk_thresholds[(plane, strip)]
-    if missing_crosstalk_widths:
-        missing_labels = ", ".join(f"P{plane}s{strip}" for plane, strip in missing_crosstalk_widths)
-        print(
-            "Warning: Task-2 crosstalk width unavailable for "
-            f"{joined_record['basename_no_ext']} ({missing_labels}); using the legacy zero threshold there."
-        )
+    if "pos_strip_activity" not in joined_frame or joined_frame["pos_strip_activity"].dtype != np.uint16:
+        raise ValueError(f"{joined_path}: Task 2 must be rerun to provide accepted strip activity")
     uniform = acquisition_event_uniform(joined_record["basename_no_ext"], joined_frame["event_id"])
     for plane in range(1, 5):
         joined_frame[f"__strip_uniform_{plane}"] = uniform[:, plane - 1]
@@ -5509,16 +5481,10 @@ print("---------------- Binary topology of active strips --------------------")
 print("----------------------------------------------------------------------")
 
 def _task3_prefer_calibrated_strip_column(column_name: str) -> str:
-    task2_column_name = f"{column_name}_task2"
-    if task2_column_name in working_df.columns:
-        return task2_column_name
-    cal_column_name = f"{column_name}_cal"
-    if cal_column_name in working_df.columns:
-        return cal_column_name
-    if column_name in working_df.columns:
-        print(f"Warning: Task 3 using uncalibrated fallback column {column_name}; {cal_column_name} is missing.")
-        return column_name
-    return column_name
+    accepted_column = f"{column_name}_task2"
+    if accepted_column not in working_df.columns:
+        raise ValueError(f"Missing accepted strip column {accepted_column}; rerun Task 2")
+    return accepted_column
 
 # Collect new columns in a dict first
 active_strip_cols = {}
@@ -5526,28 +5492,9 @@ active_strip_masks: dict[int, np.ndarray] = {}
 _strip_pattern_labels = np.asarray([f"{pattern:04b}" for pattern in range(16)])
 
 for plane_id in range(1, 5):
-    cols = [_task3_prefer_calibrated_strip_column(f'p{plane_id}_s{i}_qsum') for i in range(1, 5)]
-    Q_plane = (
-        working_df[cols]
-        .apply(pd.to_numeric, errors="coerce")
-        .fillna(0)
-        .to_numpy(dtype=float)
-    )  # shape (N, 4)
-    thresholds = np.column_stack(
-        [
-            pd.to_numeric(
-                working_df[task3_topology_threshold_columns[(plane_id, strip)]],
-                errors="coerce",
-            ).fillna(0).to_numpy(dtype=float)
-            for strip in range(1, 5)
-        ]
-    )
-    # Use the same physically measurable strips for position, time and topology.
-    timing_valid = np.ones(Q_plane.shape, dtype=bool)
-    for family in ("tsum", "tdif"):
-        timing_cols = [_task3_prefer_calibrated_strip_column(f"p{plane_id}_s{i}_{family}") for i in range(1, 5)]
-        timing_valid &= np.isfinite(working_df[timing_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float))
-    active_strips_binary = (active_timing_strips(Q_plane, thresholds) & timing_valid).astype(np.uint8)
+    strip_bits = working_df["pos_strip_activity"].to_numpy()
+    bits = np.arange(4, dtype=np.uint16) + 4 * (plane_id - 1)
+    active_strips_binary = ((strip_bits[:, None] >> bits) & 1).astype(np.uint8)
     active_strip_masks[plane_id] = active_strips_binary
     pattern_codes = active_strips_binary @ np.array([8, 4, 2, 1], dtype=np.uint8)
     binary_strings = _strip_pattern_labels[pattern_codes]
@@ -6819,13 +6766,18 @@ for i_plane in range(1, 5):
 
     t_sums = working_df[t_sum_cols].astype(float).to_numpy(copy=False)
     t_difs = working_df[t_dif_cols].astype(float).to_numpy(copy=False)
-    q_sums = working_df[q_sum_cols].astype(float).fillna(0).to_numpy(copy=False)
-    q_difs = working_df[q_dif_cols].astype(float).fillna(0).to_numpy(copy=False)
+    q_sums = working_df[q_sum_cols].astype(float).to_numpy(copy=False)
+    q_difs = working_df[q_dif_cols].astype(float).to_numpy(copy=False)
 
     # Reuse the numeric masks used to build the topology strings. Parsing each
     # event's strings back into Python integers was a costly full-data pass.
     active_mask = active_strip_masks[i_plane]
     n_active = active_mask.sum(axis=1)
+    bad_strip = active_mask.astype(bool) & (
+        ~np.isfinite(t_sums) | ~np.isfinite(t_difs)
+        | ~np.isfinite(q_sums) | ~np.isfinite(q_difs)
+    )
+    invalid_plane = bad_strip.any(axis=1)
     t_sum_final = aggregate_strip_times(t_sums, q_sums, active_mask,
                                         weighted=weighted_by_charge_for_plane_tsum_and_tdif)
     t_dif_final = aggregate_strip_times(t_difs, q_sums, active_mask,
@@ -6837,6 +6789,8 @@ for i_plane in range(1, 5):
     t_dif_final[n_active == 0] = 0
     q_sum_final[n_active == 0] = 0
     q_dif_final[n_active == 0] = 0
+    t_sum_final[invalid_plane] = np.nan
+    t_dif_final[invalid_plane] = np.nan
 
     plane_raw_values[i_plane] = {
         "T_sum": t_sum_final.copy(),
@@ -7062,6 +7016,15 @@ _prof["s_tsum_ref_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
 print("-------------- Unified plane-combination offender filter -------------")
 
+# PRODUCTION FILTERS: reject invalid measured plane quantities before
+# applying the existing consistency bounds.
+pre_plane_activity = planes_from_strips(working_df["pos_strip_activity"].to_numpy())
+valid_plane_activity = pre_plane_activity.copy()
+for plane in range(1, 5):
+    columns = [f"p{plane}_{name}" for name in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos")]
+    finite = np.isfinite(working_df.loc[:, columns].to_numpy(dtype=float)).all(axis=1)
+    valid_plane_activity[~finite] &= np.uint8(15 ^ (1 << (plane - 1)))
+working_df["pre_plane_activity"] = pre_plane_activity
 plane_combination_summary = apply_task3_plane_combination_filter(
     working_df,
     plane_q_sum_sum_left=plane_combination_plane_q_sum_sum_left,
@@ -7086,6 +7049,7 @@ plane_combination_summary = apply_task3_plane_combination_filter(
     detector_y_sum_right=plane_combination_detector_y_sum_right,
     detector_y_dif_threshold=plane_combination_detector_y_dif_threshold,
     apply_changes=False,
+    eligible_planes=valid_plane_activity,
 )
 passes_task_3 = np.full(len(working_df), np.uint8(0x0F), dtype=np.uint8)
 plane_fail_masks = plane_combination_summary.get("selected_offender_mask_by_plane", {})
@@ -7570,19 +7534,14 @@ record_filter_metric(
 )
 
 print(f"Original number of events in the dataframe: {original_number_of_events}")
-working_df = add_topology_task3_plane(working_df)
-tt_task3_list_columns = {
-    i_plane: [
-        f"p{i_plane}_tsum",
-        f"p{i_plane}_tdif",
-        f"p{i_plane}_qsum",
-        f"p{i_plane}_qdif",
-        f"p{i_plane}_ypos",
-    ]
-    for i_plane in range(1, 5)
-}
-working_df = compute_tt(working_df, "tt_task3_list", tt_task3_list_columns)
-
+# ACCEPTED OBSERVABLES AND TOPOLOGY
+pos_plane_activity = valid_plane_activity & passes_task_3
+working_df["pos_plane_activity"] = pos_plane_activity
+working_df["pos_strip_activity_in_accepted_planes"] = strips_in_accepted_planes(
+    working_df["pos_strip_activity"].to_numpy(), pos_plane_activity,
+)
+working_df["topology_task3_plane"] = [format(mask, "04b")[::-1] for mask in pos_plane_activity]
+working_df["tt_task3_list"] = plane_topology(pos_plane_activity, bits_per_plane=1)
 
 task3_plane_activation_initial = store_task3_plane_activation_snapshot(
     activation_meta={},
@@ -7603,14 +7562,9 @@ if "tt_task3_list" in working_df.columns and task3_plot_enabled("prefilter_tt_ta
         out_dir=debug_plot_directory,
         fig_idx=debug_fig_idx,
     )
-tt_task3_list_mask = working_df["tt_task3_list"].notna() & (working_df["tt_task3_list"] >= 10)
-working_df.loc[:, "filter_task3_tt_task3_list_pass"] = tt_task3_list_mask.to_numpy(dtype=bool)
-working_df.loc[~tt_task3_list_mask, "passes_task_3"] = np.uint8(0)
-# Materialize accepted plane-level values without changing the values that
-# entered the Task-3 filter. Task 4 consumes only these accepted columns.
-_task3_pass_bits_final = pd.to_numeric(
-    working_df["passes_task_3"], errors="coerce"
-).fillna(0).to_numpy(dtype=np.uint8)
+tt_task3_list_mask = pd.Series(pos_plane_activity != 0, index=working_df.index)
+working_df["filter_task3_tt_task3_list_pass"] = tt_task3_list_mask
+_task3_pass_bits_final = pos_plane_activity
 for bit_index, plane in enumerate(TASK3_PLANE_KEYS):
     plane_pass = ((_task3_pass_bits_final >> np.uint8(bit_index)) & np.uint8(1)).astype(bool)
     working_df.loc[:, f"filter_task3_plane_P{plane}_pass"] = plane_pass
@@ -8220,7 +8174,6 @@ if joined_analysis_active and joined_source_file_column in working_df.columns:
             columns=[
                 joined_source_file_column,
                 joined_source_basename_column,
-                *task3_topology_threshold_columns.values(),
             ],
             errors="ignore",
         )
@@ -8242,7 +8195,6 @@ else:
         columns=[
             joined_source_file_column,
             joined_source_basename_column,
-            *task3_topology_threshold_columns.values(),
         ],
         errors="ignore",
     )
