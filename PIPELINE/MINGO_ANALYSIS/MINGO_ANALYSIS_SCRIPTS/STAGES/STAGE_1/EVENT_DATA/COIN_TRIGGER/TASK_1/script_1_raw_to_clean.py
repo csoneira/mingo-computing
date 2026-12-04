@@ -4969,54 +4969,17 @@ for component_key, _component_label in TASK1_CHANNEL_COMBINATION_COMPONENT_LABEL
         f"rows_failed_{component_key}_by_relation",
         {relation_type: 0 for relation_type in TASK1_CHANNEL_COMBINATION_RELATION_TYPES},
     )
-task1_post_channel_qt_summary = apply_task1_channel_qt_mismatch_filter(
-    working_df,
-    snapshot_originals=snapshot_original_columns_once,
-    apply_changes=False,
-)
-row_mismatch_mask = (
-    task1_pre_channel_qt_summary["row_mismatch_mask"]
-    | task1_post_channel_qt_summary["row_mismatch_mask"]
-)
-channel_qt_rows_affected = int(row_mismatch_mask.sum())
-channel_qt_values_zeroed = int(
-    task1_pre_channel_qt_summary["values_zeroed"]
-    + task1_post_channel_qt_summary["values_zeroed"]
-)
-channel_qt_q_only_rows = int(
-    (
-        task1_pre_channel_qt_summary["q_only_row_mask"]
-        | task1_post_channel_qt_summary["q_only_row_mask"]
-    ).sum()
-)
-channel_qt_t_only_rows = int(
-    (
-        task1_pre_channel_qt_summary["t_only_row_mask"]
-        | task1_post_channel_qt_summary["t_only_row_mask"]
-    ).sum()
-)
-channel_qt_front_rows = int(
-    (
-        task1_pre_channel_qt_summary["front_row_mask"]
-        | task1_post_channel_qt_summary["front_row_mask"]
-    ).sum()
-)
-channel_qt_back_rows = int(
-    (
-        task1_pre_channel_qt_summary["back_row_mask"]
-        | task1_post_channel_qt_summary["back_row_mask"]
-    ).sum()
-)
-channel_qt_mismatch_channels = int(
-    task1_pre_channel_qt_summary["mismatch_channels"]
-    + task1_post_channel_qt_summary["mismatch_channels"]
-)
+row_mismatch_mask = task1_pre_channel_qt_summary["row_mismatch_mask"]
+channel_qt_rows_affected = task1_pre_channel_qt_summary["rows_affected"]
+channel_qt_values_zeroed = task1_pre_channel_qt_summary["values_zeroed"]
+channel_qt_q_only_rows = task1_pre_channel_qt_summary["q_only_rows"]
+channel_qt_t_only_rows = task1_pre_channel_qt_summary["t_only_rows"]
+channel_qt_front_rows = task1_pre_channel_qt_summary["front_rows"]
+channel_qt_back_rows = task1_pre_channel_qt_summary["back_rows"]
+channel_qt_mismatch_channels = task1_pre_channel_qt_summary["mismatch_channels"]
 print(
-    "[task1-channel-qt-normalization] "
-    f"pre_rows={task1_pre_channel_qt_summary['rows_affected']} "
-    f"pre_values_zeroed={task1_pre_channel_qt_summary['values_zeroed']} "
-    f"post_rows={task1_post_channel_qt_summary['rows_affected']} "
-    f"post_values_zeroed={task1_post_channel_qt_summary['values_zeroed']}"
+    f"[task1-channel-qt-normalization] rows={channel_qt_rows_affected} "
+    f"values_zeroed={channel_qt_values_zeroed}"
 )
 working_df.loc[:, "filter_task1_problematic_channel_count"] = (
     plane_combination_summary["selected_offender_count_by_row"]
@@ -5303,11 +5266,6 @@ for bit_idx, channel_key in enumerate(TASK1_CHANNEL_KEYS):
         fail_mask = np.zeros(len(working_df), dtype=bool)
     else:
         fail_mask = fail_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
-    for mismatch_summary in (task1_pre_channel_qt_summary, task1_post_channel_qt_summary):
-        mismatch_masks = mismatch_summary.get("mismatch_mask_by_channel", {})
-        mismatch_series = mismatch_masks.get(channel_key) if isinstance(mismatch_masks, dict) else None
-        if mismatch_series is not None:
-            fail_mask |= mismatch_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
     if not np.any(fail_mask):
         continue
     passes_task_1[fail_mask] &= np.uint32(~(1 << bit_idx) & 0xFFFFFFFF)
