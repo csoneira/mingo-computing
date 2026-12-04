@@ -163,6 +163,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
     gaussian_timing_fit, timing_graph_offsets, summarize_equivalent_crt_ps,
     validate_tsum_offset_matrix,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+    accepted_channels, plane_topology, strip_activity,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -172,8 +175,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     require_event_ids,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
-    add_topology_task1_channel,
-    add_topology_task2_strip,
     add_trigger_type_total_offender_threshold_metadata,
     build_events_per_second_metadata,
     acquisition_exposure_intervals,
@@ -12359,7 +12360,7 @@ for joined_record in joined_input_records:
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
-    joined_frame = add_topology_task1_channel(joined_frame)
+    joined_frame["pos_channel_activity"] = accepted_channels(joined_frame)
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
     joined_frames.append(joined_frame)
@@ -12375,17 +12376,13 @@ if "acquisition_exposure_basis" in working_df.columns:
 
 # Task 2 consumes Task-1 accepted endpoint values. Preserve the incoming raw
 # endpoints under an explicit name and retain Task-1's own accepted columns.
+channel_bits = accepted_channels(working_df)
 for bit_index, (plane, side, strip) in enumerate(TASK2_TASK1_CHANNEL_KEYS):
     side_code = "ef" if side == "F" else "eb"
-    task1_pass = np.ones(len(working_df), dtype=bool)
-    paired_task1_pass = np.ones(len(working_df), dtype=bool)
-    if "passes_task_1" in working_df.columns:
-        pass_bits = pd.to_numeric(working_df["passes_task_1"], errors="coerce").fillna(0).to_numpy(dtype=np.uint64)
-        task1_pass = ((pass_bits >> np.uint64(bit_index)) & np.uint64(1)).astype(bool)
-        other_side = "B" if side == "F" else "F"
-        other_bit_index = TASK2_TASK1_CHANNEL_BIT_BY_KEY[(plane, other_side, strip)]
-        other_pass = ((pass_bits >> np.uint64(other_bit_index)) & np.uint64(1)).astype(bool)
-        paired_task1_pass = task1_pass & other_pass
+    task1_pass = (channel_bits & np.uint32(1 << bit_index)) != 0
+    other_side = "B" if side == "F" else "F"
+    other_bit = TASK2_TASK1_CHANNEL_BIT_BY_KEY[(plane, other_side, strip)]
+    paired_task1_pass = task1_pass & ((channel_bits & np.uint32(1 << other_bit)) != 0)
     for component in ("q", "t"):
         source_column = f"p{plane}_s{strip}_{side_code}_{component}"
         task1_column = f"{source_column}_task1"
@@ -12399,7 +12396,7 @@ for bit_index, (plane, side, strip) in enumerate(TASK2_TASK1_CHANNEL_KEYS):
             working_df.loc[:, task1_column] = values.where(task1_pass, 0)
         paired_values = pd.to_numeric(working_df[task1_column], errors="coerce")
         working_df.loc[:, source_column] = paired_values.where(paired_task1_pass, 0)
-working_df = add_topology_task1_channel(working_df)
+working_df["pre_strip_activity"] = strip_activity(channel_bits)
 
 joined_analysis_active = len(joined_input_records) > 1
 if joined_analysis_active:
@@ -17225,6 +17222,18 @@ final_calibrated_strip_gate_summary = apply_task2_final_calibrated_strip_gate(
     working_df,
     final_calibrated_strip_gate_config,
 )
+# Production strip acceptance starts with two accepted endpoints. Keep the
+# calibrated quantities for diagnostics and zero only the working copies.
+pre_strip_activity = working_df["pre_strip_activity"].to_numpy(dtype=np.uint16)
+strip_input_pass = np.full(len(working_df), np.uint16(0xFFFF), dtype=np.uint16)
+for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
+    prefix = f"p{plane}_s{strip}"
+    columns = [f"{prefix}_{name}_task2" for name in ("qsum", "qdif", "tsum", "tdif")]
+    calibrated = working_df.loc[:, columns].to_numpy(dtype=float)
+    eligible = (pre_strip_activity & np.uint16(1 << bit)) != 0
+    positive_and_finite = np.isfinite(calibrated).all(axis=1) & (calibrated[:, 0] > 0)
+    strip_input_pass[eligible & ~positive_and_finite] &= np.uint16(0xFFFF ^ (1 << bit))
+    working_df.loc[:, columns] = np.where((eligible & positive_and_finite)[:, None], calibrated, 0)
 record_activity_metric(
     "final_calibrated_strip_gate_rows_affected_pct",
     final_calibrated_strip_gate_summary["rows_affected"],
@@ -17333,7 +17342,7 @@ strip_combination_summary = apply_task2_unified_strip_combination_filter(
 )
 passes_task_2 = build_task2_combined_strip_pass_bits(
     working_df, strip_combination_summary["selected_offender_mask_by_strip"]
-)
+) & strip_input_pass
 if _plot_strip_combination_cut_limits:
     _plot_task2_strip_combination_cut_limits(
         {
@@ -17869,113 +17878,19 @@ record_filter_metric(
 
 print(f"Original number of events in the dataframe: {original_number_of_events}")
 
-tt_task2_cal_columns: dict[int, list[str]] = {}
-working_df = add_topology_task2_strip(working_df, task2_topology_crosstalk_thresholds)
-
-for plane in range(1, 5):
-    tt_task2_cal_columns[plane] = [
-        (
-            f"p{plane}_s{strip}_qsum_task2"
-            if f"p{plane}_s{strip}_qsum_task2" in working_df.columns
-            else f"p{plane}_s{strip}_qsum_cal"
-            if f"p{plane}_s{strip}_qsum_cal" in working_df.columns
-            else f"p{plane}_s{strip}_qsum"
-        )
-        for strip in range(1, 5)
-        if f"p{plane}_s{strip}_qsum_task2" in working_df.columns
-        or f"p{plane}_s{strip}_qsum_cal" in working_df.columns
-        or f"p{plane}_s{strip}_qsum" in working_df.columns
-    ]
-
-snapshot_original_columns_once(working_df, ["tt_task2_cal"] if "tt_task2_cal" in working_df.columns else [])
-working_df = compute_tt(working_df, "tt_task2_cal", tt_task2_cal_columns)
-working_df = working_df.copy()
-snapshot_original_columns_once(
-    working_df,
-    ["transferred_task2_clean_to_cal"] if "transferred_task2_clean_to_cal" in working_df.columns else [],
-)
-working_df = _append_or_replace_dataframe_columns(
-    working_df,
-    {
-        "transferred_task2_clean_to_cal": (
-            pd.to_numeric(working_df["tt_task1_clean"], errors="coerce").fillna(0).astype(int).astype(str)
-            + "_"
-            + pd.to_numeric(working_df["tt_task2_cal"], errors="coerce").fillna(0).astype(int).astype(str)
-        )
-    },
-)
-
+# ACCEPTED OBSERVABLES AND TOPOLOGY
+pos_strip_activity = pre_strip_activity & passes_task_2
+working_df["pos_strip_activity"] = pos_strip_activity
+for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
+    accepted = (pos_strip_activity & np.uint16(1 << bit)) != 0
+    for variable in ("qsum", "qdif", "tsum", "tdif"):
+        name = f"p{plane}_s{strip}_{variable}_task2"
+        working_df[name] = working_df[name].where(accepted, 0)
+working_df["topology_task2_strip"] = [format(mask, "016b")[::-1] for mask in pos_strip_activity]
+working_df["tt_task2_cal"] = plane_topology(pos_strip_activity, bits_per_plane=4)
 tt_task2_cal_total = len(working_df)
-if create_debug_plots and "tt_task2_cal" in working_df.columns:
-    debug_fig_idx = plot_debug_histograms(
-        working_df,
-        ["tt_task2_cal"],
-        {"tt_task2_cal": [10]},
-        title=f"Task 2 pre-filter: tt_task2_cal >= 10 [NON-TUNABLE] (station {station})",
-        out_dir=debug_plot_directory,
-        fig_idx=debug_fig_idx,
-    )
-tt_task2_cal_mask = working_df["tt_task2_cal"].notna() & (working_df["tt_task2_cal"] >= 10)
-task2_tt_filter_columns: dict[str, object] = {
-    "filter_task2_tt_task2_cal_pass": tt_task2_cal_mask.to_numpy(dtype=bool)
-}
-if "passes_task_2" in working_df.columns:
-    passes_task_2_after_tt = pd.to_numeric(
-        working_df["passes_task_2"],
-        errors="coerce",
-    ).fillna(0).to_numpy(dtype=np.uint16)
-    passes_task_2_after_tt[~tt_task2_cal_mask.to_numpy(dtype=bool)] = np.uint16(0)
-    task2_tt_filter_columns["passes_task_2"] = passes_task_2_after_tt
-working_df = _append_or_replace_dataframe_columns(working_df, task2_tt_filter_columns)
-# Apply the finalized per-strip and event pass state only to Task-2-owned
-# outputs. The calibrated values remain available for input/output plots.
-_task2_pass_bits_final = pd.to_numeric(
-    working_df.get("passes_task_2", pd.Series(np.uint16(0xFFFF), index=working_df.index)),
-    errors="coerce",
-).fillna(0).to_numpy(dtype=np.uint16)
-for bit_index, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
-    pass_mask = ((_task2_pass_bits_final >> np.uint16(bit_index)) & np.uint16(1)).astype(bool)
-    calibrated_pass_column = f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"
-    if calibrated_pass_column in working_df.columns:
-        pass_mask &= working_df[calibrated_pass_column].fillna(False).to_numpy(dtype=bool)
-    for variable in ("qsum", "qdif", "tsum", "tdif"):
-        output_column = f"p{plane}_s{strip}_{variable}_task2"
-        if output_column in working_df.columns:
-            values = pd.to_numeric(working_df[output_column], errors="coerce")
-            working_df.loc[:, output_column] = values.where(pass_mask, 0)
-    working_df.loc[:, calibrated_pass_column] = pass_mask
-# Recompute Task-2 TT from the accepted strip values so downstream TT and
-# trigger metadata describe the same data that Task 3 receives.
-_accepted_task2_qsum_columns = {
-    plane: [
-        f"p{plane}_s{strip}_qsum_task2"
-        for strip in range(1, 5)
-        if f"p{plane}_s{strip}_qsum_task2" in working_df.columns
-    ]
-    for plane in range(1, 5)
-}
-working_df = compute_tt(working_df, "tt_task2_cal", _accepted_task2_qsum_columns)
-_accepted_tt_mask = working_df["tt_task2_cal"].notna() & (working_df["tt_task2_cal"] >= 10)
-_pass_bits = pd.to_numeric(
-    working_df.get("passes_task_2", pd.Series(np.uint16(0xFFFF), index=working_df.index)),
-    errors="coerce",
-).fillna(0).to_numpy(dtype=np.uint16)
-_pass_bits[~_accepted_tt_mask.to_numpy(dtype=bool)] = np.uint16(0)
-working_df.loc[:, "passes_task_2"] = _pass_bits
-working_df.loc[:, "filter_task2_tt_task2_cal_pass"] = _accepted_tt_mask.to_numpy(dtype=bool)
-tt_task2_cal_mask = _accepted_tt_mask
-for bit_index, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
-    pass_mask = ((_pass_bits >> np.uint16(bit_index)) & np.uint16(1)).astype(bool)
-    calibrated_pass_column = f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"
-    if calibrated_pass_column in working_df.columns:
-        pass_mask &= working_df[calibrated_pass_column].fillna(False).to_numpy(dtype=bool)
-    for variable in ("qsum", "qdif", "tsum", "tdif"):
-        output_column = f"p{plane}_s{strip}_{variable}_task2"
-        if output_column in working_df.columns:
-            values = pd.to_numeric(working_df[output_column], errors="coerce")
-            working_df.loc[:, output_column] = values.where(pass_mask, 0)
-    working_df.loc[:, calibrated_pass_column] = pass_mask
-working_df = add_topology_task2_strip(working_df, task2_topology_crosstalk_thresholds)
+tt_task2_cal_mask = pos_strip_activity != 0
+working_df["filter_task2_tt_task2_cal_pass"] = tt_task2_cal_mask
 working_df.loc[:, "transferred_task2_clean_to_cal"] = (
     pd.to_numeric(working_df["tt_task1_clean"], errors="coerce").fillna(0).astype(int).astype(str)
     + "_"

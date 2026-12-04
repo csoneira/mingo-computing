@@ -66,3 +66,26 @@ def channel_pattern_strings(activity):
         for side in ("F", "B")
     ]
     return ["".join("1" if value & (1 << bit) else "0" for bit in bits) for value in activity.tolist()]
+
+
+def accepted_channels(frame):
+    if "pos_channel_activity" in frame:
+        column = frame["pos_channel_activity"]
+        if column.dtype != np.uint32:
+            raise ValueError("pos_channel_activity must be stored as uint32")
+        return column.to_numpy()
+    if "passes_task_1" not in frame:
+        raise ValueError("Task 1 acceptance is unavailable; rebuild the cleaned acquisition")
+    # Legacy coincidence files retain both their measurements and filter bits.
+    matched = channel_activity(accepted_measurements(frame), require_both=True)
+    return matched & frame["passes_task_1"].to_numpy(dtype=np.uint32)
+
+
+def strip_activity(channels):
+    """Require both endpoints of each strip, in plane then strip bit order."""
+    strips = np.zeros(len(channels), dtype=np.uint16)
+    for plane in range(4):
+        front = channels >> (8 * plane)
+        back = channels >> (8 * plane + 4)
+        strips |= ((front & back & 15) << (4 * plane)).astype(np.uint16)
+    return strips

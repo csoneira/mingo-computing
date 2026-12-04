@@ -38,6 +38,9 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[8]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+    accepted_channels, accepted_measurements, channel_activity, measurement_activity, plane_topology, strip_activity,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
     require_current_selftrigger_generation,
@@ -475,7 +478,7 @@ def _build_and_calibrate_components(
             tsum = (tf + tb) / 2.0
             tdif = (tb - tf) / 2.0
             qsum = (qf + qb) / 2.0
-            qdif = (qf - qb) / 2.0
+            qdif = (qb - qf) / 2.0
 
             prefix = f"p{plane}_s{strip}"
             derived_columns[f"{prefix}_qf"] = qf
@@ -485,7 +488,7 @@ def _build_and_calibrate_components(
             derived_columns[f"{prefix}_qf_cal"] = qf_cal
             derived_columns[f"{prefix}_qb_cal"] = qb_cal
             derived_columns[f"{prefix}_qsum_cal"] = (qf_cal + qb_cal) / 2.0
-            derived_columns[f"{prefix}_qdif_cal"] = (qf_cal - qb_cal) / 2.0
+            derived_columns[f"{prefix}_qdif_cal"] = (qb_cal - qf_cal) / 2.0
             derived_columns[f"{prefix}_tsum"] = tsum
             derived_columns[f"{prefix}_tdif"] = tdif
             time_active = (tf != 0.0) | (tb != 0.0)
@@ -733,8 +736,23 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         )
         update_status_progress(status_path, basename, execution_id, 0.20)
 
+        channels = (
+            accepted_channels(working_df) if "pos_channel_activity" in working_df
+            else channel_activity(accepted_measurements(working_df), require_both=False)
+        )
+        pre = strip_activity(channels)
         filter_metrics = _apply_safety_filter(working_df, filter_config)
+        surviving_channels = channels & channel_activity(measurement_activity(working_df), require_both=True)
         working_df = _build_and_calibrate_components(working_df, matrices)
+        pos = pre & strip_activity(surviving_channels)
+        for bit in range(16):
+            plane, strip = divmod(bit, 4)
+            charge = working_df[f"p{plane + 1}_s{strip + 1}_qsum_cal"].to_numpy()
+            pos[~np.isfinite(charge) | (charge <= 0)] &= np.uint16(0xFFFF ^ (1 << bit))
+        working_df["pre_strip_activity"] = pre
+        working_df["pos_strip_activity"] = pos
+        working_df["topology_task2_strip"] = [format(mask, "016b")[::-1] for mask in pos]
+        working_df["tt_task2_cal"] = plane_topology(pos, bits_per_plane=4)
         working_df, delta_columns = _add_cross_plane_delta_tsum(working_df)
         update_status_progress(status_path, basename, execution_id, 0.45)
 

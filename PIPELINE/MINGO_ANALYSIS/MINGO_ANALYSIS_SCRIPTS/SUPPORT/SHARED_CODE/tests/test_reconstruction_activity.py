@@ -43,3 +43,12 @@ def test_channel_activity_requires_both_measurements_for_coincidence():
     assert (matched & ~pre).tolist() == [0]
     assert plane_topology(matched, 8).tolist() == [1]
     assert channel_pattern_strings(matched) == ["1" + "0" * 31]
+
+
+def test_strip_activity_only_pairs_corresponding_accepted_endpoints():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import strip_activity
+
+    channels = np.array([0b00010001, 0b00100001, 0x88000000], dtype=np.uint32)
+    strips = strip_activity(channels)
+    assert strips.tolist() == [1, 0, 1 << 15]
+    assert plane_topology(strips, 4).tolist() == [1, 0, 4]
