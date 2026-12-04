@@ -191,3 +191,72 @@ def test_activity_topology_rejects_invalid_plane_bits():
     frame = pd.DataFrame({"pos_plane_activity": np.array([16], dtype=np.uint8)})
     with pytest.raises(ValueError, match="invalid plane bits"):
         ensure_activity_topology(frame, "pos_plane_activity", "tt_task3_list", 1)
+
+
+def _task4_handoff_frame():
+    frame = _task5_activity_frame()
+    for plane in range(1, 5):
+        for variable in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos"):
+            name = f"p{plane}_{variable}"
+            frame[f"{name}_task3"] = [5., 6., 7.] if variable == "qsum" else [0., 0., 0.]
+        for strip in range(1, 5):
+            for variable in ("qsum", "qdif", "tsum", "tdif"):
+                frame[f"p{plane}_s{strip}_{variable}_task2"] = [3., 4., 5.]
+    frame["p2_qsum"] = [100., 100., 100.]
+    return frame
+
+
+def test_task4_materializes_accepted_values_without_raw_aliases():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        materialize_task4_observables, accepted_plane_event_charge,
+    )
+    frame = _task4_handoff_frame()
+    materialize_task4_observables(frame)
+    assert frame["p1_qsum"].tolist() == [5., 0., 0.]
+    assert frame["p4_qsum"].tolist() == [0., 6., 0.]
+    assert frame["p2_qsum"].tolist() == [0., 0., 0.]
+    assert frame["p2_qsum_task4_input"].tolist() == [100., 100., 100.]
+    assert frame["p1_xpos"].tolist() == [0., 0., 0.]
+    assert frame["p1_s1_qsum"].tolist() == [3., 0., 0.]
+    assert frame["p2_s3_qsum"].tolist() == [3., 0., 0.]
+    assert accepted_plane_event_charge(frame).tolist() == [5., 6., 0.]
+
+
+def test_task4_rejects_missing_accepted_value_even_with_raw_alias():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import materialize_task4_observables
+    frame = _task4_handoff_frame().drop(columns="p2_qsum_task3")
+    with pytest.raises(ValueError, match="missing accepted observables"):
+        materialize_task4_observables(frame)
+
+
+def test_task4_compact_output_retains_charge_and_joined_acquisition_identity():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import task4_compact_columns
+    frame = pd.DataFrame({
+        "event_id": [0, 0],
+        "event_charge": [12., 15.],
+        "acquisition_type": [0, 1],
+        "source_file": ["A", "B"],
+        "source_basename": ["a", "b"],
+        "p1_qsum_fc": [4., 5.],
+        "p1_s1_qsum_fc": [4., 5.],
+        "p1_s1_qsum_task2": [12., 15.],
+        "task3_charge_weighted_timing": [True, False],
+        "debug_only": [1, 2],
+    })
+    result = task4_compact_columns(frame, ["event_id", "event_id"], ["source_file", "source_basename"])
+    assert result.columns.is_unique
+    pd.testing.assert_frame_equal(result, frame.drop(columns="debug_only"), check_like=True)
+    with pytest.raises(ValueError, match="missing required"):
+        task4_compact_columns(frame.drop(columns="source_file"), ["event_id"], ["source_file"])
+
+
+def test_event_charge_does_not_count_inactive_or_missing_as_measured():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import accepted_plane_event_charge
+    frame = pd.DataFrame({
+        "pos_plane_activity": np.array([3, 1, 0, 8], dtype=np.uint8),
+        "p1_qsum": [10., np.nan, np.inf, 100.],
+        "p2_qsum": [20., 100., 50., 100.],
+        "p3_qsum": [99., 100., 50., 100.],
+        "p4_qsum": [99., 100., 50., 0.],
+    })
+    np.testing.assert_equal(accepted_plane_event_charge(frame), [30., np.nan, 0., 0.])

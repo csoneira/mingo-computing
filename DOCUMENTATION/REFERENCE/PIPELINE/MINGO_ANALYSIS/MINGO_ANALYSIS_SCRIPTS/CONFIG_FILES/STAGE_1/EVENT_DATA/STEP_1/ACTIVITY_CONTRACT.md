@@ -31,6 +31,12 @@ Task 5 validates that upstream masks have their specified unsigned dtypes and va
 
 Stage 2 masks its adapted angular and position columns when an explicit `track_fit_accepted` flag is false. The underlying Task 5 values, event topology, charge and exposure remain intact. Historical products without this flag retain their previous interpretation. Rejected or unavailable fits follow the existing invalid-angular-region policy rather than being assigned a physical direction. This is an interface correction, not a change to the rate denominator or acquisition-population policy.
 
+### Accepted numerical values and compact output
+
+Task 4 materializes accepted Task 3 plane observables and Task 2 strip quantities per acquisition, even when diagnostic raw aliases were dropped by compact upstream outputs. Missing accepted columns fail explicitly instead of falling back to unfiltered data. Inactive plane/strip values are zeroed using their respective authoritative masks, and zero-valued accepted coordinates remain legitimate observations.
+
+Task 4 computes native-unit event charge once from the accepted planes and preserves it through the output projection; Task 5 validates that charge against the same plane mask. Missing charge labels can be derived only from accepted planes, never from a fitter-dependent or diagnostic strip sum. Compact Task 4 output retains acquisition routing keys during joined processing, acquisition type when available, the Task 2 accepted strip charge, and available per-strip and per-plane fC quantities. This does not switch existing native-unit filters to fC.
+
 ## Historical compatibility
 
 Task 1 can recover measurement activity from complete historical Task 0 measurements. Task 2 can recover a historical coincidence endpoint population from the original measurements plus the Task 1 pass bitmask. Task 3 requires the authoritative Task 2 strip mask and accepted numerical columns because older Task 2 outputs can have discarded single-plane information. Task 4 requires the Task 3 plane mask and measured X. Task 5 requires the activity propagated through Task 4. Rebuild only the affected acquisitions from the first missing boundary. Existing production data remain available to historical readers.

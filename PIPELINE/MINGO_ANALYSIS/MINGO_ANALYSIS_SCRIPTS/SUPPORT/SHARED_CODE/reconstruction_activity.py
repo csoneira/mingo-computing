@@ -152,3 +152,74 @@ def ensure_activity_topology(frame, activity_column, topology_column, bits_per_p
     if topology_column in frame and not np.array_equal(frame[topology_column].to_numpy(), expected):
         raise ValueError(f"{topology_column} disagrees with {activity_column}; rebuild the upstream acquisition")
     frame[topology_column] = expected
+
+
+def materialize_task4_observables(frame):
+    """Use only the accepted Task 2/3 observables for the Task 4 handoff.
+
+    Preserve incoming diagnostic values when present; never require a raw alias
+    in order to materialize an accepted value. Inactive measurements become
+    zero without interpreting legitimate zero-valued coordinates as inactive.
+    """
+    ensure_activity_topology(frame, "pos_plane_activity", "tt_task3_list", 1)
+    if "pos_strip_activity" not in frame or frame["pos_strip_activity"].dtype != np.uint16:
+        raise ValueError("Task 4 requires pos_strip_activity as uint16")
+    planes = frame["pos_plane_activity"].to_numpy()
+    strips = frame["pos_strip_activity"].to_numpy()
+    effective = frame.get("pos_strip_activity_in_accepted_planes")
+    if (effective is None or effective.dtype != np.uint16
+            or not np.array_equal(effective.to_numpy(), strips_in_accepted_planes(strips, planes))
+            or not np.array_equal(planes_from_strips(effective.to_numpy()), planes)):
+        raise ValueError("Task 4 inconsistent effective strip/plane activity; rebuild Task 3")
+    specs = []
+    for plane in range(1, 5):
+        active_plane = (planes & (1 << (plane - 1))) != 0
+        for variable in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos"):
+            specs.append((f"p{plane}_{variable}", "task3", active_plane))
+        for strip in range(1, 5):
+            active_strip = (strips & (1 << (4 * (plane - 1) + strip - 1))) != 0
+            for variable in ("qsum", "qdif", "tsum", "tdif"):
+                specs.append((f"p{plane}_s{strip}_{variable}", "task2", active_strip))
+    missing = [f"{name}_{stage}" for name, stage, _ in specs if f"{name}_{stage}" not in frame]
+    if missing:
+        raise ValueError(f"Task 4 missing accepted observables: {missing}; rebuild upstream")
+    for name, stage, active in specs:
+        accepted = frame[f"{name}_{stage}"].to_numpy(dtype=float)
+        if stage == "task3" and not np.isfinite(accepted[active]).all():
+            raise ValueError(f"Task 4 nonfinite accepted plane observable: {name}_{stage}")
+        diagnostic = f"{name}_task4_input"
+        if name in frame and diagnostic not in frame:
+            frame[diagnostic] = frame[name].copy()
+        frame[name] = np.where(active, accepted, 0.0)
+
+
+def task4_compact_columns(frame, requested, source_columns=()):
+    """Preserve scientific outputs and routing keys even in compact mode."""
+    required = ["event_charge", *source_columns]
+    missing = [name for name in required if name not in frame]
+    if missing:
+        raise ValueError(f"Task 4 compact output missing required columns: {missing}")
+    physical_charge = [name for name in frame.columns if name.endswith("_qsum_fc")]
+    accepted_strip_charge = [
+        f"p{plane}_s{strip}_qsum_task2" for plane in range(1, 5) for strip in range(1, 5)
+    ]
+    columns = list(dict.fromkeys([
+        *requested, *required, "acquisition_type", "task3_charge_weighted_timing",
+        *physical_charge, *accepted_strip_charge,
+    ]))
+    return frame.filter(items=columns)
+
+
+def accepted_plane_event_charge(frame):
+    """Sum native-unit plane charge using only Task 3 accepted planes."""
+    if "pos_plane_activity" not in frame or frame["pos_plane_activity"].dtype != np.uint8:
+        raise ValueError("Event charge requires pos_plane_activity as uint8")
+    planes = frame["pos_plane_activity"].to_numpy()
+    if np.any(planes > 15):
+        raise ValueError("Event charge has invalid plane activity")
+    active = ((planes[:, None] >> np.arange(4, dtype=np.uint8)) & 1) != 0
+    columns = [f"p{plane}_qsum" for plane in range(1, 5)]
+    if not all(name in frame for name in columns):
+        raise ValueError("Event charge requires all four accepted plane charge columns")
+    charges = frame[columns].to_numpy(dtype=float)
+    return np.where(active, np.where(np.isfinite(charges), charges, np.nan), 0.0).sum(axis=1)

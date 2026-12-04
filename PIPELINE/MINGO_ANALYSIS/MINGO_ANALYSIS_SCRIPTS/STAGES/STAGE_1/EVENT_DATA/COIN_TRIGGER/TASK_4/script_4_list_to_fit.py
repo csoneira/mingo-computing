@@ -107,7 +107,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (reference_plane_charge, slopes_from_angles)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge, wilson_binomial_bounds
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import ensure_activity_topology, plane_topology
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+    accepted_plane_event_charge, materialize_task4_observables, plane_topology, task4_compact_columns,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -5387,7 +5389,7 @@ for joined_record in joined_input_records:
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
-    ensure_activity_topology(joined_frame, "pos_plane_activity", "tt_task3_list", 1)
+    materialize_task4_observables(joined_frame)
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
     joined_frames.append(joined_frame)
@@ -5403,29 +5405,7 @@ if "acquisition_exposure_basis" in working_df.columns:
 if working_df.empty:
     print("No coincidence nor self-trigger events.")
     sys.exit(1)
-# Task 4 uses the Task-3 accepted plane observables and Task-2 accepted strip
-# components. Keep the incoming parquet values under explicit input names so
-# the fit inputs can always be compared with the values that preceded filters.
-for plane in range(1, 5):
-    for variable in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos"):
-        accepted_column = f"p{plane}_{variable}_task3"
-        canonical_column = f"p{plane}_{variable}"
-        if accepted_column not in working_df.columns or canonical_column not in working_df.columns:
-            continue
-        input_column = f"{canonical_column}_task4_input"
-        if input_column not in working_df.columns:
-            working_df.loc[:, input_column] = working_df[canonical_column].copy()
-        working_df.loc[:, canonical_column] = working_df[accepted_column]
-    for strip in range(1, 5):
-        for variable in ("qsum", "qdif", "tsum", "tdif"):
-            accepted_column = f"p{plane}_s{strip}_{variable}_task2"
-            canonical_column = f"p{plane}_s{strip}_{variable}"
-            if accepted_column not in working_df.columns or canonical_column not in working_df.columns:
-                continue
-            input_column = f"{canonical_column}_task4_input"
-            if input_column not in working_df.columns:
-                working_df.loc[:, input_column] = working_df[canonical_column].copy()
-            working_df.loc[:, canonical_column] = working_df[accepted_column]
+# Each acquisition's accepted plane and strip values were materialized before joining.
 joined_analysis_active = len(joined_input_records) > 1
 if joined_analysis_active:
     print(
@@ -6447,8 +6427,7 @@ for p in range(1, 5):
         working_df[f"charge_{p}"] = working_df.get(f"tim_charge_{p}", 0)
 
 # Event charge is a detector observable in either fitting mode.
-_charge_hit_mask = measured_planes
-working_df["event_charge"] = np.where(_charge_hit_mask, _tt_Q, 0.0).sum(axis=1)
+working_df["event_charge"] = accepted_plane_event_charge(working_df)
 if "timtrack_iterations" not in working_df.columns:
     working_df["timtrack_iterations"] = working_df.get("tim_timtrack_iterations", 0)
 if "timtrack_conv_distance" not in working_df.columns:
@@ -8143,7 +8122,10 @@ if keep_all_columns_output:
         f"retaining full dataframe with {len(working_df.columns)} columns."
     )
 else:
-    working_df = working_df.filter(items=columns_to_keep)
+    working_df = task4_compact_columns(
+        working_df, columns_to_keep,
+        (joined_source_file_column, joined_source_basename_column) if joined_analysis_active else (),
+    )
 
 # Path to save the cleaned dataframe
 # Create output directory if it does not exist.
@@ -8584,17 +8566,10 @@ print(f"Metadata (robust_efficiency) CSV updated at: {metadata_robust_efficiency
 _prof["s_metadata_write_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
 
-# Ensure the fitted parquet always carries an event-level total charge for
-# downstream TASK_5 / STEP_2 aggregation.
-_task4_charge_series, _task4_charge_source = _resolve_task4_total_event_charge_series(working_df)
-if _task4_charge_source is not None:
-    print(f"TASK_4 event_charge source: {_task4_charge_source}")
-
-if _task4_charge_series is not None:
-    working_df["event_charge"] = _task4_charge_series.astype(float)
-else:
-    working_df["event_charge"] = np.nan
-    print("[WARN] TASK_4 could not persist a usable event_charge column.")
+# Do not replace the detector charge used by the event filter with a different
+# fitter/strip representation during serialization.
+if "event_charge" not in working_df:
+    raise RuntimeError("Task 4 lost the authoritative event charge before publication")
 
 for _artifact_metadata in source_artifact_metadata.values():
     _artifact_metadata["task4_fit_error_definition"] = "signed_half_difference_between_valid_fitters"

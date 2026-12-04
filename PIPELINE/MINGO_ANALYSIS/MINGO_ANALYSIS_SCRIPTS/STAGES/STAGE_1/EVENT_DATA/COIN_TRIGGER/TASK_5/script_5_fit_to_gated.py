@@ -91,7 +91,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import resolve_simulated_z_positions
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_task5_activity
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import accepted_plane_event_charge, validate_task5_activity
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -1969,17 +1969,17 @@ for joined_record in joined_input_records:
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     joined_frame = _ensure_task5_internal_event_aliases(joined_frame)
-    event_charge_series, event_charge_source = resolve_event_charge_series(
-        joined_frame,
-        station_root=station_directory,
-        basename_no_ext=joined_record["basename_no_ext"],
-    )
-    if event_charge_series is not None:
-        joined_frame["event_charge"] = event_charge_series
-        print(f"Recovered event_charge for TASK_5 using: {event_charge_source}")
+    validate_task5_activity(joined_frame)
+    # This production boundary has an authoritative mask: never substitute
+    # diagnostic strip totals or a fitter-dependent charge with better coverage.
+    if "event_charge" not in joined_frame:
+        joined_frame["event_charge"] = accepted_plane_event_charge(joined_frame)
+        print("Recovered missing event_charge from accepted planes")
     else:
-        joined_frame["event_charge"] = np.nan
-        print(f"[WARN] event_charge could not be reconstructed in TASK_5 for {joined_record['file_name']}.")
+        expected_charge = accepted_plane_event_charge(joined_frame)
+        stored_charge = joined_frame["event_charge"].to_numpy(dtype=float)
+        if not np.allclose(stored_charge, expected_charge, rtol=1e-12, atol=0.0, equal_nan=True):
+            raise ValueError(f"{joined_path}: event_charge disagrees with accepted plane charge; rebuild Task 4")
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
     joined_frames.append(joined_frame)
