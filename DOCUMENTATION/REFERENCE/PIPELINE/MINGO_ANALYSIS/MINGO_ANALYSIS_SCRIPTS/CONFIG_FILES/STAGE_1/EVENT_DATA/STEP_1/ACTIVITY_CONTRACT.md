@@ -1,0 +1,52 @@
+# Stage 1 reconstruction activity contract
+
+The production masks use compact unsigned integers. Bit 0 is the least significant bit. A cleared bit stays cleared within the task. Rejected measurements or fit results may remain available in the input and diagnostic columns.
+
+| Task | Representation | Execution order |
+|---|---|---|
+| 0 | uint64 `pre_column_activity`, `pos_column_activity` | Apply the physical channel mapping, then record finite nonzero measurements. No additional measurement cut. The acquisition topology remains a separate charge-based diagnostic. |
+| 1 | uint32 `pre_channel_activity`, `pos_channel_activity` | An endpoint has initial activity if either measurement is present. Coincidence requires both charge and time before evaluating relationships. The self-trigger diagnostic branch carries initial activity forward. |
+| 2 | uint16 `pre_strip_activity`, `pos_strip_activity` | Require both accepted endpoints, construct strip semisums and back-minus-front semidifferences, apply calibration, then require finite components, positive calibrated Qsum and the calibrated range gate. Run the existing combination filter on the survivors. The self-trigger branch uses its own safety limits and calibration, with accepted double-ended strip quantities exposed separately from its diagnostics. |
+| 3 | uint8 `pre_plane_activity`, `pos_plane_activity` | Any accepted strip establishes initial plane activity. Reconstruct plane time, charge and measured X/Y from those strips, then apply numerical and plane-consistency checks. Convert accepted strip charge to fC late and sum converted charges within accepted planes. |
+| 4 | uint8 `pre_event_activity`, `pos_event_activity` | Measure event charge from accepted planes. Use measured X/Y/T for both fits when at least two valid planes are available. Apply event charge bounds and record fit attempts, successes and accepted fits separately. Preserve the measured topology for events with a single plane. |
+| 5 | `gate_mask` and `tt_task5_gated` | Apply the existing overlapping gates from effective strip multiplicity and adjacency. Track and event acceptance remain separately available. A rejected event has gated topology 0. |
+
+Plane is the outer ordering at every level. For each plane, the eight channel bits are F1–F4 then B1–B4, matching the existing Task 1 filter bit order. Each channel has two measurement bits in Q then T order. Strip bits run S1–S4 for P1, then P2, P3 and P4. Plane bits run P1–P4. The 64-bit measurement pattern is distinct from the 16-bit diagnostic column topology.
+
+The production topology sequence is `tt_task0_raw`, `tt_task1_clean`, `tt_task2_cal`, `tt_task3_list`, `tt_task4_fit`, `tt_task5_gated`. The latter is exported with the legacy `tt_task5_post` alias while comparison and inference readers migrate. The Task 5 script is `script_5_fit_to_gated.py`. The existing `postprocessed_*.parquet` basename stays in use for new and historical artifacts, so one acquisition keeps one identity in offload and accumulation. Stage 2 accepts either topology column and prefers the canonical name. Its rate, exposure and inference policies are unchanged.
+
+`pos_strip_activity` is the accepted Task 2 population. `pos_strip_activity_in_accepted_planes` is the subset on accepted Task 3 planes. Task 3 strip charge in fC describes the former, and plane charge in fC sums the latter. An unavailable active strip charge propagates as a missing plane charge.
+
+## Calibration and fitting
+
+The Task 2 independent calibration and crosstalk selections retain their own windows, topology restrictions and intermediate masks. Their derived constants are transferred into production. Production strip selection uses positive Qsum above the calibrated pedestal. Crosstalk widths remain diagnostic.
+
+See the per-endpoint source periods, acquisition counts and values in the [historical pedestal medians](../../../../../../../../../PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_2/PEDESTAL_FALLBACK_MEDIANS.md). Task 4 measurement uncertainty is transformed using `sigma_X = abs(strip_speed) * sigma_Tdif`. The timing model retains its strip propagation offset. Historical Tdif residual columns retain ns units. The [event-filter baseline](../../../../../../../../../PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_4/EVENT_FILTER_BASELINE.md) records the empirical ranges and observed rejection fractions. Task 4 efficiency remains a comparative diagnostic.
+
+## Historical compatibility
+
+Task 1 can recover measurement activity from complete historical Task 0 measurements. Task 2 can recover a historical coincidence endpoint population from the original measurements plus the Task 1 pass bitmask. Task 3 requires the authoritative Task 2 strip mask and accepted numerical columns because older Task 2 outputs can have discarded single-plane information. Task 4 requires the Task 3 plane mask and measured X. Task 5 requires the activity propagated through Task 4. Rebuild only the affected acquisitions from the first missing boundary. Existing production data remain available to historical readers.
+
+## Isolated acquisition replay
+
+The same station 1 acquisition, `mi0126317171353`, was read from copied data at the PR baseline `6fee2b6` and on the development branch. Both coincidence replays retained the same 12,137 event IDs through all six tasks and the same recorded acquisition interval, 2026-11-13 17:13:52–17:29:48 UTC. The refactored self-trigger chain retained all 54,347 rows, recorded stage provenance 0–5, and preserved 49,443 single-plane observations. Only 774 were fit-eligible. The baseline self-trigger product reached Task 2 and its shared handoff was rejected by the old station-name parser.
+
+| Coincidence observable | Baseline | Refactored |
+|---|---:|---:|
+| Successful direct endpoint pedestal fits | 31 | 26 |
+| Median of those direct fit centers in native charge units | 91.1209 | 91.0939 |
+| Single-plane rows after Task 2 | 0 | 3490 |
+| Single-plane rows after Task 3 | 10 | 3494 |
+| Single-plane rows after Task 5 | 4 | 3494 |
+| Converged TimTrack rows | 8546 | 8561 |
+| Median finite combined slowness in ns/mm | 0.003573 | 0.003575 |
+| Median event charge in native charge units | 33.47 | 35.71 |
+| At most one effective strip per plane gate | 12137 | 11113 |
+| Any nonadjacent effective strip configuration gate | 0 | 99 |
+| Final parquet bytes | 12270402 | 12810723 |
+| Sum of Task 0–5 wall times in seconds | 31.61 | 29.67 |
+| Largest single-task peak RSS in KiB | 712896 | 705860 |
+
+In the refactored coincidence replay, pre-to-pos activity counts were 212539→212539 measurements, 101252→89730 channels, 40451→25062 strips, 23980→23975 planes and 12055→12055 events. Calibration fits retain their specialized selection logic. The changed Task 1 accepted channel population can change which input measurements reach those selections. The baseline classified every row in the one-strip gate because its downstream strip representation did not reflect the accepted strip population. The refactored result uses the propagated mask, excluding strips from planes rejected by the plane filter.
+
+The replay covers one acquisition and demonstrates the interfaces and event conservation. It does not characterize all stations or certify detector performance. Runtime and memory are single-run observations.
