@@ -218,7 +218,9 @@ def test_coincidence_input_boundaries_require_original_event_ids():
     for task in range(1, 6):
         path, = scripts.glob(f"STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
         source = path.read_text()
-        assert "require_event_ids(joined_frame, source=joined_path)" in source
+        assert "capture_event_population(joined_frame, source=joined_path)" in source
+        assert "validate_joined_event_populations(" in source
+        assert source.index("capture_event_population(joined_frame") < source.index("validate_joined_event_populations(")
         assert "current row order for" not in source
 
 
@@ -415,16 +417,43 @@ def test_stored_exposure_is_validated_and_union_does_not_double_count():
         acquisition_exposure_intervals(frame)
 
 
-def test_selftrigger_safety_filter_rejects_nonfinite_values():
+def test_selftrigger_safety_filter_rejects_nonfinite_values_without_mutating_raw():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        MEASUREMENT_COLUMNS, measurement_safety_activity,
+    )
+    frame = pd.DataFrame({name: np.ones(5) for name in MEASUREMENT_COLUMNS})
+    frame["p1_s1_ef_q"] = [np.nan, np.inf, -np.inf, 5., 200.]
+    # Deliberately declare these measurements active to test that the local
+    # finite-value criterion clears even inconsistent legacy input bits.
+    frame["pos_column_activity"] = np.ones(5, dtype=np.uint64)
+    original = frame.copy(deep=True)
+    mask, counts = measurement_safety_activity(frame, {"enabled": True, "charge": (0, 100), "time": (-100, 100)})
+    assert mask.tolist() == [0, 0, 0, 1, 0]
+    assert counts["charge_values_flagged"] == 4
+    assert counts["charge_values_zeroed"] == 0
+    pd.testing.assert_frame_equal(frame, original)
+
+
+def test_selftrigger_derived_observables_follow_upstream_activity():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        MEASUREMENT_COLUMNS, accepted_measurements,
+    )
     path = Path(__file__).resolve().parents[3] / "STAGES/STAGE_1/EVENT_DATA/SELF_TRIGGER/TASK_2_SELFTRIGGER/script_2_selftrigger_clean_to_cal.py"
     node = next(n for n in ast.parse(path.read_text()).body
-                if isinstance(n, ast.FunctionDef) and n.name == "_apply_safety_filter")
-    namespace = {"np": np, "pd": pd, "CHANNEL_COLUMN": re.compile(r"p[1-4]_s[1-4]_e[fb]_[qt]")}
+                if isinstance(n, ast.FunctionDef) and n.name == "_build_and_calibrate_components")
+    namespace = {"np": np, "pd": pd, "MEASUREMENT_COLUMNS": MEASUREMENT_COLUMNS,
+                 "accepted_measurements": accepted_measurements}
     exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"), namespace)
-    frame = pd.DataFrame({"p1_s1_ef_q": [np.nan, np.inf, -np.inf, 5., 200.]})
-    counts = namespace["_apply_safety_filter"](frame, {"enabled": True, "charge": (0, 100), "time": (-100, 100)})
-    assert frame["p1_s1_ef_q"].tolist() == [0., 0., 0., 5., 0.]
-    assert counts["charge_values_zeroed"] == 4
+    frame = pd.DataFrame({name: np.array([100., 100.]) if name.endswith("_q") else np.array([-100., -100.])
+                          for name in MEASUREMENT_COLUMNS})
+    frame["pos_column_activity"] = np.array([0xffffffffffffffff, 0xffffffffffffffff], dtype=np.uint64)
+    matrices = {key: np.zeros((4, 4)) for key in ("qf", "qb", "tsum", "tdif")}
+    result = namespace["_build_and_calibrate_components"](frame, matrices, np.array([1, 0], dtype=np.uint16))
+    assert result["p1_s1_qsum_cal"].tolist() == [100., 0.]
+    assert result["p1_s1_tsum_cal"].tolist() == [-100., 0.]
+    assert result["p1_s1_tdif_cal"].tolist() == [0., 0.]
+    assert result["p1_s2_qsum_cal"].tolist() == [0., 0.]
+    pd.testing.assert_frame_equal(result.loc[:, frame.columns], frame)
 
 
 def test_selftrigger_generation_guard_blocks_empty_pending_and_stale_products(tmp_path):
@@ -505,3 +534,142 @@ def test_efficiency_fiducial_bounds_use_independent_axis_dimensions():
     assert bounds({}, 1, 150., 100.) == (-150., 150., -100., 100.)
     cfg = {"x_by_plane": {1: {"left": -130., "right": 140.}}, "y_by_plane": {1: {"left": -120., "right": 80.}}}
     assert bounds(cfg, 1, 150., 100.) == (-130., 140., -100., 80.)
+
+
+def test_task4_publication_does_not_quantize_scientific_observables():
+    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    path, = scripts.glob("STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_4/script_4_*.py")
+    tree = ast.parse(path.read_text())
+    # No production invocation of the legacy rounding helper.
+    assert not any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                   and node.func.id == "round_array_to_significant_digits"
+                   for node in ast.walk(tree))
+
+
+def test_task2_candidate_gate_only_flags_before_final_activity():
+    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    path, = scripts.glob("STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_2/script_2_*.py")
+    node = next(n for n in ast.parse(path.read_text()).body
+                if isinstance(n, ast.FunctionDef) and n.name == "apply_task2_final_calibrated_strip_gate")
+    namespace = {"np": np, "pd": pd, "_coerce_config_bool": lambda value, default: bool(value)}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"), namespace)
+    frame = pd.DataFrame({
+        f"p{p}_s{s}_{v}_cal": [1., 1., 1.]
+        for p in range(1, 5) for s in range(1, 5) for v in ("qsum", "qdif", "tsum", "tdif")
+    })
+    frame["p1_s1_qsum_cal"] = [5., 100., 100.]
+    before = frame.copy(deep=True)
+    config = {"enabled": True, "limits": {v: {"min": -10., "max": 10.} for v in ("qsum", "qdif", "tsum", "tdif")}}
+    summary = namespace["apply_task2_final_calibrated_strip_gate"](
+        frame, config, candidate_activity=np.array([1, 1, 0], dtype=np.uint16))
+    assert summary["strip_blocks_tested"] == 2
+    assert summary["rows_affected"] == 1
+    assert frame["filter_task2_calibrated_strip_P1_s1_pass"].tolist() == [True, False, True]
+    assert not any(name.endswith("_task2") for name in frame)
+    pd.testing.assert_frame_equal(frame.loc[:, before.columns], before)
+
+
+def test_task5_labels_are_projection_of_overlapping_gate_bits():
+    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    path, = scripts.glob("STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_5/script_5_*.py")
+    node = next(n for n in ast.parse(path.read_text()).body
+                if isinstance(n, ast.FunctionDef) and n.name == "apply_task5_gates")
+    namespace = {"np": np, "pd": pd,
+                 "_evaluate_task5_gate_expression": lambda frame, gate: frame[gate["name"]].to_numpy(dtype=bool)}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"), namespace)
+    frame = pd.DataFrame({"first": [True, False, True, False], "second": [True, True, False, False]})
+    gates = [{"name": "first", "bit_value": 1}, {"name": "second", "bit_value": 8}]
+    result = namespace["apply_task5_gates"](frame, gates)
+    assert result["gate_mask"].tolist() == [9, 8, 1, 0]
+    assert result["gate"].tolist() == ["first|second", "second", "first", "none"]
+    assert len(result) == 4
+
+
+def test_local_acceptance_blocks_precede_monitoring():
+    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    pairs = [
+        (2, "candidate_strip_activity = pre_strip_activity & strip_input_pass", "pos_strip_activity = finalize_component_activity(working_df, 2", "plot_slewing_relative_tsum_vs_qsum_after_correction(\n    working_df,"),
+        (3, "valid_plane_activity = pre_plane_activity.copy()", "pos_plane_activity = finalize_component_activity(working_df, 3", "task3_pre_plane_block_summary = normalize_task3_plane_component_blocks("),
+        (4, "# LOCAL EVENT ACCEPTANCE:", 'working_df["track_fit_accepted"] = (', "# Monitoring below observes the completed event"),
+    ]
+    for task, start, finish, monitoring in pairs:
+        path, = scripts.glob(f"STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+        source = path.read_text()
+        start_at = source.index(start)
+        finish_at = source.index(finish, start_at)
+        assert finish_at < source.index(monitoring, start_at)
+
+
+def test_task3_diagnostic_populations_use_explicit_pre_and_post_masks():
+    snapshot = load_function(3, "_task3_plane_charge_arrays")
+    pattern = load_function(3, "build_task3_full_strip_pattern_series")
+    frame = pd.DataFrame({
+        "pre_plane_activity": np.array([3, 5, 0], dtype=np.uint8),
+        "pos_plane_activity": np.array([1, 4, 0], dtype=np.uint8),
+        "pos_strip_activity": np.array([0x0013, 0x0201, 0], dtype=np.uint16),
+        "pos_strip_activity_in_accepted_planes": np.array([3, 0x0200, 0], dtype=np.uint16),
+        **{f"p{p}_qsum": [0., 200., 999.] for p in range(1, 5)},
+        **{f"p{p}_qsum_task3": [0., 200., 999.] for p in range(1, 5)},
+    }, index=[20, 40, 90])
+    original = frame.copy(deep=True)
+    _, pre_q, pre_signals = snapshot(frame, "initial")
+    _, post_q, post_signals = snapshot(frame, "filtered")
+    np.testing.assert_array_equal(np.column_stack(pre_signals), [
+        [True, True, False, False], [True, False, True, False], [False]*4,
+    ])
+    np.testing.assert_array_equal(np.column_stack(post_signals), [
+        [True, False, False, False], [False, False, True, False], [False]*4,
+    ])
+    assert pre_q[0][0] == post_q[0][0] == 0.
+    assert np.isnan(post_q[0][1]) and np.isnan(post_q[0][2])
+    assert np.isnan(post_q[1]).all()
+    assert pattern(frame, "pos_strip_activity").tolist() == [
+        "1100100000000000", "1000000001000000", "0"*16,
+    ]
+    assert pattern(frame, "pos_strip_activity_in_accepted_planes").tolist() == [
+        "1100000000000000", "0000000001000000", "0"*16,
+    ]
+    pd.testing.assert_frame_equal(frame, original)
+
+
+def test_task3_charge_topology_does_not_reactivate_rejected_planes():
+    classify = load_function(3, "compute_task3_charge_topology_codes")
+    frame = pd.DataFrame({
+        "pos_plane_activity": np.array([1, 4, 0], dtype=np.uint8),
+        **{f"p{p}_qsum_task3": [0., 200., 999.] for p in range(1, 5)},
+        "topology_task2_strip": ["1100100000000000", "1000000001000000", "0"*16],
+    }, index=[20, 40, 90])
+    original = frame.copy(deep=True)
+    codes, digits = classify(frame, 100.)
+    assert codes.tolist() == ["1000", "0020", "0000"]
+    assert codes.index.equals(frame.index)
+    assert digits[0+1].tolist() == [1, 0, 0]
+    assert digits[3].tolist() == [0, 2, 0]
+    pd.testing.assert_frame_equal(frame, original)
+    with pytest.raises(ValueError, match="finite and positive"):
+        classify(frame, np.nan)
+    frame.loc[20, "p1_qsum_task3"] = np.inf
+    with pytest.raises(ValueError, match="nonfinite accepted plane charge"):
+        classify(frame, 100.)
+
+
+def test_task3_missing_streamer_threshold_is_not_inactive_detector_metadata():
+    store = load_function(3, "store_task3_charge_topology_metadata")
+    frame = pd.DataFrame({"pos_plane_activity": np.array([1, 0], dtype=np.uint8)})
+    metadata = {}
+    store(metadata, frame, None, None, None, None, None, None, None)
+    assert metadata == {
+        "charge_topology_total_events": 2,
+        "charge_topology_streamer_threshold_qsum": "",
+        "charge_topology_unclassified_event_count": 2,
+    }
+
+
+def test_legacy_plane_charge_topology_alias_is_distinct_from_strip_pattern():
+    frame = pd.DataFrame({
+        "plane_charge_topology_code": ["1020", "0000"],
+        "topology_task2_strip": ["1000000010000000", "0"*16],
+    })
+    canonical = canonicalize_step1_columns(frame)
+    assert canonical["topology_task3_charge"].tolist() == ["1020", "0000"]
+    assert canonical["topology_task2_strip"].tolist() == frame["topology_task2_strip"].tolist()

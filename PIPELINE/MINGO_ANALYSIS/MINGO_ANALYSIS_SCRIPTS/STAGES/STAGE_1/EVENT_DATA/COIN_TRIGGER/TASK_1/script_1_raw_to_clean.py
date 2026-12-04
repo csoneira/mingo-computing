@@ -98,6 +98,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrices_by_tt_metadata,
     store_activation_matrix_metadata,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, finalize_component_activity, raw_charge_activity, validate_activity_transition, validate_component_topology
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+    CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_activity_flags, channel_pattern_strings, plane_topology,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -106,6 +110,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     reconstruction_input_metadata,
     reject_production_row_limit,
     require_event_ids,
+    capture_event_population,
+    validate_joined_event_populations,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
     add_topology_task1_channel,
@@ -407,6 +413,15 @@ def _compute_channel_contagion_inputs(
     df: pd.DataFrame,
 ) -> tuple[list[str], np.ndarray] | None:
     """Return channel labels and active-mask matrix (rows=events, cols=channels)."""
+    for activity_column in ("pos_channel_activity", "pre_channel_activity"):
+        if activity_column in df.columns:
+            bit_by_key = {key: bit for bit, key in enumerate(TASK1_CHANNEL_KEYS)}
+            indices = np.array([
+                bit_by_key[plane, side, strip] for plane, strip, side in TASK1_CHANNEL_PATTERN_ORDER
+            ], dtype=np.uint32)
+            labels = [f"P{plane}S{strip}{side}" for plane, strip, side in TASK1_CHANNEL_PATTERN_ORDER]
+            active = ((df[activity_column].to_numpy()[:, None] >> indices) & 1).astype(bool)
+            return labels, active
     ch_labels: list[str] = []
     ch_cols: list[str] = []
     for _p, _s, _sd in TASK1_CHANNEL_PATTERN_ORDER:
@@ -886,6 +901,7 @@ def apply_task1_plane_combination_filter(
     snapshot_originals=None,
     apply_changes: bool = True,
     removed_value_pass_label: str | None = None,
+    accepted_channels: np.ndarray | None = None,
 ) -> dict[str, object]:
     """
     Apply the Task 1 channel-combination filter directly from channel Q/T values.
@@ -1113,6 +1129,12 @@ def apply_task1_plane_combination_filter(
     resolution_exact_by_row = np.ones(n_rows, dtype=bool)
     removed_value_frames: list[pd.DataFrame] = []
 
+    if accepted_channels is not None:
+        channel_active = {
+            key: (accepted_channels & np.uint32(1 << bit)) != 0
+            for bit, key in enumerate(TASK1_CHANNEL_KEYS)
+        }
+
     for channel_a, channel_b, relation_type in _iter_task1_channel_relation_pairs(channel_map):
         relation_limits = relation_limits_by_type.get(relation_type) or relation_limits_by_type.get("any") or {}
         q_sum_left = float(relation_limits.get("q_sum_left", 0.0))
@@ -1152,6 +1174,8 @@ def apply_task1_plane_combination_filter(
         if not np.any(valid_mask):
             continue
 
+        if accepted_channels is not None:
+            valid_mask &= channel_active[channel_a] & channel_active[channel_b]
         valid_count = int(np.count_nonzero(valid_mask))
         summary["valid_pair_observations"] += valid_count
         summary["valid_pair_observations_by_relation"][relation_type] += valid_count
@@ -3313,6 +3337,12 @@ TASK1_CHANNEL_COMBINATION_COMPONENT_LABELS: tuple[tuple[str, str], ...] = (
 )
 
 FILTER_METRIC_NAMES: tuple[str, ...] = (
+    "row_retention_percentage",
+    "active_event_percentage",
+    "inactive_event_percentage",
+    "retained_event_count",
+    "active_event_count",
+    "inactive_event_count",
     "plane_combination_filter_rows_affected_pct",
     "plane_combination_filter_rows_with_self_relation_failures_pct",
     "plane_combination_filter_rows_with_same_strip_relation_failures_pct",
@@ -3321,6 +3351,8 @@ FILTER_METRIC_NAMES: tuple[str, ...] = (
     "valid_lines_in_file_percentage",
     "data_purity_percentage",
     "tt_task1_clean_lt_10_rows_removed_pct",
+    "tt_task1_clean_lt_10_rows_flagged_pct",
+    "tt_task1_clean_inactive_rows_flagged_pct",
 )
 NOISE_CONTROL_RATE_DENOMINATOR_COLUMN = "count_rate_denominator_seconds"
 TASK1_NOISE_CONTROL_METRIC_NAMES: tuple[str, ...] = tuple(
@@ -3339,12 +3371,7 @@ FILTER_METADATA_ALLOWED_COLUMNS = {
 }
 
 filter_metrics: dict[str, float] = {}
-TASK1_CHANNEL_KEYS: tuple[tuple[int, str, int], ...] = tuple(
-    (plane, side, strip)
-    for plane in range(1, 5)
-    for side in ("F", "B")
-    for strip in range(1, 5)
-)
+TASK1_CHANNEL_KEYS = CHANNEL_KEYS
 task1_noise_control_efficiency_max_selected_offenders = min(
     TASK1_SELECTED_OFFENDER_CARDINALITY_VALUES[-1],
     max(
@@ -3965,6 +3992,7 @@ joined_source_file_column = "__task1_joined_source_file__"
 joined_source_basename_column = "__task1_joined_source_basename__"
 source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
+source_event_populations = {}
 read_lines = 0
 written_lines = 0
 for joined_record in joined_input_records:
@@ -3976,10 +4004,13 @@ for joined_record in joined_input_records:
     )
     if joined_is_task0_raw_parquet:
         joined_frame = pd.read_parquet(joined_path)
-        require_event_ids(joined_frame, source=joined_path)
+        source_event_populations[joined_record["file_name"]] = capture_event_population(joined_frame, source=joined_path)
         joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
         source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
         joined_frame = canonicalize_step1_columns(joined_frame)
+        joined_frame["pos_column_activity"] = accepted_measurements(joined_frame)
+        if "pre_column_activity" not in joined_frame:
+            joined_frame["pre_column_activity"] = joined_frame["pos_column_activity"]
         joined_frame = add_topology_task1_channel(joined_frame)
         if limit:
             joined_frame = joined_frame.head(int(limit_number)).copy()
@@ -4281,7 +4312,8 @@ task1_join_source_columns = [
 ]
 task1_preserved_raw_columns = [
     col
-    for col in ("tt_task0_acq", "tt_task0_raw", "param_hash", "acquisition_type", "filter_task1_datetime_in_range_pass")
+    for col in ("tt_task0_acq", "tt_task0_raw", "param_hash", "acquisition_type", "pre_column_activity", "pos_column_activity", "filter_task1_datetime_in_range_pass", "filter_task0_datetime_in_range_pass",
+                "acquisition_start_utc", "acquisition_end_utc", "acquisition_exposure_basis")
     if col in working_df.columns
 ]
 if keep_all_columns_output:
@@ -4334,16 +4366,23 @@ for key, idx_range in column_indices.items():
         global_variables[global_var_name] = count
 _prof["s_frame_init_s"] = round(time.perf_counter() - _t_frame_init, 2)
 _t_tt_task0_raw_overview = time.perf_counter()
-if "tt_task0_raw" in working_df.columns:
-    working_df.loc[:, "tt_task0_raw"] = pd.to_numeric(working_df["tt_task0_raw"], errors="coerce").fillna(0).astype(int)
-    print("Task 1 using tt_task0_raw provided by Task 0 raw parquet.")
+# Preserve the charge-only meaning of the historical Task 0 topology.
+expected_raw_topology = plane_topology(raw_charge_activity(accepted_measurements(working_df)), 16)
+if "tt_task0_raw" in working_df:
+    if not np.array_equal(working_df["tt_task0_raw"].to_numpy(), expected_raw_topology):
+        raise ValueError("Task 0 topology disagrees with authoritative measurement activity")
 else:
-    print("Warning: Task 1 input lacks tt_task0_raw; computing fallback tt_task0_raw for backward compatibility.")
-    working_df = compute_tt(working_df, "tt_task0_raw")
+    working_df["tt_task0_raw"] = expected_raw_topology
 
 tt_task0_raw_counts = working_df["tt_task0_raw"].value_counts()
 
-raw_channel_patterns = build_task1_channel_pattern_series(working_df)
+# INPUT: TASK 0 pos_column_activity. Charge or time establishes initial presence.
+column_activity = accepted_measurements(working_df)
+working_df["pre_channel_activity"] = channel_activity(column_activity, require_both=False)
+matched_channel_activity = channel_activity(column_activity, require_both=True)
+raw_channel_patterns = pd.Series(
+    channel_pattern_strings(working_df["pre_channel_activity"].to_numpy()), index=working_df.index,
+)
 if pattern_metadata_enabled:
     store_pattern_rates(pattern_metadata, raw_channel_patterns, "raw_channel_pattern", working_df)
 
@@ -4574,7 +4613,12 @@ snapshot_original_columns_once(
     working_df,
     [col for col in working_df.columns if working_df[col].isna().any()],
 )
-working_df.fillna(0, inplace=True)
+nullable_diagnostics = [
+    column for column in working_df.columns
+    if column not in MEASUREMENT_COLUMNS and working_df[column].isna().any()
+]
+if nullable_diagnostics:
+    working_df[nullable_diagnostics] = working_df[nullable_diagnostics].fillna(0)
 T_F_cols = collect_columns(working_df.columns, T_FRONT_PATTERN)
 T_B_cols = collect_columns(working_df.columns, T_BACK_PATTERN)
 Q_F_cols = collect_columns(working_df.columns, Q_FRONT_PATTERN)
@@ -4820,22 +4864,12 @@ if task1_plot_enabled("tq_scatter_filtered"):
     plt.close(fig_TQ)
 
 
-nonzero_counts = (working_df != 0).sum()
-
-# Identify columns with fewer than 100 nonzero values
+# Sparse channels are a diagnostic, never a reason to discard an acquisition.
+nonzero_counts = (working_df.loc[:, list(MEASUREMENT_COLUMNS)] != 0).sum()
 low_value_cols = nonzero_counts[nonzero_counts < 100].index.tolist()
-
+global_variables["task1_sparse_measurement_column_count"] = len(low_value_cols)
 if low_value_cols:
-    print(f"Warning: The following columns contain fewer than 100 nonzero values and may require review: {low_value_cols}")
-    print("Rejecting file due to insufficient data.")
-
-    # Move the file to the error directory
-    final_path = os.path.join(base_directories["error_directory"], file_name)
-    print(f"Moving {file_path} to the error directory {final_path}...")
-    safe_move(file_path, final_path)
-    now = time.time()
-    os.utime(final_path, (now, now))
-    sys.exit(1)
+    print(f"Warning: fewer than 100 nonzero measurements in {low_value_cols}; retaining every row")
 
 print("Task 1 applies one unified channel-combination filter over self, same-strip, same-plane, and any-channel relations.")
 
@@ -4890,9 +4924,8 @@ os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
 # (Here, you would have your data cleaning code before saving)
 # working_df = ...
 
-# Task 1 now applies a single unified channel-combination filter. The legacy
-# per-channel mismatch and learned/manual low-charge stages remain available in
-# the codebase for backwards inspection, but they are inactive in the live path.
+# PRODUCTION FILTERS: require both measurement bits before testing relationships.
+# The learned/manual low-charge stages remain inactive.
 task1_channel_pairs = collect_task1_channel_qt_map(working_df)
 row_mismatch_mask = pd.Series(False, index=working_df.index, dtype=bool)
 channel_qt_rows_affected = 0
@@ -4927,7 +4960,51 @@ plane_combination_summary = apply_task1_plane_combination_filter(
     snapshot_originals=snapshot_original_columns_once,
     removed_value_pass_label="plane_combination_filter",
     apply_changes=False,
+    accepted_channels=matched_channel_activity,
 )
+
+# FINALIZE LOCAL ACCEPTANCE (before monitoring and plotting).
+# Task 1 channel pass bitmask. Bit 0 is the first TASK1_CHANNEL_KEYS entry,
+# bit 31 is the last; 1 means the channel survived all Task 1 channel checks.
+passes_task_1 = np.full(len(working_df), np.uint32(0xFFFFFFFF), dtype=np.uint32)
+for bit_idx, channel_key in enumerate(TASK1_CHANNEL_KEYS):
+    channel_fail_masks = plane_combination_summary.get("selected_offender_mask_by_channel", {})
+    fail_series = channel_fail_masks.get(channel_key) if isinstance(channel_fail_masks, dict) else None
+    if fail_series is None:
+        fail_mask = np.zeros(len(working_df), dtype=bool)
+    else:
+        fail_mask = fail_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
+    if not np.any(fail_mask):
+        continue
+    passes_task_1[fail_mask] &= np.uint32(~(1 << bit_idx) & 0xFFFFFFFF)
+# Keep the input channel measurements intact and expose Task-1 accepted copies
+# for Task 2. Build these columns together: inserting them one at a time
+# fragments the wide event dataframe and slows every later operation on it.
+pre_channel_activity = working_df["pre_channel_activity"].to_numpy()
+passes_task_1 &= ~(pre_channel_activity & ~matched_channel_activity)
+pos_channel_activity = finalize_component_activity(working_df, 1, passes_task_1)
+task1_channel_columns = {}
+for bit_idx, (plane, side, strip) in enumerate(TASK1_CHANNEL_KEYS):
+    side_code = "ef" if side == "F" else "eb"
+    channel_pass = (passes_task_1 & np.uint32(1 << bit_idx)) != 0
+    task1_channel_columns[f"filter_task1_P{plane}_s{strip}_{side}_pass"] = channel_pass
+    for component in ("q", "t"):
+        source_column = f"p{plane}_s{strip}_{side_code}_{component}"
+        if source_column not in working_df.columns:
+            continue
+        output_column = f"{source_column}_task1"
+        values = pd.to_numeric(working_df[source_column], errors="coerce")
+        task1_channel_columns[output_column] = values.where((pos_channel_activity & np.uint32(1 << bit_idx)) != 0, 0)
+
+overlapping_columns = [column for column in task1_channel_columns if column in working_df.columns]
+if overlapping_columns:
+    working_df = working_df.drop(columns=overlapping_columns)
+working_df = pd.concat(
+    [working_df, pd.DataFrame(task1_channel_columns, index=working_df.index)],
+    axis=1,
+    copy=False,
+)
+
 for component_key, _component_label in TASK1_CHANNEL_COMBINATION_COMPONENT_LABELS:
     plane_combination_summary.setdefault(f"failed_pair_{component_key}", 0)
     plane_combination_summary.setdefault(f"rows_failed_{component_key}", 0)
@@ -4939,54 +5016,17 @@ for component_key, _component_label in TASK1_CHANNEL_COMBINATION_COMPONENT_LABEL
         f"rows_failed_{component_key}_by_relation",
         {relation_type: 0 for relation_type in TASK1_CHANNEL_COMBINATION_RELATION_TYPES},
     )
-task1_post_channel_qt_summary = apply_task1_channel_qt_mismatch_filter(
-    working_df,
-    snapshot_originals=snapshot_original_columns_once,
-    apply_changes=False,
-)
-row_mismatch_mask = (
-    task1_pre_channel_qt_summary["row_mismatch_mask"]
-    | task1_post_channel_qt_summary["row_mismatch_mask"]
-)
-channel_qt_rows_affected = int(row_mismatch_mask.sum())
-channel_qt_values_zeroed = int(
-    task1_pre_channel_qt_summary["values_zeroed"]
-    + task1_post_channel_qt_summary["values_zeroed"]
-)
-channel_qt_q_only_rows = int(
-    (
-        task1_pre_channel_qt_summary["q_only_row_mask"]
-        | task1_post_channel_qt_summary["q_only_row_mask"]
-    ).sum()
-)
-channel_qt_t_only_rows = int(
-    (
-        task1_pre_channel_qt_summary["t_only_row_mask"]
-        | task1_post_channel_qt_summary["t_only_row_mask"]
-    ).sum()
-)
-channel_qt_front_rows = int(
-    (
-        task1_pre_channel_qt_summary["front_row_mask"]
-        | task1_post_channel_qt_summary["front_row_mask"]
-    ).sum()
-)
-channel_qt_back_rows = int(
-    (
-        task1_pre_channel_qt_summary["back_row_mask"]
-        | task1_post_channel_qt_summary["back_row_mask"]
-    ).sum()
-)
-channel_qt_mismatch_channels = int(
-    task1_pre_channel_qt_summary["mismatch_channels"]
-    + task1_post_channel_qt_summary["mismatch_channels"]
-)
+row_mismatch_mask = task1_pre_channel_qt_summary["row_mismatch_mask"]
+channel_qt_rows_affected = task1_pre_channel_qt_summary["rows_affected"]
+channel_qt_values_zeroed = task1_pre_channel_qt_summary["values_zeroed"]
+channel_qt_q_only_rows = task1_pre_channel_qt_summary["q_only_rows"]
+channel_qt_t_only_rows = task1_pre_channel_qt_summary["t_only_rows"]
+channel_qt_front_rows = task1_pre_channel_qt_summary["front_rows"]
+channel_qt_back_rows = task1_pre_channel_qt_summary["back_rows"]
+channel_qt_mismatch_channels = task1_pre_channel_qt_summary["mismatch_channels"]
 print(
-    "[task1-channel-qt-normalization] "
-    f"pre_rows={task1_pre_channel_qt_summary['rows_affected']} "
-    f"pre_values_zeroed={task1_pre_channel_qt_summary['values_zeroed']} "
-    f"post_rows={task1_post_channel_qt_summary['rows_affected']} "
-    f"post_values_zeroed={task1_post_channel_qt_summary['values_zeroed']}"
+    f"[task1-channel-qt-normalization] rows={channel_qt_rows_affected} "
+    f"values_zeroed={channel_qt_values_zeroed}"
 )
 working_df.loc[:, "filter_task1_problematic_channel_count"] = (
     plane_combination_summary["selected_offender_count_by_row"]
@@ -5263,68 +5303,38 @@ if _plot_channel_combination_filter_by_tt:
     )
 
 print(f"Original number of events in the dataframe: {original_number_of_events}")
-# Task 1 channel pass bitmask. Bit 0 is the first TASK1_CHANNEL_KEYS entry,
-# bit 31 is the last; 1 means the channel survived all Task 1 channel checks.
-passes_task_1 = np.full(len(working_df), np.uint32(0xFFFFFFFF), dtype=np.uint32)
-for bit_idx, channel_key in enumerate(TASK1_CHANNEL_KEYS):
-    channel_fail_masks = plane_combination_summary.get("selected_offender_mask_by_channel", {})
-    fail_series = channel_fail_masks.get(channel_key) if isinstance(channel_fail_masks, dict) else None
-    if fail_series is None:
-        fail_mask = np.zeros(len(working_df), dtype=bool)
-    else:
-        fail_mask = fail_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
-    for mismatch_summary in (task1_pre_channel_qt_summary, task1_post_channel_qt_summary):
-        mismatch_masks = mismatch_summary.get("mismatch_mask_by_channel", {})
-        mismatch_series = mismatch_masks.get(channel_key) if isinstance(mismatch_masks, dict) else None
-        if mismatch_series is not None:
-            fail_mask |= mismatch_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
-    if not np.any(fail_mask):
-        continue
-    passes_task_1[fail_mask] &= np.uint32(~(1 << bit_idx) & 0xFFFFFFFF)
-# Keep the input channel measurements intact and expose Task-1 accepted copies
-# for Task 2. Build these columns together: inserting them one at a time
-# fragments the wide event dataframe and slows every later operation on it.
-task1_channel_columns = {"passes_task_1": passes_task_1}
-for bit_idx, (plane, side, strip) in enumerate(TASK1_CHANNEL_KEYS):
-    side_code = "ef" if side == "F" else "eb"
-    channel_pass = (passes_task_1 & np.uint32(1 << bit_idx)) != 0
-    task1_channel_columns[f"filter_task1_P{plane}_s{strip}_{side}_pass"] = channel_pass
-    for component in ("q", "t"):
-        source_column = f"p{plane}_s{strip}_{side_code}_{component}"
-        if source_column not in working_df.columns:
-            continue
-        output_column = f"{source_column}_task1"
-        values = pd.to_numeric(working_df[source_column], errors="coerce")
-        task1_channel_columns[output_column] = values.where(channel_pass, 0)
-
-overlapping_columns = [column for column in task1_channel_columns if column in working_df.columns]
-if overlapping_columns:
-    working_df = working_df.drop(columns=overlapping_columns)
-working_df = pd.concat(
-    [working_df, pd.DataFrame(task1_channel_columns, index=working_df.index)],
-    axis=1,
-    copy=False,
-)
-working_df = add_topology_task1_channel(working_df)
-
-# Compute clean trigger types after channel-only regularization. Keep every row
-# and record the final trigger-condition failure instead of removing events.
-working_df = compute_tt(working_df, "tt_task1_clean")
 tt_task1_clean_total = len(working_df)
-tt_task1_clean_mask = working_df["tt_task1_clean"].notna() & (working_df["tt_task1_clean"] >= 10)
-channel_qt_removed_tt_task1_clean = int((~tt_task1_clean_mask & row_mismatch_mask.reindex(working_df.index, fill_value=False)).sum())
-working_df.loc[:, "filter_task1_tt_task1_clean_pass"] = tt_task1_clean_mask.to_numpy(dtype=bool)
-record_filter_metric(
+tt_task1_clean_mask, task1_coincidence_mask = channel_activity_flags(pos_channel_activity)
+working_df.loc[:, "filter_task1_tt_task1_clean_pass"] = tt_task1_clean_mask
+working_df.loc[:, "filter_task1_coincidence_pass"] = task1_coincidence_mask
+# Preserve the old coincidence diagnostic, but do not describe retained rows
+# or single-plane observations as physically removed.
+record_activity_metric(
     "tt_task1_clean_lt_10_rows_flagged_pct",
-    tt_task1_clean_total - int(tt_task1_clean_mask.sum()),
-    tt_task1_clean_total if tt_task1_clean_total else 0,
+    tt_task1_clean_total - int(task1_coincidence_mask.sum()),
+    tt_task1_clean_total,
+    label="rows without a multi-plane coincidence",
 )
+record_activity_metric(
+    "tt_task1_clean_inactive_rows_flagged_pct",
+    tt_task1_clean_total - int(tt_task1_clean_mask.sum()),
+    tt_task1_clean_total,
+    label="rows without accepted channel activity",
+)
+record_filter_metric("tt_task1_clean_lt_10_rows_removed_pct", 0, tt_task1_clean_total)
 channel_qt_retained_final = int(row_mismatch_mask.reindex(working_df.index, fill_value=False).sum())
+channel_qt_removed_tt_task1_clean = 0
 record_activity_metric(
     "channel_qt_mismatch_rows_removed_tt_task1_clean_of_mismatch_pct",
     channel_qt_removed_tt_task1_clean,
     channel_qt_rows_affected,
-    label="mismatch-touched rows later removed by tt_task1_clean filter",
+    label="mismatch-touched rows actually removed by tt_task1_clean filter",
+)
+record_activity_metric(
+    "channel_qt_mismatch_rows_inactive_final_of_mismatch_pct",
+    int((~tt_task1_clean_mask & row_mismatch_mask.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)).sum()),
+    channel_qt_rows_affected,
+    label="mismatch-touched rows retained with no accepted channels",
 )
 record_activity_metric(
     "channel_qt_mismatch_rows_retained_final_of_mismatch_pct",
@@ -5346,6 +5356,7 @@ task1_final_filter_dry_run_summary = apply_task1_plane_combination_filter(
     working_df,
     relation_limits_by_type=task1_channel_combination_limits_by_relation,
     apply_changes=False,
+    accepted_channels=pos_channel_activity,
 )
 task1_final_filter_dry_run_has_effect = int(
     (
@@ -5381,7 +5392,7 @@ print(
     force=True,
 )
 
-clean_channel_patterns = build_task1_channel_pattern_series(working_df)
+clean_channel_patterns = working_df["topology_task1_channel"]
 if pattern_metadata_enabled:
     store_pattern_rates(pattern_metadata, clean_channel_patterns, "clean_channel_pattern", working_df)
 
@@ -5477,7 +5488,15 @@ _prof["s_final_counts_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
 
 # Data purity
-data_purity = final_number_of_events / original_number_of_events * 100
+# Legacy purity is row retention, not detector acceptance.
+population_metrics = event_retention_metrics(working_df, original_number_of_events, "pos_channel_activity")
+filter_metrics.update(population_metrics)
+global_variables.update(population_metrics)
+# Legacy fields describing deleted event rows remain zero; flags are separate.
+for metric_name in FILTER_METRIC_NAMES:
+    if "rows_removed_pct" in metric_name or "definitive_removed_" in metric_name:
+        filter_metrics[metric_name] = 0.0
+data_purity = population_metrics["row_retention_percentage"]
 
 end_time_execution = datetime.now()
 execution_time = end_time_execution - start_execution_time_counting
@@ -5872,7 +5891,13 @@ _t_sec = time.perf_counter()
 # Ensure no figure handles remain open before persistence/final move.
 plt.close("all")
 
-if joined_analysis_active and joined_source_file_column in working_df.columns:
+validate_activity_transition(working_df, 1)
+validate_component_topology(working_df, 1)
+validate_joined_event_populations(
+    working_df, source_event_populations,
+    source_column=joined_source_file_column if joined_analysis_active else None,
+)
+if joined_analysis_active:
     for joined_record in joined_input_records:
         joined_file_name = joined_record["file_name"]
         joined_basename = joined_record["basename_no_ext"]

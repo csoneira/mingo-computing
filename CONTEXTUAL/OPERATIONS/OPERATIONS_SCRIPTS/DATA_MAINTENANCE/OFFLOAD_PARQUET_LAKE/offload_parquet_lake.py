@@ -140,7 +140,7 @@ def main():
                 'script_2_clean_to_cal.py',
                 'script_3_cal_to_list.py',
                 'script_4_list_to_fit.py',
-                'script_5_fit_to_post.py',
+                'script_5_fit_to_gated.py',
                 'script_1_selftrigger_raw_to_diagnostic.py',
                 'script_2_selftrigger_clean_to_cal.py',
             }

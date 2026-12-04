@@ -11,22 +11,24 @@ import pytest
 
 @pytest.fixture
 def kernels():
-    path = Path(__file__).resolve().parents[1] / "script_4_list_to_fit.py"
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import task4_fit_kernels
     names = {
         "_accumulate_mk_va", "_build_mk_va_base", "_accumulate_mk_va_dynamic_g1",
         "_build_loo_single_step_system", "_detached_vectorized", "combine_fit_estimates",
-        "_solve_scaled_normal_system", "solve_and_covdiag", "solve_only", "fmahd", "timtrack_solution_converged", "normalize_task4_event_component_blocks",
+        "_solve_scaled_normal_system", "solve_and_covdiag", "solve_only", "fmahd", "timtrack_solution_converged",
     }
-    nodes = [
-        node for node in ast.parse(path.read_text()).body
-        if isinstance(node, ast.FunctionDef) and node.name in names
-    ]
-    assert len(nodes) == len(names)
-    namespace = {
-        "np": np, "pd": pd, "math": math, "lenx": 300.0, "ss": 0.006,
-        "TASK4_EVENT_ATOMIC_COLUMNS": ("event_charge", "x", "y", "s", "theta", "phi"),
-    }
-    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), namespace)
+    # Import the production kernels; only the legacy event normalizer still
+    # lives in the executable script and requires isolated AST extraction.
+    namespace = {name: getattr(task4_fit_kernels, name) for name in names}
+    namespace.update(
+        np=np, pd=pd, math=math, lenx=300.0, ss=0.006,
+        TASK4_EVENT_ATOMIC_COLUMNS=("event_charge", "x", "y", "s", "theta", "phi"),
+    )
+    path = Path(__file__).resolve().parents[1] / "script_4_list_to_fit.py"
+    node = next(node for node in ast.parse(path.read_text()).body
+                if isinstance(node, ast.FunctionDef)
+                and node.name == "normalize_task4_event_component_blocks")
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"), namespace)
     return namespace
 
 
@@ -99,7 +101,7 @@ def test_detached_intercept_uses_same_origin_and_translates_with_event_time(kern
         kernels["_detached_vectorized"](
             np.ones((1, 4)), (xp * z * ss)[None, :], (yp * z)[None, :],
             (times + shift)[None, :], z, 1 / ss, 1.0, 1.0, 1.0, 1.0,
-            1, 4, fit_results, slow_results, *extra,
+            1, 4, fit_results, slow_results, *extra, lenx=length, ss=ss,
         )
         assert slow_results["det_s"][0] == pytest.approx(slowness)
         assert slow_results["det_s_ordinate"][0] == pytest.approx(t0 + shift)
@@ -174,3 +176,30 @@ def test_scaled_normal_solver_handles_different_parameter_units(kernels):
     result, variance = kernels["solve_and_covdiag"](matrix, matrix @ expected)
     np.testing.assert_allclose(result, expected)
     np.testing.assert_allclose(variance, [1e12, 1e-12])
+
+
+def test_timtrack_x_observation_preserves_normal_equations(kernels):
+    ss = 0.006
+    params = np.array([4.0, 0.25, 3.0, -0.5, 1.0, 0.0033])
+    timing_weights = np.array([0.1, 25.0, 16.0])
+    spatial_weights = timing_weights * np.array([1.0, 1.0, ss ** 2])
+    timing_mk, spatial_mk = np.zeros((6, 6)), np.zeros((6, 6))
+    timing_va, spatial_va = np.zeros(6), np.zeros(6)
+    for z, x in ((10.0, 12.0), (50.0, 23.0), (100.0, 41.0)):
+        kernels["_accumulate_mk_va"](
+            6, params, 15.0, 2.0, x * ss, z, timing_weights, ss, 300.0,
+            params[-1], False, timing_mk, timing_va,
+        )
+        kernels["_accumulate_mk_va"](
+            6, params, 15.0, 2.0, x, z, spatial_weights, ss, 300.0,
+            params[-1], False, spatial_mk, spatial_va, x_observation=True,
+        )
+    np.testing.assert_allclose(spatial_mk, timing_mk)
+    np.testing.assert_allclose(spatial_va, timing_va)
+
+def test_scaled_normal_solver_rejects_empty_or_nonvector_rhs(kernels):
+    for matrix, rhs in ((np.empty((0, 0)), np.empty(0)),
+                        (np.eye(2), np.ones((2, 1)))):
+        result, variance = kernels["solve_and_covdiag"](matrix, rhs)
+        assert np.isnan(result).all() and np.isnan(variance).all()
+        assert np.isnan(kernels["solve_only"](matrix, rhs)).all()

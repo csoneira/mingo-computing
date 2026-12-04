@@ -151,17 +151,29 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
     load_qa_reprocessing_context_for_file,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import resolve_simulated_z_positions
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_activation import (
-    ACTIVATION_METADATA_DECIMALS,
-    compute_conditional_matrices_by_tt,
-    compute_conditional_matrix_from_boolean_arrays,
-    detect_streamer_threshold,
-    store_activation_matrices_by_tt_metadata,
-    store_activation_matrix_metadata,
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_estimators import (
+    compute_derivative_pedestal_metrics as _compute_derivative_pedestal_metrics,
+    compute_histogram_pedestal_offset,
+    fit_shifted_gamma_to_empirical_cdf,
+    fit_logistic_cdf_to_crosstalk_sample as _fit_logistic_cdf_to_crosstalk_sample,
+    fit_tdif_top_hat_cdf as _fit_tdif_top_hat_cdf,
+    fit_tdif_softplus_cdf as _fit_tdif_softplus_cdf,
+)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_activation_diagnostics import (
+    store_task2_strip_activation_snapshot,
+)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_diagnostic_plots import (
+    render_strip_input_output, render_strip_pair_cut_limits,
+    render_strip_activation_before_after, render_filtered_streamer_matrix,
+    render_calibration_sample_stages,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (
     gaussian_timing_fit, timing_graph_offsets, summarize_equivalent_crt_ps,
     validate_tsum_offset_matrix,
+)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import eligible_component_pair, event_retention_metrics, finalize_component_activity, validate_activity_transition, validate_component_topology
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+    accepted_channels, ensure_activity_topology, plane_topology, positive_calibrated_strip, strip_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
@@ -170,10 +182,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_write_parquet,
     reconstruction_input_metadata,
     require_event_ids,
+    capture_event_population,
+    validate_joined_event_populations,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
-    add_topology_task1_channel,
-    add_topology_task2_strip,
     add_trigger_type_total_offender_threshold_metadata,
     build_events_per_second_metadata,
     acquisition_exposure_intervals,
@@ -1170,8 +1182,14 @@ def apply_task2_sequential_charge_zeroing(
 def apply_task2_final_calibrated_strip_gate(
     df: pd.DataFrame,
     gate_config: dict[str, object],
+    *,
+    candidate_activity: np.ndarray | None = None,
 ) -> dict[str, int]:
-    """Create Task-2 accepted copies while preserving the calibrated inputs."""
+    """Evaluate local bounds without modifying calibrated measurements.
+
+    With an explicit candidate mask, only condition flags are published.
+    Legacy standalone callers may still request the historical masked copies.
+    """
     summary = {
         "strip_blocks_tested": 0,
         "strip_blocks_zeroed": 0,
@@ -1184,7 +1202,7 @@ def apply_task2_final_calibrated_strip_gate(
             for strip in range(1, 5):
                 for variable in ("qsum", "qdif", "tsum", "tdif"):
                     source = f"p{plane}_s{strip}_{variable}_cal"
-                    if source in df.columns:
+                    if candidate_activity is None and source in df.columns:
                         df.loc[:, f"p{plane}_s{strip}_{variable}_task2"] = df[source]
                 df.loc[:, f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"] = True
         return summary
@@ -1217,8 +1235,11 @@ def apply_task2_final_calibrated_strip_gate(
                 pd.to_numeric(df[column], errors="coerce").to_numpy(dtype=float)
                 for column in columns
             ])
-            all_zero = np.all(np.isfinite(values) & (values == 0), axis=1)
-            failed = ~all_zero & ~np.all(np.isfinite(values), axis=1)
+            if candidate_activity is None:
+                eligible = ~np.all(np.isfinite(values) & (values == 0), axis=1)
+            else:
+                eligible = (candidate_activity & (1 << (4 * (plane - 1) + strip - 1))) != 0
+            failed = eligible & ~np.all(np.isfinite(values), axis=1)
             for variable_index, variable in enumerate(variables):
                 variable_limits = limits[variable]
                 lower = float(variable_limits["min"])
@@ -1228,21 +1249,22 @@ def apply_task2_final_calibrated_strip_gate(
                         f"final_calibrated_strip_gate {variable} min exceeds max."
                     )
                 failed |= (
-                    ~all_zero
+                    eligible
                     & (
                         (values[:, variable_index] < lower)
                         | (values[:, variable_index] > upper)
                     )
                 )
 
-            summary["strip_blocks_tested"] += int(np.count_nonzero(~all_zero))
+            summary["strip_blocks_tested"] += int(np.count_nonzero(eligible))
             failed_count = int(np.count_nonzero(failed))
             strip_pass = ~failed
-            for variable_index, variable in enumerate(variables):
-                source_column = columns[variable_index]
-                output_column = f"p{plane}_s{strip}_{variable}_task2"
-                source_values = pd.to_numeric(df[source_column], errors="coerce")
-                df.loc[:, output_column] = source_values.where(strip_pass, 0)
+            if candidate_activity is None:
+                for variable_index, variable in enumerate(variables):
+                    source_column = columns[variable_index]
+                    output_column = f"p{plane}_s{strip}_{variable}_task2"
+                    source_values = pd.to_numeric(df[source_column], errors="coerce")
+                    df.loc[:, output_column] = source_values.where(strip_pass, 0)
             df.loc[:, f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"] = strip_pass
             if failed_count:
                 nonzero_before = np.count_nonzero(values[failed] != 0)
@@ -1565,7 +1587,7 @@ def apply_task2_charge_side_pedestals_to_components(
                 df, application_config, plane, strip, qsum_column=q_sum_col
             )
             df.loc[application_mask, q_dif_col] -= (
-                qf_pedestal[plane - 1][strip - 1] - qb_pedestal[plane - 1][strip - 1]
+                qb_pedestal[plane - 1][strip - 1] - qf_pedestal[plane - 1][strip - 1]
             ) / 2
             df.loc[application_mask, q_sum_col] -= (
                 qf_pedestal[plane - 1][strip - 1] + qb_pedestal[plane - 1][strip - 1]
@@ -2080,11 +2102,17 @@ def filter_task2_calibration_after_slewing(
     )
 
 
-def _task2_strip_component_columns_map(df: pd.DataFrame) -> dict[tuple[int, int], dict[str, str]]:
+def _task2_strip_component_columns_map(
+    df: pd.DataFrame, *, accepted_only: bool = False, calibrated_only: bool = False
+) -> dict[tuple[int, int], dict[str, str]]:
     strip_map: dict[tuple[int, int], dict[str, str]] = {}
     for plane in range(1, 5):
         for strip in range(1, 5):
             def _prefer_cal(column_name: str) -> str:
+                if calibrated_only:
+                    return f"{column_name}_cal"
+                if accepted_only:
+                    return f"{column_name}_task2"
                 cal_column_name = f"{column_name}_cal"
                 return cal_column_name if cal_column_name in df.columns else column_name
 
@@ -2096,7 +2124,22 @@ def _task2_strip_component_columns_map(df: pd.DataFrame) -> dict[tuple[int, int]
             }
             if all(col in df.columns for col in cols.values()):
                 strip_map[(plane, strip)] = cols
+            elif accepted_only or calibrated_only:
+                raise KeyError(f"Missing required Task 2 strip components: {cols}")
     return strip_map
+
+
+def build_task2_combined_strip_pass_bits(df, offender_masks):
+    """Combine the preceding calibrated gate and the unified offender solve."""
+    bits = np.full(len(df), np.uint16(0xFFFF), dtype=np.uint16)
+    for bit_index, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
+        gate_column = f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"
+        gate_pass = df[gate_column].fillna(False).to_numpy(dtype=bool)
+        offender = offender_masks[(plane, strip)].reindex(
+            df.index, fill_value=False
+        ).to_numpy(dtype=bool)
+        bits[~gate_pass | offender] &= np.uint16(~(1 << bit_index) & 0xFFFF)
+    return bits
 
 
 def _task2_strip_order_key(strip_key: tuple[int, int]) -> tuple[int, int]:
@@ -2166,9 +2209,18 @@ def apply_task2_unified_strip_combination_filter(
     limits_by_relation: dict[str, dict[str, float | None]],
     snapshot_originals=None,
     apply_changes: bool = True,
+    eligible_strips: np.ndarray | None = None,
 ) -> dict[str, object]:
-    """Apply same-strip, same-plane, and detector strip logic in one offender solve."""
-    strip_map = _task2_strip_component_columns_map(df_input)
+    """Apply same-strip, same-plane, and detector strip logic in one offender solve.
+
+    Production supplies the explicit surviving candidate mask. The numerical
+    occupancy convention is retained only for legacy standalone callers.
+    """
+    if eligible_strips is not None and apply_changes:
+        raise ValueError("Mask-based strip comparisons must not modify measurements")
+    strip_map = _task2_strip_component_columns_map(
+        df_input, accepted_only=eligible_strips is None, calibrated_only=eligible_strips is not None)
+
     relation_stats = {
         relation_type: _task2_empty_strip_combination_relation_summary()
         for relation_type in TASK2_STRIP_COMBINATION_RELATION_TYPES
@@ -2308,6 +2360,10 @@ def apply_task2_unified_strip_combination_filter(
             pair_t_dif_sum = 0.5 * (t_dif_a + t_dif_b)
             pair_t_dif_dif = 0.5 * (t_dif_a - t_dif_b)
 
+        if eligible_strips is not None:
+            bit_a = 4 * (strip_a[0] - 1) + strip_a[1] - 1
+            bit_b = 4 * (strip_b[0] - 1) + strip_b[1] - 1
+            valid_mask = eligible_component_pair(eligible_strips, bit_a, bit_b)
         if not np.any(valid_mask):
             continue
 
@@ -2568,7 +2624,7 @@ def apply_task2_unified_strip_combination_filter(
             if strip_key not in strip_map or not np.any(fail_mask):
                 continue
             cols = strip_map[strip_key]
-            # Legacy destructive mode only; final working_df calls use apply_changes=False.
+            # Only accepted Task-2 columns are eligible for masking.
             df_input.loc[fail_mask, list(cols.values())] = 0
 
     top_offenders = sorted(
@@ -2663,9 +2719,11 @@ def collect_task2_strip_combination_histogram_payload(
     tt_series: pd.Series,
     *,
     relation_type: str = "any",
+    eligible_strips: np.ndarray | None = None,
 ) -> pd.DataFrame:
     payload_rows: list[pd.DataFrame] = []
-    strip_map = _task2_strip_component_columns_map(df_input)
+    strip_map = _task2_strip_component_columns_map(
+        df_input, accepted_only=eligible_strips is None, calibrated_only=eligible_strips is not None)
     relation_type = _task2_normalize_relation_type(relation_type)
     payload_columns = [
         "row_index",
@@ -2746,6 +2804,10 @@ def collect_task2_strip_combination_histogram_payload(
                 "t_dif_sum": 0.5 * (t_dif_a + t_dif_b),
                 "t_dif_dif": 0.5 * (t_dif_a - t_dif_b),
             }
+        if eligible_strips is not None:
+            bit_a = 4 * (strip_a[0] - 1) + strip_a[1] - 1
+            bit_b = 4 * (strip_b[0] - 1) + strip_b[1] - 1
+            valid_mask = eligible_component_pair(eligible_strips, bit_a, bit_b)
         if not np.any(valid_mask):
             continue
 
@@ -2869,388 +2931,36 @@ def _task2_compute_variable_range(
     return lo - pad, hi + pad
 
 
-def _task2_tt_charge_columns(columns: list[str]) -> list[str]:
-    return [
-        col
-        for col in columns
-        if str(col).lower().endswith("_q")
-        or "_qsum" in str(col).lower()
-        or "_q_sum" in str(col).lower()
-    ]
 
-
-def compute_tt(df: pd.DataFrame, column_name: str, columns_map: dict[int, list[str]] | None = None) -> pd.DataFrame:
-    """Compute trigger type from planes having at least one finite, non-zero charge."""
-    df = df.copy()
-    tt_str = pd.Series("", index=df.index, dtype="object")
-    for plane in range(1, 5):
-        if columns_map:
-            charge_columns = [col for col in columns_map.get(plane, []) if col in df.columns]
-        else:
-            charge_columns = [
-                col
-                for strip in range(1, 5)
-                for col in (
-                    f"p{plane}_s{strip}_ef_q",
-                    f"p{plane}_s{strip}_eb_q",
-                    f"p{plane}_s{strip}_qsum",
-                )
-                if col in df.columns
-            ]
-        charge_columns = _task2_tt_charge_columns(charge_columns)
-        if charge_columns:
-            charge_values = df.loc[:, charge_columns].apply(pd.to_numeric, errors="coerce").fillna(0.0)
-            has_charge = charge_values.ne(0.0).any(axis=1)
-            tt_str = tt_str.where(~has_charge, tt_str + str(plane))
-    df.loc[:, column_name] = tt_str.replace("", "0").astype(int)
-    # If the value is smaller than 10, put a NaN, to indicate invalid TT
-    df.loc[df[column_name] < 10, column_name] = np.nan
-    return df
-
-
-def _task2_strip_charge_column_names() -> list[str]:
-    return [
-        f"p{plane}_s{strip}_qsum"
-        for plane in range(1, 5)
-        for strip in range(1, 5)
-    ]
-
-def _task2_strip_charge_arrays(df: pd.DataFrame) -> tuple[list[str], list[np.ndarray]]:
-    labels: list[str] = []
-    arrays: list[np.ndarray] = []
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            column_name = f"p{plane}_s{strip}_qsum"
-            if column_name in df.columns:
-                arr = pd.to_numeric(df[column_name], errors="coerce").to_numpy(dtype=float)
-            else:
-                arr = np.full(len(df), np.nan, dtype=float)
-            labels.append(f"P{plane}S{strip}")
-            arrays.append(arr)
-    return labels, arrays
-
-def _task2_tt_task2_cal_columns_map(df: pd.DataFrame) -> dict[int, list[str]]:
-    columns_map: dict[int, list[str]] = {}
-    for plane in range(1, 5):
-        columns_map[plane] = [
-            f"p{plane}_s{strip}_qsum" for strip in range(1, 5)
-            if f"p{plane}_s{strip}_qsum" in df.columns
-        ] + [
-            f"p{plane}_s{strip}_qdif" for strip in range(1, 5)
-            if f"p{plane}_s{strip}_qdif" in df.columns
-        ] + [
-            f"p{plane}_s{strip}_tsum" for strip in range(1, 5)
-            if f"p{plane}_s{strip}_tsum" in df.columns
-        ] + [
-            f"p{plane}_s{strip}_tdif" for strip in range(1, 5)
-            if f"p{plane}_s{strip}_tdif" in df.columns
-        ]
-    return columns_map
-
-def compute_task2_strip_tt_series(df: pd.DataFrame) -> pd.Series:
-    tt_df = compute_tt(df, "__task2_strip_tt__", _task2_tt_task2_cal_columns_map(df))
-    return pd.to_numeric(tt_df["__task2_strip_tt__"], errors="coerce")
-
-def _format_activation_scalar(value: float | None) -> float | str:
-    if value is None:
-        return ""
-    value_float = float(value)
-    if not np.isfinite(value_float):
-        return ""
-    return round(value_float, ACTIVATION_METADATA_DECIMALS)
-
-def _store_activation_scalar(
-    activation_meta: dict[str, object],
-    scalar_meta: dict[str, object],
-    key: str,
-    value: object,
-) -> None:
-    activation_meta[key] = value
-    scalar_meta.pop(key, None)
-
-def store_task2_strip_activation_snapshot(
-    *,
-    activation_meta: dict[str, object],
-    scalar_meta: dict[str, object],
-    df: pd.DataFrame,
-    snapshot_label: str,
-    tt_series: pd.Series,
-    streamer_high_charge_factor_value: float,
-) -> dict[str, object]:
-    labels, charge_arrays = _task2_strip_charge_arrays(df)
-    signal_arrays = [np.isfinite(arr) & (arr > 0) for arr in charge_arrays]
-    signal_matrix, signal_given_counts = compute_conditional_matrix_from_boolean_arrays(
-        labels,
-        signal_arrays,
-    )
-    store_activation_matrix_metadata(
-        activation_meta,
-        f"activation_strip_signal_to_signal_{snapshot_label}",
-        labels,
-        signal_matrix,
-        signal_given_counts,
-        group_ids=TASK2_STRIP_GROUP_IDS,
-    )
-    selected_tts, matrices_by_tt, given_counts_by_tt, event_counts_by_tt = (
-        compute_conditional_matrices_by_tt(
-            tt_series,
-            labels,
-            signal_arrays,
-        )
-    )
-    store_activation_matrices_by_tt_metadata(
-        activation_meta,
-        f"activation_strip_signal_to_signal_{snapshot_label}_by_tt",
-        labels,
-        labels,
-        selected_tts,
-        matrices_by_tt,
-        given_counts_by_tt,
-        event_counts_by_tt,
-    )
-
-    q_sum_cols = _task2_strip_charge_column_names()
-    streamer_threshold = detect_streamer_threshold(df, q_sum_cols)
-    threshold_key = f"streamer_threshold_selected_{snapshot_label}"
-    _store_activation_scalar(
-        activation_meta,
-        scalar_meta,
-        threshold_key,
-        _format_activation_scalar(streamer_threshold),
-    )
-
-    high_charge_threshold = None
-    if streamer_threshold is not None:
-        high_charge_threshold = float(streamer_threshold) * float(streamer_high_charge_factor_value)
-        _store_activation_scalar(
-            activation_meta,
-            scalar_meta,
-            f"streamer_high_charge_threshold_selected_{snapshot_label}",
-            _format_activation_scalar(high_charge_threshold),
-        )
-    else:
-        _store_activation_scalar(
-            activation_meta,
-            scalar_meta,
-            f"streamer_high_charge_threshold_selected_{snapshot_label}",
-            "",
-        )
-
-    if snapshot_label == "filtered":
-        _store_activation_scalar(
-            activation_meta,
-            scalar_meta,
-            "streamer_high_charge_factor",
-            _format_activation_scalar(streamer_high_charge_factor_value),
-        )
-        _store_activation_scalar(
-            activation_meta,
-            scalar_meta,
-            "streamer_threshold_selected",
-            activation_meta.get(threshold_key, ""),
-        )
-        _store_activation_scalar(
-            activation_meta,
-            scalar_meta,
-            "streamer_high_charge_threshold_selected",
-            activation_meta.get(f"streamer_high_charge_threshold_selected_{snapshot_label}", ""),
-        )
-
-    if streamer_threshold is None or high_charge_threshold is None:
-        for label in labels:
-            _store_activation_scalar(
-                activation_meta,
-                scalar_meta,
-                f"streamer_rate_strip_{snapshot_label}_{label}",
-                "",
-            )
-            if snapshot_label == "filtered":
-                _store_activation_scalar(
-                    activation_meta,
-                    scalar_meta,
-                    f"streamer_rate_strip_{label}",
-                    "",
-                )
-        return {
-            "labels": labels,
-            "signal_matrix": signal_matrix,
-            "streamer_matrix": np.empty((0, 0), dtype=float),
-        }
-
-    streamer_arrays = [np.isfinite(arr) & (arr > float(streamer_threshold)) for arr in charge_arrays]
-    high_charge_arrays = [np.isfinite(arr) & (arr > float(high_charge_threshold)) for arr in charge_arrays]
-
-    for label, signal_mask, streamer_mask in zip(labels, signal_arrays, streamer_arrays):
-        n_signal = int(np.sum(signal_mask))
-        n_streamer = int(np.sum(streamer_mask))
-        rate_key = f"streamer_rate_strip_{snapshot_label}_{label}"
-        _store_activation_scalar(
-            activation_meta,
-            scalar_meta,
-            rate_key,
-            _format_activation_scalar(float(n_streamer) / float(n_signal)) if n_signal > 0 else "",
-        )
-        if snapshot_label == "filtered":
-            _store_activation_scalar(
-                activation_meta,
-                scalar_meta,
-                f"streamer_rate_strip_{label}",
-                activation_meta.get(rate_key, ""),
-            )
-
-    variant_specs = [
-        ("streamer_to_streamer", streamer_arrays, streamer_arrays),
-        ("streamer_to_signal", streamer_arrays, signal_arrays),
-        ("streamer_to_highcharge", streamer_arrays, high_charge_arrays),
-    ]
-    streamer_matrix = np.empty((0, 0), dtype=float)
-    for variant_name, source_arrays, target_arrays in variant_specs:
-        variant_matrix, variant_given_counts = compute_conditional_matrix_from_boolean_arrays(
-            labels,
-            source_arrays,
-            target_labels=labels,
-            target_arrays=target_arrays,
-        )
-        if variant_name == "streamer_to_streamer":
-            streamer_matrix = variant_matrix
-        store_activation_matrix_metadata(
-            activation_meta,
-            f"activation_strip_{variant_name}_{snapshot_label}",
-            labels,
-            variant_matrix,
-            variant_given_counts,
-            target_labels=labels,
-            group_ids=TASK2_STRIP_GROUP_IDS,
-        )
-        selected_tts, matrices_by_tt, given_counts_by_tt, event_counts_by_tt = (
-            compute_conditional_matrices_by_tt(
-                tt_series,
-                labels,
-                source_arrays,
-                target_labels=labels,
-                target_arrays=target_arrays,
-            )
-        )
-        store_activation_matrices_by_tt_metadata(
-            activation_meta,
-            f"activation_strip_{variant_name}_{snapshot_label}_by_tt",
-            labels,
-            labels,
-            selected_tts,
-            matrices_by_tt,
-            given_counts_by_tt,
-            event_counts_by_tt,
-        )
-
-    return {
-        "labels": labels,
-        "signal_matrix": signal_matrix,
-        "streamer_matrix": streamer_matrix,
-    }
 
 def plot_task2_strip_activation_before_after(
     initial_snapshot: dict[str, object],
     filtered_snapshot: dict[str, object],
     fig_idx_value: int,
 ) -> int:
-    labels_initial = initial_snapshot.get("labels", [])
-    labels_filtered = filtered_snapshot.get("labels", [])
-    matrix_initial = initial_snapshot.get("signal_matrix")
-    matrix_filtered = filtered_snapshot.get("signal_matrix")
+    fig = render_strip_activation_before_after(initial_snapshot, filtered_snapshot)
+    return _publish_task2_activation_figure(fig, fig_idx_value, "strip_activation_matrix_before_after")
 
-    if (
-        not isinstance(labels_initial, list)
-        or not isinstance(labels_filtered, list)
-        or labels_initial != labels_filtered
-        or not isinstance(matrix_initial, np.ndarray)
-        or not isinstance(matrix_filtered, np.ndarray)
-        or matrix_initial.size == 0
-        or matrix_filtered.size == 0
-    ):
+def _publish_task2_activation_figure(fig, fig_idx_value: int, filename_stem: str) -> int:
+    if fig is None:
         return fig_idx_value
-
-    fig, axes = plt.subplots(1, 2, figsize=(16, 7.5), constrained_layout=True)
-    last_im = None
-    for ax, matrix, title_text in zip(
-        axes,
-        [matrix_initial, matrix_filtered],
-        ["Initial strip activation", "Filtered strip activation"],
-    ):
-        last_im = ax.imshow(matrix, cmap="viridis", vmin=0, vmax=1, aspect="equal")
-        ax.set_xticks(range(len(labels_initial)))
-        ax.set_xticklabels(labels_initial, fontsize=6, rotation=90)
-        ax.set_yticks(range(len(labels_initial)))
-        ax.set_yticklabels(labels_initial, fontsize=6)
-        ax.set_title(title_text, fontsize=11)
-        ax.set_xlabel("Target strip active")
-        ax.set_ylabel("Given strip active")
-        for boundary in range(4, len(labels_initial), 4):
-            ax.axhline(boundary - 0.5, color="white", linewidth=0.8, alpha=0.6)
-            ax.axvline(boundary - 0.5, color="white", linewidth=0.8, alpha=0.6)
-
-    if last_im is not None:
-        fig.colorbar(
-            last_im,
-            ax=axes,
-            label="P(target strip active | given strip active)",
-            shrink=0.85,
-        )
-    fig.suptitle("Task 2 strip activation matrix: initial to filtered", fontsize=13)
-    if save_plots:
-        final_filename = f"{fig_idx_value}_strip_activation_matrix_before_after.png"
-        fig_idx_value += 1
-        save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
-        plot_list.append(save_fig_path)
-        save_plot_figure(save_fig_path, fig=fig, format="png", dpi=150)
-    if show_plots:
-        plt.show()
-    plt.close(fig)
+    try:
+        if save_plots:
+            final_filename = f"{fig_idx_value}_{filename_stem}.png"
+            fig_idx_value += 1
+            save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
+            plot_list.append(save_fig_path)
+            save_plot_figure(save_fig_path, fig=fig, format="png", dpi=150)
+        if show_plots:
+            plt.show()
+    finally:
+        plt.close(fig)
     return fig_idx_value
 
-def plot_task2_filtered_streamer_matrix(
-    filtered_snapshot: dict[str, object],
-    fig_idx_value: int,
-) -> int:
-    labels = filtered_snapshot.get("labels", [])
-    matrix = filtered_snapshot.get("streamer_matrix")
-    if (
-        not isinstance(labels, list)
-        or not isinstance(matrix, np.ndarray)
-        or matrix.size == 0
-    ):
-        return fig_idx_value
 
-    fig, ax = plt.subplots(figsize=(10, 9))
-    im = ax.imshow(matrix, cmap="YlOrRd", vmin=0, vmax=1, aspect="equal")
-    ax.set_xticks(range(len(labels)))
-    ax.set_xticklabels(labels, fontsize=7, rotation=90)
-    ax.set_yticks(range(len(labels)))
-    ax.set_yticklabels(labels, fontsize=7)
-    ax.set_xlabel("Target strip streamer")
-    ax.set_ylabel("Given strip streamer")
-    ax.set_title("Task 2 filtered strip streamer contagion matrix")
-    for i in range(len(labels)):
-        for j in range(len(labels)):
-            value = matrix[i, j]
-            if np.isfinite(value) and value > 0.005:
-                text_color = "white" if value > 0.5 else "black"
-                ax.text(j, i, f"{value:.2f}", ha="center", va="center", fontsize=6, color=text_color)
-    for boundary in range(4, len(labels), 4):
-        ax.axhline(boundary - 0.5, color="grey", linewidth=0.8, alpha=0.6)
-        ax.axvline(boundary - 0.5, color="grey", linewidth=0.8, alpha=0.6)
-    fig.colorbar(im, ax=ax, label="P(target streamer | given streamer)", shrink=0.8)
-    fig.tight_layout()
-    if save_plots:
-        final_filename = f"{fig_idx_value}_streamer_contagion_matrix_strip.png"
-        fig_idx_value += 1
-        save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
-        plot_list.append(save_fig_path)
-        save_plot_figure(save_fig_path, fig=fig, format="png", dpi=150)
-    if show_plots:
-        plt.show()
-    plt.close(fig)
-    return fig_idx_value
-
+def plot_task2_filtered_streamer_matrix(filtered_snapshot: dict[str, object], fig_idx_value: int) -> int:
+    fig = render_filtered_streamer_matrix(filtered_snapshot)
+    return _publish_task2_activation_figure(fig, fig_idx_value, "streamer_contagion_matrix_strip")
 
 def process_file(source_path, dest_path):
     print("Source path:", source_path)
@@ -3334,7 +3044,7 @@ def snapshot_column_if_changed(
         snapshot_original_columns_once(frame, [column_name])
 
 def build_task2_strip_component_columns(df: pd.DataFrame) -> pd.DataFrame:
-    """Build per-strip T/Q sum and difference columns from raw front/back inputs."""
+    """Build T/Q semisums and back-minus-front semidifferences."""
     for plane in range(1, 5):
         t_f_cols = [f"p{plane}_s{strip}_ef_t" for strip in range(1, 5)]
         t_b_cols = [f"p{plane}_s{strip}_eb_t" for strip in range(1, 5)]
@@ -3352,7 +3062,7 @@ def build_task2_strip_component_columns(df: pd.DataFrame) -> pd.DataFrame:
             df.loc[:, f"p{plane}_s{strip}_tsum"] = (t_b[:, strip_idx] + t_f[:, strip_idx]) / 2.0
             df.loc[:, f"p{plane}_s{strip}_tdif"] = (t_b[:, strip_idx] - t_f[:, strip_idx]) / 2.0
             df.loc[:, f"p{plane}_s{strip}_qsum"] = (q_f[:, strip_idx] + q_b[:, strip_idx]) / 2.0
-            df.loc[:, f"p{plane}_s{strip}_qdif"] = (q_f[:, strip_idx] - q_b[:, strip_idx]) / 2.0
+            df.loc[:, f"p{plane}_s{strip}_qdif"] = (q_b[:, strip_idx] - q_f[:, strip_idx]) / 2.0
     return df
 
 def filter_task2_calibration_rows_by_strip_t_sum_window(
@@ -3470,157 +3180,6 @@ def calibrate_strip_T_diff(T_F, T_B, self_trigger_mode = False):
     # histogram calculation with the diagnostic plotter.
     offset, _details = _calibrate_strip_tdiff_details(T_F, T_B)
     return offset
-
-
-def _fit_tdif_top_hat_cdf(values):
-    """Fit a piecewise-linear top-hat CDF to unbinned observations."""
-    sample = np.asarray(values, dtype=float)
-    sample = np.sort(sample[np.isfinite(sample)])
-    empirical_cdf = (np.arange(sample.size, dtype=float) + 0.5) / sample.size
-    if sample.size < 5:
-        return {
-            "status": "insufficient_sample", "values": sample,
-            "empirical_cdf": empirical_cdf, "n": int(sample.size),
-        }
-
-    x_min, x_max = float(sample[0]), float(sample[-1])
-    value_range = x_max - x_min
-    if not np.isfinite(value_range) or value_range <= np.finfo(float).eps:
-        return {
-            "status": "degenerate_sample", "values": sample,
-            "empirical_cdf": empirical_cdf, "n": int(sample.size),
-        }
-
-    # Midpoint empirical ranks use every observation without choosing bins.
-
-    def interval(parameters):
-        # This parameterization guarantees x_min <= a < b <= x_max.
-        a = x_min + float(parameters[0]) * value_range
-        b = a + float(parameters[1]) * (x_max - a)
-        return a, b
-
-    def residual(parameters):
-        a, b = interval(parameters)
-        width = max(b - a, np.finfo(float).eps * value_range)
-        return np.clip((sample - a) / width, 0.0, 1.0) - empirical_cdf
-
-    q05, q95 = np.quantile(sample, [0.05, 0.95])
-    initial_a = float(np.clip((q05 - x_min) / value_range, 1e-4, 0.999))
-    remaining = max(x_max - (x_min + initial_a * value_range), np.finfo(float).eps)
-    initial_span = float(np.clip((q95 - q05) / remaining, 1e-4, 0.999))
-    from scipy.optimize import least_squares
-
-    fit = least_squares(
-        residual,
-        x0=np.array([initial_a, initial_span]),
-        bounds=(np.zeros(2), np.ones(2)),
-        max_nfev=500,
-    )
-    a, b = interval(fit.x)
-    fitted_cdf = np.clip((sample - a) / max(b - a, np.finfo(float).eps), 0.0, 1.0)
-    residuals = fitted_cdf - empirical_cdf
-    return {
-        "status": "fit_succeeded" if fit.success else "fit_failed",
-        "values": sample,
-        "empirical_cdf": empirical_cdf,
-        "fitted_cdf": fitted_cdf,
-        "a": float(a),
-        "b": float(b),
-        "center": float((a + b) / 2.0),
-        "width": float(b - a),
-        "rmse": float(np.sqrt(np.mean(residuals**2))),
-        "max_abs_residual": float(np.max(np.abs(residuals))),
-        "n": int(sample.size),
-    }
-
-
-def _fit_tdif_softplus_cdf(values):
-    """Fit an unbinned softplus top-hat CDF; diagnostic only."""
-    from scipy.optimize import least_squares
-
-    sample = np.sort(np.asarray(values, dtype=float))
-    sample = sample[np.isfinite(sample)]
-    n = int(sample.size)
-    result = {"status": "insufficient_sample", "values": sample, "n": n}
-    if n < 30:
-        return result
-    x_min, x_max = float(sample[0]), float(sample[-1])
-    span = x_max - x_min
-    if not np.isfinite(span) or span <= np.finfo(float).eps:
-        result["status"] = "degenerate_sample"
-        return result
-
-    # Evenly spaced empirical ranks give the fit the full distribution shape
-    # without allowing dense regions to dominate solely through point count.
-    indices = np.unique(np.linspace(0, n - 1, min(n, 12000), dtype=np.int64))
-    fit_x = sample[indices]
-    empirical = (indices + 0.5) / n
-    q10, q50, q90 = np.quantile(sample, [0.10, 0.50, 0.90])
-    width0 = max(float(q90 - q10), span * 0.02)
-    center0 = float((q10 + q90) / 2)
-    lower = np.array([x_min - span, math.log(span * 1e-4), math.log(1e-4 / span)])
-    upper = np.array([x_max + span, math.log(span * 10), math.log(1e4 / span)])
-    initial = np.array([
-        np.clip(center0, lower[0] + 1e-9 * span, upper[0] - 1e-9 * span),
-        np.clip(math.log(width0), lower[1] + 1e-8, upper[1] - 1e-8),
-        np.clip(math.log(max(4 / width0, 1 / span)), lower[2] + 1e-8, upper[2] - 1e-8),
-    ])
-
-    def decode(parameters):
-        center = float(parameters[0])
-        width = float(np.exp(parameters[1]))
-        sharpness = float(np.exp(parameters[2]))
-        return center - width / 2, center + width / 2, sharpness
-
-    def model_cdf(x, a, b, sharpness):
-        numerator = np.logaddexp(0.0, sharpness * (x - a)) - np.logaddexp(
-            0.0, sharpness * (x - b)
-        )
-        return np.clip(numerator / (sharpness * (b - a)), 0.0, 1.0)
-
-    def residual(parameters):
-        return model_cdf(fit_x, *decode(parameters)) - empirical
-
-    try:
-        fit = least_squares(
-            residual, initial, bounds=(lower, upper), method="trf",
-            max_nfev=3000, x_scale="jac",
-        )
-    except Exception as exc:
-        result.update(status="optimizer_error", optimizer_message=str(exc))
-        return result
-
-    a, b, sharpness = decode(fit.x)
-    empirical_full = (np.arange(n, dtype=float) + 1.0) / n
-    errors = model_cdf(sample, a, b, sharpness) - empirical_full
-    try:
-        singular = np.linalg.svd(fit.jac, compute_uv=False)
-        condition = float(singular[0] / singular[-1]) if singular[-1] > 0 else float("inf")
-        covariance = np.linalg.pinv(fit.jac.T @ fit.jac)
-        residual_variance = float(np.sum(fit.fun**2) / max(fit.fun.size - 3, 1))
-        log_k_se = float(np.sqrt(max(covariance[2, 2] * residual_variance, 0.0)))
-    except Exception:
-        condition, log_k_se = float("inf"), float("nan")
-    status = "fit_succeeded" if fit.success else "optimizer_failed"
-    if not np.isfinite(condition) or condition > 1e8:
-        status += ";poorly_conditioned"
-    if not np.isfinite(log_k_se) or log_k_se > 1.0:
-        status += ";k_weakly_constrained"
-    result.update(
-        status=status,
-        optimizer_success=bool(fit.success),
-        optimizer_message=str(fit.message),
-        a_ns=float(a),
-        b_ns=float(b),
-        offset_ns=float((a + b) / 2.0),
-        width_ns=float(b - a),
-        k_per_ns=float(sharpness),
-        ks_statistic=float(np.max(np.abs(errors))),
-        cdf_rmse=float(np.sqrt(np.mean(errors**2))),
-        jacobian_condition=condition,
-        log_k_se_approx=log_k_se,
-    )
-    return result
 
 
 def _save_tdif_softplus_cdf_diagnostic(results, *, plane_combinations):
@@ -3878,294 +3437,11 @@ def sanitize_tdiff_offsets_matrix(offset_matrix: np.ndarray, *, label: str) -> n
     return matrix
 
 
-def _compute_derivative_pedestal_metrics(
-    Q_values: np.ndarray,
-    smoothing_width: float = 3.0,
-    derivative_threshold: float = 1e-4,
-) -> Optional[Dict[str, object]]:
-    """Pre-compute histograms, smoothed CDF, and derivative-based offset."""
-
-    if Q_values.size == 0:
-        return None
-
-    hist_vals, bin_edges = np.histogram(Q_values, bins=500, density=False)
-    bin_centers_all = (bin_edges[:-1] + bin_edges[1:]) / 2
-    max_hist = np.max(hist_vals)
-    if max_hist > 0:
-        hist_vals_normalized = hist_vals / max_hist
-    else:
-        hist_vals_normalized = np.zeros_like(hist_vals, dtype=float)
-
-    # The calibration sample is defined upstream. Do not trim it again here.
-    hist_cum_filtered = np.cumsum(hist_vals.astype(float))
-    if hist_cum_filtered.size and hist_cum_filtered[-1] != 0:
-        hist_cum_filtered = hist_cum_filtered / hist_cum_filtered[-1]
-    bin_centers_fit = (bin_edges[:-1] + bin_edges[1:]) / 2
-    x_fit = bin_centers_fit
-    y_fit = hist_cum_filtered
-
-    metrics: Dict[str, object] = {
-        "hist_vals": hist_vals,
-        "bin_edges": bin_edges,
-        "hist_vals_normalized": hist_vals_normalized,
-        "bin_centers_all": bin_centers_all,
-        "hist_cum_filtered": hist_cum_filtered,
-        "bin_centers_fit": bin_centers_fit,
-        "x_smooth_axis": None,
-        "padded_cdf": None,
-        "histogram_x_min": float(bin_centers_fit[0]),
-        "histogram_x_max": float(bin_centers_fit[-1]),
-        "padding_bins": None,
-        "smoothing_width": float(smoothing_width),
-        "smoothed_cdf": None,
-        "derivative_density": None,
-        "offset": float("nan"),
-        "exp_fit_x": None,
-        "exp_fit_y": None,
-        "first_positive_index": None,
-        "first_positive_x": None,
-        "qualified_peak_indices": np.array([], dtype=int),
-        "detected_peak_index": None,
-        "fit_segment_x": None,
-        "fit_segment_y": None,
-        "fit_parameters": None,
-        "fit_status": "not_attempted",
-        "target_fraction": 0.05,
-        "target_y": None,
-    }
-
-    if x_fit.size < 2:
-        metrics["fit_status"] = "insufficient_histogram_bins"
-        return metrics
-
-    if len(x_fit) > 1:
-        bin_spacing = float(np.median(np.diff(x_fit)))
-    else:
-        bin_spacing = 1.0
-    pad_bins = max(10, int(np.ceil(5 * smoothing_width)))
-    left_pad_x = x_fit[0] - bin_spacing * np.arange(pad_bins, 0, -1)
-    right_pad_x = x_fit[-1] + bin_spacing * np.arange(1, pad_bins + 1)
-    left_pad_y = np.zeros_like(left_pad_x)
-    right_pad_y = np.full_like(right_pad_x, y_fit[-1] if y_fit.size else 0.0)
-    x_smooth_axis = np.concatenate([left_pad_x, x_fit, right_pad_x])
-    y_smooth_values = np.concatenate([left_pad_y, y_fit, right_pad_y])
-    metrics["padded_cdf"] = y_smooth_values
-    metrics["padding_bins"] = int(pad_bins)
-
-    smoothed_cdf = gaussian_filter1d(
-        y_smooth_values, sigma=smoothing_width, mode="nearest"
-    )
-    derivative_density = np.gradient(smoothed_cdf, x_smooth_axis)
-    derivative_density = np.clip(derivative_density, 0, None)
-    if np.max(derivative_density) > 0:
-        derivative_density /= np.max(derivative_density)
-
-    positive_mask = derivative_density > derivative_threshold
-    derivative_offset = float("nan")
-    exp_fit_x = None
-    exp_fit_y = None
-    fit_parameters = None
-    fit_segment_x = None
-    fit_segment_y = None
-    target_y = None
-    fit_status = "no_derivative_above_threshold"
-    min_peak_height = 0.01
-    if np.any(positive_mask):
-        positive_indices = np.where(positive_mask)[0]
-        first_positive = int(positive_indices[0])
-        fit_status = "no_qualifying_peak"
-        peak_selection_method = "none"
-
-        peaks, _ = find_peaks(derivative_density)
-        if peaks.size:
-            peaks = peaks[peaks >= first_positive]
-            peaks = peaks[derivative_density[peaks] >= min_peak_height]
-        qualified_peak_indices = peaks.copy()
-        if peaks.size:
-            peak_index = int(peaks[0])
-            peak_selection_method = "first_qualifying_local_peak"
-        else:
-            peak_index = int(np.argmax(derivative_density))
-            if derivative_density[peak_index] < min_peak_height:
-                peak_index = -1
-            else:
-                peak_selection_method = "global_derivative_max_fallback"
-        if peak_index == -1:
-            derivative_offset = x_smooth_axis[first_positive]
-            metrics.update(
-                {
-                    "x_smooth_axis": x_smooth_axis,
-                    "padded_cdf": y_smooth_values,
-                    "padding_bins": int(pad_bins),
-                    "smoothed_cdf": smoothed_cdf,
-                    "derivative_density": derivative_density,
-                    "offset": derivative_offset,
-                    "exp_fit_x": None,
-                    "exp_fit_y": None,
-                    "first_positive_index": first_positive,
-                    "first_positive_x": float(x_smooth_axis[first_positive]),
-                    "qualified_peak_indices": qualified_peak_indices,
-                    "detected_peak_index": None,
-                    "peak_selection_method": "no_peak_reached_minimum_height",
-                    "fit_status": "no_usable_peak_fallback_to_first_crossing",
-                    "q5": None,
-                    "q99": None,
-                }
-            )
-            return metrics
-        selected_peak_index = int(peak_index)
-        if peak_index <= first_positive:
-            peak_index = min(first_positive + 10, derivative_density.size - 1)
-
-        segment_end = min(peak_index, derivative_density.size - 1)
-        if segment_end <= first_positive:
-            segment_end = min(first_positive + 10, derivative_density.size - 1)
-
-        segment_slice = slice(first_positive, segment_end + 1)
-        x_segment = x_smooth_axis[segment_slice]
-        y_segment = derivative_density[segment_slice]
-        fit_segment_x = x_segment.copy()
-        fit_segment_y = y_segment.copy()
-        fit_status = "insufficient_fit_segment_fallback_to_first_crossing"
-
-        if x_segment.size >= 3 and np.max(y_segment) >= min_peak_height:
-            fit_status = "fit_failed_fallback_to_first_crossing"
-            def rising_exponential(x, amp, tau, x0):
-                x = np.asarray(x)
-                t = np.clip(x - x0, 0, None)
-                tau = np.clip(tau, 1e-6, None)
-                return amp * (1 - np.exp(-t / tau))
-
-            amp0 = float(np.max(y_segment))
-            tau0 = max(x_segment[-1] - x_segment[0], 1e-3)
-            x0_0 = float(x_segment[0])
-            p0 = [amp0, tau0, x0_0]
-            bounds = (
-                [0, 1e-6, x_segment[0] - 5 * abs(tau0)],
-                [10 * max(amp0, 1.0), np.inf, x_segment[-1]],
-            )
-
-            try:
-                with warnings.catch_warnings(record=True) as fit_warnings:
-                    warnings.simplefilter("always", OptimizeWarning)
-                    popt, _ = curve_fit(
-                        rising_exponential,
-                        x_segment,
-                        y_segment,
-                        p0=p0,
-                        bounds=bounds,
-                        maxfev=20000,
-                    )
-                if any(issubclass(item.category, OptimizeWarning) for item in fit_warnings):
-                    raise RuntimeError("exponential fit covariance is indeterminate")
-                fit_parameters = np.asarray(popt, dtype=float)
-                exp_fit_x = np.linspace(x_segment[0], x_segment[-1], 300)
-                exp_fit_y = rising_exponential(exp_fit_x, *popt)
-                y_min = float(np.min(exp_fit_y))
-                y_max = float(np.max(exp_fit_y))
-                if y_max - y_min > 1e-9:
-                    target_fraction = 0.05
-                    target_y = y_min + target_fraction * (y_max - y_min)
-                    # exp_fit_y is monotonic, so interpolation yields x at 5% height.
-                    derivative_offset = float(np.interp(target_y, exp_fit_y, exp_fit_x))
-                    fit_status = "fit_succeeded"
-                else:
-                    derivative_offset = x_smooth_axis[first_positive]
-                    fit_status = "flat_fit_fallback_to_first_crossing"
-            except RuntimeError:
-                derivative_offset = x_smooth_axis[first_positive]
-        else:
-            derivative_offset = x_smooth_axis[first_positive]
-
-    metrics.update(
-        {
-            "x_smooth_axis": x_smooth_axis,
-            "padded_cdf": y_smooth_values,
-            "padding_bins": int(pad_bins),
-            "smoothed_cdf": smoothed_cdf,
-            "derivative_density": derivative_density,
-            "offset": derivative_offset,
-            "exp_fit_x": exp_fit_x,
-            "exp_fit_y": exp_fit_y,
-            "first_positive_index": first_positive,
-            "first_positive_x": float(x_smooth_axis[first_positive]),
-            "qualified_peak_indices": qualified_peak_indices,
-            "detected_peak_index": (
-                selected_peak_index if peak_selection_method != "none" else None
-            ),
-            "peak_selection_method": peak_selection_method,
-            "fit_segment_x": fit_segment_x,
-            "fit_segment_y": fit_segment_y,
-            "fit_parameters": fit_parameters,
-            "fit_status": fit_status,
-            "target_fraction": 0.05,
-            "target_y": target_y,
-            "q5": None,
-            "q99": None,
-        }
-    )
-    return metrics
-
 def _compute_histogram_pedestal_offset(Q_values: np.ndarray) -> float:
-    """Fallback pedestal estimator used when the derivative method is not finite."""
-
-    if Q_values.size == 0:
-        return float("nan")
-
-    rel_th = calibrate_strip_Q_pedestal_rel_th
-    abs_th = calibrate_strip_Q_pedestal_abs_th
-
-    offsets: list[float] = []
-    bin_vector = np.linspace(50, 1500, 200)
-    bin_vector = np.unique(bin_vector.astype(int))
-
-    for number_of_bins in bin_vector:
-        counts, bin_edges = np.histogram(Q_values, bins=int(number_of_bins))
-        if counts.size == 0 or not np.any(counts > 0):
-            continue
-
-        max_counts = np.max(counts)
-        counts_wo_peak = counts[counts < max_counts]
-        if counts_wo_peak.size == 0:
-            continue
-
-        plateau_counts_max = np.max(counts_wo_peak)
-        th = max(rel_th * plateau_counts_max, abs_th)
-        non_empty_bins = counts_wo_peak >= th
-        if not np.any(non_empty_bins):
-            continue
-
-        max_length = 0
-        current_length = 0
-        start_index = 0
-        temp_start = 0
-
-        for i, is_non_empty in enumerate(non_empty_bins):
-            if is_non_empty:
-                if current_length == 0:
-                    temp_start = i
-                current_length += 1
-                if current_length > max_length:
-                    max_length = current_length
-                    start_index = temp_start
-            else:
-                current_length = 0
-
-        if max_length == 0 or start_index >= len(bin_edges) - 1:
-            continue
-        offsets.append(float(bin_edges[start_index]))
-
-    if offsets:
-        return float(np.median(np.asarray(offsets, dtype=float)))
-
-    finite_values = Q_values[np.isfinite(Q_values)]
-    if finite_values.size == 0:
-        return float("nan")
-    counts, bin_edges = np.histogram(finite_values, bins="auto")
-    positive_bins = np.where(counts > 0)[0]
-    if positive_bins.size:
-        return float(bin_edges[int(positive_bins[0])])
-    return float(np.min(finite_values))
+    return compute_histogram_pedestal_offset(
+        Q_values, rel_th=calibrate_strip_Q_pedestal_rel_th,
+        abs_th=calibrate_strip_Q_pedestal_abs_th,
+    )
 
 _charge_pedestal_plot_payloads: dict[tuple[int, int, str], dict[str, object]] = {}
 _charge_pedestal_fit_input_samples: dict[tuple[int, int, str], np.ndarray] = {}
@@ -4188,254 +3464,9 @@ _CHARGE_PEDESTAL_CROSSTALK_HIST_BIN_WIDTH = 0.1
 
 
 def _fit_shifted_gamma_to_empirical_cdf(Q_values: np.ndarray) -> Optional[Dict[str, object]]:
-    """Fit a shifted-gamma CDF to the calibration sample through 150 charge.
-
-    This is a diagnostic alternative to the histogram/derivative estimator.
-    Values above the fit limit are treated as a truncated high-charge tail. The
-    model CDF is conditioned on charge <= the limit so it matches the selected
-    sample rather than pretending the omitted tail was observed by the fit.
-    """
-    all_finite_values = np.asarray(Q_values, dtype=float)
-    all_finite_values = all_finite_values[np.isfinite(all_finite_values)]
-    fit_limit = _CHARGE_PEDESTAL_GAMMA_FIT_MAX
-    values = np.sort(all_finite_values[all_finite_values <= fit_limit])
-    if values.size < 10 or not np.isfinite(np.ptp(values)) or np.ptp(values) <= 0:
-        return {
-            "status": "insufficient_or_constant_sample",
-            "x": values,
-            "empirical_cdf": (np.arange(values.size, dtype=float) + 0.5) / values.size
-            if values.size else np.asarray([], dtype=float),
-            "sample_count": int(values.size),
-            "excluded_above_limit": int(np.count_nonzero(all_finite_values > fit_limit)),
-            "fit_limit": fit_limit,
-        }
-
-    n = values.size
-    empirical_cdf = (np.arange(n, dtype=float) + 0.5) / n
-    x_min = float(values[0])
-    span = float(values[-1] - values[0])
-    sample_std = float(np.std(values))
-    fit_sample_mean = float(np.mean(values))
-    fit_sample_variance = float(np.var(values, ddof=0))
-    empirical_hist, empirical_edges = np.histogram(values, bins="fd")
-    empirical_mode_bin = int(np.argmax(empirical_hist))
-    fit_sample_mode = float(
-        (empirical_edges[empirical_mode_bin] + empirical_edges[empirical_mode_bin + 1]) / 2.0
+    return fit_shifted_gamma_to_empirical_cdf(
+        Q_values, fit_limit=_CHARGE_PEDESTAL_GAMMA_FIT_MAX,
     )
-    full_hist, full_edges = np.histogram(all_finite_values, bins="fd")
-    full_mode_bin = int(np.argmax(full_hist))
-    full_sample_mode = float(
-        (full_edges[full_mode_bin] + full_edges[full_mode_bin + 1]) / 2.0
-    )
-    full_sample_mean = float(np.mean(all_finite_values))
-    full_sample_variance = float(np.var(all_finite_values, ddof=0))
-
-    # Optimize the natural parameters x0, log(shape), and log(scale). The log
-    # transform enforces positive gamma parameters without shape/scale tuning
-    # bounds; x0 = min(data) - exp(log_gap) enforces the support condition.
-    def model(parameters: np.ndarray) -> np.ndarray:
-        x0 = x_min - np.exp(parameters[0])
-        shape = np.exp(parameters[1])
-        scale = np.exp(parameters[2])
-        fit_window_probability = gammainc(shape, max((fit_limit - x0) / scale, 0.0))
-        fit_window_probability = max(float(fit_window_probability), np.finfo(float).tiny)
-        return (
-            gammainc(shape, np.maximum((values - x0) / scale, 0.0))
-            / fit_window_probability
-        )
-
-    initial_gap = max(sample_std * 0.05, span * 1e-4, np.finfo(float).eps)
-    initial_scale = max(sample_std / np.sqrt(2.0), span * 1e-3)
-    starts = [("standard", np.log([initial_gap, 2.0, initial_scale]))]
-
-    # For a shifted gamma with alpha > 1, mean - mode = theta. Combine that
-    # estimate with variance = alpha*theta^2 and mean = x0 + alpha*theta to
-    # obtain a second, data-derived starting point. If its x0 violates the
-    # support constraint, place that start just below the sample minimum.
-    moment_theta = fit_sample_mean - fit_sample_mode
-    if np.isfinite(moment_theta) and moment_theta > 0:
-        moment_alpha = fit_sample_variance / moment_theta**2
-        moment_x0 = fit_sample_mean - moment_alpha * moment_theta
-        support_gap = max(span * 1e-4, np.finfo(float).eps)
-        moment_gap = max(x_min - moment_x0, support_gap)
-        if (
-            np.isfinite(moment_alpha)
-            and moment_alpha > 1.0
-            and np.isfinite(moment_gap)
-        ):
-            starts.append(
-                (
-                    "empirical_moments"
-                    if moment_x0 < x_min else "empirical_moments_support_adjusted",
-                    np.log([moment_gap, moment_alpha, moment_theta]),
-                )
-            )
-
-    try:
-        from scipy.optimize import least_squares
-
-        # There is one residual per observed sample, not one per x-bin. Thus
-        # high-density charge regions contribute proportionally more residuals
-        # and already carry more influence; multiplying by density again would
-        # double-weight those regions.
-        successful_fits = []
-        failure_messages = []
-        for start_label, start_parameters in starts:
-            try:
-                with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-                    candidate = least_squares(
-                        lambda parameters: model(parameters) - empirical_cdf,
-                        start_parameters,
-                        max_nfev=5000,
-                    )
-                    candidate_cdf = model(candidate.x)
-                if (
-                    candidate.success
-                    and np.all(np.isfinite(candidate.x))
-                    and np.all(np.isfinite(candidate_cdf))
-                ):
-                    candidate_residual = empirical_cdf - candidate_cdf
-                    candidate_rmse = float(np.sqrt(np.mean(candidate_residual**2)))
-                    successful_fits.append(
-                        (candidate_rmse, start_label, candidate, candidate_cdf)
-                    )
-                else:
-                    failure_messages.append(f"{start_label}: {candidate.message}")
-            except (FloatingPointError, ValueError, RuntimeError, OverflowError) as exc:
-                failure_messages.append(f"{start_label}: {exc}")
-        if not successful_fits:
-            return {
-                "status": "fit_failed: " + "; ".join(failure_messages),
-                "x": values,
-                "empirical_cdf": empirical_cdf,
-                "sample_count": int(values.size),
-                "excluded_above_limit": int(np.count_nonzero(all_finite_values > fit_limit)),
-                "fit_limit": fit_limit,
-            }
-
-        _, chosen_start, fit, fitted_cdf = min(successful_fits, key=lambda item: item[0])
-        x0 = x_min - float(np.exp(fit.x[0]))
-        shape = float(np.exp(fit.x[1]))
-        scale = float(np.exp(fit.x[2]))
-        fit_window_probability = float(
-            gammainc(shape, max((fit_limit - x0) / scale, 0.0))
-        )
-        residual = empirical_cdf - fitted_cdf
-        theoretical_mode = x0 + max(shape - 1.0, 0.0) * scale
-        theoretical_mean = x0 + shape * scale
-        theoretical_variance = shape * scale**2
-        return {
-            "status": "fit_succeeded",
-            "x0": x0,
-            "shape": shape,
-            "scale": scale,
-            "mode": theoretical_mode,
-            "mean": theoretical_mean,
-            "variance": theoretical_variance,
-            # Keep full-sample empirical moments for comparison with the
-            # untruncated theoretical gamma moments. The optimizer starts use
-            # the fit-window moments above, excluding the high-charge tail.
-            "empirical_mode": full_sample_mode,
-            "empirical_mean": full_sample_mean,
-            "empirical_variance": full_sample_variance,
-            "fit_window_empirical_mode": fit_sample_mode,
-            "fit_window_empirical_mean": fit_sample_mean,
-            "fit_window_empirical_variance": fit_sample_variance,
-            "x": values,
-            "sample_count": int(values.size),
-            "excluded_above_limit": int(np.count_nonzero(all_finite_values > fit_limit)),
-            "fit_limit": fit_limit,
-            "fit_window_probability": fit_window_probability,
-            "empirical_cdf": empirical_cdf,
-            "fitted_cdf": fitted_cdf,
-            "residual": residual,
-            "cdf_rmse": float(np.sqrt(np.mean(residual**2))),
-            "initialization": chosen_start,
-            "successful_starts": len(successful_fits),
-            "candidate_rmse": {
-                start_label: candidate_rmse
-                for candidate_rmse, start_label, _, _ in successful_fits
-            },
-        }
-    except (FloatingPointError, ValueError, RuntimeError, OverflowError) as exc:
-        return {
-            "status": f"fit_failed: {exc}",
-            "x": values,
-            "empirical_cdf": empirical_cdf,
-            "sample_count": int(values.size),
-            "excluded_above_limit": int(np.count_nonzero(all_finite_values > fit_limit)),
-            "fit_limit": fit_limit,
-        }
-
-
-def _fit_logistic_cdf_to_crosstalk_sample(Q_values: np.ndarray) -> dict[str, object]:
-    """Fit a sample-weighted logistic CDF; its location is the center candidate.
-
-    The fit is performed at unique ADC values. Each empirical-CDF residual is
-    weighted by the square root of the number of samples at that ADC value,
-    which is equivalent to repeating that point once per observation without
-    constructing an unnecessarily large residual vector.
-    """
-    values = np.asarray(Q_values, dtype=float)
-    values = values[np.isfinite(values) & (values != 0)]
-    if values.size < 20 or np.ptp(values) <= 0:
-        return {
-            "status": "insufficient_or_constant_sample",
-            "sample_count": int(values.size),
-        }
-
-    unique_x, counts = np.unique(values, return_counts=True)
-    n = int(counts.sum())
-    empirical_cdf = (np.cumsum(counts, dtype=float) - 0.5 * counts) / n
-    weights = np.sqrt(counts / n)
-    x_min = float(unique_x[0])
-    x_max = float(unique_x[-1])
-    span = x_max - x_min
-    q25, median, q75 = np.quantile(values, [0.25, 0.5, 0.75])
-    initial_scale = max(float((q75 - q25) / (2.0 * np.log(3.0))), span * 1e-3)
-    scale_min = max(span * 1e-5, np.finfo(float).eps)
-    scale_max = max(span * 10.0, initial_scale * 10.0)
-
-    def cdf(location: float, scale: float) -> np.ndarray:
-        z = np.clip((unique_x - location) / scale, -700.0, 700.0)
-        return 1.0 / (1.0 + np.exp(-z))
-
-    try:
-        from scipy.optimize import least_squares
-
-        fitted = least_squares(
-            lambda parameters: (
-                cdf(float(parameters[0]), float(np.exp(parameters[1])))
-                - empirical_cdf
-            ) * weights,
-            x0=np.asarray([median, np.log(initial_scale)], dtype=float),
-            bounds=(
-                np.asarray([x_min, np.log(scale_min)]),
-                np.asarray([x_max, np.log(scale_max)]),
-            ),
-            max_nfev=3000,
-        )
-        location = float(fitted.x[0])
-        scale = float(np.exp(fitted.x[1]))
-        fitted_cdf = cdf(location, scale)
-        residual = empirical_cdf - fitted_cdf
-        return {
-            "status": "fit_succeeded" if fitted.success else "fit_failed",
-            "center": location,
-            "logistic_scale": scale,
-            "width_10_90": float(2.0 * np.log(9.0) * scale),
-            "gaussian_sigma_equivalent": float(np.pi / np.sqrt(3.0) * scale),
-            "sample_count": n,
-            "cdf_weighted_rmse": float(np.sqrt(np.sum(weights**2 * residual**2))),
-            "unique_charge": unique_x,
-            "empirical_cdf": empirical_cdf,
-            "fitted_cdf": fitted_cdf,
-            "residual": residual,
-            "optimizer_message": str(fitted.message),
-        }
-    except (FloatingPointError, ValueError, RuntimeError, OverflowError) as exc:
-        return {"status": f"fit_failed: {exc}", "sample_count": n}
-
 
 def _task2_crosstalk_topology_thresholds(
     crosstalk_fits: dict[tuple[int, int, str], dict[str, object]],
@@ -4786,23 +3817,62 @@ def _estimate_charge_pedestal_offset(
     return selected, metrics, 0.0, "0.0 fallback"
 
 
+def _successful_crosstalk_center(fit):
+    if not fit or fit.get("status") != "fit_succeeded":
+        return None
+    try:
+        center = float(fit.get("center"))
+    except (TypeError, ValueError):
+        return None
+    return center if np.isfinite(center) else None
+
+
+def _resolve_crosstalk_median_fallback(plot_key, fits, historical_medians):
+    """Use a frozen same-station/end median, or the current acquisition median.
+
+    All 32 direct fits have already been calculated. Exclude pooled fits and
+    fallback values, so the current median is independent of loop order.
+    """
+    if plot_key is not None:
+        plane, strip, side = plot_key
+        label = f"P{plane}_s{strip}_{side}"
+        if label in historical_medians:
+            value = float(historical_medians[label])
+            if not np.isfinite(value):
+                raise ValueError(f"Nonfinite historical crosstalk median for {label}")
+            return value, "configured historical three-strip crosstalk median"
+    centers = [
+        center for key, result in fits.items()
+        if key[2] in ("F", "B")
+        for center in [_successful_crosstalk_center(result.get("three_strip"))]
+        if center is not None
+    ]
+    if centers:
+        return float(np.median(centers)), "current acquisition three-strip crosstalk median"
+    raise RuntimeError(
+        f"No successful three-strip crosstalk centers or configured historical median for {plot_key}; "
+        "cannot calibrate the charge pedestal coherently."
+    )
+
+
 def _select_charge_pedestal_offset(
     legacy_offset: float,
     legacy_source: str,
     crosstalk_fit: dict[str, object] | None,
     production_method: str,
+    *,
+    plot_key=None,
+    fits=None,
+    historical_medians=None,
 ) -> tuple[float, str]:
-    """Choose the production pedestal while preserving a safe legacy fallback."""
+    """Select the crosstalk center or a median of the same kind of offset."""
     if production_method == "three_strip_crosstalk_sigmoid":
-        crosstalk_fit = crosstalk_fit or {}
-        center = crosstalk_fit.get("center")
-        if (
-            crosstalk_fit.get("status") == "fit_succeeded"
-            and center is not None
-            and np.isfinite(float(center))
-        ):
-            return float(center), "three-strip minimum-charge crosstalk sigmoid"
-        return float(legacy_offset), f"legacy fallback: {legacy_source}"
+        center = _successful_crosstalk_center(crosstalk_fit)
+        if center is not None:
+            return center, "three-strip minimum-charge crosstalk sigmoid"
+        return _resolve_crosstalk_median_fallback(
+            plot_key, fits or {}, historical_medians or {}
+        )
     return float(legacy_offset), legacy_source
 
 
@@ -4825,13 +3895,6 @@ def calibrate_strip_Q_pedestal(
         _estimate_charge_pedestal_offset(q_values)
     )
 
-    if selected_q.size == 0:
-        print(
-            "Warning: charge pedestal calibration has no usable finite non-zero charge values; "
-            "using 0.0 pedestal fallback."
-        )
-        return 0.0
-
     legacy_derivative_offset = (
         float(derivative_metrics.get("offset", np.nan))
         if derivative_metrics
@@ -4847,8 +3910,11 @@ def calibrate_strip_Q_pedestal(
         pedestal_source,
         crosstalk_fit,
         _CHARGE_PEDESTAL_PRODUCTION_OFFSET_METHOD,
+        plot_key=plot_key,
+        fits=_charge_pedestal_crosstalk_fits,
+        historical_medians=_CHARGE_PEDESTAL_HISTORICAL_MEDIANS,
     )
-    if pedestal_source.startswith("legacy fallback:"):
+    if "crosstalk median" in pedestal_source:
         if plot_key is not None:
             _charge_pedestal_sigmoid_fallbacks.add(
                 (*plot_key, str(crosstalk_fit.get("status", "no channel fit")))
@@ -4873,7 +3939,7 @@ def calibrate_strip_Q_pedestal(
     # and rendered once as a 4x8 overview after all F/B offsets are calculated.
     gamma_cdf_fit = (
         _fit_shifted_gamma_to_empirical_cdf(Q_ch)
-        if (
+        if Q_ch.size and (
             _CHARGE_PEDESTAL_CROSSTALK_ENABLED
             or
             task2_plot_requested("charge_pedestal_gamma_cdf_comparison")
@@ -4906,7 +3972,7 @@ def calibrate_strip_Q_pedestal(
             "production_method": pedestal_source,
         }
 
-    if plot_key is not None and (
+    if plot_key is not None and derivative_metrics and (
         task2_plot_requested("cumulative_distribution_q_ch_before_calibration")
         or task2_plot_requested("charge_pedestal_method_example")
         or task2_plot_requested("charge_pedestal_gamma_cdf_comparison")
@@ -10992,6 +10058,15 @@ main_charge_zeroing_config = calibration_main_preprocessing["charge_zeroing"]
 main_topology_config = calibration_main_row_filters["topology"]
 main_raw_tsum_config = calibration_main_row_filters["raw_tsum"]
 charge_pedestal_river_config = calibration_flow_config["charge_pedestal"]
+_historical_by_station = charge_pedestal_river_config.get("fallback_medians_by_station", {})
+if not isinstance(_historical_by_station, dict):
+    raise ValueError("charge_pedestal.fallback_medians_by_station must be a mapping")
+_CHARGE_PEDESTAL_HISTORICAL_MEDIANS = _historical_by_station.get(str(station), {})
+if not isinstance(_CHARGE_PEDESTAL_HISTORICAL_MEDIANS, dict):
+    raise ValueError("Station crosstalk median fallback must be a mapping")
+for _label, _value in _CHARGE_PEDESTAL_HISTORICAL_MEDIANS.items():
+    if not re.fullmatch(r"P[1-4]_s[1-4]_[FB]", _label) or not np.isfinite(float(_value)):
+        raise ValueError(f"Invalid historical crosstalk median: {_label}={_value}")
 _CHARGE_PEDESTAL_GAMMA_FIT_MAX = float(
     charge_pedestal_river_config.get("gamma_fit_max_charge", 150.0)
 )
@@ -11725,6 +10800,14 @@ TT_COLOR_DEFAULT = (0.45, 0.45, 0.45, 1.0)
 TASK2_SELECTED_OFFENDER_CARDINALITY_VALUES: tuple[int, ...] = tuple(range(0, 17))
 
 FILTER_METRIC_NAMES: tuple[str, ...] = (
+    "row_retention_percentage",
+    "active_event_percentage",
+    "inactive_event_percentage",
+    "retained_event_count",
+    "active_event_count",
+    "inactive_event_count",
+    "tt_task1_clean_nan_rows_flagged_pct",
+    "tt_task2_cal_inactive_rows_flagged_pct",
     "tt_task1_clean_nan_rows_removed_pct",
     "precal_strip_window_rows_affected_pct",
     "calibrated_t_dif_rows_affected_pct",
@@ -11740,7 +10823,7 @@ FILTER_METRIC_NAMES: tuple[str, ...] = (
     "q_sum_all_zero_rows_removed_pct",
     "data_purity_percentage",
     "all_components_zero_rows_removed_pct",
-    "tt_task2_cal_lt_10_rows_removed_pct",
+    "tt_task2_cal_inactive_rows_removed_pct",
 )
 NOISE_CONTROL_RATE_DENOMINATOR_COLUMN = "count_rate_denominator_seconds"
 TASK2_NOISE_CONTROL_METRIC_NAMES: tuple[str, ...] = tuple(
@@ -11850,11 +10933,6 @@ TASK2_STRIP_LABELS: tuple[str, ...] = tuple(
     for plane in range(1, 5)
     for strip in range(1, 5)
 )
-TASK2_STRIP_GROUP_IDS: list[int] = [
-    plane - 1
-    for plane in range(1, 5)
-    for _strip in range(1, 5)
-]
 reprocessing_parameters = pd.DataFrame()
 
 reprocessing_values: dict[str, object] = {}
@@ -12288,15 +11366,17 @@ joined_source_file_column = "__task2_joined_source_file__"
 joined_source_basename_column = "__task2_joined_source_basename__"
 source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
+source_event_populations = {}
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
-    require_event_ids(joined_frame, source=joined_path)
+    source_event_populations[joined_record["file_name"]] = capture_event_population(joined_frame, source=joined_path)
     joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
-    joined_frame = add_topology_task1_channel(joined_frame)
+    joined_frame["pos_channel_activity"] = accepted_channels(joined_frame)
+    ensure_activity_topology(joined_frame, "pos_channel_activity", "tt_task1_clean", 8)
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
     joined_frames.append(joined_frame)
@@ -12312,17 +11392,13 @@ if "acquisition_exposure_basis" in working_df.columns:
 
 # Task 2 consumes Task-1 accepted endpoint values. Preserve the incoming raw
 # endpoints under an explicit name and retain Task-1's own accepted columns.
+channel_bits = accepted_channels(working_df)
 for bit_index, (plane, side, strip) in enumerate(TASK2_TASK1_CHANNEL_KEYS):
     side_code = "ef" if side == "F" else "eb"
-    task1_pass = np.ones(len(working_df), dtype=bool)
-    paired_task1_pass = np.ones(len(working_df), dtype=bool)
-    if "passes_task_1" in working_df.columns:
-        pass_bits = pd.to_numeric(working_df["passes_task_1"], errors="coerce").fillna(0).to_numpy(dtype=np.uint64)
-        task1_pass = ((pass_bits >> np.uint64(bit_index)) & np.uint64(1)).astype(bool)
-        other_side = "B" if side == "F" else "F"
-        other_bit_index = TASK2_TASK1_CHANNEL_BIT_BY_KEY[(plane, other_side, strip)]
-        other_pass = ((pass_bits >> np.uint64(other_bit_index)) & np.uint64(1)).astype(bool)
-        paired_task1_pass = task1_pass & other_pass
+    task1_pass = (channel_bits & np.uint32(1 << bit_index)) != 0
+    other_side = "B" if side == "F" else "F"
+    other_bit = TASK2_TASK1_CHANNEL_BIT_BY_KEY[(plane, other_side, strip)]
+    paired_task1_pass = task1_pass & ((channel_bits & np.uint32(1 << other_bit)) != 0)
     for component in ("q", "t"):
         source_column = f"p{plane}_s{strip}_{side_code}_{component}"
         task1_column = f"{source_column}_task1"
@@ -12336,7 +11412,7 @@ for bit_index, (plane, side, strip) in enumerate(TASK2_TASK1_CHANNEL_KEYS):
             working_df.loc[:, task1_column] = values.where(task1_pass, 0)
         paired_values = pd.to_numeric(working_df[task1_column], errors="coerce")
         working_df.loc[:, source_column] = paired_values.where(paired_task1_pass, 0)
-working_df = add_topology_task1_channel(working_df)
+# Input channel mask retained; publish the strip candidate mask after calibration.
 
 joined_analysis_active = len(joined_input_records) > 1
 if joined_analysis_active:
@@ -12430,19 +11506,7 @@ if status_execution_date is not None:
         param_hash=str(global_variables.get("param_hash", "")),
     )
 
-# Keep tt_task1_clean from Task 1 when present; compute only if missing.
-if "tt_task1_clean" not in working_df.columns:
-    working_df = compute_tt(working_df, "tt_task1_clean")
-    working_df = working_df.copy()
-else:
-    snapshot_original_columns_once(working_df, ["tt_task1_clean"])
-    working_df.loc[:, "tt_task1_clean"] = (
-        pd.to_numeric(working_df["tt_task1_clean"], errors="coerce")
-        .fillna(0)
-        .astype(int)
-    )
-
-# Remove rows in which tt_task1_clean is NaN (invalid TT)
+# The Task 1 topology was already checked against accepted channel activity per acquisition.
 if create_debug_plots and "tt_task1_clean" in working_df.columns:
     debug_fig_idx = plot_debug_histograms(
         working_df,
@@ -12884,6 +11948,16 @@ if any(m == "file" for m in [charge_side_mode, charge_front_back_mode,
     _cal_csv_data = pd.read_csv(_cal_csv_path)
     print(f"Calibration table loaded: {_cal_csv_path}")
 
+# Q_dif coefficients fitted under the old F-B convention must be negated.
+# Require an explicit declaration for external tables rather than guessing their sign.
+_qdif_file_sign = 1.0
+if charge_front_back_mode == "file" or q_dif_t_dif_correction_mode == "file":
+    _qdif_file_convention = working_sample_config.get("file_qdif_convention")
+    if _qdif_file_convention not in ("front_minus_back", "back_minus_front"):
+        raise ValueError("Set working_sample.file_qdif_convention explicitly for imported Q_dif coefficients.")
+    _qdif_file_sign = -1.0 if _qdif_file_convention == "front_minus_back" else 1.0
+global_variables["qdif_convention"] = "back_minus_front"
+
 # --- Derive per-calibration control flags. Disabled branches use identity values. ---
 calculate_charge_side = task2_charge_pedestal_enabled and charge_side_mode == "make"
 apply_charge_side = task2_charge_pedestal_enabled and charge_side_mode in ["make", "file"]
@@ -12934,7 +12008,9 @@ if apply_Q_FB_calibration and charge_front_back_mode == "file":
     for _M in range(1, 5):
         for _s in range(1, 5):
             _raw = get_reprocessing_value(_cal_csv_data, f"P{_M}_s{_s}_Q_FB_coeffs")
-            _coeffs = _json.loads(_raw) if isinstance(_raw, str) else list(_raw)
+            _coeffs = (_qdif_file_sign * np.asarray(
+                _json.loads(_raw) if isinstance(_raw, str) else list(_raw), dtype=float
+            )).tolist()
             global_variables[f"P{_M}_s{_s}_Q_FB_coeffs"] = _coeffs
             qfb_coefficients[(_M, _s)] = np.asarray(_coeffs, dtype=float)
 
@@ -12943,7 +12019,9 @@ if apply_Q_TDIF_calibration and q_dif_t_dif_correction_mode == "file":
     for _M in range(1, 5):
         for _s in range(1, 5):
             _raw = get_reprocessing_value(_cal_csv_data, f"P{_M}_s{_s}_Q_TDIF_coeffs")
-            _coeffs = _json.loads(_raw) if isinstance(_raw, str) else list(_raw)
+            _coeffs = (_qdif_file_sign * np.asarray(
+                _json.loads(_raw) if isinstance(_raw, str) else list(_raw), dtype=float
+            )).tolist()
             global_variables[f"P{_M}_s{_s}_Q_TDIF_coeffs"] = _coeffs
             qtdif_coefficients[(_M, _s)] = np.asarray(_coeffs, dtype=float)
 
@@ -13983,7 +13061,7 @@ if apply_charge_side:
             )
             print(
                 "[charge-pedestal-crosstalk] Per-end sigmoid fit had insufficient "
-                "usable samples; legacy derivative fallback applied to: "
+                "usable samples; crosstalk median fallback applied to: "
                 f"{_fallback_labels}"
             )
         _save_charge_pedestal_derivation_figures()
@@ -14733,15 +13811,6 @@ _log_task2_calibration_stage(
 if unzeroed_plot_snapshot_df is not None:
     unzeroed_plot_snapshot_df = build_task2_strip_component_columns(unzeroed_plot_snapshot_df)
 record_strip_entries(working_df, "original")
-task2_initial_strip_tt = compute_task2_strip_tt_series(working_df)
-task2_activation_initial = store_task2_strip_activation_snapshot(
-    activation_meta={},
-    scalar_meta={},
-    df=working_df,
-    snapshot_label="initial",
-    tt_series=task2_initial_strip_tt,
-    streamer_high_charge_factor_value=streamer_high_charge_factor,
-)
 
 
 def _select_task2_qt_sum_dif_columns(df: pd.DataFrame) -> list[str]:
@@ -14953,91 +14022,24 @@ def _plot_task2_qt_sum_dif_histograms(
     del plot_df
 
 
-def _plot_task2_filter_input_output_comparison(df: pd.DataFrame) -> None:
-    """Overlay calibrated Task-2 inputs and accepted outputs strip by strip."""
+def _publish_task2_diagnostic_figure(fig, filename_stem: str, alias: str) -> None:
     global fig_idx
-    variables = ("qsum", "qdif", "tsum", "tdif")
-    fig, axes = plt.subplots(4, 16, figsize=(32, 10), squeeze=False)
-    plotted = 0
-    for row_index, variable in enumerate(variables):
-        for plane in range(1, 5):
-            for strip in range(1, 5):
-                column_index = (plane - 1) * 4 + strip - 1
-                ax = axes[row_index, column_index]
-                input_column = f"p{plane}_s{strip}_{variable}_cal"
-                output_column = f"p{plane}_s{strip}_{variable}_task2"
-                if input_column not in df.columns or output_column not in df.columns:
-                    ax.text(0.5, 0.5, "missing", ha="center", va="center", transform=ax.transAxes)
-                    continue
-                before = pd.to_numeric(df[input_column], errors="coerce").to_numpy(dtype=float)
-                after = pd.to_numeric(df[output_column], errors="coerce").to_numpy(dtype=float)
-                input_qsum = pd.to_numeric(
-                    df.get(f"p{plane}_s{strip}_qsum_cal", pd.Series(np.nan, index=df.index)),
-                    errors="coerce",
-                ).to_numpy(dtype=float)
-                accepted_qsum = pd.to_numeric(
-                    df.get(f"p{plane}_s{strip}_qsum_task2", pd.Series(np.nan, index=df.index)),
-                    errors="coerce",
-                ).to_numpy(dtype=float)
-                input_active = np.isfinite(input_qsum) & (input_qsum != 0)
-                accepted_active = np.isfinite(accepted_qsum) & (accepted_qsum != 0)
-                before = before[input_active & np.isfinite(before)]
-                after = after[accepted_active & np.isfinite(after)]
-                if after.size == 0:
-                    ax.text(0.5, 0.5, "no nonzero data", ha="center", va="center", transform=ax.transAxes)
-                    continue
-                # The accepted distribution alone sets the visible range and
-                # binning; input outliers outside it are omitted from the view.
-                lo, hi = (float(value) for value in np.quantile(after, [0.005, 0.995]))
-                if lo == hi:
-                    padding = max(abs(lo) * 0.05, 0.5)
-                    lo, hi = lo - padding, hi + padding
-                bins = np.linspace(lo, hi, 61)
-                ax.hist(before, bins=bins, histtype="step", linewidth=0.9, color="0.45", label="calibrated input")
-                ax.hist(after, bins=bins, histtype="step", linewidth=1.0, color="tab:blue", label="Task-2 accepted")
-                limits = task2_strip_combination_limits_by_relation["same_strip"]
-                if variable == "qsum":
-                    cut_bounds = (limits["q_sum_sum_left"], limits["q_sum_sum_right"])
-                elif variable == "qdif":
-                    cut = abs(float(limits["q_dif_sum_threshold"]))
-                    cut_bounds = (-cut, cut)
-                elif variable == "tsum":
-                    cut_bounds = (limits["t_sum_sum_left"], limits["t_sum_sum_right"])
-                else:
-                    cut = abs(float(limits["t_dif_sum_threshold"]))
-                    cut_bounds = (-cut, cut)
-                for cut_index, cut_bound in enumerate(cut_bounds):
-                    if cut_bound is not None and np.isfinite(float(cut_bound)):
-                        ax.axvline(
-                            float(cut_bound),
-                            color="tab:red",
-                            linestyle="--",
-                            linewidth=0.9,
-                            alpha=0.9,
-                            label="same-strip limit" if plotted == 0 and cut_index == 0 else None,
-                        )
-                ax.set_yscale("log")
-                if row_index == 0:
-                    ax.set_title(f"P{plane} S{strip}", fontsize=8)
-                if column_index == 0:
-                    ax.set_ylabel(f"{variable}\ncounts", fontsize=8)
-                if row_index == 3:
-                    ax.set_xlabel(variable, fontsize=7)
-                if plotted == 0:
-                    ax.legend(fontsize=6)
-                plotted += 1
-    fig.suptitle("Task 2 calibrated strip inputs and accepted outputs (nonzero values)")
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-    if save_plots:
-        filename = f"{fig_idx}_task2_filter_input_output.png"
-        fig_idx += 1
-        path = os.path.join(base_directories["figure_directory"], filename)
-        plot_list.append(path)
-        save_plot_figure(path, fig=fig, alias="task2_filter_input_output", format="png")
-    if show_plots:
-        plt.show()
-    plt.close(fig)
+    try:
+        if save_plots:
+            filename = f"{fig_idx}_{filename_stem}.png"
+            fig_idx += 1
+            path = os.path.join(base_directories["figure_directory"], filename)
+            plot_list.append(path)
+            save_plot_figure(path, fig=fig, format="png", alias=alias)
+        if show_plots:
+            plt.show()
+    finally:
+        plt.close(fig)
 
+
+def _plot_task2_filter_input_output_comparison(df: pd.DataFrame) -> None:
+    fig = render_strip_input_output(df, task2_strip_combination_limits_by_relation["same_strip"])
+    _publish_task2_diagnostic_figure(fig, "task2_filter_input_output", "task2_filter_input_output")
 
 def _plot_task2_main_subsample_filter_stages(df: pd.DataFrame) -> None:
     """Show the calibration-sample topology and raw-T_sum row-selection stages."""
@@ -15061,153 +14063,18 @@ def _plot_task2_main_subsample_filter_stages(df: pd.DataFrame) -> None:
         right=task2_calibration_initial_t_sum_right if _coerce_config_bool(main_raw_tsum_config.get("enabled"), default=True) else None,
     )
 
-    fig, axes = plt.subplots(4, 4, figsize=(18, 13), squeeze=False)
-    active_by_sample = _task2_active_strip_matrix_from_raw(sample)
-    active_by_topology = _task2_active_strip_matrix_from_raw(after_topology)
-    active_by_tsum = _task2_active_strip_matrix_from_raw(after_tsum)
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            ax = axes[plane - 1, strip - 1]
-            column = f"p{plane}_s{strip}_tsum"
-            if column not in sample.columns:
-                ax.text(0.5, 0.5, "T_sum unavailable", ha="center", va="center", transform=ax.transAxes)
-                continue
-            curves = []
-            for frame, active_map, color, label in (
-                (sample, active_by_sample, "0.45", "before topology"),
-                (after_topology, active_by_topology, "tab:orange", "after topology"),
-                (after_tsum, active_by_tsum, "tab:blue", "after raw T_sum"),
-            ):
-                values = pd.to_numeric(frame[column], errors="coerce").to_numpy(dtype=float)
-                active = active_map.get(plane)
-                if active is not None and len(active) == len(values):
-                    values = values[active[:, strip - 1]]
-                values = values[np.isfinite(values) & (values != 0)]
-                curves.append((values, color, label))
-            final_values = curves[-1][0]
-            range_source = final_values if final_values.size else curves[0][0]
-            if range_source.size:
-                lo, hi = np.quantile(range_source, [0.005, 0.995])
-                if lo == hi:
-                    pad = max(abs(float(lo)) * 0.05, 0.5)
-                    lo, hi = float(lo) - pad, float(hi) + pad
-                cut_bounds = (task2_calibration_initial_t_sum_left, task2_calibration_initial_t_sum_right)
-                finite_bounds = [float(value) for value in cut_bounds if value is not None and np.isfinite(float(value))]
-                lo = min(float(lo), *finite_bounds) if finite_bounds else float(lo)
-                hi = max(float(hi), *finite_bounds) if finite_bounds else float(hi)
-                for values, color, label in curves:
-                    if values.size:
-                        ax.hist(values, bins=60, range=(lo, hi), histtype="step", color=color, label=label)
-                for bound in cut_bounds:
-                    if bound is not None and np.isfinite(float(bound)):
-                        ax.axvline(float(bound), color="tab:red", linestyle="--", linewidth=0.9)
-                ax.set_xlim(lo, hi)
-                ax.set_yscale("log")
-            else:
-                ax.text(0.5, 0.5, "no active T_sum", ha="center", va="center", transform=ax.transAxes)
-            ax.set_title(f"P{plane} S{strip}", fontsize=8)
-            ax.grid(True, alpha=0.2)
-            if strip == 1:
-                ax.set_ylabel("counts")
-            if plane == 4:
-                ax.set_xlabel("raw T_sum")
-            if plane == 1 and strip == 1:
-                ax.legend(fontsize=7)
-
-    fig.suptitle(
-        "Task 2 calibration-sample row filters: exact topology, then raw T_sum window\n"
-        f"rows in deterministic sample: {len(sample)} → {len(after_topology)} → {len(after_tsum)}; "
-        f"raw T_sum limits [{task2_calibration_initial_t_sum_left:g}, {task2_calibration_initial_t_sum_right:g}]"
+    active_maps = tuple(_task2_active_strip_matrix_from_raw(frame)
+                        for frame in (sample, after_topology, after_tsum))
+    fig = render_calibration_sample_stages(
+        sample, after_topology, after_tsum, active_maps,
+        (task2_calibration_initial_t_sum_left, task2_calibration_initial_t_sum_right),
     )
-    fig.tight_layout(rect=[0, 0, 1, 0.95])
-    if save_plots:
-        filename = f"{fig_idx}_task2_main_subsample_filter_stages.png"
-        fig_idx += 1
-        path = os.path.join(base_directories["figure_directory"], filename)
-        plot_list.append(path)
-        save_plot_figure(path, fig=fig, format="png", alias="main_subsample_filter_stages")
-        print(f"Task-2 main-subsample filter-stage figure saved: {path}")
-    if show_plots:
-        plt.show()
-    plt.close(fig)
+    _publish_task2_diagnostic_figure(fig, "task2_main_subsample_filter_stages", "main_subsample_filter_stages")
 
 
 def _plot_task2_strip_combination_cut_limits(payloads: dict[str, pd.DataFrame]) -> None:
-    """Show pairwise Task-2 filter observables with their configured limits."""
-    global fig_idx
-    metric_specs = (
-        ("q_sum_sum", "Q_sum mean", "q_sum_sum_left", "q_sum_sum_right"),
-        ("q_sum_dif", "Q_sum difference", "q_sum_dif_threshold", None),
-        ("q_dif_sum", "Q_dif mean", "q_dif_sum_threshold", None),
-        ("q_dif_dif", "Q_dif difference", "q_dif_dif_threshold", None),
-        ("t_sum_sum", "T_sum mean", "t_sum_sum_left", "t_sum_sum_right"),
-        ("t_sum_dif", "T_sum difference", "t_sum_dif_threshold", None),
-        ("t_dif_sum", "T_dif mean", "t_dif_sum_threshold", None),
-        ("t_dif_dif", "T_dif difference", "t_dif_dif_threshold", None),
-    )
-    relations = (("same_plane", "Same-plane strip pairs"), ("any", "Cross-plane strip pairs"))
-    fig, axes = plt.subplots(2, 8, figsize=(24, 7), squeeze=False)
-    plotted = 0
-    for row_index, (relation, relation_label) in enumerate(relations):
-        payload = payloads.get(relation, pd.DataFrame())
-        limits = task2_strip_combination_limits_by_relation[relation]
-        for col_index, (column, label, low_key, high_key) in enumerate(metric_specs):
-            ax = axes[row_index, col_index]
-            ax.set_title(label, fontsize=8)
-            if payload.empty or column not in payload.columns:
-                ax.text(0.5, 0.5, "no pair data", ha="center", va="center", transform=ax.transAxes)
-                continue
-            values = pd.to_numeric(payload[column], errors="coerce").to_numpy(dtype=float)
-            values = values[np.isfinite(values)]
-            if values.size == 0:
-                ax.text(0.5, 0.5, "no finite data", ha="center", va="center", transform=ax.transAxes)
-                continue
-            low = limits[low_key]
-            high = limits[high_key] if high_key else None
-            if high_key is None:
-                cut = abs(float(low))
-                low, high = -cut, cut
-            qlo, qhi = np.quantile(values, [0.005, 0.995])
-            if not np.isfinite(qlo) or not np.isfinite(qhi) or qlo >= qhi:
-                qlo, qhi = float(np.min(values)), float(np.max(values))
-            if qlo == qhi:
-                pad = max(abs(float(qlo)) * 0.05, 0.5)
-                qlo, qhi = qlo - pad, qhi + pad
-            finite_bounds = [float(bound) for bound in (low, high) if bound is not None and np.isfinite(float(bound))]
-            lo = min([float(qlo), *finite_bounds])
-            hi = max([float(qhi), *finite_bounds])
-            if lo == hi:
-                lo, hi = lo - 0.5, hi + 0.5
-            ax.hist(values, bins=60, range=(lo, hi), color="0.55", histtype="step", linewidth=1.0)
-            for bound_index, bound in enumerate((low, high)):
-                if bound is not None and np.isfinite(float(bound)):
-                    ax.axvline(
-                        float(bound), color="tab:red", linestyle="--", linewidth=1.0,
-                        label="configured cut" if plotted == 0 and bound_index == 0 else None,
-                    )
-            ax.set_xlim(lo, hi)
-            ax.set_yscale("log")
-            ax.grid(True, alpha=0.2)
-            if col_index == 0:
-                ax.set_ylabel(f"{relation_label}\ncounts", fontsize=8)
-            if row_index == 1:
-                ax.set_xlabel("pair observable", fontsize=7)
-            plotted += 1
-    if plotted:
-        axes[0, 0].legend(fontsize=7)
-    fig.suptitle("Task 2 pairwise strip-filter distributions and configured limits")
-    fig.tight_layout(rect=[0, 0, 1, 0.94])
-    if save_plots:
-        filename = f"{fig_idx}_task2_strip_combination_filter_cut_limits.png"
-        fig_idx += 1
-        path = os.path.join(base_directories["figure_directory"], filename)
-        plot_list.append(path)
-        save_plot_figure(path, fig=fig, alias="strip_combination_filter_cut_limits", format="png")
-        print(f"Task-2 pairwise filter-limit figure saved: {path}")
-    if show_plots:
-        plt.show()
-    plt.close(fig)
-
+    fig = render_strip_pair_cut_limits(payloads, task2_strip_combination_limits_by_relation)
+    _publish_task2_diagnostic_figure(fig, "task2_strip_combination_filter_cut_limits", "strip_combination_filter_cut_limits")
 
 def _task2_uncalibrated_group_tt_column(df: pd.DataFrame) -> str | None:
     for candidate in ("tt_task1_raw", "tt_task0_raw", "tt_task1_clean"):
@@ -16999,7 +15866,7 @@ for plane in range(1, 5):
             strip,
             qsum_column=q_sum_col,
         )
-        q_dif_corrected[q_dif_mask] = q_dif_values[q_dif_mask] - (QF_pedestal[plane - 1][strip - 1] - QB_pedestal[plane - 1][strip - 1]) / 2
+        q_dif_corrected[q_dif_mask] = q_dif_values[q_dif_mask] - (QB_pedestal[plane - 1][strip - 1] - QF_pedestal[plane - 1][strip - 1]) / 2
         q_dif_dtype = working_df[q_dif_col].dtype
         if pd.api.types.is_float_dtype(q_dif_dtype):
             q_dif_corrected = np.asarray(q_dif_corrected, dtype=q_dif_dtype)
@@ -17025,24 +15892,6 @@ working_df = _append_or_replace_dataframe_columns(working_df, deferred_calibrati
 adjacent_charge_ratio_cut = float(config.get("adjacent_strip_charge_ratio_cut", 0.1))
 if not np.isfinite(adjacent_charge_ratio_cut) or not 0.0 <= adjacent_charge_ratio_cut <= 1.0:
     raise ValueError("adjacent_strip_charge_ratio_cut must be finite and within [0, 1].")
-task2_topology_crosstalk_thresholds, task2_topology_missing_widths = (
-    _task2_crosstalk_topology_thresholds(_charge_pedestal_crosstalk_fits)
-)
-if task2_topology_missing_widths:
-    _missing_topology_labels = ", ".join(
-        f"P{plane}s{strip}" for plane, strip in task2_topology_missing_widths
-    )
-    print(
-        "Warning: Task-2 crosstalk width unavailable even after pooling end "
-        "samples for topology in "
-        f"{_missing_topology_labels}; using zero threshold there."
-    )
-else:
-    print(
-        "Task-2 strip topology uses calibrated qsum greater than the right "
-        "(90%) edge of the three-strip crosstalk sigmoid."
-    )
-
 if task2_plot_requested("adjacent_strip_charge_ratio"):
     _ratio_figure = _plot_adjacent_strip_charge_ratios(
         working_df,
@@ -17064,6 +15913,9 @@ if task2_plot_requested("adjacent_strip_charge_ratio"):
     plt.close(_ratio_figure)
 
 if task2_plot_requested("plane_total_charge_vs_adjacent_asymmetry"):
+    task2_topology_crosstalk_thresholds, _ = _task2_crosstalk_topology_thresholds(
+        _charge_pedestal_crosstalk_fits
+    )
     _asymmetry_figure = _plot_plane_total_charge_vs_adjacent_asymmetry(
         working_df,
         task2_topology_crosstalk_thresholds,
@@ -17144,10 +15996,49 @@ if task2_slewing_enabled and apply_slewing_correction_from_pair_fit:
             working_slewing_diagnostics.update(working_apply_diagnostics)
         _print_slewing_application_diagnostics("working_df", working_slewing_diagnostics)
 
+# LOCAL STRIP ACCEPTANCE: all calibrated Qsum/Qdif/Tsum/Tdif now exist.
+working_df["pre_strip_activity"] = strip_activity(channel_bits)
+pre_strip_activity = working_df["pre_strip_activity"].to_numpy(dtype=np.uint16)
 final_calibrated_strip_gate_summary = apply_task2_final_calibrated_strip_gate(
     working_df,
     final_calibrated_strip_gate_config,
+    candidate_activity=pre_strip_activity,
 )
+# Filter decisions only. Calibrated measurements remain unchanged until the
+# final post-mask defines accepted copies.
+strip_input_pass = np.full(len(working_df), np.uint16(0xFFFF), dtype=np.uint16)
+for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
+    prefix = f"p{plane}_s{strip}"
+    columns = [f"{prefix}_{name}_cal" for name in ("qsum", "qdif", "tsum", "tdif")]
+    calibrated = working_df.loc[:, columns].to_numpy(dtype=float)
+    eligible = (pre_strip_activity & np.uint16(1 << bit)) != 0
+    gate_pass = working_df[f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"].to_numpy(dtype=bool)
+    positive_and_finite = positive_calibrated_strip(calibrated)
+    local_pass = gate_pass & positive_and_finite
+    strip_input_pass[eligible & ~local_pass] &= np.uint16(0xFFFF ^ (1 << bit))
+candidate_strip_activity = pre_strip_activity & strip_input_pass
+
+strip_combination_summary = apply_task2_unified_strip_combination_filter(
+    working_df,
+    limits_by_relation=task2_strip_combination_limits_by_relation,
+    snapshot_originals=snapshot_original_columns_once,
+    apply_changes=False,
+    eligible_strips=candidate_strip_activity,
+)
+passes_task_2 = build_task2_combined_strip_pass_bits(
+    working_df, strip_combination_summary["selected_offender_mask_by_strip"]
+) & strip_input_pass
+
+# ACCEPTED OBSERVABLES AND TOPOLOGY
+pos_strip_activity = finalize_component_activity(working_df, 2, passes_task_2)
+for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
+    accepted = (pos_strip_activity & np.uint16(1 << bit)) != 0
+    for variable in ("qsum", "qdif", "tsum", "tdif"):
+        name = f"p{plane}_s{strip}_{variable}_task2"
+        source = f"p{plane}_s{strip}_{variable}_cal"
+        working_df[name] = working_df[source].where(accepted, 0)
+
+# Monitoring below reads the finalized masks and unchanged calibrated inputs.
 record_activity_metric(
     "final_calibrated_strip_gate_rows_affected_pct",
     final_calibrated_strip_gate_summary["rows_affected"],
@@ -17167,7 +16058,7 @@ print(
     f"strip_blocks_zeroed={final_calibrated_strip_gate_summary['strip_blocks_zeroed']} "
     f"rows_affected={final_calibrated_strip_gate_summary['rows_affected']} "
     f"values_zeroed={final_calibrated_strip_gate_summary['values_zeroed']} "
-        "created_columns=qsum_task2,qdif_task2,tsum_task2,tdif_task2"
+    "local_gate_flags_only=true"
 )
 
 plot_slewing_relative_tsum_vs_qsum_after_correction(
@@ -17226,21 +16117,27 @@ if _plot_strip_combination_filter_by_tt or _plot_strip_combination_cut_limits:
             "Task-2 cut-limit figure uses a deterministic row sample: "
             f"{len(_strip_combination_diagnostic_df)} of {len(working_df)} rows."
         )
-    strip_combination_tt_original = _task2_filter_tt_series(_strip_combination_diagnostic_df).copy()
+    _diagnostic_strip_mask = pd.Series(candidate_strip_activity, index=working_df.index).reindex(
+        _strip_combination_diagnostic_df.index).to_numpy(dtype=np.uint16)
+    strip_combination_tt_original = pd.Series(
+        plane_topology(_diagnostic_strip_mask, 4), index=_strip_combination_diagnostic_df.index).astype(str)
     strip_combination_self_hist_original = collect_task2_strip_combination_histogram_payload(
         _strip_combination_diagnostic_df,
         strip_combination_tt_original,
         relation_type="strip",
+        eligible_strips=_diagnostic_strip_mask,
     )
     strip_combination_same_plane_hist_original = collect_task2_strip_combination_histogram_payload(
         _strip_combination_diagnostic_df,
         strip_combination_tt_original,
         relation_type="plane",
+        eligible_strips=_diagnostic_strip_mask,
     )
     strip_combination_any_hist_original = collect_task2_strip_combination_histogram_payload(
         _strip_combination_diagnostic_df,
         strip_combination_tt_original,
         relation_type="detector",
+        eligible_strips=_diagnostic_strip_mask,
     )
 else:
     strip_combination_tt_original = pd.Series(dtype=str)
@@ -17248,21 +16145,6 @@ else:
     strip_combination_same_plane_hist_original = pd.DataFrame()
     strip_combination_any_hist_original = pd.DataFrame()
 
-strip_combination_summary = apply_task2_unified_strip_combination_filter(
-    working_df,
-    limits_by_relation=task2_strip_combination_limits_by_relation,
-    snapshot_originals=snapshot_original_columns_once,
-    apply_changes=False,
-)
-passes_task_2 = np.full(len(working_df), np.uint16(0xFFFF), dtype=np.uint16)
-strip_fail_masks = strip_combination_summary.get("selected_offender_mask_by_strip", {})
-if isinstance(strip_fail_masks, dict):
-    for bit_idx, strip_key in enumerate(TASK2_STRIP_KEYS):
-        fail_series = strip_fail_masks.get(strip_key)
-        if fail_series is None:
-            continue
-        fail_mask = fail_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
-        passes_task_2[fail_mask] &= np.uint16(~(1 << bit_idx) & 0xFFFF)
 if _plot_strip_combination_cut_limits:
     _plot_task2_strip_combination_cut_limits(
         {
@@ -17798,120 +16680,16 @@ record_filter_metric(
 
 print(f"Original number of events in the dataframe: {original_number_of_events}")
 
-tt_task2_cal_columns: dict[int, list[str]] = {}
-working_df = add_topology_task2_strip(working_df, task2_topology_crosstalk_thresholds)
-
-for plane in range(1, 5):
-    tt_task2_cal_columns[plane] = [
-        (
-            f"p{plane}_s{strip}_qsum_task2"
-            if f"p{plane}_s{strip}_qsum_task2" in working_df.columns
-            else f"p{plane}_s{strip}_qsum_cal"
-            if f"p{plane}_s{strip}_qsum_cal" in working_df.columns
-            else f"p{plane}_s{strip}_qsum"
-        )
-        for strip in range(1, 5)
-        if f"p{plane}_s{strip}_qsum_task2" in working_df.columns
-        or f"p{plane}_s{strip}_qsum_cal" in working_df.columns
-        or f"p{plane}_s{strip}_qsum" in working_df.columns
-    ]
-
-snapshot_original_columns_once(working_df, ["tt_task2_cal"] if "tt_task2_cal" in working_df.columns else [])
-working_df = compute_tt(working_df, "tt_task2_cal", tt_task2_cal_columns)
-working_df = working_df.copy()
-snapshot_original_columns_once(
-    working_df,
-    ["transferred_task2_clean_to_cal"] if "transferred_task2_clean_to_cal" in working_df.columns else [],
-)
-working_df = _append_or_replace_dataframe_columns(
-    working_df,
-    {
-        "transferred_task2_clean_to_cal": (
-            pd.to_numeric(working_df["tt_task1_clean"], errors="coerce").fillna(0).astype(int).astype(str)
-            + "_"
-            + pd.to_numeric(working_df["tt_task2_cal"], errors="coerce").fillna(0).astype(int).astype(str)
-        )
-    },
-)
-
 tt_task2_cal_total = len(working_df)
-if create_debug_plots and "tt_task2_cal" in working_df.columns:
-    debug_fig_idx = plot_debug_histograms(
-        working_df,
-        ["tt_task2_cal"],
-        {"tt_task2_cal": [10]},
-        title=f"Task 2 pre-filter: tt_task2_cal >= 10 [NON-TUNABLE] (station {station})",
-        out_dir=debug_plot_directory,
-        fig_idx=debug_fig_idx,
-    )
-tt_task2_cal_mask = working_df["tt_task2_cal"].notna() & (working_df["tt_task2_cal"] >= 10)
-task2_tt_filter_columns: dict[str, object] = {
-    "filter_task2_tt_task2_cal_pass": tt_task2_cal_mask.to_numpy(dtype=bool)
-}
-if "passes_task_2" in working_df.columns:
-    passes_task_2_after_tt = pd.to_numeric(
-        working_df["passes_task_2"],
-        errors="coerce",
-    ).fillna(0).to_numpy(dtype=np.uint16)
-    passes_task_2_after_tt[~tt_task2_cal_mask.to_numpy(dtype=bool)] = np.uint16(0)
-    task2_tt_filter_columns["passes_task_2"] = passes_task_2_after_tt
-working_df = _append_or_replace_dataframe_columns(working_df, task2_tt_filter_columns)
-# Apply the finalized per-strip and event pass state only to Task-2-owned
-# outputs. The calibrated values remain available for input/output plots.
-_task2_pass_bits_final = pd.to_numeric(
-    working_df.get("passes_task_2", pd.Series(np.uint16(0xFFFF), index=working_df.index)),
-    errors="coerce",
-).fillna(0).to_numpy(dtype=np.uint16)
-for bit_index, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
-    pass_mask = ((_task2_pass_bits_final >> np.uint16(bit_index)) & np.uint16(1)).astype(bool)
-    calibrated_pass_column = f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"
-    if calibrated_pass_column in working_df.columns:
-        pass_mask &= working_df[calibrated_pass_column].fillna(False).to_numpy(dtype=bool)
-    for variable in ("qsum", "qdif", "tsum", "tdif"):
-        output_column = f"p{plane}_s{strip}_{variable}_task2"
-        if output_column in working_df.columns:
-            values = pd.to_numeric(working_df[output_column], errors="coerce")
-            working_df.loc[:, output_column] = values.where(pass_mask, 0)
-    working_df.loc[:, calibrated_pass_column] = pass_mask
-# Recompute Task-2 TT from the accepted strip values so downstream TT and
-# trigger metadata describe the same data that Task 3 receives.
-_accepted_task2_qsum_columns = {
-    plane: [
-        f"p{plane}_s{strip}_qsum_task2"
-        for strip in range(1, 5)
-        if f"p{plane}_s{strip}_qsum_task2" in working_df.columns
-    ]
-    for plane in range(1, 5)
-}
-working_df = compute_tt(working_df, "tt_task2_cal", _accepted_task2_qsum_columns)
-_accepted_tt_mask = working_df["tt_task2_cal"].notna() & (working_df["tt_task2_cal"] >= 10)
-_pass_bits = pd.to_numeric(
-    working_df.get("passes_task_2", pd.Series(np.uint16(0xFFFF), index=working_df.index)),
-    errors="coerce",
-).fillna(0).to_numpy(dtype=np.uint16)
-_pass_bits[~_accepted_tt_mask.to_numpy(dtype=bool)] = np.uint16(0)
-working_df.loc[:, "passes_task_2"] = _pass_bits
-working_df.loc[:, "filter_task2_tt_task2_cal_pass"] = _accepted_tt_mask.to_numpy(dtype=bool)
-tt_task2_cal_mask = _accepted_tt_mask
-for bit_index, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
-    pass_mask = ((_pass_bits >> np.uint16(bit_index)) & np.uint16(1)).astype(bool)
-    calibrated_pass_column = f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"
-    if calibrated_pass_column in working_df.columns:
-        pass_mask &= working_df[calibrated_pass_column].fillna(False).to_numpy(dtype=bool)
-    for variable in ("qsum", "qdif", "tsum", "tdif"):
-        output_column = f"p{plane}_s{strip}_{variable}_task2"
-        if output_column in working_df.columns:
-            values = pd.to_numeric(working_df[output_column], errors="coerce")
-            working_df.loc[:, output_column] = values.where(pass_mask, 0)
-    working_df.loc[:, calibrated_pass_column] = pass_mask
-working_df = add_topology_task2_strip(working_df, task2_topology_crosstalk_thresholds)
+tt_task2_cal_mask = pos_strip_activity != 0
+working_df["filter_task2_tt_task2_cal_pass"] = tt_task2_cal_mask
 working_df.loc[:, "transferred_task2_clean_to_cal"] = (
     pd.to_numeric(working_df["tt_task1_clean"], errors="coerce").fillna(0).astype(int).astype(str)
     + "_"
     + pd.to_numeric(working_df["tt_task2_cal"], errors="coerce").fillna(0).astype(int).astype(str)
 )
 record_filter_metric(
-    "tt_task2_cal_lt_10_rows_flagged_pct",
+    "tt_task2_cal_inactive_rows_flagged_pct",
     tt_task2_cal_total - int(tt_task2_cal_mask.sum()),
     tt_task2_cal_total if tt_task2_cal_total else 0,
 )
@@ -17925,6 +16703,7 @@ task2_final_filter_dry_run_summary = apply_task2_unified_strip_combination_filte
     working_df,
     limits_by_relation=task2_strip_combination_limits_by_relation,
     apply_changes=False,
+    eligible_strips=pos_strip_activity,
 )
 task2_final_filter_dry_run_has_effect = int(
     (
@@ -17971,6 +16750,16 @@ print(f"Final number of events in the dataframe: {final_number_of_events}")
 #     print(f" - {col}")
 
 record_strip_entries(working_df, "final")
+# Compare the same calibrated observables with explicit candidate/accepted masks.
+# This is monitoring only, after the completed local reconstruction decision.
+task2_activation_initial = store_task2_strip_activation_snapshot(
+    activation_meta={},
+    scalar_meta={},
+    df=working_df,
+    snapshot_label="initial",
+    tt_series=pd.Series(plane_topology(pre_strip_activity, 4), index=working_df.index),
+    streamer_high_charge_factor_value=streamer_high_charge_factor,
+)
 task2_activation_filtered = store_task2_strip_activation_snapshot(
     activation_meta=activation_metadata,
     scalar_meta=global_variables,
@@ -18614,7 +17403,15 @@ if task2_plot_requested("calibration_df_one_strip_charge_all_tt"):
 
 
 # Data purity
-data_purity = final_number_of_events / original_number_of_events * 100
+# Legacy purity is row retention, not detector acceptance.
+population_metrics = event_retention_metrics(working_df, original_number_of_events, "pos_strip_activity")
+filter_metrics.update(population_metrics)
+global_variables.update(population_metrics)
+# Legacy fields describing deleted event rows remain zero; flags are separate.
+for metric_name in FILTER_METRIC_NAMES:
+    if "rows_removed_pct" in metric_name or "definitive_removed_" in metric_name:
+        filter_metrics[metric_name] = 0.0
+data_purity = population_metrics["row_retention_percentage"]
 
 end_time_execution = datetime.now()
 execution_time = end_time_execution - start_execution_time_counting
@@ -18917,6 +17714,7 @@ _crosstalk_widths = {
 }
 for _artifact_metadata in source_artifact_metadata.values():
     _artifact_metadata["task2_crosstalk_widths"] = dict(_crosstalk_widths)
+    _artifact_metadata["task2_qdif_convention"] = "back_minus_front"
 # Only write a calibration row if at least one calibration was freshly computed
 # (make mode). null and file modes produce no new information worth persisting.
 if apply_T_dif_calibration or any(m == "make" for m in [charge_side_mode, charge_front_back_mode,
@@ -19000,7 +17798,13 @@ plt.close("all")
 
 # Save calibrated dataframe(s). Joined analysis writes one output per original
 # input file while preserving the shared processing/calibration context.
-if joined_analysis_active and joined_source_file_column in working_df.columns:
+validate_activity_transition(working_df, 2)
+validate_component_topology(working_df, 2)
+validate_joined_event_populations(
+    working_df, source_event_populations,
+    source_column=joined_source_file_column if joined_analysis_active else None,
+)
+if joined_analysis_active:
     for joined_record in joined_input_records:
         joined_file_name = joined_record["file_name"]
         joined_basename = joined_record["basename_no_ext"]

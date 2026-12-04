@@ -30,23 +30,26 @@ TASK5_TOPOLOGY_GATE_COLUMNS = (
 
 
 def add_task5_strip_topology_gate_columns(dataframe: pd.DataFrame) -> pd.DataFrame:
-    """Add temporary per-event strip-count/adjacency inputs for Task-5 gates.
+    """Add strip-count and adjacency inputs from the accepted detector mask."""
+    activity = dataframe.get("pos_strip_activity_in_accepted_planes")
+    if activity is not None:
+        if activity.dtype != np.uint16:
+            raise ValueError("Task 5 effective strip activity must be uint16")
+        bit = np.arange(16, dtype=np.uint16)
+        active = ((activity.to_numpy()[:, None] >> bit) & 1).astype(bool).reshape(-1, 4, 4)
+    else:
+        # Legacy diagnostic callers can still inspect historical charge-only files.
+        missing = [column for column in TASK5_STRIP_CHARGE_COLUMNS if column not in dataframe.columns]
+        if missing:
+            raise ValueError(
+                "Task-5 strip-topology gates require all 16 strip Q_sum columns; "
+                f"missing: {', '.join(missing)}"
+            )
 
-    A strip is active when its calibrated strip Q_sum is finite and non-zero,
-    matching the pipeline's existing topology convention. Each plane's active
-    strips are contiguous when their strip indices form one uninterrupted run.
-    """
-    missing = [column for column in TASK5_STRIP_CHARGE_COLUMNS if column not in dataframe.columns]
-    if missing:
-        raise ValueError(
-            "Task-5 strip-topology gates require all 16 strip Q_sum columns; "
-            f"missing: {', '.join(missing)}"
-        )
-
-    charge = dataframe.loc[:, TASK5_STRIP_CHARGE_COLUMNS].apply(
-        pd.to_numeric, errors="coerce"
-    ).to_numpy(dtype=float).reshape(-1, 4, 4)
-    active = np.isfinite(charge) & (charge != 0)
+        charge = dataframe.loc[:, TASK5_STRIP_CHARGE_COLUMNS].apply(
+            pd.to_numeric, errors="coerce"
+        ).to_numpy(dtype=float).reshape(-1, 4, 4)
+        active = np.isfinite(charge) & (charge != 0)
     counts = active.sum(axis=2)
     strip_indices = np.arange(4, dtype=int)[None, None, :]
     first_active = np.where(active, strip_indices, 4).min(axis=2)

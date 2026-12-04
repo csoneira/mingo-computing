@@ -35,9 +35,16 @@ _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[8]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import finalize_component_activity, validate_activity_transition, validate_component_topology
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+    accepted_measurements, channel_activity, channel_pattern_strings, plane_topology,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
+    capture_event_population,
+    validate_event_population,
     require_current_selftrigger_generation,
+    stamp_reconstruction_artifact,
 )
 REPO_ROOT = get_repo_root()
 if str(REPO_ROOT) not in sys.path:
@@ -51,7 +58,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.file_sel
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.plot_utils import runtime_plot_directory_name
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
-    add_topology_task1_channel,
     add_topology_task1_channel_qt,
     add_topology_task1_column,
     add_normalized_count_metadata,
@@ -338,7 +344,7 @@ def _trigger_type_metadata(
         "param_hash": param_hash,
         "count_rate_denominator_seconds": denominator_seconds,
     }
-    for column in ("tt_task0_acq", "tt_task0_raw"):
+    for column in ("tt_task0_acq", "tt_task0_raw", "tt_task1_clean"):
         if column not in frame.columns:
             continue
         values = pd.to_numeric(frame[column], errors="coerce").dropna()
@@ -451,12 +457,18 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
     read_start = time.perf_counter()
     try:
         working_df = pd.read_parquet(processing_path, engine="pyarrow")
+        source_population = capture_event_population(working_df, source=processing_path)
         source_attrs = dict(working_df.attrs)
         require_current_selftrigger_generation(directories["task0_output"], basename, source_attrs)
         read_seconds = time.perf_counter() - read_start
         if working_df.empty:
             raise ValueError("Input parquet contains no self-trigger rows")
-        working_df = add_topology_task1_channel(working_df)
+        # Self-trigger Task 1 is diagnostic and leaves acquisition activity intact.
+        measurements = accepted_measurements(working_df)
+        active = channel_activity(measurements, require_both=False)
+        working_df["pos_column_activity"] = measurements
+        working_df["pre_channel_activity"] = active
+        finalize_component_activity(working_df, 1, np.full(len(working_df), np.uint32(0xFFFFFFFF), dtype=np.uint32))
         working_df = add_topology_task1_column(working_df)
         working_df = add_topology_task1_channel_qt(working_df)
         # Preserve the event data while ensuring this self-trigger branch carries
@@ -551,8 +563,11 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
 
         update_status_progress(status_path, status_filename, execution_id, 0.60)
         write_start = time.perf_counter()
-        working_df.attrs.update(source_attrs)
+        stamp_reconstruction_artifact(working_df, source_attrs, task=1, source_path=__file__, config=config)
         require_current_selftrigger_generation(directories["task0_output"], basename, working_df.attrs)
+        validate_activity_transition(working_df, 1)
+        validate_component_topology(working_df, 1)
+        validate_event_population(working_df, source_population, source=processing_path)
         atomic_write_parquet(
             working_df, output_path, engine="pyarrow", compression="zstd", index=False
         )
@@ -601,7 +616,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
             "event_rate_hz": rate_metadata.get("events_per_second_global_rate", 0),
             **time_metadata,
         }
-        for column in ("tt_task0_acq", "tt_task0_raw"):
+        for column in ("tt_task0_acq", "tt_task0_raw", "tt_task1_clean"):
             if column in working_df.columns:
                 specific_metadata[f"{column}_distinct_values"] = int(working_df[column].nunique(dropna=True))
         save_metadata(

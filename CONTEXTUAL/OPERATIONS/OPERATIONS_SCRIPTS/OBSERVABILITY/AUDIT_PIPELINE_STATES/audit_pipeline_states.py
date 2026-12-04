@@ -523,7 +523,7 @@ def station_inventory_entries(station: str) -> List[Dict[str, str]]:
         "output_dir",
         step1_to_2,
         "Stage 1 event parquet lake (task 5 postprocessed products).",
-        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_5/script_5_fit_to_post.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_5/script_5_fit_to_gated.py",
         count_dir_files(step1_to_2),
     )
 

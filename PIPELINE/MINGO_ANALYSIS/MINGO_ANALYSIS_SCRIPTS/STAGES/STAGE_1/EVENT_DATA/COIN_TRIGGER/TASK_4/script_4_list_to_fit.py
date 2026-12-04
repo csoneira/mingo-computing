@@ -107,6 +107,16 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (reference_plane_charge, slopes_from_angles)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge, wilson_binomial_bounds
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, validate_activity_transition
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_kernels import (
+    _detached_vectorized, combine_fit_estimates, timtrack_solution_converged,
+    fmahd, solve_only, solve_and_covdiag, _accumulate_mk_va,
+    _build_mk_va_base, _accumulate_mk_va_dynamic_g1,
+    _build_loo_single_step_system, calculate_angles,
+)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+    accepted_plane_event_charge, ensure_activity_topology, materialize_task4_observables, plane_topology, task4_compact_columns,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -114,6 +124,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     atomic_write_parquet,
     reconstruction_input_metadata,
     require_event_ids,
+    capture_event_population,
+    validate_joined_event_populations,
     require_current_shared_selftrigger,
     stamp_reconstruction_artifact,
     add_normalized_count_metadata,
@@ -130,7 +142,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     extract_chi2_four_plane_metadata,
     extract_rate_histogram_metadata,
     extract_trigger_type_metadata,
-    ensure_plane_xpos_columns,
     is_trigger_type_file_column,
     is_trigger_type_metadata_column,
     is_specific_metadata_excluded_column,
@@ -161,6 +172,7 @@ from analysis_functions import (
     _task4_parse_optional_float,
 )
 from plotting_functions import _safe_hist_params
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import task4_diagnostic_plots as _diagnostic_plots
 
 task_number = 4
 TASK4_PRIMARY_TT_COLUMN = "tt_task4_fit"
@@ -352,63 +364,23 @@ def _curve_fit_checked(*args, **kwargs):
     return popt, pcov
 
 
-def plot_ts_with_side_hist(df, columns, time_col, title, width_ratios=(3, 1)):
-    """Plot time series with side histograms for each column."""
+def _finish_task4_diagnostic_figure(fig, title):
+    """Keep runtime plot numbering, alias selection and publication local."""
     global fig_idx
-    if df.empty:
-        return
-    n_vars = len(columns)
-    fig, axes = plt.subplots(
-        n_vars, 2, figsize=(14, 2.2 * n_vars),
-        gridspec_kw={"width_ratios": width_ratios},
-        sharex="col"
-    )
-    if n_vars == 1:
-        axes = np.array([axes])
-    for row_idx, col in enumerate(columns):
-        ts_ax, hist_ax = axes[row_idx]
-        if col not in df.columns:
-            ts_ax.set_visible(False)
-            hist_ax.set_visible(False)
-            continue
-        series = df[col].dropna()
-        series = series[np.isfinite(series)]
-        if series.empty:
-            ts_ax.set_visible(False)
-            hist_ax.set_visible(False)
-            continue
-        ts_ax.plot(df[time_col], df[col], ".", ms=1, alpha=0.8)
-        ts_ax.set_ylabel(col)
-        ts_ax.grid(True, alpha=0.3)
-        bins, hist_range = _safe_hist_params(series, max_bins=50)
-        if bins is None:
-            hist_ax.set_visible(False)
-            continue
-        hist_ax.hist(
-            series,
-            bins=bins,
-            range=hist_range,
-            orientation="horizontal",
-            color="C1",
-            alpha=0.8,
-        )
-        # Let each histogram choose its own x-limits so peaks don't compress other panels
-        hist_ax.set_autoscale_on(True)
-        hist_ax.autoscale_view()
-        hist_ax.set_xlabel("count")
-        hist_ax.grid(True, alpha=0.2)
-    axes[-1, 0].set_xlabel(time_col)
-    plt.suptitle(title, fontsize=12)
-    plt.tight_layout(rect=[0, 0, 1, 0.96])
     if save_plots:
         final_filename = f"{fig_idx}_{title.replace(' ', '_')}.png"
         fig_idx += 1
         save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
         plot_list.append(save_fig_path)
-        save_plot_figure(save_fig_path, format="png")
+        save_plot_figure(save_fig_path, fig=fig, format="png")
     if show_plots:
         plt.show()
-    plt.close()
+
+
+def plot_ts_with_side_hist(df, columns, time_col, title, width_ratios=(3, 1)):
+    return _diagnostic_plots.plot_ts_with_side_hist(df, columns, time_col, title, width_ratios, hist_params=_safe_hist_params,
+        finish=_finish_task4_diagnostic_figure)
+
 
 # Reject-only histograms/scatters ------------------------------------------------
 def plot_histograms_grid(df, columns, title_prefix, max_bins=60, cols_per_fig=16):
@@ -569,82 +541,9 @@ def plot_reject_diagnostics(
 #%%
 
 def plot_residuals_ts_hist(df, prefixes, time_col, title):
-    """
-    Plot residuals (usual and external variants) per plane with side histograms.
-    *prefixes* is a list of (label, usual_prefix, ext_prefix) tuples.
-    Each residual type gets its own column; rows are planes.
-    """
-    global fig_idx
-    planes = [1, 2, 3, 4]
-    n_cols = len(prefixes)
-    fig, axes = plt.subplots(
-        len(planes), n_cols * 2,
-        figsize=(6 * n_cols, 2.0 * len(planes)),
-        gridspec_kw={"width_ratios": sum([[3, 1] for _ in range(n_cols)], [])},
-        sharex="col"
-    )
-    axes = np.atleast_2d(axes)
-    axes = axes.reshape(len(planes), n_cols * 2)
-    for row_idx, plane in enumerate(planes):
-        for col_idx, (label, plane_prefix, ext_prefix) in enumerate(prefixes):
-            ts_ax = axes[row_idx, col_idx * 2]
-            hist_ax = axes[row_idx, col_idx * 2 + 1]
-            col_usual = f"{plane_prefix}{plane}"
-            col_ext = f"{ext_prefix}{plane}"
-            if col_usual not in df.columns or col_ext not in df.columns:
-                ts_ax.set_visible(False)
-                hist_ax.set_visible(False)
-                continue
-            sub = df[[time_col, col_usual, col_ext]].dropna()
-            # Drop rows where both residuals are zero (no data)
-            sub = sub[(sub[col_usual] != 0) | (sub[col_ext] != 0)]
-            if sub.empty:
-                ts_ax.set_visible(False)
-                hist_ax.set_visible(False)
-                continue
-            # Plot external first, then usual on top (usual narrower)
-            ts_ax.plot(sub[time_col], sub[col_ext], ".", ms=1, label=f"{label}_ext", alpha=0.6)
-            ts_ax.plot(sub[time_col], sub[col_usual], ".", ms=1, label=f"{label}", alpha=0.9)
-            if col_idx == 0:
-                ts_ax.set_ylabel(f"P{plane}")
-            ts_ax.grid(True, alpha=0.3)
-            ts_ax.legend(fontsize="x-small")
-            ext_series = sub[col_ext][np.isfinite(sub[col_ext])]
-            usual_series = sub[col_usual][np.isfinite(sub[col_usual])]
-            ext_bins, ext_range = _safe_hist_params(ext_series, max_bins=50)
-            usual_bins, usual_range = _safe_hist_params(usual_series, max_bins=50)
-            if ext_bins is not None:
-                hist_ax.hist(
-                    ext_series,
-                    bins=ext_bins,
-                    range=ext_range,
-                    orientation="horizontal",
-                    alpha=0.5,
-                    label=f"{label}_ext",
-                )
-            if usual_bins is not None:
-                hist_ax.hist(
-                    usual_series,
-                    bins=usual_bins,
-                    range=usual_range,
-                    orientation="horizontal",
-                    alpha=0.8,
-                    label=f"{label}",
-                )
-            hist_ax.set_xlabel("count")
-            hist_ax.grid(True, alpha=0.2)
-    axes[-1, 0].set_xlabel(time_col)
-    plt.suptitle(title, fontsize=12)
-    plt.tight_layout(rect=[0, 0, 1, 0.96])
-    if save_plots:
-        final_filename = f"{fig_idx}_{title.replace(' ', '_')}.png"
-        fig_idx += 1
-        save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
-        plot_list.append(save_fig_path)
-        save_plot_figure(save_fig_path, format="png")
-    if show_plots:
-        plt.show()
-    plt.close()
+    return _diagnostic_plots.plot_residuals_ts_hist(df, prefixes, time_col, title, hist_params=_safe_hist_params,
+        finish=_finish_task4_diagnostic_figure)
+
 
 
 def _exit_without_status_row(message: str) -> None:
@@ -822,7 +721,10 @@ def refresh_task4_trigger_columns(
         df_output.loc[:, "tt_task3_list"] = (
             tt_task3_values
         )
-    tt_task4_fit_series = compute_tt_task4_fit_from_charge(df_output)
+    if "pos_plane_activity" in df_output:
+        tt_task4_fit_series = plane_topology(df_output["pos_plane_activity"].to_numpy(), 1)
+    else:
+        tt_task4_fit_series = compute_tt_task4_fit_from_charge(df_output)
     if TASK4_PRIMARY_TT_COLUMN in df_output.columns and pd.api.types.is_integer_dtype(df_output[TASK4_PRIMARY_TT_COLUMN].dtype):
         tt_task4_fit_series = np.asarray(tt_task4_fit_series, dtype=df_output[TASK4_PRIMARY_TT_COLUMN].dtype)
     df_output.loc[:, TASK4_PRIMARY_TT_COLUMN] = tt_task4_fit_series
@@ -1407,609 +1309,17 @@ def _zpos_from_conf(row):
 # the closed-form OLS formula so it can be applied across the batch in one go.
 # Numerically identical to the original per-event loop.
 # ---------------------------------------------------------------------------
-def _detached_vectorized(
-    det_Q, det_Tdif, det_Y, det_Tsum,
-    z_positions, tdiff_to_x,
-    anc_sx, anc_sy, anc_sz, anc_sts,
-    n, nplan,
-    fit_res, slow_res,
-    ext_res_ystr, ext_res_tsum, ext_res_tdif,
-):
-    _sx2sy2sz2 = float(anc_sx**2 + anc_sy**2 + anc_sz**2)
-
-    def _batch_line_fit(x_b, y_b, z_sel):
-        """Batched SVD line fit. x_b, y_b: (n_g, n_pl); z_sel: (n_pl,)."""
-        n_g, n_pl = x_b.shape
-        z_br  = np.broadcast_to(z_sel, (n_g, n_pl))
-        pts   = np.stack([x_b, y_b, z_br], axis=2)        # (n_g, n_pl, 3)
-        c     = pts.mean(axis=1, keepdims=True)             # (n_g,  1,   3)
-        pts_c = pts - c
-        _, _, vt = np.linalg.svd(pts_c, full_matrices=False)
-        d = vt[:, 0, :].copy()                              # (n_g, 3)
-        d[d[:, 2] < 0] *= -1
-        d /= np.linalg.norm(d, axis=1, keepdims=True)
-        c3  = c[:, 0, :]
-        t0  = np.where(d[:, 2] != 0.0, -c3[:, 2] / d[:, 2], np.nan)
-        xz0 = c3[:, 0] + t0 * d[:, 0]
-        yz0 = c3[:, 1] + t0 * d[:, 1]
-        pdot = np.einsum('npi,ni->np', pts_c, d)            # (n_g, n_pl)
-        proj = pdot[:, :, np.newaxis] * d[:, np.newaxis, :] # (n_g, n_pl, 3)
-        res  = pts_c - proj
-        res_td = (x_b - (xz0[:, None] + d[:, 0:1] * z_sel / d[:, 2:3])) / tdiff_to_x
-        res_y = y_b - (yz0[:, None] + d[:, 1:2] * z_sel / d[:, 2:3])
-        chi2   = np.einsum('npi,npi->n', res, res) / _sx2sy2sz2
-        return d, xz0, yz0, chi2, res_td, res_y
-
-    def _batch_slowness(xz0, yz0, d, z_sel, Tsum_g):
-        """Vectorized polyfit(s_rel, t_rel, 1) for a batch of events."""
-        n_g, n_pl = Tsum_g.shape
-        x_fit = xz0[:, np.newaxis] + d[:, 0:1] * z_sel / d[:, 2:3]
-        y_fit = yz0[:, np.newaxis] + d[:, 1:2] * z_sel / d[:, 2:3]
-        pos   = np.stack([x_fit, y_fit, np.broadcast_to(z_sel, (n_g, n_pl))], axis=2)
-        rdist = np.einsum('npi,ni->np', pos, d)             # (n_g, n_pl)
-        s_rel = rdist - rdist[:, 0:1]
-        t_rel = Tsum_g - Tsum_g[:, 0:1]
-        s_m   = s_rel.mean(axis=1); t_m = t_rel.mean(axis=1)
-        ss2   = np.sum(s_rel ** 2, axis=1)
-        st    = np.sum(s_rel * t_rel, axis=1)
-        denom = ss2 - n_pl * s_m ** 2
-        k     = np.where(np.abs(denom) > 0.0, (st - n_pl * s_m * t_m) / denom, 0.0)
-        b     = t_m - k * s_m
-        t_fit = k[:, np.newaxis] * s_rel + b[:, np.newaxis]
-        res   = t_rel - t_fit
-        chi2  = np.sum((res / anc_sts) ** 2, axis=1)
-        return k, b, chi2, res, rdist
-
-    q_pos = (
-        (det_Q > 0) & np.isfinite(det_Q) & np.isfinite(det_Tdif)
-        & np.isfinite(det_Y) & np.isfinite(det_Tsum)
-    )
-    bitmask = (q_pos * (1 << np.arange(nplan))).sum(axis=1).astype(np.int32)
-
-    for bm in np.unique(bitmask):
-        if bm == 0:
-            continue
-        active_idx = np.array([p for p in range(nplan) if bm & (1 << p)], dtype=int)
-        n_pl       = len(active_idx)
-        if n_pl < 2:
-            continue
-        plane_ids = active_idx + 1                                    # 1-based
-        g_idx     = np.where(bitmask == bm)[0]
-        n_g       = len(g_idx)
-        z_sel     = z_positions[active_idx]                           # (n_pl,)
-        Tdif_g    = det_Tdif[np.ix_(g_idx, active_idx)]
-        Y_g       = det_Y   [np.ix_(g_idx, active_idx)]
-        Tsum_g    = det_Tsum[np.ix_(g_idx, active_idx)]
-        x_g       = tdiff_to_x * Tdif_g
-        y_g       = Y_g
-
-        # --- Primary fit ---
-        d, xz0, yz0, chi2, res_td, res_y = _batch_line_fit(x_g, y_g, z_sel)
-        theta = np.arccos(np.clip(d[:, 2], -1.0, 1.0))
-        phi   = np.arctan2(d[:, 1], d[:, 0])
-        fit_res['det_x']    [g_idx] = xz0
-        fit_res['det_y']    [g_idx] = yz0
-        fit_res['det_theta'][g_idx] = theta
-        fit_res['det_phi']  [g_idx] = phi
-        fit_res['det_chi2_pos'] [g_idx] = chi2
-        for k_pl, pid in enumerate(plane_ids):
-            fit_res[f'det_res_tdif_{pid}'][g_idx] = res_td[:, k_pl]
-            fit_res[f'det_res_ystr_{pid}'][g_idx] = res_y [:, k_pl]
-
-        # --- Slowness ---
-        k_slow, b_slow, chi2_slow, res_slow, _ = _batch_slowness(xz0, yz0, d, z_sel, Tsum_g)
-        slow_res['det_s']         [g_idx] = k_slow
-        slow_res['det_s_ordinate'][g_idx] = Tsum_g[:, 0] + b_slow - k_slow * z_sel[0] / d[:, 2] - 0.5 * lenx * ss
-        slow_res['det_chi2_tsum'] [g_idx] = chi2_slow
-        for k_pl, pid in enumerate(plane_ids):
-            slow_res[f'det_res_tsum_{pid}'][g_idx] = res_slow[:, k_pl]
-
-        # --- Leave-one-out (requires ≥3 active planes) ---
-        if n_pl < 3:
-            continue
-        for k_exc in range(n_pl):
-            lo_k = [j for j in range(n_pl) if j != k_exc]
-            if len(lo_k) < 2:
-                continue
-            pid_exc = int(plane_ids[k_exc])
-            out_p   = pid_exc - 1                                     # 0-based output col
-            z_lo    = z_sel[lo_k]
-            x_lo    = x_g[:, lo_k]
-            y_lo    = y_g[:, lo_k]
-            ts_lo   = Tsum_g[:, lo_k]
-
-            d_lo, xz0_lo, yz0_lo, _, _, _ = _batch_line_fit(x_lo, y_lo, z_lo)
-
-            z_p    = float(z_sel[k_exc])
-            x_pred = xz0_lo + d_lo[:, 0] * z_p / d_lo[:, 2]
-            y_pred = yz0_lo + d_lo[:, 1] * z_p / d_lo[:, 2]
-
-            ext_res_tdif[g_idx, out_p] = (x_g[:, k_exc] - x_pred) / tdiff_to_x
-            ext_res_ystr[g_idx, out_p] = (y_g[:, k_exc] - y_pred)
-
-            # Tsum external residual
-            k_lo, b_lo, _, _, rdist_lo = _batch_slowness(xz0_lo, yz0_lo, d_lo, z_lo, ts_lo)
-            pos_p  = np.stack([x_pred, y_pred, np.full(n_g, z_p)], axis=1)
-            s_p    = np.einsum('ni,ni->n', pos_p, d_lo) - rdist_lo[:, 0]
-            t_p    = Tsum_g[:, k_exc] - ts_lo[:, 0]
-            ext_res_tsum[g_idx, out_p] = t_p - (k_lo * s_p + b_lo)
-
-
 def plot_ts_err_with_hist(df, base_cols, time_col, title):
-    """Plot combined data: data TS+hist and error TS+hist (4 columns per variable)."""
-    global fig_idx
-    if df.empty:
-        return
-    n_vars = len(base_cols)
-    fig, axes = plt.subplots(
-        n_vars, 4, figsize=(18, 2.2 * n_vars),
-        gridspec_kw={"width_ratios": [3, 1, 3, 1]},
-        sharex="col"
-    )
-    if n_vars == 1:
-        axes = np.array([axes])
-    for idx, col in enumerate(base_cols):
-        ts_ax, hist_ax, ts_err_ax, hist_err_ax = axes[idx]
-        if col not in df.columns:
-            for ax in (ts_ax, hist_ax, ts_err_ax, hist_err_ax):
-                ax.set_visible(False)
-            continue
-        value_mask = df[col].notna() & np.isfinite(df[col].to_numpy(dtype=float, copy=False))
-        plot_df = df.loc[value_mask, [time_col, col]].copy()
-        series = plot_df[col]
-        if series.empty:
-            for ax in (ts_ax, hist_ax, ts_err_ax, hist_err_ax):
-                ax.set_visible(False)
-            continue
-        err_col = f"{col}_err"
-        err_series = None
-        yerr = None
-        if err_col in df.columns:
-            err_mask = df[err_col].notna() & np.isfinite(df[err_col].to_numpy(dtype=float, copy=False))
-            err_plot_df = df.loc[value_mask & err_mask, [time_col, col, err_col]].copy()
-            if not err_plot_df.empty:
-                err_series = err_plot_df[err_col]
-                yerr = err_series.abs()
-                ts_ax.errorbar(err_plot_df[time_col], err_plot_df[col], yerr=yerr, fmt=".", ms=1, alpha=0.85)
-            else:
-                ts_ax.plot(plot_df[time_col], plot_df[col], ".", ms=1, alpha=0.85)
-        else:
-            ts_ax.plot(plot_df[time_col], plot_df[col], ".", ms=1, alpha=0.85)
-        ts_ax.set_ylabel(col)
-        ts_ax.grid(True, alpha=0.3)
-        bins, hist_range = _safe_hist_params(series, max_bins=50)
-        if bins is not None:
-            hist_ax.hist(
-                series,
-                bins=bins,
-                range=hist_range,
-                orientation="horizontal",
-                color="C2",
-                alpha=0.8,
-            )
-        hist_ax.set_xlabel("count")
-        hist_ax.grid(True, alpha=0.2)
-        if err_series is not None and not err_series.empty:
-            ts_err_ax.plot(err_plot_df[time_col], err_series, ".", ms=1, alpha=0.8, label=f"{col}_err")
-            ts_err_ax.grid(True, alpha=0.3)
-            ts_err_ax.legend(fontsize="x-small")
-            err_bins, err_range = _safe_hist_params(err_series, max_bins=50)
-            if err_bins is not None:
-                hist_err_ax.hist(
-                    err_series,
-                    bins=err_bins,
-                    range=err_range,
-                    orientation="horizontal",
-                    color="C4",
-                    alpha=0.7,
-                )
-            hist_err_ax.set_autoscale_on(True)
-            hist_err_ax.autoscale_view()
-            hist_err_ax.set_xscale("log")
-            hist_err_ax.set_xlabel("count")
-            hist_err_ax.grid(True, alpha=0.2)
-        else:
-            ts_err_ax.set_visible(False)
-            hist_err_ax.set_visible(False)
-    axes[-1, 0].set_xlabel(time_col)
-    axes[-1, 2].set_xlabel(time_col)
-    plt.suptitle(title, fontsize=12)
-    plt.tight_layout(rect=[0, 0, 1, 0.96])
-    if save_plots:
-        final_filename = f"{fig_idx}_{title.replace(' ', '_')}.png"
-        fig_idx += 1
-        save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
-        plot_list.append(save_fig_path)
-        save_plot_figure(save_fig_path, format="png")
-    if show_plots:
-        plt.show()
-    plt.close()
+    return _diagnostic_plots.plot_ts_err_with_hist(df, base_cols, time_col, title, hist_params=_safe_hist_params,
+        finish=_finish_task4_diagnostic_figure)
 
-
-def combine_fit_estimates(detached, timtrack, detached_valid, timtrack_valid, *, circular=False):
-    """Average valid estimates; return signed half-difference, not fit uncertainty."""
-    use_detached = detached_valid & np.isfinite(detached)
-    use_timtrack = timtrack_valid & np.isfinite(timtrack)
-    both = use_detached & use_timtrack
-    combined = np.where(use_detached, detached, np.where(use_timtrack, timtrack, np.nan))
-    error = np.full(combined.shape, np.nan)
-    difference = detached[both] - timtrack[both]
-    if circular:
-        difference = np.angle(np.exp(1j * difference))
-    error[both] = difference / 2.0
-    combined[both] = timtrack[both] + error[both]
-    if circular:
-        combined[both] = np.angle(np.exp(1j * combined[both]))
-    return combined, error
-
-
-def timtrack_solution_converged(parameters, distance, iterations, cut):
-    return (
-        iterations > 0 and np.isfinite(distance) and distance <= cut
-        and np.isfinite(parameters).all()
-    )
-
-
-def fmahd(npar, vin1, vin2, merr):
-    """Diagonal variance-normalized iteration distance (not full Mahalanobis)."""
-    merr_diag = np.diag(merr) if merr.ndim > 1 else merr
-    acc = 0.0
-    for i in range(npar):
-        d = vin1[i] - vin2[i]
-        m = merr_diag[i]
-        if not np.isfinite(d) or not np.isfinite(m):
-            return float("inf")
-        if m > 0.0:
-            acc += d * d / m
-        else:
-            return float("inf")
-    if not np.isfinite(acc):
-        return float("inf")
-    if acc < 0.0:
-        if acc > -1e-12:
-            acc = 0.0
-        else:
-            return float("inf")
-    return math.sqrt(acc)
-
-def _solve_scaled_normal_system(matrix, rhs, *, covariance):
-    """Solve a symmetric positive-definite normal system in scaled units.
-
-    The condition limit applies after diagonal equilibration, not to the
-    dimensional normal matrix. Reject non-identifiable or numerically unstable
-    fits instead of returning apparently finite but unreliable parameters.
-    """
-    matrix = np.asarray(matrix, dtype=float)
-    rhs = np.asarray(rhs, dtype=float)
-    missing = np.full_like(rhs, np.nan, dtype=float)
-    failed = (missing, missing.copy()) if covariance else missing
-    if matrix.shape != (rhs.size, rhs.size) or not np.isfinite(matrix).all() or not np.isfinite(rhs).all():
-        return failed
-    diagonal = np.diag(matrix)
-    if np.any(diagonal <= 0):
-        return failed
-    scale = np.sqrt(diagonal)
-    scaled = (matrix / scale[:, None]) / scale[None, :]
-    if not np.allclose(scaled, scaled.T, rtol=1e-10, atol=1e-12):
-        return failed
-    try:
-        eigenvalues = np.linalg.eigvalsh(scaled)
-        if eigenvalues[0] <= 0 or eigenvalues[-1] / eigenvalues[0] > 1e12:
-            return failed
-        scaled_rhs = rhs / scale
-        if not covariance:
-            solution = np.linalg.solve(scaled, scaled_rhs) / scale
-            return solution if np.isfinite(solution).all() else failed
-        # Solve for the estimate and covariance columns together; do not
-        # compute the estimate by multiplying an explicit matrix inverse.
-        solutions = np.linalg.solve(scaled, np.column_stack((scaled_rhs, np.eye(rhs.size))))
-        solution = solutions[:, 0] / scale
-        variance = np.diag(solutions[:, 1:]) / diagonal
-        if not np.isfinite(solution).all() or not np.isfinite(variance).all() or np.any(variance <= 0):
-            return failed
-        return solution, variance
-    except np.linalg.LinAlgError:
-        return failed
-
-
-def solve_only(matrix, rhs):
-    return _solve_scaled_normal_system(matrix, rhs, covariance=False)
-
-
-def solve_and_covdiag(matrix, rhs):
-    return _solve_scaled_normal_system(matrix, rhs, covariance=True)
-
-
-def _accumulate_mk_va(npar, vs, ydat, tsdat, tddat, zi, w_arr, ss, lenx, sc_val, fixed_speed_flag, mk, va):
-    """In-place TimTrack accumulator: adds one plane contribution into mk and va.
-
-    Avoids per-plane temporary (npar x npar) and (npar,) allocations from
-    return-based helpers in the main fitting hot loop.
-    """
-    XP = vs[1]
-    YP = vs[3]
-    S0 = sc_val if fixed_speed_flag else vs[5]
-    kz = math.sqrt(1.0 + XP * XP + YP * YP)
-    kzi = 1.0 / kz
-
-    w0 = w_arr[0]
-    w1 = w_arr[1]
-    w2 = w_arr[2]
-
-    sszi = ss * zi
-    th = 0.5 * lenx * ss
-
-    # Non-zero entries of the 3 Jacobian rows (g0, g1, g2)
-    g0_2 = 1.0
-    g0_3 = zi
-
-    g1_1 = kzi * S0 * XP * zi
-    g1_3 = kzi * S0 * YP * zi
-    g1_4 = 1.0
-
-    g2_0 = ss
-    g2_1 = sszi
-
-    # Timing uses m - f(p) + J p for a direct parameter update.
-    vd0 = ydat
-    vd1 = tsdat - th
-    if fixed_speed_flag:
-        vd1 -= S0 * zi * kzi
-    else:
-        vd1 += S0 * zi * (XP * XP + YP * YP) * kzi
-    vd2 = tddat
-
-    # g0 contribution (weight w0)
-    mk[2, 2] += w0 * g0_2 * g0_2
-    mk[2, 3] += w0 * g0_2 * g0_3
-    mk[3, 2] += w0 * g0_3 * g0_2
-    mk[3, 3] += w0 * g0_3 * g0_3
-    va[2] += w0 * g0_2 * vd0
-    va[3] += w0 * g0_3 * vd0
-
-    # g2 contribution (weight w2)
-    mk[0, 0] += w2 * g2_0 * g2_0
-    mk[0, 1] += w2 * g2_0 * g2_1
-    mk[1, 0] += w2 * g2_1 * g2_0
-    mk[1, 1] += w2 * g2_1 * g2_1
-    va[0] += w2 * g2_0 * vd2
-    va[1] += w2 * g2_1 * vd2
-
-    # g1 contribution (weight w1)
-    mk[1, 1] += w1 * g1_1 * g1_1
-    mk[1, 3] += w1 * g1_1 * g1_3
-    mk[3, 1] += w1 * g1_3 * g1_1
-    mk[1, 4] += w1 * g1_1 * g1_4
-    mk[4, 1] += w1 * g1_4 * g1_1
-    mk[3, 3] += w1 * g1_3 * g1_3
-    mk[3, 4] += w1 * g1_3 * g1_4
-    mk[4, 3] += w1 * g1_4 * g1_3
-    mk[4, 4] += w1 * g1_4 * g1_4
-    va[1] += w1 * g1_1 * vd1
-    va[3] += w1 * g1_3 * vd1
-    va[4] += w1 * g1_4 * vd1
-
-    if not fixed_speed_flag:
-        g1_5 = kz * zi
-        mk[1, 5] += w1 * g1_1 * g1_5
-        mk[5, 1] += w1 * g1_5 * g1_1
-        mk[3, 5] += w1 * g1_3 * g1_5
-        mk[5, 3] += w1 * g1_5 * g1_3
-        mk[4, 5] += w1 * g1_4 * g1_5
-        mk[5, 4] += w1 * g1_5 * g1_4
-        mk[5, 5] += w1 * g1_5 * g1_5
-        va[5] += w1 * g1_5 * vd1
-
-def _build_mk_va_base(
-    plane_idx_arr,
-    y_row,
-    td_row,
-    z_pos_arr,
-    w_arr,
-    ss,
-    mk_base,
-    va_base,
-):
-    """Build per-event constant TimTrack terms (independent of current vs)."""
-    mk_base.fill(0.0)
-    va_base.fill(0.0)
-
-    w0 = w_arr[0]
-    w2 = w_arr[2]
-    ss2 = ss * ss
-    w2_ss = w2 * ss
-    w2_ss2 = w2 * ss2
-
-    for plane_idx in plane_idx_arr:
-        zi = z_pos_arr[plane_idx]
-        ydat = y_row[plane_idx]
-        tddat = td_row[plane_idx]
-        sszi = ss * zi
-        zi2 = zi * zi
-
-        # g0 contribution (weight w0)
-        mk_base[2, 2] += w0
-        mk_base[2, 3] += w0 * zi
-        mk_base[3, 2] += w0 * zi
-        mk_base[3, 3] += w0 * zi2
-        va_base[2] += w0 * ydat
-        va_base[3] += w0 * zi * ydat
-
-        # g2 contribution (weight w2)
-        mk_base[0, 0] += w2_ss2
-        mk_base[0, 1] += w2_ss2 * zi
-        mk_base[1, 0] += w2_ss2 * zi
-        mk_base[1, 1] += w2 * sszi * sszi
-        va_base[0] += w2_ss * tddat
-        va_base[1] += w2 * sszi * tddat
-
-def _accumulate_mk_va_dynamic_g1(
-    vs,
-    plane_idx_arr,
-    ts_row,
-    z_pos_arr,
-    w1,
-    half_lenx_ss,
-    sc_val,
-    fixed_speed_flag,
-    mk,
-    va,
-):
-    """Add per-iteration dynamic g1 terms (depend on current vs)."""
-    XP = vs[1]
-    YP = vs[3]
-    S0 = sc_val if fixed_speed_flag else vs[5]
-    kz = math.sqrt(1.0 + XP * XP + YP * YP)
-    kzi = 1.0 / kz
-
-    for plane_idx in plane_idx_arr:
-        zi = z_pos_arr[plane_idx]
-        vd1 = ts_row[plane_idx] - half_lenx_ss
-        if fixed_speed_flag:
-            vd1 -= S0 * zi * kzi
-        else:
-            vd1 += S0 * zi * (XP * XP + YP * YP) * kzi
-
-        g1_1 = kzi * S0 * XP * zi
-        g1_3 = kzi * S0 * YP * zi
-
-        mk[1, 1] += w1 * g1_1 * g1_1
-        mk[1, 3] += w1 * g1_1 * g1_3
-        mk[3, 1] += w1 * g1_3 * g1_1
-        mk[1, 4] += w1 * g1_1
-        mk[4, 1] += w1 * g1_1
-        mk[3, 3] += w1 * g1_3 * g1_3
-        mk[3, 4] += w1 * g1_3
-        mk[4, 3] += w1 * g1_3
-        mk[4, 4] += w1
-        va[1] += w1 * g1_1 * vd1
-        va[3] += w1 * g1_3 * vd1
-        va[4] += w1 * vd1
-
-        if not fixed_speed_flag:
-            g1_5 = kz * zi
-            mk[1, 5] += w1 * g1_1 * g1_5
-            mk[5, 1] += w1 * g1_5 * g1_1
-            mk[3, 5] += w1 * g1_3 * g1_5
-            mk[5, 3] += w1 * g1_5 * g1_3
-            mk[4, 5] += w1 * g1_5
-            mk[5, 4] += w1 * g1_5
-            mk[5, 5] += w1 * g1_5 * g1_5
-            va[5] += w1 * g1_5 * vd1
-
-def _build_loo_single_step_system(
-    vs,
-    plane_idx_arr,
-    plane_idx_ref,
-    y_row,
-    ts_row,
-    td_row,
-    z_pos_arr,
-    w_arr,
-    ss,
-    half_lenx_ss,
-    sc_val,
-    fixed_speed_flag,
-    mk,
-    va,
-):
-    """Build LOO normal equations for one hidden plane in single-step mode.
-
-    This is equivalent to repeated _accumulate_mk_va calls with shifted z, but
-    avoids per-plane helper call overhead in the hottest residual-LOO path.
-    """
-    mk.fill(0.0)
-    va.fill(0.0)
-
-    XP = vs[1]
-    YP = vs[3]
-    S0 = sc_val if fixed_speed_flag else vs[5]
-    kz = math.sqrt(1.0 + XP * XP + YP * YP)
-    kzi = 1.0 / kz
-
-    a1 = kzi * S0 * XP
-    a3 = kzi * S0 * YP
-
-    w0 = w_arr[0]
-    w1 = w_arr[1]
-    w2 = w_arr[2]
-    w2_ss = w2 * ss
-    w2_ss2 = w2_ss * ss
-
-    z_ref = z_pos_arr[plane_idx_ref]
-
-    for plane_idx in plane_idx_arr:
-        if plane_idx == plane_idx_ref:
-            continue
-
-        zi = z_pos_arr[plane_idx] - z_ref
-        zi2 = zi * zi
-        sszi = ss * zi
-
-        ydat = y_row[plane_idx]
-        tsdat = ts_row[plane_idx]
-        tddat = td_row[plane_idx]
-        vd1 = tsdat - half_lenx_ss
-        if fixed_speed_flag:
-            vd1 -= S0 * zi * kzi
-        else:
-            vd1 += S0 * zi * (XP * XP + YP * YP) * kzi
-
-        # g0 contribution (weight w0)
-        mk[2, 2] += w0
-        mk[2, 3] += w0 * zi
-        mk[3, 2] += w0 * zi
-        mk[3, 3] += w0 * zi2
-        va[2] += w0 * ydat
-        va[3] += w0 * zi * ydat
-
-        # g2 contribution (weight w2)
-        mk[0, 0] += w2_ss2
-        mk[0, 1] += w2_ss2 * zi
-        mk[1, 0] += w2_ss2 * zi
-        mk[1, 1] += w2 * sszi * sszi
-        va[0] += w2_ss * tddat
-        va[1] += w2 * sszi * tddat
-
-        # g1 contribution (weight w1)
-        g1_1 = a1 * zi
-        g1_3 = a3 * zi
-        mk[1, 1] += w1 * g1_1 * g1_1
-        mk[1, 3] += w1 * g1_1 * g1_3
-        mk[3, 1] += w1 * g1_3 * g1_1
-        mk[1, 4] += w1 * g1_1
-        mk[4, 1] += w1 * g1_1
-        mk[3, 3] += w1 * g1_3 * g1_3
-        mk[3, 4] += w1 * g1_3
-        mk[4, 3] += w1 * g1_3
-        mk[4, 4] += w1
-        va[1] += w1 * g1_1 * vd1
-        va[3] += w1 * g1_3 * vd1
-        va[4] += w1 * vd1
-
-        if not fixed_speed_flag:
-            g1_5 = kz * zi
-            mk[1, 5] += w1 * g1_1 * g1_5
-            mk[5, 1] += w1 * g1_5 * g1_1
-            mk[3, 5] += w1 * g1_3 * g1_5
-            mk[5, 3] += w1 * g1_5 * g1_3
-            mk[4, 5] += w1 * g1_5
-            mk[5, 4] += w1 * g1_5
-            mk[5, 5] += w1 * g1_5 * g1_5
-            va[5] += w1 * g1_5 * vd1
-
-
-# Calculate angles -------------------------------------------------------------------
-def calculate_angles(xproj, yproj):
-    phi = np.arctan2(yproj, xproj)
-    theta = np.arccos(1 / np.sqrt(xproj**2 + yproj**2 + 1))
-    return theta, phi
 
 
 def apply_task4_final_filter(
     df_input: pd.DataFrame,
     *,
     apply_changes: bool,
+    collect_rejected: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int | float]]:
     input_rows = int(len(df_input))
     if input_rows == 0:
@@ -2026,6 +1336,11 @@ def apply_task4_final_filter(
         }
 
     working = df_input.copy() if apply_changes else df_input
+    fit_successful = (
+        working["track_fit_successful"].to_numpy(dtype=bool)
+        if "track_fit_successful" in working else np.ones(input_rows, dtype=bool)
+    )
+    event_charge_pass = np.ones(input_rows, dtype=bool)
     summary: dict[str, int | float] = {
         "input_rows": input_rows,
         "rows_affected": 0,
@@ -2067,10 +1382,18 @@ def apply_task4_final_filter(
         record_filter_metric("small_values_zeroed_event_pct", 0, input_rows if input_rows else 0)
         record_filter_metric("small_values_zeroed_value_pct", 0, input_rows if input_rows else 0)
 
-    task4_pre_event_block_summary = normalize_task4_event_component_blocks(
-        working,
-        apply_changes=False,
-    )
+    if "pre_event_activity" in working:
+        no_plane = working["pre_event_activity"].to_numpy() == 0
+        final_mask &= ~no_plane
+        fail_reason_parts[no_plane] = "no_accepted_plane"
+        summary["rows_without_accepted_plane"] = int(no_plane.sum())
+        task4_pre_event_block_summary = {"rows_affected": 0, "values_zeroed": 0, "column_count": 0}
+    else:
+        task4_pre_event_block_summary = normalize_task4_event_component_blocks(
+            working,
+            apply_changes=False,
+        )
+
     summary["pre_event_rows_affected"] = int(task4_pre_event_block_summary["rows_affected"])
     summary["pre_event_values_zeroed"] = int(task4_pre_event_block_summary["values_zeroed"])
     summary["event_block_column_count"] = int(task4_pre_event_block_summary["column_count"])
@@ -2081,7 +1404,7 @@ def apply_task4_final_filter(
     tt_task4_fit_min = TASK4_FINAL_FIT_TT_MIN
     tt_task4_fit_series = get_task4_tt_series(working, preferred=TASK4_PRIMARY_TT_COLUMN)
     tt_task4_fit_pass = tt_task4_fit_series >= tt_task4_fit_min
-    tt_task4_fit_fail = ~tt_task4_fit_pass.to_numpy(dtype=bool, copy=False)
+    tt_task4_fit_fail = fit_successful & ~tt_task4_fit_pass.to_numpy(dtype=bool, copy=False)
     summary["rows_failed_tt_task4_fit_min"] = int(tt_task4_fit_fail.sum())
     final_mask &= ~tt_task4_fit_fail
     fail_reason_parts[tt_task4_fit_fail] = np.where(
@@ -2104,7 +1427,7 @@ def apply_task4_final_filter(
             zero_count_per_row += zero_or_invalid.astype(int)
             primary_assign_mask = (primary_zero_col == "") & zero_or_invalid
             primary_zero_col[primary_assign_mask] = col
-        nonzero_fail = ~nonzero_mask
+        nonzero_fail = fit_successful & ~nonzero_mask
         summary["rows_failed_nonzero_required"] = int(nonzero_fail.sum())
         summary["rows_failed_nonzero_single"] = int(np.count_nonzero(nonzero_fail & (zero_count_per_row == 1)))
         summary["rows_failed_nonzero_multi"] = int(np.count_nonzero(nonzero_fail & (zero_count_per_row >= 2)))
@@ -2143,7 +1466,11 @@ def apply_task4_final_filter(
             pass_mask &= values >= left_limit
         if right_limit is not None:
             pass_mask &= values <= right_limit
-        fail_mask = ~pass_mask
+        if reason_key == "event_charge":
+            event_charge_pass[:] = pass_mask
+            fail_mask = ~pass_mask
+        else:
+            fail_mask = fit_successful & ~pass_mask
         summary[f"rows_failed_{summary_key}"] = int(fail_mask.sum())
         final_mask &= ~fail_mask
         fail_reason_parts[fail_mask] = np.where(
@@ -2250,8 +1577,15 @@ def apply_task4_final_filter(
     if not apply_changes:
         return df_input, pd.DataFrame(), summary
 
-    rejected_df = working.loc[~final_mask].copy()
-    working.loc[:, "passes_task_4"] = np.where(final_mask, np.uint8(1), np.uint8(0))
+    rejected_df = working.loc[~final_mask].copy() if collect_rejected else pd.DataFrame()
+    working["task4_reject_reason"] = fail_reason_parts
+    if "pre_event_activity" in working:
+        event_charge_pass &= np.isfinite(working["event_charge"].to_numpy(dtype=float))
+        working["passes_task_4"] = event_charge_pass.astype(np.uint8)
+        working["pos_event_activity"] = working["pre_event_activity"].to_numpy() & working["passes_task_4"].to_numpy()
+        working["filter_task4_event_pass"] = working["pos_event_activity"].ne(0)
+    else:
+        working.loc[:, "passes_task_4"] = np.where(final_mask, np.uint8(1), np.uint8(0))
     working.loc[:, "filter_task4_final_pass"] = final_mask
     summary["post_event_rows_affected"] = 0
     summary["post_event_values_zeroed"] = 0
@@ -5350,10 +4684,11 @@ joined_source_file_column = "__task4_joined_source_file__"
 joined_source_basename_column = "__task4_joined_source_basename__"
 source_artifact_metadata = {}
 joined_frames: list[pd.DataFrame] = []
+source_event_populations = {}
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
-    require_event_ids(joined_frame, source=joined_path)
+    source_event_populations[joined_record["file_name"]] = capture_event_population(joined_frame, source=joined_path)
     require_current_shared_selftrigger(
         station_directory, joined_record["basename_no_ext"], joined_frame.attrs
     )
@@ -5361,6 +4696,8 @@ for joined_record in joined_input_records:
     source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
+    ensure_activity_topology(joined_frame, "pos_strip_activity", "tt_task2_cal", 4)
+    materialize_task4_observables(joined_frame)
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
     joined_frames.append(joined_frame)
@@ -5376,29 +4713,7 @@ if "acquisition_exposure_basis" in working_df.columns:
 if working_df.empty:
     print("No coincidence nor self-trigger events.")
     sys.exit(1)
-# Task 4 uses the Task-3 accepted plane observables and Task-2 accepted strip
-# components. Keep the incoming parquet values under explicit input names so
-# the fit inputs can always be compared with the values that preceded filters.
-for plane in range(1, 5):
-    for variable in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos"):
-        accepted_column = f"p{plane}_{variable}_task3"
-        canonical_column = f"p{plane}_{variable}"
-        if accepted_column not in working_df.columns or canonical_column not in working_df.columns:
-            continue
-        input_column = f"{canonical_column}_task4_input"
-        if input_column not in working_df.columns:
-            working_df.loc[:, input_column] = working_df[canonical_column].copy()
-        working_df.loc[:, canonical_column] = working_df[accepted_column]
-    for strip in range(1, 5):
-        for variable in ("qsum", "qdif", "tsum", "tdif"):
-            accepted_column = f"p{plane}_s{strip}_{variable}_task2"
-            canonical_column = f"p{plane}_s{strip}_{variable}"
-            if accepted_column not in working_df.columns or canonical_column not in working_df.columns:
-                continue
-            input_column = f"{canonical_column}_task4_input"
-            if input_column not in working_df.columns:
-                working_df.loc[:, input_column] = working_df[canonical_column].copy()
-            working_df.loc[:, canonical_column] = working_df[accepted_column]
+# Each acquisition's accepted plane and strip values were materialized before joining.
 joined_analysis_active = len(joined_input_records) > 1
 if joined_analysis_active:
     print(
@@ -5482,24 +4797,16 @@ if create_debug_plots:
 # 0 -> regular analysis
 # 1 -> repeated, careful analysis
 
-# Keep tt_task3_list from Task 3 when present; compute only if missing.
-if "tt_task3_list" not in working_df.columns:
-    working_df = compute_tt(working_df, "tt_task3_list", TASK4_EXTENSION_TT_COLUMNS)
-else:
-    working_df.loc[:, "tt_task3_list"] = (
-        pd.to_numeric(working_df["tt_task3_list"], errors="coerce")
-        .fillna(0)
-        .astype(int)
-    )
+# The measured topology is authoritative and was validated on input.
+# Task 4 does not infer a new plane occupancy from fitted or extrapolated values.
+working_df["tt_task4_fit"] = working_df["tt_task3_list"].copy()
 tt_task3_list_counts_initial = working_df["tt_task3_list"].value_counts()
 for tt_value, count in tt_task3_list_counts_initial.items():
     tt_label = normalize_tt_label(tt_value)
     global_variables[f"tt_task3_list_{tt_label}_count"] = int(count)
 working_df["tt_task3_list"] = working_df["tt_task3_list"].astype(int)
 
-# Ensure tt_task2_cal is present for downstream correlations
-if "tt_task2_cal" not in working_df.columns:
-    working_df["tt_task2_cal"] = working_df["tt_task3_list"]
+# tt_task2_cal was derived from Task 2 strip activity, not from Task 3 topology.
 
 # List all names of columns
 
@@ -5537,13 +4844,14 @@ globals().update(
         announce_geometry=True,
     )
 )
-task4_xpos_summary = ensure_plane_xpos_columns(working_df, tdiff_to_x, overwrite=True)
-if task4_xpos_summary["source_columns_found"] != 4:
-    raise RuntimeError(
-        "Task 4 input is missing one or more p#_tdif columns required for plane X: "
-        f"{task4_xpos_summary}"
-    )
-print(f"Task 4 plane X persistence check: {task4_xpos_summary}")
+# INPUT: accepted Task 3 plane observations and measured coordinates.
+if "pos_plane_activity" not in working_df or working_df["pos_plane_activity"].dtype != np.uint8:
+    raise ValueError("Task 4 requires pos_plane_activity; rerun Task 3 for this acquisition")
+missing_x = [f"p{plane}_xpos" for plane in range(1, 5) if f"p{plane}_xpos" not in working_df]
+if missing_x:
+    raise ValueError(f"Task 4 requires Task 3 measured X coordinates: {missing_x}")
+plane_activity = working_df["pos_plane_activity"].to_numpy()
+measured_planes = ((plane_activity[:, None] >> np.arange(4, dtype=np.uint8)) & 1).astype(bool)
 
 TRACK_COMBINATIONS: tuple[str, ...] = (
     "12", "13", "14", "23", "24", "34",
@@ -5560,6 +4868,24 @@ RESIDUAL_SERIES: tuple[str, ...] = (
 )
 
 FILTER_METRIC_NAMES: tuple[str, ...] = (
+    "row_retention_percentage",
+    "active_event_percentage",
+    "inactive_event_percentage",
+    "retained_event_count",
+    "active_event_count",
+    "inactive_event_count",
+    "all_components_zero_rows_flagged_pct",
+    "tt_task4_fit_lt_10_rows_flagged_pct",
+    "final_filter_rows_flagged_pct",
+    "definitive_rows_flagged_pct",
+    "definitive_flagged_single_zero_rows_pct",
+    "definitive_flagged_multi_zero_rows_pct",
+    "definitive_flagged_primary_x_zero_rows_pct",
+    "definitive_flagged_primary_y_zero_rows_pct",
+    "definitive_flagged_primary_s_zero_rows_pct",
+    "definitive_flagged_primary_t0_zero_rows_pct",
+    "definitive_flagged_primary_theta_zero_rows_pct",
+    "definitive_flagged_primary_phi_zero_rows_pct",
     "small_values_zeroed_event_pct",
     "small_values_zeroed_value_pct",
     "definitive_small_values_zeroed_event_pct",
@@ -5649,7 +4975,7 @@ save_filename = f"list_events_{save_filename_suffix}.txt"
 # ------------ Input file and data managing to select configuration -------------
 # -------------------------------------------------------------------------------
 
-is_simulated_file = basename_no_ext.startswith("mi00")
+is_simulated_file = basename_no_ext.removeprefix("selftrigger_").startswith("mi00")
 used_input_file = False
 z_source = "unset"
 task3_geometry = uniform_event_geometry(working_df, f"{basename_no_ext} TASK_3 parquet")
@@ -5768,8 +5094,8 @@ slow_cols = ['det_s', 'det_s_ordinate' , 'det_chi2_tsum'] + [f'det_res_tsum_{p}'
 
 # Pre-extract per-plane columns as contiguous numpy arrays (avoids per-event
 # getattr overhead in the detached fitting loop below).
-_det_Q    = np.column_stack([working_df[f'p{p}_qsum'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
-_det_Tdif = np.column_stack([working_df[f'p{p}_tdif'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
+_det_Q    = measured_planes
+_det_X = np.column_stack([working_df[f'p{p}_xpos'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
 _det_Y    = np.column_stack([working_df[f'p{p}_ypos'].to_numpy(dtype=float)     for p in range(1, nplan + 1)])
 _det_Tsum = np.column_stack([working_df[f'p{p}_tsum'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
 
@@ -5789,12 +5115,13 @@ if run_detached_fit:
         det_tt_task3_list_arr = working_df.get("tt_task3_list", pd.Series([0]*n)).astype(int).to_numpy()
 
         _detached_vectorized(
-            _det_Q, _det_Tdif, _det_Y, _det_Tsum,
+            _det_Q, _det_X, _det_Y, _det_Tsum,
             z_positions, tdiff_to_x,
             anc_sx, anc_sy, anc_sz, anc_sts,
             n, nplan,
             fit_res, slow_res,
             det_ext_res_ystr_arr, det_ext_res_tsum_arr, det_ext_res_tdif_arr,
+            lenx=lenx, ss=ss, measured_x=True,
         )
 
         # 4.  Assemble all results and join once
@@ -5958,11 +5285,10 @@ if missing_tim_cols:
 # _tt_vsig is constant for every plane/event so it is allocated once here.
 _tt_Q    = np.column_stack([working_df[f'p{p}_qsum'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
 _tt_Tsum = np.column_stack([working_df[f'p{p}_tsum'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
-_tt_Tdif = np.column_stack([working_df[f'p{p}_tdif'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
+_tt_X = np.column_stack([working_df[f'p{p}_xpos'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
 _tt_Y    = np.column_stack([working_df[f'p{p}_ypos'].to_numpy(dtype=float)     for p in range(1, nplan + 1)])
-_tt_vsig = [anc_sy, anc_sts, anc_std]
 # Pre-computed weight array for _fmk_and_va (constant for all events/planes/timtrack_iterations)
-_w_arr  = np.array([1.0 / anc_sy**2, 1.0 / anc_sts**2, 1.0 / anc_std**2], dtype=float)
+_w_arr  = np.array([1.0 / anc_sy**2, 1.0 / anc_sts**2, 1.0 / anc_sx**2], dtype=float)
 _sc_val = sc
 _z_pos_arr = np.asarray(z_positions, dtype=float)
 _half_lenx_ss = 0.5 * lenx * ss
@@ -6088,13 +5414,12 @@ for iteration in range(repeat + 1):
         # INTRODUCTION ------------------------------------------------------------------
         _q_row  = _tt_Q[pos]
         _ts_row = _tt_Tsum[pos]
-        _td_row = _tt_Tdif[pos]
+        _x_row  = _tt_X[pos]
         _y_row  = _tt_Y[pos]
         _valid_plane_mask = (
-            (_q_row > 0.0)
-            & np.isfinite(_q_row)
+            measured_planes[pos]
             & np.isfinite(_ts_row)
-            & np.isfinite(_td_row)
+            & np.isfinite(_x_row)
             & np.isfinite(_y_row)
         )
         plane_idx_arr = np.flatnonzero(_valid_plane_mask)
@@ -6161,10 +5486,10 @@ for iteration in range(repeat + 1):
         _build_base_fn(
             plane_idx_arr,
             _y_row,
-            _td_row,
+            _x_row,
             _z_pos_arr,
             _w_arr,
-            ss,
+            1.0,
             mk_base,
             va_base,
         )
@@ -6223,14 +5548,15 @@ for iteration in range(repeat + 1):
             xfit = X0 + XP * zi
             yr = _y_row[plane_idx] - (Y0 + YP * zi)
             tsr = _ts_row[plane_idx] - (ts_base + S0 * kz * zi)
-            tdr = _td_row[plane_idx] - ss * xfit
+            x_residual = _x_row[plane_idx] - xfit
+            tdr = x_residual * ss
 
             res_ystr += yr
             res_tsum += tsr
             res_tdif += tdr
             chi2_y += (yr / anc_sy) ** 2
             chi2_tsum += (tsr / anc_sts) ** 2
-            chi2_tdif += (tdr / anc_std) ** 2
+            chi2_tdif += (x_residual / anc_sx) ** 2
 
             if plane_idx < 4:
                 res_ystr_arr[pos, plane_idx] = yr
@@ -6273,10 +5599,10 @@ for iteration in range(repeat + 1):
                             plane_idx_ref,
                             _y_row,
                             _ts_row,
-                            _td_row,
+                            _x_row,
                             _z_pos_arr,
                             _w_arr,
-                            ss,
+                            1.0,
                             _half_lenx_ss,
                             _sc_val,
                             fixed_speed,
@@ -6290,7 +5616,7 @@ for iteration in range(repeat + 1):
                             continue
                         y_res = _y_row[plane_idx_ref] - vs_loo[2]
                         ts_res = _ts_row[plane_idx_ref] - (vs_loo[4] + _half_lenx_ss)
-                        td_res = _td_row[plane_idx_ref] - vs_loo[0] * ss
+                        td_res = (_x_row[plane_idx_ref] - vs_loo[0]) * ss
 
                         if plane_idx_ref < 4:
                             ext_res_ystr_arr[pos, plane_idx_ref] = y_res
@@ -6302,7 +5628,7 @@ for iteration in range(repeat + 1):
                         z_ref = _z_pos_arr[plane_idx_ref]
                         y_ref = _y_row[plane_idx_ref]
                         ts_ref = _ts_row[plane_idx_ref]
-                        td_ref = _td_row[plane_idx_ref]
+                        td_ref = _x_row[plane_idx_ref]
 
                         vs = vsf.copy()
                         vs[0] += XP * z_ref
@@ -6322,7 +5648,7 @@ for iteration in range(repeat + 1):
                                     vs,
                                     _y_row[plane_idx],
                                     _ts_row[plane_idx],
-                                    _td_row[plane_idx],
+                                    _x_row[plane_idx],
                                     zi,
                                     _w_arr,
                                     ss,
@@ -6331,6 +5657,7 @@ for iteration in range(repeat + 1):
                                     fixed_speed,
                                     mk_loo,
                                     va_loo,
+                                    True,
                                 )
                             istp_loo += 1
                             vs0 = vs
@@ -6345,7 +5672,7 @@ for iteration in range(repeat + 1):
                             continue
                         y_res = y_ref - vs[2]
                         ts_res = ts_ref - (vs[4] + _half_lenx_ss)
-                        td_res = td_ref - vs[0] * ss
+                        td_res = (td_ref - vs[0]) * ss
 
                         if plane_idx_ref < 4:
                             ext_res_ystr_arr[pos, plane_idx_ref] = y_res
@@ -6418,11 +5745,7 @@ for p in range(1, 5):
         working_df[f"charge_{p}"] = working_df.get(f"tim_charge_{p}", 0)
 
 # Event charge is a detector observable in either fitting mode.
-_charge_hit_mask = (
-    (_tt_Q > 0) & np.isfinite(_tt_Q) & np.isfinite(_tt_Y)
-    & np.isfinite(_tt_Tsum) & np.isfinite(_tt_Tdif)
-)
-working_df["event_charge"] = np.where(_charge_hit_mask, _tt_Q, 0.0).sum(axis=1)
+working_df["event_charge"] = accepted_plane_event_charge(working_df)
 if "timtrack_iterations" not in working_df.columns:
     working_df["timtrack_iterations"] = working_df.get("tim_timtrack_iterations", 0)
 if "timtrack_conv_distance" not in working_df.columns:
@@ -6553,6 +5876,26 @@ if "event_s_err" not in working_df.columns:
     elif det_s_vals is not None and combo_s_vals is not None:
         working_df["event_s_err"] = det_s_vals - combo_s_vals
 
+# LOCAL EVENT ACCEPTANCE: all detector and fit quantities are defined.
+# Event acceptance is separate from the availability and quality of a fit.
+working_df["pre_event_activity"] = (plane_activity != 0).astype(np.uint8)
+working_df["track_fit_eligible"] = measured_planes.sum(axis=1) >= 2
+working_df["track_fit_attempted"] = working_df["track_fit_eligible"] & (run_detached_fit or run_timtrack_fit)
+working_df["track_fit_successful"] = working_df["track_fit_attempted"] & np.isfinite(
+    working_df.loc[:, ["x", "y", "theta", "phi", "s", "t0"]].to_numpy(dtype=float)
+).all(axis=1)
+
+working_df, _, task4_final_filter_summary = apply_task4_final_filter(
+    working_df,
+    apply_changes=True,
+    collect_rejected=False,
+)
+working_df["track_fit_accepted"] = (
+    working_df["track_fit_successful"] & working_df["filter_task4_final_pass"]
+    & working_df["pos_event_activity"].ne(0)
+)
+
+# Monitoring below observes the completed event and fit acceptance states.
 if create_debug_plots:
     def _emit_param_debug(param_label, columns, thresholds, *, tag="tunable"):
         cols_present = [col for col in columns if col in working_df.columns]
@@ -6672,8 +6015,7 @@ if create_debug_plots:
 # print("-------------------------- New definitions ---------------------------")
 # print("----------------------------------------------------------------------")
 
-# Derive the runtime trigger labels once the fit observables exist.
-working_df = refresh_task4_trigger_columns(working_df)
+# The measured topology remains unchanged after fitting.
 
 _task4_make_combined_timeseries = (
     (create_essential_plots or create_plots)
@@ -7268,10 +6610,7 @@ if time_window_fitting:
 # Last filterings -------------------------------------------------------------
 # -----------------------------------------------------------------------------
 
-task4_final_filter_dry_run_summary = apply_task4_final_filter(
-    working_df,
-    apply_changes=False,
-)[2]
+task4_final_filter_dry_run_summary = task4_final_filter_summary
 task4_final_filter_dry_run_has_effect = int(
     (
         int(task4_final_filter_dry_run_summary.get("rows_affected", 0)) > 0
@@ -7296,7 +6635,7 @@ global_variables["task4_final_filter_dry_run_failed_pair_any"] = int(
     task4_final_filter_dry_run_summary.get("failed_pair_any", 0)
 )
 print(
-    "[TASK4_FINAL_FILTER_DRY_RUN] "
+    "[TASK4_FINAL_FILTER] "
     f"has_effect={'yes' if task4_final_filter_dry_run_has_effect else 'no'} "
     f"input_rows={global_variables['task4_final_filter_dry_run_input_rows']} "
     f"flagged_rows={global_variables['task4_final_filter_dry_run_flagged_rows']} "
@@ -7306,10 +6645,6 @@ print(
     force=True,
 )
 
-working_df, task4_final_filter_rejected_df, task4_final_filter_summary = apply_task4_final_filter(
-    working_df,
-    apply_changes=True,
-)
 task4_final_filter_applied = True
 if task4_plot_enabled("filter_input_output_histograms"):
     plot_task4_filter_input_output_histograms(working_df)
@@ -7317,102 +6652,52 @@ if task4_plot_enabled("filter_cut_details"):
     plot_task4_filter_cut_details(task4_final_filter_summary)
 
 tt_task4_fit_total = int(task4_final_filter_summary.get("input_rows", len(working_df)))
-tt_task4_fit_removed = int(task4_final_filter_summary.get("rows_failed_tt_task4_fit_min", 0))
+tt_task4_fit_flagged = int(task4_final_filter_summary.get("rows_failed_tt_task4_fit_min", 0))
 baseline_events = original_number_of_events if original_number_of_events else tt_task4_fit_total
 record_filter_metric(
-    "tt_task4_fit_lt_10_rows_removed_pct",
-    tt_task4_fit_removed,
+    "tt_task4_fit_lt_10_rows_flagged_pct",
+    tt_task4_fit_flagged,
     tt_task4_fit_total if tt_task4_fit_total else 0,
 )
 record_filter_metric(
-    "final_filter_rows_removed_pct",
+    "final_filter_rows_flagged_pct",
     int(task4_final_filter_summary.get("rows_affected", 0)),
     tt_task4_fit_total if tt_task4_fit_total else 0,
 )
 record_filter_metric(
     "low_tt_zeroed_event_pct",
-    tt_task4_fit_removed,
+    tt_task4_fit_flagged,
     baseline_events if baseline_events else 0,
 )
 record_filter_metric(
-    "definitive_rows_removed_pct",
+    "definitive_rows_flagged_pct",
     int(task4_final_filter_summary.get("rows_affected", 0)),
     baseline_events if baseline_events else 0,
 )
 record_filter_metric(
-    "definitive_removed_single_zero_rows_pct",
+    "definitive_flagged_single_zero_rows_pct",
     int(task4_final_filter_summary.get("rows_failed_nonzero_single", 0)),
     baseline_events if baseline_events else 0,
 )
 record_filter_metric(
-    "definitive_removed_multi_zero_rows_pct",
+    "definitive_flagged_multi_zero_rows_pct",
     int(task4_final_filter_summary.get("rows_failed_nonzero_multi", 0)),
     baseline_events if baseline_events else 0,
 )
 required_nonzero_cols = list(TASK4_EVENT_ATOMIC_COLUMNS)
 for col in required_nonzero_cols:
-    rows_removed = int(task4_final_filter_summary.get(f"rows_failed_primary_zero_{col}", 0))
+    rows_flagged = int(task4_final_filter_summary.get(f"rows_failed_primary_zero_{col}", 0))
     record_filter_metric(
-        f"definitive_removed_primary_{col}_zero_rows_pct",
-        rows_removed,
+        f"definitive_flagged_primary_{col}_zero_rows_pct",
+        rows_flagged,
         baseline_events if baseline_events else 0,
     )
 
 task4_plot_tt_column = get_task4_tt_column(working_df) or TASK4_PRIMARY_TT_COLUMN
 
-if save_rejected_rows and not task4_final_filter_rejected_df.empty:
-    os.makedirs(rejected_files_directory, exist_ok=True)
-    final_rejected_path = os.path.join(
-        rejected_files_directory,
-        f"rejected_final_filtering_{basename_no_ext}.parquet",
-    )
-    atomic_write_parquet(task4_final_filter_rejected_df,
-        final_rejected_path,
-        engine="pyarrow",
-        compression="zstd",
-        index=False,
-    )
-    print(f"Rejected rows (final filtering) saved to: {final_rejected_path}")
-
-if create_reject_plots and not task4_final_filter_rejected_df.empty:
-    save_plots = True
-    reject_plot_directory = os.path.join(
-        base_directories["ancillary_directory"],
-        "REJECTED_FILES",
-        "REJECTED_PLOTS",
-        f"FIGURES_EXEC_ON_{date_execution}",
-    )
-    os.makedirs(reject_plot_directory, exist_ok=True)
-    original_figure_dir = base_directories["figure_directory"]
-    original_plot_list = plot_list if "plot_list" in globals() else []
-    base_directories["figure_directory"] = reject_plot_directory
-    plot_list = []
-    fig_idx_backup = globals().get("fig_idx")
-
-    if "datetime" in task4_final_filter_rejected_df.columns:
-        cols = [c for c in ("x", "y", "theta", "phi", "s", "t0") if c in task4_final_filter_rejected_df.columns]
-        if cols:
-            plot_ts_with_side_hist(
-                task4_final_filter_rejected_df,
-                cols,
-                "datetime",
-                f"rejected_final_filtering_{basename_no_ext}",
-            )
-
-    plot_reject_diagnostics(
-        task4_final_filter_rejected_df,
-        "rejected_final_filtering",
-        basename_no_ext,
-        hist_bins=reject_plot_hist_bins,
-        cols_per_fig=reject_plot_hist_cols_per_fig,
-        scatter_max=reject_plot_scatter_max_points,
-    )
-
-    base_directories["figure_directory"] = original_figure_dir
-    plot_list = original_plot_list
-    if fig_idx_backup is not None:
-        fig_idx = fig_idx_backup
-
+# Rejected observations remain in the main event table with their reason flags.
+if create_reject_plots:
+    print("Task 4 rejected-event copy disabled; use task4_reject_reason in the full event artifact.")
 
 print("----------------------------------------------------------------------")
 for tt_col in ("tt_task0_raw", "tt_task1_clean", "tt_task2_cal", "tt_task3_list", "tt_task4_fit"):
@@ -7871,8 +7156,7 @@ if missing_charge_cols:
         + ", ".join(unique_missing)
     )
 
-# Ensure Task 4 plots and output use the same final charge-based trigger type.
-working_df = refresh_task4_trigger_columns(working_df)
+# The measured topology is preserved through plotting and output.
 
 _finalize_stage_t0 = _t_sec
 
@@ -7915,9 +7199,7 @@ if component_cols:
     component_data = working_df[component_cols].fillna(0)
     all_zero_mask = (component_data == 0).all(axis=1)
     flagged_all_zero = int(all_zero_mask.sum())
-    if "passes_task_4" not in working_df.columns:
-        working_df.loc[:, "passes_task_4"] = np.uint8(1)
-    working_df.loc[all_zero_mask, "passes_task_4"] = np.uint8(0)
+    # Numerical-zero counts are diagnostics only; never change accepted activity here.
     working_df.loc[:, "filter_task4_all_components_nonzero_pass"] = ~all_zero_mask
     record_filter_metric(
         "all_components_zero_rows_flagged_pct",
@@ -7925,8 +7207,7 @@ if component_cols:
         len(working_df) if len(working_df) else 0,
     )
 
-# Refresh the trigger columns after any late plane-component changes.
-working_df = refresh_task4_trigger_columns(working_df)
+# No late reconstruction of topology from numerical observables.
 
 # Store TimTrack convergence controls in specific metadata for later studies.
 global_variables["timtrack_d0"] = float(d0)
@@ -8077,6 +7358,7 @@ task4_pass_filter_cols = [
         "passes_task_3",
         "passes_task_4",
         "filter_task4_final_pass",
+        "filter_task4_event_pass",
         "filter_task4_all_components_nonzero_pass",
     )
     if col_name in working_df.columns
@@ -8090,6 +7372,8 @@ columns_to_keep = (
     + task4_filter_input_columns
     + task4_strip_input_columns
     + task4_pass_filter_cols
+    + [name for name in working_df.columns if name.startswith(("pre_", "pos_")) and "activity" in name]
+    + ["track_fit_eligible", "track_fit_attempted", "track_fit_successful", "track_fit_accepted", "task4_reject_reason"]
     + [
         # New definitions
         'x', 'x_err', 'y', 'y_err', 'theta', 'theta_err', 'phi', 'phi_err', 's', 's_err',
@@ -8119,7 +7403,10 @@ if keep_all_columns_output:
         f"retaining full dataframe with {len(working_df.columns)} columns."
     )
 else:
-    working_df = working_df.filter(items=columns_to_keep)
+    working_df = task4_compact_columns(
+        working_df, columns_to_keep,
+        (joined_source_file_column, joined_source_basename_column) if joined_analysis_active else (),
+    )
 
 # Path to save the cleaned dataframe
 # Create output directory if it does not exist.
@@ -8204,15 +7491,19 @@ print(
     f"finite_nonzero_events={event_s_values.size}"
 )
 
-print("Rounding the final dataframe values.")
-for col in working_df.select_dtypes(include=[np.floating]).columns:
-    original_dtype = working_df[col].dtype
-    column_values = working_df[col].to_numpy(dtype=float, copy=False)
-    rounded_values = round_array_to_significant_digits(column_values, significant_digits=4)
-    working_df.loc[:, col] = rounded_values.astype(original_dtype, copy=False)
+# Persist the computed values at their native precision. Rounding independently
+# would violate the accepted-plane/event charge closure and alter fit observables.
 
 # Data purity
-data_purity = final_number_of_events / original_number_of_events * 100
+# Legacy purity is row retention, not detector acceptance.
+population_metrics = event_retention_metrics(working_df, original_number_of_events, "pos_event_activity")
+filter_metrics.update(population_metrics)
+global_variables.update(population_metrics)
+# Legacy fields describing deleted event rows remain zero; flags are separate.
+for metric_name in FILTER_METRIC_NAMES:
+    if "rows_removed_pct" in metric_name or "definitive_removed_" in metric_name:
+        filter_metrics[metric_name] = 0.0
+data_purity = population_metrics["row_retention_percentage"]
 
 end_time_execution = datetime.now()
 execution_time = end_time_execution - start_execution_time_counting
@@ -8560,17 +7851,10 @@ print(f"Metadata (robust_efficiency) CSV updated at: {metadata_robust_efficiency
 _prof["s_metadata_write_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
 
-# Ensure the fitted parquet always carries an event-level total charge for
-# downstream TASK_5 / STEP_2 aggregation.
-_task4_charge_series, _task4_charge_source = _resolve_task4_total_event_charge_series(working_df)
-if _task4_charge_source is not None:
-    print(f"TASK_4 event_charge source: {_task4_charge_source}")
-
-if _task4_charge_series is not None:
-    working_df["event_charge"] = _task4_charge_series.astype(float)
-else:
-    working_df["event_charge"] = np.nan
-    print("[WARN] TASK_4 could not persist a usable event_charge column.")
+# Do not replace the detector charge used by the event filter with a different
+# fitter/strip representation during serialization.
+if "event_charge" not in working_df:
+    raise RuntimeError("Task 4 lost the authoritative event charge before publication")
 
 for _artifact_metadata in source_artifact_metadata.values():
     _artifact_metadata["task4_fit_error_definition"] = "signed_half_difference_between_valid_fitters"
@@ -8580,7 +7864,12 @@ for _artifact_metadata in source_artifact_metadata.values():
 # Ensure no figure handles remain open before persistence/final move.
 plt.close("all")
 
-if joined_analysis_active and joined_source_file_column in working_df.columns:
+validate_activity_transition(working_df, 4)
+validate_joined_event_populations(
+    working_df, source_event_populations,
+    source_column=joined_source_file_column if joined_analysis_active else None,
+)
+if joined_analysis_active:
     for joined_record in joined_input_records:
         joined_file_name = joined_record["file_name"]
         joined_basename = joined_record["basename_no_ext"]

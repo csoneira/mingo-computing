@@ -41,6 +41,7 @@ class Task5StripTopologyGateTests(unittest.TestCase):
                     10.0 if plane == 1 and strip in active else 0.0
                     for active in patterns
                 ]
+        frame["pos_event_activity"] = np.array([0] + [1] * (len(patterns) - 1), dtype=np.uint8)
         self.frame = analysis.add_task5_strip_topology_gate_columns(frame)
         self.config = yaml.safe_load(
             (TASK_DIR.parents[4] / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_5/config_gates_task_5.yaml").read_text()
@@ -48,10 +49,10 @@ class Task5StripTopologyGateTests(unittest.TestCase):
 
     def test_topology_gate_selections_match_strip_patterns(self):
         expected = {
-            "at_most_1_strip_per_plane": [0, 1],
-            "at_most_2_adjacent_strips_per_plane": [0, 1, 2],
-            "at_most_3_adjacent_strips_per_plane": [0, 1, 2, 4],
-            "at_most_4_adjacent_strips_per_plane": [0, 1, 2, 4, 5],
+            "at_most_1_strip_per_plane": [1],
+            "at_most_2_adjacent_strips_per_plane": [1, 2],
+            "at_most_3_adjacent_strips_per_plane": [1, 2, 4],
+            "at_most_4_adjacent_strips_per_plane": [1, 2, 4, 5],
             "any_plane_has_nonadjacent_strips": [3, 6],
         }
         for gate_name, row_indices in expected.items():
@@ -96,7 +97,7 @@ class Task5StripTopologyGateTests(unittest.TestCase):
 class Task5GateValidationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        path = TASK_DIR / "script_5_fit_to_post.py"
+        path = TASK_DIR / "script_5_fit_to_gated.py"
         names = {
             "Task5GateConfigError", "Task5GateEvaluationError",
             "_load_task5_gate_config", "_evaluate_task5_gate_expression",
@@ -138,3 +139,32 @@ class Task5GateValidationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_effective_strip_pattern_is_authoritative_even_without_charge_columns():
+    frame = pd.DataFrame({
+        "pos_strip_activity": np.array([0b1111, 0b0101], dtype=np.uint16),
+        "pos_strip_activity_in_accepted_planes": np.array([0, 0b0101], dtype=np.uint16),
+    })
+    gates = analysis.add_task5_strip_topology_gate_columns(frame)
+    assert gates["task5_gate_max_strips_per_plane"].tolist() == [0, 2]
+    assert gates["task5_gate_any_plane_nonadjacent"].tolist() == [False, True]
+
+
+def test_production_topology_gates_exclude_rejected_events_but_keep_inclusive_gate():
+    frame = pd.DataFrame({
+        "event_id": [10, 11, 12, 13, 14],
+        "pos_event_activity": np.array([1, 0, 1, 0, 0], dtype=np.uint8),
+        "pos_strip_activity_in_accepted_planes": np.array([1, 1, 5, 5, 0], dtype=np.uint16),
+    })
+    analysis.add_task5_strip_topology_gate_columns(frame)
+    config = yaml.safe_load(
+        (TASK_DIR.parents[4] / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_5/config_gates_task_5.yaml").read_text()
+    )
+    selected = {name: frame.loc[frame.eval(gate["expression"], engine="python"), "event_id"].tolist()
+                for name, gate in config["gates"].items()}
+    assert selected["all_events"] == [10, 11, 12, 13, 14]
+    for name in ("at_most_1_strip_per_plane", "at_most_2_adjacent_strips_per_plane",
+                 "at_most_3_adjacent_strips_per_plane", "at_most_4_adjacent_strips_per_plane"):
+        assert selected[name] == [10]
+    assert selected["any_plane_has_nonadjacent_strips"] == [12]

@@ -327,28 +327,41 @@ def add_task3_charge_fc_columns(
     diagnostic result columns are intended to be added after Task-3 filters;
     this helper itself does not alter or select rows.
     """
+    activity = frame.get("pos_strip_activity")
+    effective = frame.get("pos_strip_activity_in_accepted_planes")
     strip_columns: list[str] = []
     source_columns: list[str] = []
     plane_columns: list[str] = []
     for plane in range(1, 5):
         plane_strips: list[str] = []
         for strip in range(1, 5):
-            source = strip_tot_column(frame, plane, strip)
+            source = (
+                f"p{plane}_s{strip}_qsum_task2" if activity is not None
+                else strip_tot_column(frame, plane, strip)
+            )
             output = f"p{plane}_s{strip}_qsum_fc"
             strip_columns.append(output)
             plane_strips.append(output)
-            if source is None:
+            if source is None or source not in frame:
                 frame.loc[:, output] = np.nan
                 continue
             source_columns.append(source)
             widths = pd.to_numeric(frame[source], errors="coerce").to_numpy(dtype=float)
-            frame.loc[:, output] = calibration.width_ns_to_charge_fc(widths)
+            converted = calibration.width_ns_to_charge_fc(widths)
+            if activity is not None:
+                active = (activity.to_numpy() & (1 << (4 * (plane - 1) + strip - 1))) != 0
+                converted = np.where(active, np.where(np.isfinite(widths), converted, np.nan), 0.0)
+            frame.loc[:, output] = converted
 
         plane_output = f"p{plane}_qsum_fc"
         plane_columns.append(plane_output)
-        frame.loc[:, plane_output] = frame.loc[:, plane_strips].sum(
-            axis=1, min_count=1
-        )
+        if effective is None:
+            frame.loc[:, plane_output] = frame.loc[:, plane_strips].sum(axis=1, min_count=1)
+        else:
+            bits = np.arange(4, dtype=np.uint16) + 4 * (plane - 1)
+            active = ((effective.to_numpy()[:, None] >> bits) & 1) != 0
+            charge = frame.loc[:, plane_strips].to_numpy(dtype=float)
+            frame.loc[:, plane_output] = np.where(active, charge, 0.0).sum(axis=1)
 
     return strip_columns, plane_columns, source_columns
 

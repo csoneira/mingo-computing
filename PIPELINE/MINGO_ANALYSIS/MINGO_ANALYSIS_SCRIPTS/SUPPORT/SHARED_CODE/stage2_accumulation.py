@@ -31,6 +31,17 @@ def prepare_task5_input(frame, source):
                             ("event_charge", "charge_event")):
         if current in frame:
             frame[legacy] = frame[current]
+    # New Task 4/5 artifacts retain rejected fit values for diagnostics. They
+    # must not enter the Stage 2 angular or position observables as valid fits.
+    # Historical artifacts without an explicit acceptance flag retain their
+    # existing interpretation; detector topology and event charge are independent.
+    if "track_fit_accepted" in frame:
+        accepted = frame["track_fit_accepted"]
+        if not pd.api.types.is_bool_dtype(accepted.dtype) or accepted.isna().any():
+            raise ValueError("track_fit_accepted must contain non-null Boolean values")
+        for column in ("theta", "phi", "x", "y"):
+            if column in frame:
+                frame[column] = frame[column].where(accepted)
     units = frame.attrs.get("angular_units", "rad")
     if units not in {"rad", "deg"}:
         raise ValueError(f"Unknown reconstruction angle unit {units!r}")
@@ -51,8 +62,10 @@ def prepare_task5_input(frame, source):
 
 
 def accepted_topology(frame):
-    if "tt_task5_post" in frame:
-        topology = pd.to_numeric(frame["tt_task5_post"], errors="coerce")
+    for column in ("tt_task5_gated", "tt_task5_post"):
+        if column not in frame:
+            continue
+        topology = pd.to_numeric(frame[column], errors="coerce")
         if not topology.isin(VALID_TOPOLOGIES).all():
             raise ValueError("Invalid accepted Task 5 topology")
         return topology.astype("int64")

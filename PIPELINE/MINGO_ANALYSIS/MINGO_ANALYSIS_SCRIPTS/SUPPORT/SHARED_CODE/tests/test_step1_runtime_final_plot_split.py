@@ -59,7 +59,7 @@ class RuntimeFinalPlotSplitTests(unittest.TestCase):
             2: "script_2_clean_to_cal.py",
             3: "script_3_cal_to_list.py",
             4: "script_4_list_to_fit.py",
-            5: "script_5_fit_to_post.py",
+            5: "script_5_fit_to_gated.py",
         }.items():
             source = (STEP / f"TASK_{task}/{script_name}").read_text(encoding="utf-8")
             active_source = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
@@ -75,7 +75,7 @@ class RuntimeFinalPlotSplitTests(unittest.TestCase):
         self.assertNotIn("script_2_clean_to_cal", source)
         self.assertNotIn("script_3_cal_to_list", source)
         self.assertNotIn("script_4_list_to_fit", source)
-        self.assertNotIn("script_5_fit_to_post", source)
+        self.assertNotIn("script_5_fit_to_gated", source)
 
 
 if __name__ == "__main__":

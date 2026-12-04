@@ -103,7 +103,7 @@ def infer_station_number_from_processing_name(filename: object) -> int | None:
     """Return station number parsed from a canonical processing basename."""
 
     basename = canonical_processing_basename(filename)
-    lowered = basename.lower()
+    lowered = basename.lower().removeprefix("selftrigger_")
     if len(lowered) < 4 or not lowered.startswith("mi0"):
         return None
     try:

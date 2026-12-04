@@ -224,6 +224,7 @@ def resolve_simulated_z_positions(
     parquet_path: Optional[Path] = None,
     param_hash: Optional[str] = None,
 ) -> Tuple[Optional[List[float]], Optional[str]]:
+    basename_no_ext = basename_no_ext.removeprefix("selftrigger_")
     if not basename_no_ext.startswith("mi00"):
         return None, None
     if sim_params_path is None:
