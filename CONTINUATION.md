@@ -13,7 +13,11 @@
 
 ## Active Codex execution packet — C-001
 
-**Status: READY (bounded local evidence collection only). Next scientific decision owner: ChatGPT.** Applicable to substantive code checkpoint `2aa0570` and documentation-only descendants. If a later ChatGPT session has implemented a fix, it must supersede this packet with the validation packet for that code.
+**Status: READY. Next actor: LOCAL CODEX. Start immediately.**
+
+C-001 is authorized and executable now. It does not require ChatGPT to resolve the scientific publication policy first. Its purpose is to collect evidence, including the expected Task 2 failure, not to correct that failure. Applicable to substantive code checkpoint `2aa0570` and documentation-only descendants. If the clean local audit branch is behind the remote, fast-forward it and then read these instructions from the local checkout. The previous Codex session reported being behind with a clean worktree; it incorrectly interpreted this packet as blocked. No actual evidence-collection blocker was established. Do not stop or request approval merely because the scientific defect remains open.
+
+The next ChatGPT session will replace this packet if it implements a fix before the local work is executed.
 
 The user has assigned scientific and architectural reasoning to ChatGPT and local execution to Codex (using the user's selected lightweight model). Do not implement the open scientific reasoning queue below. In this packet, obtain the local evidence needed to make the nonempty/no-calibration publication design precise.
 
@@ -26,11 +30,13 @@ The user has assigned scientific and architectural reasoning to ChatGPT and loca
 3. If an existing Task 2 failure log is available, reuse it. Otherwise reproduce the failure once, with the same isolated configuration. Capture the precise failure location, effective topology/charge/Tsum selection settings, row counts before and after each available selection, exit status, output artifacts and whether input completion/archive occurred. Do not change selections to make the fixture pass.
 4. Inspect existing saved valid zero-row Task 2–5 artifacts and a nonempty normal Task 2–5 reference for the same trigger population. Record the stage-specific required activity, topology, acceptance and event-identity column names/dtypes, and relevant provenance/coverage and calibration status metadata. Inspect both trigger paths if saved artifacts exist; do not launch unnecessary full-chain replays to create missing references. Note missing evidence explicitly.
 5. Write a concise report under the existing reconstruction documentation directory (suggested name `NO_CALIBRATION_FIXTURE_EVIDENCE.md`), listing the fixture/checkpoint, exact observed fields, failure and publication behavior, and comparison references. No proposed new scientific policy is required.
-6. Mark this packet EXECUTED if the evidence is available and the observed failure is reproduced or verified from a retained log; otherwise mark BLOCKED with the precise missing artifact/access condition. Update CONTINUATION.md with the report link and results, commit/push the documentation changes, verify branch equality, and return control to ChatGPT.
+6. Complete every feasible evidence-collection step before handing off. The expected Task 2 exception is a successful reproduction, not a packet failure. Mark this packet EXECUTED if the evidence is available and the observed failure is reproduced or verified from a retained log; otherwise mark BLOCKED only for an actual obstacle and record the precise missing artifact/access condition. In either case, updating the report and CONTINUATION.md, committing and pushing these documentation changes, and verifying branch equality are explicitly authorized and required when Git operations are safe. Do not request further approval for these actions. Return control to ChatGPT after the push.
 
 **Expected outcome:** a reproducible 100-row input with all channel activity zero and an exact Task 2 failure trace, plus reference handoff schemas and exposure/provenance information. Any different result is evidence, not permission to redesign. ChatGPT will use the findings to implement the correction or prepare the next concrete local packet.
 
-## ChatGPT reasoning queue — highest priority
+## ChatGPT reasoning queue — reference only for Codex
+
+This section is not an active Codex task and does not determine the execution status of C-001. Codex does not need to resolve any of these questions to complete C-001.
 
 **Resolve the nonempty acquisition with no usable calibration observations.** This is distinct from the already-corrected zero-recorded-row lifecycle.
 
@@ -101,6 +107,10 @@ Started at `2aa05705f388e837e6ce8334a15b3a6ea54cbbfb`. Verified the latest PR an
 ### 2026-12-06 — ChatGPT, role allocation update
 
 Started at `1c88e27d54313f75e55320fe286ad3738508ea41`. Per the user's explicit direction, updated AGENTS.md to make ChatGPT responsible for heavy scientific/architectural reasoning and local Codex responsible for bounded implementation, execution, testing and evidence collection. Verified the Task 2 zero-row shortcut and both empty-calibration selection exceptions remotely. Established ready packet C-001 for local evidence collection and reserved the scientific publication decision for ChatGPT. No reconstruction code, production data or scientific thresholds changed; no new tests or replays were necessary for this documentation-only protocol update. The substantive tested checkpoint remains `2aa0570`. The next Codex session may execute C-001; the next ChatGPT session should own the design and implementation and supersede C-001 if appropriate.
+
+### 2026-12-06 — ChatGPT, execution-status clarification
+
+Started at `d3fe79ce64d008657728d5b4f5d02f830a7219ae`. The user relayed a local Codex report that it fetched but did not fast-forward a clean worktree four commits behind remote, interpreted C-001 as BLOCKED, and stopped without collecting evidence or publishing a handover. Direct remote inspection confirmed C-001 was explicitly READY. The unresolved scientific publication policy is outside the authorized evidence-collection scope, not an obstacle to it. Clarified AGENTS.md and C-001: next actor is local Codex, safe synchronization is mandatory, an expected software failure is evidence, and documentation/commit/push remain authorized even when a genuine blocker occurs. No new reconstruction code or test results; the tested substantive checkpoint remains `2aa0570`.
 
 [contract]: DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ACTIVITY_CONTRACT.md
 [replay1]: DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/RECONSTRUCTION_REPLAY_2026_12_06.md
