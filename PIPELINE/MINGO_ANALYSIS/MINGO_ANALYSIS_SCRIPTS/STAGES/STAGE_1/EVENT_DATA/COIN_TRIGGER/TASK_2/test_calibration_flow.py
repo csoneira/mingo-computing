@@ -7,8 +7,13 @@ from typing import Iterable
 import numpy as np
 import pandas as pd
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_pedestal_application import (
+    _select_charge_pedestal_offset,
+    apply_task2_charge_side_pedestals_to_components,
+    build_task2_strip_component_columns,
+)
+
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_strip_filtering import (
-    _coerce_config_bool,
     apply_task2_final_calibrated_strip_gate,
     apply_task2_unified_strip_combination_filter,
     build_task2_combined_strip_pass_bits,
@@ -138,11 +143,7 @@ def test_crosstalk_center_diagnostic_uses_three_and_four_strip_minima_only() -> 
 def test_three_strip_sigmoid_and_median_fallback() -> None:
     import pytest
     tree = ast.parse(_source())
-    names = {"_successful_crosstalk_center", "_resolve_crosstalk_median_fallback", "_select_charge_pedestal_offset"}
-    nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
-    namespace = {"np": np}
-    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SCRIPT_PATH), "exec"), namespace)
-    choose = namespace["_select_charge_pedestal_offset"]
+    choose = _select_charge_pedestal_offset
     method = "three_strip_crosstalk_sigmoid"
     success = {"status": "fit_succeeded", "center": 91.5}
     failed = {"status": "fit_failed"}
@@ -359,19 +360,14 @@ def test_final_calibrated_strip_gate_preserves_inputs_and_creates_accepted_copie
 
 
 def test_strip_differences_and_pedestal_share_back_minus_front_convention() -> None:
-    names = {"build_task2_strip_component_columns", "apply_task2_charge_side_pedestals_to_components",
-             "build_task2_active_strip_application_mask", "build_task2_application_mask", "_coerce_config_bool"}
-    nodes = [node for node in ast.parse(_source()).body if isinstance(node, ast.FunctionDef) and node.name in names]
-    ns = {"np": np, "pd": pd, "_coerce_config_bool": _coerce_config_bool}
-    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SCRIPT_PATH), "exec"), ns)
     frame = _raw_frame({1: [[100.0, 0.0, 0.0, 0.0]]})
     frame.loc[0, "p1_s1_eb_q"] = 120.0
     frame.loc[0, "p1_s1_ef_t"] = -120.0
     frame.loc[0, "p1_s1_eb_t"] = -118.0
-    ns["build_task2_strip_component_columns"](frame)
+    build_task2_strip_component_columns(frame)
     assert frame.loc[0, "p1_s1_qdif"] == 10.0
     assert frame.loc[0, "p1_s1_tdif"] == 1.0
-    ns["apply_task2_charge_side_pedestals_to_components"](
+    apply_task2_charge_side_pedestals_to_components(
         frame, np.full((4, 4), 90.0), np.full((4, 4), 94.0), {"active_strip": True})
     assert frame.loc[0, "p1_s1_qdif"] == 8.0
     assert frame.loc[0, "p1_s1_qsum"] == 18.0
