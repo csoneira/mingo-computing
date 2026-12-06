@@ -123,7 +123,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     ensure_activity_topology, plane_topology, planes_from_strips, strips_in_accepted_planes,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import publish_empty_stage, record_empty_stage
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
+    publish_empty_stage, record_empty_stage, no_accepted_channel_input,
+    publish_no_accepted_channel_stage, record_no_accepted_channel_stage,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -5073,6 +5076,24 @@ source_event_populations = {}
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    if len(joined_input_records) == 1 and no_accepted_channel_input(joined_frame, 3):
+        inactive_basename = joined_record["basename_no_ext"]
+        destination = Path(output_directory) / f"listed_{inactive_basename}.parquet"
+        publish_no_accepted_channel_stage(
+            joined_frame, destination, basename=inactive_basename, task=3,
+            source_path=__file__, config=config, station_root=station_directory,
+        )
+        record_no_accepted_channel_stage(
+            csv_path, inactive_basename, status_execution_date, destination, joined_frame, task=3,
+        )
+        if not user_file_selection:
+            safe_move(joined_path, joined_record["completed_file_path"])
+        if status_execution_date is not None:
+            update_status_progress(
+                csv_path_status, filename_base=status_filename_base,
+                execution_date=status_execution_date, completion_fraction=1.0,
+            )
+        sys.exit(0)
     if joined_frame.empty and len(joined_input_records) == 1:
         empty_basename = joined_record["basename_no_ext"]
         destination = Path(output_directory) / f"listed_{empty_basename}.parquet"
