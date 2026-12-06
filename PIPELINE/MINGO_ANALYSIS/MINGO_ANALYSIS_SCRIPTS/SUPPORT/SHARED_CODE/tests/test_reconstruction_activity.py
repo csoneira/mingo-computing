@@ -211,7 +211,7 @@ def test_task4_materializes_accepted_values_without_raw_aliases():
         materialize_task4_observables, accepted_plane_event_charge,
     )
     frame = _task4_handoff_frame()
-    materialize_task4_observables(frame)
+    frame = materialize_task4_observables(frame)
     assert frame["p1_qsum"].tolist() == [5., 0., 0.]
     assert frame["p4_qsum"].tolist() == [0., 6., 0.]
     assert frame["p2_qsum"].tolist() == [0., 0., 0.]

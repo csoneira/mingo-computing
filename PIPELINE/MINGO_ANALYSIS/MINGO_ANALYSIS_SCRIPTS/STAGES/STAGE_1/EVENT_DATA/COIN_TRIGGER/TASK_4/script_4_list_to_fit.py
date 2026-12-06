@@ -4698,7 +4698,7 @@ for joined_record in joined_input_records:
     joined_frame = joined_frame.rename(columns=lambda col: col.replace("_diff_", "_dif_"))
     joined_frame = canonicalize_step1_columns(joined_frame)
     ensure_activity_topology(joined_frame, "pos_strip_activity", "tt_task2_cal", 4)
-    materialize_task4_observables(joined_frame)
+    joined_frame = materialize_task4_observables(joined_frame)
     joined_frame.loc[:, joined_source_file_column] = joined_record["file_name"]
     joined_frame.loc[:, joined_source_basename_column] = joined_record["basename_no_ext"]
     joined_frames.append(joined_frame)

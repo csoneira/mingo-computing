@@ -1,6 +1,7 @@
 """Binary activity patterns shared by consecutive reconstruction tasks."""
 
 import numpy as np
+import pandas as pd
 
 
 # Least significant bit first. Channels follow the existing Task 1 filter
@@ -183,14 +184,23 @@ def materialize_task4_observables(frame):
     missing = [f"{name}_{stage}" for name, stage, _ in specs if f"{name}_{stage}" not in frame]
     if missing:
         raise ValueError(f"Task 4 missing accepted observables: {missing}; rebuild upstream")
+    updates = {}
     for name, stage, active in specs:
         accepted = frame[f"{name}_{stage}"].to_numpy(dtype=float)
         if stage == "task3" and not np.isfinite(accepted[active]).all():
             raise ValueError(f"Task 4 nonfinite accepted plane observable: {name}_{stage}")
         diagnostic = f"{name}_task4_input"
         if name in frame and diagnostic not in frame:
-            frame[diagnostic] = frame[name].copy()
-        frame[name] = np.where(active, accepted, 0.0)
+            updates[diagnostic] = frame[name]
+        updates[name] = np.where(active, accepted, 0.0)
+
+    column_order = list(dict.fromkeys([*frame.columns, *updates]))
+    updated = pd.concat(
+        [frame.drop(columns=list(updates), errors="ignore"), pd.DataFrame(updates, index=frame.index)],
+        axis=1,
+    ).loc[:, column_order]
+    updated.attrs = dict(frame.attrs)
+    return updated
 
 
 def task4_compact_columns(frame, requested, source_columns=()):

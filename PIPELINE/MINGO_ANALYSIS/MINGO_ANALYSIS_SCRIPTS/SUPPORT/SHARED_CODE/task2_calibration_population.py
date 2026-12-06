@@ -15,6 +15,7 @@ def _task2_active_strip_matrix_from_raw(df: pd.DataFrame) -> dict[int, np.ndarra
     n_rows = len(df)
     active_by_plane: dict[int, np.ndarray] = {}
     for plane in range(1, 5):
+        plane_qsum = _task2_plane_strip_qsum_from_raw(df, plane)
         strip_masks: list[np.ndarray] = []
         for strip in range(1, 5):
             raw_columns = (
@@ -26,7 +27,7 @@ def _task2_active_strip_matrix_from_raw(df: pd.DataFrame) -> dict[int, np.ndarra
             if not all(col in df.columns for col in raw_columns):
                 strip_masks.append(np.zeros(n_rows, dtype=bool))
                 continue
-            qsum_values = _task2_plane_strip_qsum_from_raw(df, plane)[:, strip - 1]
+            qsum_values = plane_qsum[:, strip - 1]
             active_mask = np.isfinite(qsum_values) & (qsum_values != 0)
             strip_masks.append(active_mask)
         active_by_plane[plane] = np.column_stack(strip_masks)
@@ -214,9 +215,7 @@ def apply_task2_sequential_charge_zeroing(
 
     def _strip_matrix() -> np.ndarray:
         return np.column_stack([
-            _task2_plane_strip_qsum_from_raw(df, plane)[:, strip - 1]
-            for plane in range(1, 5)
-            for strip in range(1, 5)
+            _task2_plane_strip_qsum_from_raw(df, plane) for plane in range(1, 5)
         ])
 
     def _plane_matrix() -> np.ndarray:
@@ -287,7 +286,7 @@ def apply_task2_sequential_charge_zeroing(
     failure_counts["plane"] = plane_failed_count
 
     # Recompute detector totals only after failed plane blocks are zeroed.
-    detector_pre = np.sum(_plane_matrix(), axis=1)
+    detector_pre = np.sum(diagnostics["plane"][1], axis=1)
     detector_min, detector_max = bounds["detector"]
     active_detector = np.isfinite(detector_pre) & (detector_pre != 0)
     detector_failed = active_detector & ((detector_pre < detector_min) | (detector_pre > detector_max))
