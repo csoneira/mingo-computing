@@ -10,7 +10,7 @@ Stage 2 read the zero-row coincidence artifact and produced two exposed minute b
 
 Empty publications retain a typed reconstruction interface and stage provenance. Diagnostics that require observations, including calibration fit products and detailed fit diagnostics, are absent. An entirely empty raw file supplies no acquisition timestamps. A malformed raw file or downstream artifact with missing or inconsistent coverage cannot produce a valid empty result. Nonempty event populations use the existing reconstruction path. An isolated fixture from the same raw acquisition set all measurement values to zero on 100 recorded rows. Task 1 preserved all 100 rows and published zero accepted channel bits for each. Task 2 then stopped after its exact-topology calibration selection found no observations. The zero-recorded-row path is complete. A recorded acquisition with no usable calibration observations still needs an explicit publication policy that preserves row identity without fabricating calibration.
 
-## Task 2 extraction
+## Task 2 and Task 4 extractions
 
 `task2_pedestal_application.py` owns endpoint eligibility, pedestal subtraction, pedestal fit/fallback selection and strip component construction. The production script supplies the effective configuration and passes the resulting observables to its existing calibration and filtering sequence. Tests import the extracted production functions directly. The extraction preserves the back-minus-front convention, calibration populations and fitted median fallback policy.
 
@@ -18,9 +18,9 @@ Empty publications retain a typed reconstruction interface and stage provenance.
 |---|---:|---:|
 | Task 2 | 16,743 | 16,643 |
 | Task 3 | 8,107 | 8,124 |
-| Task 4 | 7,958 | 7,975 |
+| Task 4 | 7,958 | 7,702 |
 
-The Task 3 and Task 4 changes are the empty-artifact handoffs. Their planned modularization, plus Task 2 slewing orchestration and calibration metadata extraction, remains open.
+Task 4 delegates projected slope selection, binned density estimation and ellipse diagnostics to `task4_projection_diagnostics.py`. The module takes the topology column and plotting configuration explicitly. The fit, output and metadata publication stay in the entry script. A deterministic test checks the recovered axis ratio and verifies that the diagnostic leaves its input frame unchanged. The Task 3 change is the empty-artifact handoff. Its planned position/filtering extraction, Task 4 fit orchestration, and Task 2 slewing and calibration metadata extraction remain open.
 
 ## Scientific replay
 
@@ -29,6 +29,8 @@ The Station 1 serial replay compared all 12 artifacts produced for `mi0126317171
 Station 2 acquisition `mi0226299061753` added a second detector configuration. Its 14,400 coincidence rows and 18,167 self-trigger rows matched exactly across all 12 before/after Parquet pairs at `2edafd0` and `70325cb`. The largest absolute calibration metadata difference was `2.22e-15` across 1,105 selected fields.
 
 The second Station 1 acquisition, `mi0126317172949`, matched all 12 artifacts against the saved `e099eeb` reference. The intervening changes through `2edafd0` affect the report and trailing file whitespace only. The replay preserved 38,299 coincidence and 19,343 self-trigger rows. The maximum calibration metadata difference was `7.77e-16`. Across both stations, this follow-up compared 36 exact Parquet pairs covering 156,693 recorded events.
+
+After the Task 4 diagnostic extraction, both populations of `mi0126317171353` were replayed through Tasks 4 and 5 from the saved Task 3 inputs. All four resulting Parquet pairs matched exactly. The 119 ellipse and projection-scaling metadata fields agreed within `1e-12` on both populations.
 
 ## Serial performance
 
@@ -47,4 +49,4 @@ Two-file replays in the preceding cycle stopped at the single-acquisition guard.
 
 ## Automated verification
 
-The full local suite collected 646 tests. It passed 633, skipped 13 because inference data were unavailable, and reported 399 warnings. The recovery manifest dry run reported 330 structural directories and 50 scheduled jobs. The warning summary is dominated by the installed pandas/NumPy timedelta deprecation in the Stage 2 coverage tests. The new tests exercise the same time bins and overlap handling.
+The full local suite collected 647 tests. It passed 634, skipped 13 because inference data were unavailable, and reported 399 warnings. The recovery manifest dry run reported 330 structural directories and 50 scheduled jobs. The warning summary is dominated by the installed pandas/NumPy timedelta deprecation in the Stage 2 coverage tests. The new tests exercise the same time bins and overlap handling.
