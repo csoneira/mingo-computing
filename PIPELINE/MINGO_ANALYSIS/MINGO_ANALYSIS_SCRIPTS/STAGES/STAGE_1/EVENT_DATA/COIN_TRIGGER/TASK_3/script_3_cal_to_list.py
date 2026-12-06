@@ -117,7 +117,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrices_by_tt_metadata,
     store_activation_matrix_metadata,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (acquisition_event_uniform, aggregate_strip_times)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import acquisition_event_uniform
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_plane_observables import aggregate_plane_observables
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, finalize_component_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     ensure_activity_topology, plane_topology, planes_from_strips, strips_in_accepted_planes,
@@ -6634,25 +6635,10 @@ for i_plane in range(1, 5):
     # Reuse the numeric masks used to build the topology strings. Parsing each
     # event's strings back into Python integers was a costly full-data pass.
     active_mask = active_strip_masks[i_plane]
-    n_active = active_mask.sum(axis=1)
-    bad_strip = active_mask.astype(bool) & (
-        ~np.isfinite(t_sums) | ~np.isfinite(t_difs)
-        | ~np.isfinite(q_sums) | ~np.isfinite(q_difs)
+    t_sum_final, t_dif_final, q_sum_final, q_dif_final = aggregate_plane_observables(
+        t_sums, t_difs, q_sums, q_difs, active_mask,
+        weighted=weighted_by_charge_for_plane_tsum_and_tdif,
     )
-    invalid_plane = bad_strip.any(axis=1)
-    t_sum_final = aggregate_strip_times(t_sums, q_sums, active_mask,
-                                        weighted=weighted_by_charge_for_plane_tsum_and_tdif)
-    t_dif_final = aggregate_strip_times(t_difs, q_sums, active_mask,
-                                        weighted=weighted_by_charge_for_plane_tsum_and_tdif)
-    q_sum_final = np.where(active_mask, q_sums, 0.0).sum(axis=1)
-    q_dif_final = np.where(active_mask, q_difs, 0.0).sum(axis=1)
-
-    t_sum_final[n_active == 0] = 0
-    t_dif_final[n_active == 0] = 0
-    q_sum_final[n_active == 0] = 0
-    q_dif_final[n_active == 0] = 0
-    t_sum_final[invalid_plane] = np.nan
-    t_dif_final[invalid_plane] = np.nan
 
     plane_raw_values[i_plane] = {
         "T_sum": t_sum_final.copy(),

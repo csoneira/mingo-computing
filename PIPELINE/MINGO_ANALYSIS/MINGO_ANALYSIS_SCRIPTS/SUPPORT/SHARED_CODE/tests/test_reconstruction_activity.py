@@ -636,3 +636,21 @@ def test_task2_shifted_gamma_estimator_uses_explicit_fit_limit():
     assert result["sample_count"] == 3
     assert result["excluded_above_limit"] == 2
     np.testing.assert_array_equal(result["x"], [85., 90., 100.])
+
+
+def test_task3_plane_observables_preserve_zero_and_reject_missing_active_time():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_plane_observables import (
+        aggregate_plane_observables,
+    )
+
+    active = np.array([[True, True, False], [True, True, False], [False, False, False]])
+    charges = np.array([[1., 3., 1000.]] * 3)
+    times = np.array([[0., 4., 1000.], [0., np.nan, 1000.], [np.nan, 4., 1000.]])
+    differences = np.zeros_like(times)
+    tsum, tdif, qsum, qdif = aggregate_plane_observables(
+        times, differences, charges, differences, active, weighted=True,
+    )
+    np.testing.assert_equal(tsum, [3., np.nan, 0.])
+    np.testing.assert_equal(tdif, [0., np.nan, 0.])
+    np.testing.assert_equal(qsum, [4., 4., 0.])
+    np.testing.assert_equal(qdif, [0., 0., 0.])
