@@ -219,19 +219,24 @@ def reconstruction_input_metadata(frame):
 
 
 def stamp_reconstruction_artifact(frame, inherited, *, task, source_path, config,
-                                  execution_timestamp=None):
-    """Record the executing source and resolved config alongside the archive ID."""
+                                  execution_timestamp=None, generation_id=None):
+    """Record the executing source and resolved config alongside the archive ID.
+
+    A caller may reserve a generation ID before writing linked metadata.
+    """
     import hashlib
     from uuid import uuid4
 
     from .execution_provenance import execution_provenance
 
+    if generation_id is not None and (not isinstance(generation_id, str) or not generation_id.strip()):
+        raise ValueError("Invalid reserved reconstruction generation ID")
     frame.attrs.update(inherited)
     stages = dict(inherited.get("reconstruction_provenance", {}))
     stage = {
         **execution_provenance(get_repo_root(), "task_scripts"),
         "script": Path(source_path).name,
-        "generation_id": uuid4().hex,
+        "generation_id": generation_id if generation_id is not None else uuid4().hex,
         "script_sha256": hashlib.sha256(Path(source_path).read_bytes()).hexdigest(),
         "effective_config_sha256": hashlib.sha256(
             json.dumps(config, sort_keys=True, default=str).encode()
