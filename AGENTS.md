@@ -6,13 +6,25 @@ The repository is the durable communication channel between local Codex sessions
 
 Active repository: `csoneira/mingo-computing`. Active development branch: `fix/task2-calibration-contract`. Active pull request: [#5](https://github.com/csoneira/mingo-computing/pull/5). Never merge into or change production `main` without explicit user authorization. If the branch/PR later changes by user authorization, update this instruction and the continuation file together.
 
+### Division of responsibilities (user-directed)
+
+ChatGPT is the **scientific and architectural lead**. Local Codex (the user's chosen lightweight execution model) is the **implementation and validation agent**. The user expressly wants expensive reasoning and open-ended investigation concentrated in ChatGPT, not delegated to local Codex.
+
+**ChatGPT owns** defect diagnosis, scientific reasoning, mathematical and numerical review, calibration and publication policy, architecture, trade-off analysis, decisions about ambiguous behavior, review of Codex results, and preparation of bounded implementation/validation packets. When remote access permits, ChatGPT should implement the scientifically sensitive changes itself, add tests, inspect CI and push them before handing off. Otherwise it must specify the implementation concretely, including file/function anchors, exact behavioral contracts, tests, expected results, stop conditions and allowed scope. Do not give Codex an open-ended backlog and expect it to design the solution.
+
+**Local Codex owns** repository synchronization, executing the active work packet, narrow mechanical edits explicitly specified by ChatGPT, running tests and real-acquisition replays, artifact comparisons, profiling, collecting evidence and recording precise failures. Use the existing test environment and saved isolated replay worktrees when feasible. Do not rerun expensive validations just because documentation changed. Codex may resolve straightforward implementation details consistent with the approved specification, such as import paths and test harness adaptation. It must not choose new physics, calibration fallback, acceptance, exposure or output-schema semantics, conduct broad speculative redesign, or expand the approved scope to solve a surprising result. Report such decisions or blockers in the handover for ChatGPT to resolve. If an assertion fails, retain the evidence; never weaken the assertion to obtain a pass.
+
+The root `CONTINUATION.md` must distinguish the **ChatGPT reasoning queue** (unresolved questions and future priorities) from an **active Codex execution packet** (bounded, ready-to-run work). Each packet should identify the applicable code checkpoint, permitted changes, concrete execution steps, expected outputs, tests, success criteria, stop conditions, and evidence to return. A local session executes only a ready packet that applies to its synchronized HEAD. If there is no ready packet, or the packet requires a scientific decision not yet made, record the blocker and return control to ChatGPT rather than improvising an implementation. If ChatGPT starts first, it should review the queue and prepare or replace the packet before handing off. Both agents update packet status (READY, EXECUTED, BLOCKED, or SUPERSEDED), with evidence and the next responsible agent.
+
+The division concerns responsibilities, not an assertion about either model's capabilities or a change to any product/model setting. Both agents remain responsible for accurate implementation, safe Git operations and honest reporting.
+
 ### At the start of every session
 
 1. Confirm the repository, active branch, remote HEAD, and PR status. Use the actual remote state as the synchronization reference, not a remembered commit hash.
 2. In a local checkout, run `git status --short --branch`, inspect existing changes and stashes, and `git fetch origin`. On the audit worktree, fast-forward the intended development branch to `origin/fix/task2-calibration-contract` only if safe (`git merge --ff-only origin/fix/task2-calibration-contract` on that branch). Do not alter a production worktree. Preserve uncommitted changes, local commits, and stashes. Stop and document conflicts/divergence instead of resetting, force-pushing, or silently overwriting another agent's work.
 3. In a remote-only session, fetch the continuation file and relevant code from the latest remote branch/commit. Do not rely on the default branch. Confirm write permissions before modifying the development branch.
 4. Read `CONTINUATION.md`, the cited reports and contract, and inspect recent commits, diffs and CI results. Treat the handover as the work queue, not proof that its claims are correct. Verify claims as the environment permits.
-5. Pick the next coherent task, respecting the priority order and the latest explicit user instructions. Do not reimplement completed work. If the task requires unavailable local acquisitions, runtime access or credentials, perform a meaningful remote review or independently testable improvement instead, and record the precise blocker for the local agent.
+5. Follow the role-specific work queue above and the latest explicit user instructions. ChatGPT selects and reasons through the next coherent scientific task; local Codex executes the active READY packet only. Do not reimplement completed work. If ChatGPT lacks local acquisition or runtime access, prepare a concrete local execution or evidence-collection packet instead of delegating the unresolved reasoning.
 
 ### While working
 
@@ -30,7 +42,8 @@ Update the root `CONTINUATION.md` before ending, even for an audit-only session.
 - author/environment and date, starting commit, resulting **code** commit(s), and what changed;
 - scientific decisions, invariants, tests and real-data results, with limitations;
 - exact open defects, concrete reproduction steps and next tasks, including local-only requirements;
-- CI status, branch status, any synchronization issue or uncommitted work, and links to detailed reports.
+- CI status, branch status, any synchronization issue or uncommitted work, and links to detailed reports;
+- active work-packet status, results, unexpected observations and the next responsible agent. Codex should leave questions for ChatGPT explicitly rather than inventing answers.
 
 A handover commit cannot contain its own hash: identify the last substantive code commit and use Git/PR HEAD as the current handover revision. Commit the updated handover and push to the active development branch. Verify the remote HEAD after pushing (and local HEAD equality when running locally). If CI is pending, record that fact rather than waiting indefinitely or claiming a pass. If a push cannot be completed, report the failure explicitly and preserve the local commits.
 
