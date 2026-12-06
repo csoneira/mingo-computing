@@ -67,15 +67,17 @@ def empty_stage(frame, *, basename, task):
         schema.update({f"pre_{level}_activity": dtype, f"pos_{level}_activity": dtype,
                        f"passes_task_{task}": dtype})
     if task == 1:
-        schema.update({f"{column}_task1": "float64" for column in MEASUREMENT_COLUMNS})
-        schema["topology_task1_channel"] = "object"
+        if population == "coincidence":
+            schema.update({f"{column}_task1": "float32" for column in MEASUREMENT_COLUMNS})
+        schema["topology_task1_channel"] = "string"
     if task == 2:
         for p in range(1, 5):
             for s in range(1, 5):
                 for name in ("qsum", "qdif", "tsum", "tdif"):
                     for suffix in ("cal", "task2"):
-                        schema[f"p{p}_s{s}_{name}_{suffix}"] = "float64"
-        schema["topology_task2_strip"] = "object"
+                        dtype = "float64" if population == "selftrigger" or name == "qdif" else "float32"
+                        schema[f"p{p}_s{s}_{name}_{suffix}"] = dtype
+        schema["topology_task2_strip"] = "string"
     if task == 3:
         for p in range(1, 5):
             for name in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos"):
@@ -83,12 +85,16 @@ def empty_stage(frame, *, basename, task):
             schema[f"p{p}_qsum_fc"] = "float64"
             for s in range(1, 5):
                 schema[f"p{p}_s{s}_qsum_fc"] = "float64"
-        schema.update(pos_strip_activity_in_accepted_planes="uint16", topology_task3_plane="object")
+        schema.update(pos_strip_activity_in_accepted_planes="uint16", topology_task3_plane="string",
+                      topology_task3_charge="string")
     if task == 4:
-        schema.update({f"event_{name}": "float64" for name in ("charge", "theta", "phi", "x", "y", "s", "t0")})
+        schema["tt_task3_list"] = "int32"
+        schema["event_charge"] = "float64"
+        for prefix in ("event", "event_det", "event_tim"):
+            schema.update({f"{prefix}_{name}": "float64" for name in ("theta", "phi", "x", "y", "s", "t0")})
         schema.update({f"track_fit_{state}": "bool" for state in ("eligible", "attempted", "successful", "accepted")})
     if task == 5:
-        schema.update(tt_task5_post="int16", gate_mask="uint64", gate="object")
+        schema.update(tt_task4_fit="int64", tt_task5_post="int16", gate_mask="uint64", gate="string")
 
     result = pd.concat([frame.drop(columns=list(schema), errors="ignore"),
                         pd.DataFrame({name: pd.Series(dtype=dtype) for name, dtype in schema.items()})], axis=1)
