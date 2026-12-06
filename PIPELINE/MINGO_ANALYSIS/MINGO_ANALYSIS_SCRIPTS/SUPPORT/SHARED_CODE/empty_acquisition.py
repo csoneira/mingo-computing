@@ -9,6 +9,10 @@ from .reconstruction_activity import (
     MEASUREMENT_COLUMNS, accepted_channels, materialize_task4_observables,
     validate_activity_transition, validate_component_topology,
 )
+from .task2_calibration_metadata import (
+    POLICY_FIELD, EMPTY_POPULATION, NO_ACCEPTED_CHANNELS as NO_CHANNEL_CALIBRATION,
+    calibration_generation_fields,
+)
 from .step1_shared import (
     acquisition_exposure_intervals,
     atomic_write_parquet,
@@ -125,16 +129,31 @@ def publish_empty_stage(frame, destination, *, basename, task, source_path, conf
         require_current_shared_selftrigger(station_root, basename, frame.attrs)
     result = empty_stage(frame, basename=basename, task=task)
     stamp_reconstruction_artifact(result, frame.attrs, task=task, source_path=source_path, config=config)
+    if task == 2:
+        result.attrs[POLICY_FIELD] = EMPTY_POPULATION
     return atomic_write_parquet(result, destination, engine="pyarrow", compression="zstd", index=False)
 
 
-def record_empty_stage(path, basename, execution_timestamp, destination, frame):
+def _published_task2_generation_fields(destination, expected_policy):
+    # A zero-column read retrieves persisted Parquet attrs without loading
+    # measurement columns. Link the record to the actual published generation.
+    attrs = pd.read_parquet(destination, engine="pyarrow", columns=[]).attrs
+    fields = calibration_generation_fields(attrs)
+    if fields[POLICY_FIELD] != expected_policy:
+        raise ValueError("Published Task 2 calibration policy disagrees with execution")
+    return fields
+
+
+def record_empty_stage(path, basename, execution_timestamp, destination, frame, *, task=None):
     intervals = acquisition_exposure_intervals(frame)
+    identity = (_published_task2_generation_fields(destination, EMPTY_POPULATION)
+                if task == 2 else {})
     save_metadata(
         Path(path),
         {
             "filename_base": basename,
             "execution_timestamp": execution_timestamp,
+            **identity,
             "input_rows": 0,
             "output_rows": 0,
             "acquisition_state": "valid_empty_population",
@@ -239,6 +258,7 @@ def no_accepted_channel_stage(frame, *, basename, task, gate_transform=None):
     result.attrs = dict(frame.attrs)
     result.attrs["acquisition_state"] = NO_ACCEPTED_CHANNELS
     result.attrs["task2_calibration_status"] = "not_attempted_no_accepted_channels"
+    result.attrs[POLICY_FIELD] = NO_CHANNEL_CALIBRATION
     if task >= 4:
         result.attrs["task4_fit_status"] = "not_attempted_no_accepted_channels"
     return result
@@ -277,6 +297,8 @@ def record_no_accepted_channel_stage(path, basename, execution_timestamp, destin
         "data_first_datetime": intervals[0][0].isoformat(),
         "data_last_datetime": intervals[-1][1].isoformat(),
     }
+    if task == 2:
+        metadata.update(_published_task2_generation_fields(destination, NO_CHANNEL_CALIBRATION))
     if task >= 4:
         metadata["task4_fit_status"] = "not_attempted_no_accepted_channels"
     save_metadata(Path(path), metadata, replace_existing_basename=True)
