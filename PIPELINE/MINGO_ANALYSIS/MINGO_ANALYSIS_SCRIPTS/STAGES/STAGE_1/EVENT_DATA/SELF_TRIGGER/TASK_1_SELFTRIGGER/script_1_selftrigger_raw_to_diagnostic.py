@@ -39,6 +39,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     accepted_measurements, channel_activity, channel_pattern_strings, plane_topology,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import publish_empty_stage, record_empty_stage
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
     capture_event_population,
@@ -462,7 +463,17 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
         require_current_selftrigger_generation(directories["task0_output"], basename, source_attrs)
         read_seconds = time.perf_counter() - read_start
         if working_df.empty:
-            raise ValueError("Input parquet contains no self-trigger rows")
+            publish_empty_stage(
+                working_df, output_path, basename=f"selftrigger_{basename}", task=1,
+                source_path=__file__, config=config,
+            )
+            record_empty_stage(
+                directories["metadata"] / "task_1_metadata_execution.csv",
+                basename, execution_id, output_path, working_df,
+            )
+            _move(processing_path, directories["completed"] / processing_path.name)
+            update_status_progress(status_path, status_filename, execution_id, 1.0)
+            return 0
         # Self-trigger Task 1 is diagnostic and leaves acquisition activity intact.
         measurements = accepted_measurements(working_df)
         active = channel_activity(measurements, require_both=False)

@@ -1,0 +1,122 @@
+"""Publish observation-free reconstruction stages with recorded coverage."""
+
+from pathlib import Path
+
+import pandas as pd
+
+from .reconstruction_activity import MEASUREMENT_COLUMNS
+from .step1_shared import (
+    acquisition_exposure_intervals,
+    atomic_write_parquet,
+    require_current_shared_selftrigger,
+    require_event_ids,
+    save_metadata,
+    stamp_reconstruction_artifact,
+)
+
+ENVELOPE = "acquisition_envelope"
+TOPOLOGIES = ("tt_task0_raw", "tt_task1_clean", "tt_task2_cal", "tt_task3_list",
+              "tt_task4_fit", "tt_task5_gated")
+
+
+def acquisition_envelope(basename, population, frame):
+    return {
+        "version": 1,
+        "acquisition": basename,
+        "trigger_population": population,
+        "recorded_rows": len(frame),
+        "coverage_basis": "task0_parsed_acquisition_span",
+        "recorded_intervals_utc": frame.attrs.get("acquisition_intervals_utc"),
+    }
+
+
+def empty_stage(frame, *, basename, task):
+    """Build the typed downstream interface for one validated empty branch."""
+    if not frame.empty:
+        raise ValueError(f"{basename}: empty-stage publication requires zero recorded rows")
+    population = "selftrigger" if basename.startswith("selftrigger_") else "coincidence"
+    envelope = frame.attrs.get(ENVELOPE)
+    if envelope != acquisition_envelope(basename.removeprefix("selftrigger_"), population, frame):
+        raise ValueError(f"{basename}: empty artifact lacks a matching acquisition envelope")
+    if not frame.attrs.get("acquisition_intervals_utc") or not acquisition_exposure_intervals(frame):
+        raise ValueError(f"{basename}: empty artifact lacks recorded acquisition bounds")
+    stages = frame.attrs.get("reconstruction_provenance", {})
+    if any(not stages.get(str(stage), {}).get("generation_id") for stage in range(task)):
+        raise ValueError(f"{basename}: incomplete upstream reconstruction provenance")
+    require_event_ids(frame, source=basename)
+    if "datetime" not in frame or not pd.api.types.is_datetime64_any_dtype(frame["datetime"]):
+        raise ValueError(f"{basename}: invalid empty event timestamp schema")
+    if "acquisition_type" not in frame or not pd.api.types.is_integer_dtype(frame["acquisition_type"]):
+        raise ValueError(f"{basename}: invalid empty acquisition type schema")
+
+    for stage, level, dtype in ((0, "column", "uint64"), (1, "channel", "uint32"),
+                                (2, "strip", "uint16"), (3, "plane", "uint8"),
+                                (4, "event", "uint8")):
+        if stage >= task:
+            break
+        for column in (f"pre_{level}_activity", f"pos_{level}_activity"):
+            if column not in frame or frame[column].dtype != dtype:
+                raise ValueError(f"{basename}: missing or invalid {column}")
+        if stage and (f"passes_task_{stage}" not in frame or frame[f"passes_task_{stage}"].dtype != dtype):
+            raise ValueError(f"{basename}: missing or invalid passes_task_{stage}")
+
+    schema = {TOPOLOGIES[task]: "int16"}
+    if task < 5:
+        level, dtype = (("channel", "uint32"), ("strip", "uint16"),
+                        ("plane", "uint8"), ("event", "uint8"))[task - 1]
+        schema.update({f"pre_{level}_activity": dtype, f"pos_{level}_activity": dtype,
+                       f"passes_task_{task}": dtype})
+    if task == 1:
+        schema.update({f"{column}_task1": "float64" for column in MEASUREMENT_COLUMNS})
+        schema["topology_task1_channel"] = "object"
+    if task == 2:
+        for p in range(1, 5):
+            for s in range(1, 5):
+                for name in ("qsum", "qdif", "tsum", "tdif"):
+                    for suffix in ("cal", "task2"):
+                        schema[f"p{p}_s{s}_{name}_{suffix}"] = "float64"
+        schema["topology_task2_strip"] = "object"
+    if task == 3:
+        for p in range(1, 5):
+            for name in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos"):
+                schema[f"p{p}_{name}_task3"] = "float64"
+            schema[f"p{p}_qsum_fc"] = "float64"
+            for s in range(1, 5):
+                schema[f"p{p}_s{s}_qsum_fc"] = "float64"
+        schema.update(pos_strip_activity_in_accepted_planes="uint16", topology_task3_plane="object")
+    if task == 4:
+        schema.update({f"event_{name}": "float64" for name in ("charge", "theta", "phi", "x", "y", "s", "t0")})
+        schema.update({f"track_fit_{state}": "bool" for state in ("eligible", "attempted", "successful", "accepted")})
+    if task == 5:
+        schema.update(tt_task5_post="int16", gate_mask="uint64", gate="object")
+
+    result = pd.concat([frame.drop(columns=list(schema), errors="ignore"),
+                        pd.DataFrame({name: pd.Series(dtype=dtype) for name, dtype in schema.items()})], axis=1)
+    result.attrs = dict(frame.attrs)
+    return result
+
+
+def publish_empty_stage(frame, destination, *, basename, task, source_path, config, station_root=None):
+    if station_root is not None:
+        require_current_shared_selftrigger(station_root, basename, frame.attrs)
+    result = empty_stage(frame, basename=basename, task=task)
+    stamp_reconstruction_artifact(result, frame.attrs, task=task, source_path=source_path, config=config)
+    return atomic_write_parquet(result, destination, engine="pyarrow", compression="zstd", index=False)
+
+
+def record_empty_stage(path, basename, execution_timestamp, destination, frame):
+    intervals = acquisition_exposure_intervals(frame)
+    save_metadata(
+        Path(path),
+        {
+            "filename_base": basename,
+            "execution_timestamp": execution_timestamp,
+            "input_rows": 0,
+            "output_rows": 0,
+            "acquisition_state": "valid_empty_population",
+            "output_path": str(destination),
+            "data_first_datetime": intervals[0][0].isoformat(),
+            "data_last_datetime": intervals[-1][1].isoformat(),
+        },
+        replace_existing_basename=True,
+    )

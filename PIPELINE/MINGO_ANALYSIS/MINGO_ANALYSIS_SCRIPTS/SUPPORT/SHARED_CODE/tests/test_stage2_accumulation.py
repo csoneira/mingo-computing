@@ -388,3 +388,45 @@ def test_stage2_rejects_ambiguous_track_acceptance(flag):
                           "track_fit_accepted": flag})
     with pytest.raises(ValueError, match="track_fit_accepted"):
         prepare_task5_input(frame, "A")
+
+
+@pytest.mark.parametrize("population", ["coincidence", "selftrigger"])
+def test_empty_population_publishes_all_stages_and_contributes_coverage_once(tmp_path, population):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
+        ENVELOPE, acquisition_envelope, publish_empty_stage,
+    )
+
+    basename = "mi0126317171353"
+    empty_name = f"selftrigger_{basename}" if population == "selftrigger" else basename
+    frame = pd.DataFrame({
+        "datetime": pd.Series(dtype="datetime64[ns]"),
+        "event_id": pd.Series(dtype="int64"),
+        "acquisition_type": pd.Series(dtype="int64"),
+        "pre_column_activity": pd.Series(dtype="uint64"),
+        "pos_column_activity": pd.Series(dtype="uint64"),
+    })
+    frame.attrs["acquisition_intervals_utc"] = [[at(59).isoformat(), at(61).isoformat()]]
+    frame.attrs[ENVELOPE] = acquisition_envelope(basename, population, frame)
+    frame.attrs["reconstruction_provenance"] = {"0": {"generation_id": "test-acquisition"}}
+
+    for task in range(1, 6):
+        path = tmp_path / f"task{task}.parquet"
+        publish_empty_stage(frame, path, basename=empty_name, task=task,
+                            source_path=__file__, config={})
+        frame = pd.read_parquet(path)
+        assert frame.empty
+        assert list(frame.attrs["reconstruction_provenance"]) == list(map(str, range(task + 1)))
+
+    prepared = prepare_task5_input(frame, empty_name)
+    empty_result = accumulate_sources([(empty_name, prepared)])
+    assert empty_result[LIVE].tolist() == [1, 2]
+    assert empty_result[KEY].tolist() == [0., 0.]
+    result = accumulate_sources([(empty_name, prepared), ("other", source("other", [60], 59, 61))])
+    assert result[LIVE].tolist() == [1, 2]
+    assert result[COUNT + KEY].tolist() == [0, 1]
+
+    frame.attrs.pop("acquisition_intervals_utc")
+    frame.attrs[ENVELOPE] = acquisition_envelope(basename, population, frame)
+    with pytest.raises(ValueError, match="lacks recorded acquisition bounds"):
+        publish_empty_stage(frame, tmp_path / "missing.parquet", basename=empty_name,
+                            task=5, source_path=__file__, config={})

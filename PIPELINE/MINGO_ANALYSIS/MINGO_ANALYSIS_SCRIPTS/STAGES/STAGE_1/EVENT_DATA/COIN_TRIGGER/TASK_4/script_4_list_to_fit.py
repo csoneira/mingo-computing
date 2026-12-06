@@ -118,6 +118,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fi
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     accepted_plane_event_charge, ensure_activity_topology, materialize_task4_observables, plane_topology, task4_compact_columns,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import publish_empty_stage, record_empty_stage
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -4689,6 +4690,22 @@ source_event_populations = {}
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    if joined_frame.empty and len(joined_input_records) == 1:
+        empty_basename = joined_record["basename_no_ext"]
+        destination = Path(output_directory) / f"fitted_{empty_basename}.parquet"
+        publish_empty_stage(
+            joined_frame, destination, basename=empty_basename, task=4,
+            source_path=__file__, config=config, station_root=station_directory,
+        )
+        record_empty_stage(csv_path, empty_basename, status_execution_date, destination, joined_frame)
+        if not user_file_selection:
+            safe_move(joined_path, joined_record["completed_file_path"])
+        if status_execution_date is not None:
+            update_status_progress(
+                csv_path_status, filename_base=status_filename_base,
+                execution_date=status_execution_date, completion_fraction=1.0,
+            )
+        sys.exit(0)
     source_event_populations[joined_record["file_name"]] = capture_event_population(joined_frame, source=joined_path)
     require_current_shared_selftrigger(
         station_directory, joined_record["basename_no_ext"], joined_frame.attrs

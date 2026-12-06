@@ -102,6 +102,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_activity_flags, channel_pattern_strings, plane_topology,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import publish_empty_stage, record_empty_stage
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -4004,6 +4005,22 @@ for joined_record in joined_input_records:
     )
     if joined_is_task0_raw_parquet:
         joined_frame = pd.read_parquet(joined_path)
+        if joined_frame.empty and len(joined_input_records) == 1:
+            empty_basename = joined_record["basename_no_ext"]
+            destination = Path(output_directory) / f"cleaned_{empty_basename}.parquet"
+            publish_empty_stage(
+                joined_frame, destination, basename=empty_basename, task=1,
+                source_path=__file__, config=config, station_root=station_directory,
+            )
+            record_empty_stage(csv_path, empty_basename, status_execution_date, destination, joined_frame)
+            if not user_file_selection:
+                safe_move(joined_path, joined_record["completed_file_path"])
+            if status_execution_date is not None:
+                update_status_progress(
+                    csv_path_status, filename_base=status_filename_base,
+                    execution_date=status_execution_date, completion_fraction=1.0,
+                )
+            sys.exit(0)
         source_event_populations[joined_record["file_name"]] = capture_event_population(joined_frame, source=joined_path)
         joined_frame = stamp_acquisition_exposure(joined_frame, basis="legacy_task_input_span")
         source_artifact_metadata[joined_record["basename_no_ext"]] = reconstruction_input_metadata(joined_frame)

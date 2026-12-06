@@ -58,6 +58,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
     raw_charge_activity,
     validate_activity_transition,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import ENVELOPE, acquisition_envelope
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     atomic_write_parquet,
@@ -537,7 +538,9 @@ read_df, read_lines, written_lines = build_step1_raw_input_dataframe(
 if read_df.empty:
     if not user_file_selection and processing_file_path.exists():
         safe_move(processing_file_path, directories["error"] / file_name)
-    raise SystemExit("No valid acquisition rows parsed; moved file to ERROR.")
+    if read_lines:
+        raise SystemExit("Malformed acquisition: no valid event rows were parsed.")
+    raise SystemExit("Empty raw acquisition lacks independent recorded exposure metadata.")
 
 left_limit_time = pd.to_datetime("1-1-2000", format="%d-%m-%Y")
 right_limit_time = pd.to_datetime("1-1-2200", format="%d-%m-%Y")
@@ -652,18 +655,18 @@ else:
     auxiliary_output_path.unlink(missing_ok=True)
 write_selftrigger_generation_state(directories["output"], basename_no_ext, state="pending")
 
+coincidence_df.attrs.update(source_artifact_metadata)
+self_trigger_df.attrs.update(source_artifact_metadata)
+coincidence_df.attrs[ENVELOPE] = acquisition_envelope(basename_no_ext, "coincidence", coincidence_df)
+self_trigger_df.attrs[ENVELOPE] = acquisition_envelope(basename_no_ext, "selftrigger", self_trigger_df)
 atomic_write_parquet(stamp_reconstruction_artifact(coincidence_df, source_artifact_metadata,
         task=0, source_path=__file__, config=config), raw_output_path, engine="pyarrow", compression="zstd", index=False)
 print(f"Task 0 coincidence raw parquet saved: {raw_output_path} rows={len(coincidence_df)}", force=True)
 
-if self_trigger_df.empty:
-    # Do not leave an obsolete output from an earlier Task 0 generation.
-    selftrigger_output_path.unlink(missing_ok=True)
-    print("Task 0 self-trigger raw parquet skipped: no self-trigger rows.", force=True)
-else:
-    atomic_write_parquet(stamp_reconstruction_artifact(self_trigger_df, source_artifact_metadata,
-        task=0, source_path=__file__, config=config), selftrigger_output_path, engine="pyarrow", compression="zstd", index=False)
-    print(f"Task 0 self-trigger raw parquet saved: {selftrigger_output_path} rows={len(self_trigger_df)}", force=True)
+atomic_write_parquet(stamp_reconstruction_artifact(self_trigger_df, source_artifact_metadata,
+    task=0, source_path=__file__, config=config), selftrigger_output_path,
+    engine="pyarrow", compression="zstd", index=False)
+print(f"Task 0 self-trigger raw parquet saved: {selftrigger_output_path} rows={len(self_trigger_df)}", force=True)
 
 coincidence_first, coincidence_last = datetime_bounds(coincidence_df)
 self_first, self_last = datetime_bounds(self_trigger_df)
@@ -679,7 +682,7 @@ metadata_row = {
     "acquisition_basename": basename_no_ext,
     "param_hash": str(simulated_param_hash) if simulated_param_hash else "",
     "coincidence_raw_output_path": str(raw_output_path),
-    "selftrigger_raw_output_path": "" if self_trigger_df.empty else str(selftrigger_output_path),
+    "selftrigger_raw_output_path": str(selftrigger_output_path),
     "total_parsed_rows": int(len(read_df)),
     "input_read_lines": int(read_lines),
     "input_valid_lines": int(written_lines),
@@ -775,9 +778,8 @@ save_metadata(
 print(f"Task 0 gate-test metadata updated at: {csv_path_gate_test}", force=True)
 write_selftrigger_generation_state(
     directories["output"], basename_no_ext,
-    state="empty" if self_trigger_df.empty else "ready",
-    generation_id=None if self_trigger_df.empty else
-        self_trigger_df.attrs["reconstruction_provenance"]["0"]["generation_id"],
+    state="ready",
+    generation_id=self_trigger_df.attrs["reconstruction_provenance"]["0"]["generation_id"],
 )
 
 if not user_file_selection and completed_file_path is not None and processing_file_path.exists():
