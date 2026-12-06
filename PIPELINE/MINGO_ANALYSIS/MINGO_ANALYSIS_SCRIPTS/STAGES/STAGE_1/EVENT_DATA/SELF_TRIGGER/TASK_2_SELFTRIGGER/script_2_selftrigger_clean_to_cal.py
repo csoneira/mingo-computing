@@ -45,6 +45,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_ac
     publish_empty_stage, record_empty_stage, no_accepted_channel_input,
     publish_no_accepted_channel_stage, record_no_accepted_channel_stage,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_metadata import (
+    POLICY_FIELD, CONFIGURED_SELFTRIGGER, calibration_generation_fields,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
     capture_event_population,
@@ -579,7 +582,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
             _publish_for_task3(output_path, basename, directories["coincidence_task2_output"])
             record_empty_stage(
                 directories["metadata"] / "task_2_metadata_execution.csv",
-                basename, execution_id, output_path, working_df,
+                basename, execution_id, output_path, working_df, task=2,
             )
             _move(processing_path, directories["completed"] / processing_path.name)
             update_status_progress(status_path, basename, execution_id, 1.0)
@@ -693,7 +696,8 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         update_status_progress(status_path, basename, execution_id, 0.70)
 
         write_start = time.perf_counter()
-        stamp_reconstruction_artifact(working_df, source_attrs, task=2, source_path=__file__, config={"task": config, "filter": filter_config, "calibration": matrices})
+        stamp_reconstruction_artifact(working_df, source_attrs, task=2, source_path=__file__, config={"task": config, "filter": filter_config, "calibration": matrices}, execution_timestamp=execution_id)
+        working_df.attrs[POLICY_FIELD] = CONFIGURED_SELFTRIGGER
         require_current_selftrigger_generation(directories["task0_output"], basename, working_df.attrs)
         validate_activity_transition(working_df, 2)
         validate_component_topology(working_df, 2)
@@ -727,6 +731,7 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
             directories["metadata"] / "task_2_metadata_execution.csv",
             {
                 **common,
+                **calibration_generation_fields(working_df.attrs),
                 "input_filename": completed_path.name,
                 "input_rows": int(len(working_df)),
                 "input_columns": int(len(working_df.columns)),
