@@ -547,12 +547,10 @@ def test_task4_publication_does_not_quantize_scientific_observables():
 
 
 def test_task2_candidate_gate_only_flags_before_final_activity():
-    scripts = Path(__file__).resolve().parents[3] / "STAGES"
-    path, = scripts.glob("STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_2/script_2_*.py")
-    node = next(n for n in ast.parse(path.read_text()).body
-                if isinstance(n, ast.FunctionDef) and n.name == "apply_task2_final_calibrated_strip_gate")
-    namespace = {"np": np, "pd": pd, "_coerce_config_bool": lambda value, default: bool(value)}
-    exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"), namespace)
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_strip_filtering import (
+        apply_task2_final_calibrated_strip_gate,
+    )
+
     frame = pd.DataFrame({
         f"p{p}_s{s}_{v}_cal": [1., 1., 1.]
         for p in range(1, 5) for s in range(1, 5) for v in ("qsum", "qdif", "tsum", "tdif")
@@ -560,7 +558,7 @@ def test_task2_candidate_gate_only_flags_before_final_activity():
     frame["p1_s1_qsum_cal"] = [5., 100., 100.]
     before = frame.copy(deep=True)
     config = {"enabled": True, "limits": {v: {"min": -10., "max": 10.} for v in ("qsum", "qdif", "tsum", "tdif")}}
-    summary = namespace["apply_task2_final_calibrated_strip_gate"](
+    summary = apply_task2_final_calibrated_strip_gate(
         frame, config, candidate_activity=np.array([1, 1, 0], dtype=np.uint16))
     assert summary["strip_blocks_tested"] == 2
     assert summary["rows_affected"] == 1

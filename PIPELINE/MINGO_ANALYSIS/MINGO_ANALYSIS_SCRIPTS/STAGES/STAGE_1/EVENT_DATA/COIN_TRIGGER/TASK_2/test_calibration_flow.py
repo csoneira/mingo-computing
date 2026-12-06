@@ -6,6 +6,19 @@ from typing import Iterable
 
 import numpy as np
 import pandas as pd
+
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_strip_filtering import (
+    _coerce_config_bool,
+    apply_task2_final_calibrated_strip_gate,
+    apply_task2_unified_strip_combination_filter,
+    build_task2_combined_strip_pass_bits,
+)
+
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_population import (
+    _task2_active_strip_matrix_from_raw,
+    apply_task2_sequential_charge_zeroing,
+    build_task2_exact_topology_mask,
+)
 import yaml
 
 
@@ -247,29 +260,6 @@ def test_only_initial_main_filters_replace_calibration_rows() -> None:
     assert "filter_task2_calibration_rows_by_strip_t_sum_window(" in source
 
 
-def _selection_function_namespace() -> dict[str, object]:
-    selected_names = {
-        "_task2_active_strip_matrix_from_raw",
-        "_coerce_config_bool",
-        "_task2_plane_topology_labels_from_active",
-        "_task2_active_plane_combination_labels",
-        "_task2_exact_topology_mask_from_active",
-        "_task2_plane_strip_qsum_from_raw",
-        "apply_task2_sequential_charge_zeroing",
-        "apply_task2_final_calibrated_strip_gate",
-        "build_task2_exact_topology_mask",
-    }
-    tree = ast.parse(_source())
-    selected_nodes = [
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name in selected_names
-    ]
-    namespace: dict[str, object] = {"np": np, "pd": pd, "Iterable": Iterable}
-    exec(compile(ast.Module(body=selected_nodes, type_ignores=[]), str(SCRIPT_PATH), "exec"), namespace)
-    return namespace
-
-
 def _raw_frame(patterns_by_plane: dict[int, list[list[float]]]) -> pd.DataFrame:
     rows = len(next(iter(patterns_by_plane.values())))
     data: dict[str, np.ndarray] = {}
@@ -290,19 +280,18 @@ def test_charge_zeroing_is_sequential_and_does_not_remove_rows() -> None:
         2: [[100, 0, 0, 0], [150, 0, 0, 0], [150, 0, 0, 0], [150, 0, 0, 0], [100, 0, 0, 0]],
         3: [[100, 0, 0, 0], [150, 0, 0, 0], [150, 0, 0, 0], [150, 0, 0, 0], [0, 0, 0, 0]],
     })
-    namespace = _selection_function_namespace()
     charge_config = {
         "channel": {"min": 60, "max": 1000},
         "strip": {"min": 75, "max": 1000},
         "plane": {"min": 90, "max": 1000},
         "detector": {"min": 250, "max": 1000},
     }
-    diagnostics = namespace["apply_task2_sequential_charge_zeroing"](
+    diagnostics = apply_task2_sequential_charge_zeroing(
         frame,
         charge_config=charge_config,
     )
     assert len(frame) == 5
-    active = namespace["_task2_active_strip_matrix_from_raw"](frame)
+    active = _task2_active_strip_matrix_from_raw(frame)
     plane_active = {plane: np.any(active[plane], axis=1) for plane in range(1, 5)}
     labels = ["".join(str(plane) for plane in range(1, 5) if plane_active[plane][row]) for row in range(len(frame))]
     assert labels == ["123", "23", "23", "23", ""]
@@ -320,8 +309,7 @@ def test_exact_topology_requires_exact_active_planes_and_strip_patterns() -> Non
         3: [[0, 0, 100, 0], [0, 0, 100, 0], [0, 0, 100, 0]],
         4: [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 100]],
     })
-    namespace = _selection_function_namespace()
-    mask = namespace["build_task2_exact_topology_mask"](
+    mask = build_task2_exact_topology_mask(
         frame,
         plane_combinations=((1, 2, 3),),
         strip_topologies=("1000", "0100", "0010", "0001"),
@@ -344,7 +332,7 @@ def test_final_calibrated_strip_gate_preserves_inputs_and_creates_accepted_copie
     calibrated_before = frame[[column for column in frame if column.endswith("_cal")]].copy(deep=True)
     untouched_before = frame[["metadata"] + [column for column in frame if column.endswith("_qsum")]].copy(deep=True)
 
-    summary = _selection_function_namespace()["apply_task2_final_calibrated_strip_gate"](
+    summary = apply_task2_final_calibrated_strip_gate(
         frame,
         {
             "enabled": True,
@@ -374,7 +362,7 @@ def test_strip_differences_and_pedestal_share_back_minus_front_convention() -> N
     names = {"build_task2_strip_component_columns", "apply_task2_charge_side_pedestals_to_components",
              "build_task2_active_strip_application_mask", "build_task2_application_mask", "_coerce_config_bool"}
     nodes = [node for node in ast.parse(_source()).body if isinstance(node, ast.FunctionDef) and node.name in names]
-    ns = {"np": np, "pd": pd}
+    ns = {"np": np, "pd": pd, "_coerce_config_bool": _coerce_config_bool}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SCRIPT_PATH), "exec"), ns)
     frame = _raw_frame({1: [[100.0, 0.0, 0.0, 0.0]]})
     frame.loc[0, "p1_s1_eb_q"] = 120.0
@@ -391,20 +379,6 @@ def test_strip_differences_and_pedestal_share_back_minus_front_convention() -> N
 
 
 def test_unified_filter_never_uses_strip_rejected_by_final_gate() -> None:
-    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import select_exact_minimum_vertex_cover
-    names = {"_task2_strip_component_columns_map", "_task2_strip_order_key",
-             "_task2_strip_relation_type", "_iter_task2_strip_relation_pairs",
-             "_task2_empty_strip_combination_relation_summary", "apply_task2_unified_strip_combination_filter",
-             "apply_task2_final_calibrated_strip_gate", "_coerce_config_bool", "build_task2_combined_strip_pass_bits"}
-    constants = {"TASK2_STRIP_KEYS", "TASK2_STRIP_COMBINATION_RELATION_TYPES",
-                 "TASK2_STRIP_COMBINATION_COMPONENT_LABELS", "TASK2_SELECTED_OFFENDER_CARDINALITY_VALUES",
-                 "TASK2_STRIP_VAR_ORDER"}
-    nodes = [node for node in ast.parse(_source()).body
-             if (isinstance(node, ast.FunctionDef) and node.name in names)
-             or (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in constants)]
-    ns = {"np": np, "pd": pd, "Iterable": Iterable,
-          "select_exact_minimum_vertex_cover": select_exact_minimum_vertex_cover}
-    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(SCRIPT_PATH), "exec"), ns)
     values = {}
     for plane in range(1, 5):
         for strip in range(1, 5):
@@ -413,18 +387,18 @@ def test_unified_filter_never_uses_strip_rejected_by_final_gate() -> None:
     frame = pd.DataFrame(values)
     frame.loc[0, "p2_s1_qsum_cal"] = 300.
     before = frame.copy(deep=True)
-    ns["apply_task2_final_calibrated_strip_gate"](frame, {"enabled": True, "limits": {
+    apply_task2_final_calibrated_strip_gate(frame, {"enabled": True, "limits": {
         "qsum": {"min": -10, "max": 100}, "qdif": {"min": -10, "max": 10},
         "tsum": {"min": -150, "max": -90}, "tdif": {"min": -1, "max": 1}}})
     limits = {"q_sum_sum_left": -10., "q_sum_sum_right": 400., "q_sum_dif_threshold": 10.,
               "q_dif_sum_threshold": 10., "q_dif_dif_threshold": 10., "t_sum_sum_left": -150.,
               "t_sum_sum_right": -90., "t_sum_dif_threshold": 10., "t_dif_sum_threshold": 1.,
               "t_dif_dif_threshold": 1.}
-    summary = ns["apply_task2_unified_strip_combination_filter"](
+    summary = apply_task2_unified_strip_combination_filter(
         frame, limits_by_relation={r: limits for r in ("same_strip", "same_plane", "any")}, apply_changes=False)
     assert summary["valid_pair_observations"] == 1
     assert summary["selected_offender_strips"] == 0
-    bits = ns["build_task2_combined_strip_pass_bits"](frame, summary["selected_offender_mask_by_strip"])
+    bits = build_task2_combined_strip_pass_bits(frame, summary["selected_offender_mask_by_strip"])
     assert int(bits[0]) & 1
     assert not (int(bits[0]) & (1 << 4))
     assert frame.loc[0, "p1_s1_qsum_task2"] == 20.
