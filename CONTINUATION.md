@@ -11,22 +11,41 @@
 - Base `main` at last inspection: `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4`. No merge or production change is authorized.
 - This handover was initialized by ChatGPT (GitHub-connected remote session). It independently inspected the latest PR, committed follow-up report, activity contract and CI logs. Local real-data results below are reported by Codex and documented in the repository; ChatGPT has not executed those acquisitions.
 
-## Next action — highest priority
+## Active Codex execution packet — C-001
+
+**Status: READY (bounded local evidence collection only). Next scientific decision owner: ChatGPT.** Applicable to substantive code checkpoint `2aa0570` and documentation-only descendants. If a later ChatGPT session has implemented a fix, it must supersede this packet with the validation packet for that code.
+
+The user has assigned scientific and architectural reasoning to ChatGPT and local execution to Codex (using the user's selected lightweight model). Do not implement the open scientific reasoning queue below. In this packet, obtain the local evidence needed to make the nonempty/no-calibration publication design precise.
+
+**Permitted scope:** local inspection, isolated fixture execution if required, report/diagnostic documentation only. No production reconstruction edits, changes to calibration policy, schema changes, new fallback constants, removal of errors or guardrails, or production output writes. Do not run a full expensive replay merely to verify documentation-only changes.
+
+**Steps:**
+
+1. Synchronize safely using AGENTS.md. Confirm the branch, substantive code checkpoint, and existing isolated replay worktree/artifact locations. Reuse the already generated 100-row fixture and Task 1 result if available; otherwise recreate it using the procedure in the follow-up report, from a copied `mi0126317171353` acquisition in an isolated worktree.
+2. Collect the Task 1 artifact's shape, column names and dtypes, accepted channel mask counts, event-ID uniqueness/order, timestamp bounds, acquisition-envelope fields, stable scientific metadata keys and trigger population. Report only relevant aggregate values or small synthetic excerpts; do not commit raw acquisition files, Parquets, private absolute paths or large logs.
+3. If an existing Task 2 failure log is available, reuse it. Otherwise reproduce the failure once, with the same isolated configuration. Capture the precise failure location, effective topology/charge/Tsum selection settings, row counts before and after each available selection, exit status, output artifacts and whether input completion/archive occurred. Do not change selections to make the fixture pass.
+4. Inspect existing saved valid zero-row Task 2–5 artifacts and a nonempty normal Task 2–5 reference for the same trigger population. Record the stage-specific required activity, topology, acceptance and event-identity column names/dtypes, and relevant provenance/coverage and calibration status metadata. Inspect both trigger paths if saved artifacts exist; do not launch unnecessary full-chain replays to create missing references. Note missing evidence explicitly.
+5. Write a concise report under the existing reconstruction documentation directory (suggested name `NO_CALIBRATION_FIXTURE_EVIDENCE.md`), listing the fixture/checkpoint, exact observed fields, failure and publication behavior, and comparison references. No proposed new scientific policy is required.
+6. Mark this packet EXECUTED if the evidence is available and the observed failure is reproduced or verified from a retained log; otherwise mark BLOCKED with the precise missing artifact/access condition. Update CONTINUATION.md with the report link and results, commit/push the documentation changes, verify branch equality, and return control to ChatGPT.
+
+**Expected outcome:** a reproducible 100-row input with all channel activity zero and an exact Task 2 failure trace, plus reference handoff schemas and exposure/provenance information. Any different result is evidence, not permission to redesign. ChatGPT will use the findings to implement the correction or prepare the next concrete local packet.
+
+## ChatGPT reasoning queue — highest priority
 
 **Resolve the nonempty acquisition with no usable calibration observations.** This is distinct from the already-corrected zero-recorded-row lifecycle.
 
 Reproducer: local Codex copied Station 1 acquisition `mi0126317171353`, retained 100 recorded rows, and set all measurement values to zero. Task 1 retained all 100 rows and published zero accepted channel activity. Task 2 stopped because its exact-topology calibration selection contained no observations. The zero-row fast path must not be used by discarding those recorded rows.
 
-1. Inspect Task 2's production and calibration-subsample control flow and the shared acquisition envelope; trace every downstream assumption that calibration products are available.
+1. Inspect Task 2's production and calibration-subsample control flow and the shared acquisition envelope; trace every downstream assumption that calibration products are available. Initial remote inspection at `2aa0570` confirms that the zero-row publication shortcut is near `script_2_clean_to_cal.py:10122–10137`, the authoritative `channel_bits = accepted_channels(working_df)` at line 10160, and calibration selection exceptions at lines 10495–10499 (exact topology) and 10519–10523 (raw T_sum). These line numbers are navigation aids, not stable interfaces. Review `SUPPORT/SHARED_CODE/empty_acquisition.py`, particularly `empty_stage`, `publish_empty_stage` and `record_empty_stage`; their zero-row semantics cannot simply be reused by dropping recorded rows.
 2. Define explicit status and publication semantics for insufficient/no usable calibration data. At minimum, the demonstrated all-zero-accepted-channel case must retain all original event IDs and order, timestamp coverage, stage provenance, correct typed reconstruction columns and zero accepted downstream masks through Tasks 2–5. Distinguish genuinely unavailable calibration from a successful estimate; do not fabricate constants or label a bypass as a fitted calibration.
 3. For nonempty populations that still contain usable detector measurements but have no eligible calibration observations, do not silently discard measurements or invent calibration. Examine existing validated historical fallback contracts and distinguish absent support from a legitimate fallback. If policy is not established, retain evidence and report the decision needed rather than extending a fallback without justification.
 4. Implement a coherent path for coincidence and self-trigger populations, validate schema and activity-transition invariants, and ensure the stage-specific metadata makes bypassed/unavailable estimators explicit. Check downstream Stage 2 coverage/count/rate semantics: exposed bins with zero accepted events should have zero rate; shared trigger coverage must not be counted twice. Recorded timestamp coverage is not measured physical DAQ live time.
 5. Add directly imported unit tests and isolated end-to-end regression fixtures. Locally rerun the 100-row fixture, both empty-trigger sibling fixtures, and the saved representative real-acquisition baseline. Compare stable scientific values, event order, masks, topologies, schemas, dtypes and provenance. Record any intentionally changed metadata.
 6. Commit separately from unrelated refactoring. Run CI and update this file with exact results and the next remaining blocker.
 
-A remote-only agent may inspect the code, implement a narrowly justified/testable correction, or review the contract; real replay remains a local-agent responsibility. Do not claim local validation from CI alone.
+ChatGPT owns the above design and should implement the scientifically sensitive correction remotely where feasible, with independent tests and CI. If local implementation is necessary, replace C-001 with an exact, bounded implementation packet after the scientific policy and interfaces are decided. Codex owns local replay and evidence, not the unresolved policy. Do not claim local validation from CI alone.
 
-## Subsequent priorities
+## Subsequent ChatGPT reasoning priorities
 
 | Priority | Task | Work remaining |
 |---|---|---|
@@ -77,7 +96,11 @@ The reported serial benchmark was 46.05 s versus 50.05 s wall time at the tested
 
 ### 2026-12-06 — ChatGPT, remote GitHub session
 
-Started at `2aa05705f388e837e6ce8334a15b3a6ea54cbbfb`. Verified the latest PR and CI, read the follow-up report and activity contract. Created root `AGENTS.md` and this continuation file to establish a persistent sequential synchronization and communication protocol. No reconstruction code or production data changed in this setup. No local machine access or new real-data tests. Next session should synchronize to remote HEAD, read the protocol and execute the highest-priority unresolved task above. Continue using this file rather than relaying chat messages.
+Started at `2aa05705f388e837e6ce8334a15b3a6ea54cbbfb`. Verified the latest PR and CI, read the follow-up report and activity contract. Created root `AGENTS.md` and this continuation file to establish a persistent sequential synchronization and communication protocol. No reconstruction code or production data changed in this setup. No local machine access or new real-data tests. Next session should synchronize to remote HEAD and read the protocol. Continue using this file rather than relaying chat messages.
+
+### 2026-12-06 — ChatGPT, role allocation update
+
+Started at `1c88e27d54313f75e55320fe286ad3738508ea41`. Per the user's explicit direction, updated AGENTS.md to make ChatGPT responsible for heavy scientific/architectural reasoning and local Codex responsible for bounded implementation, execution, testing and evidence collection. Verified the Task 2 zero-row shortcut and both empty-calibration selection exceptions remotely. Established ready packet C-001 for local evidence collection and reserved the scientific publication decision for ChatGPT. No reconstruction code, production data or scientific thresholds changed; no new tests or replays were necessary for this documentation-only protocol update. The substantive tested checkpoint remains `2aa0570`. The next Codex session may execute C-001; the next ChatGPT session should own the design and implementation and supersede C-001 if appropriate.
 
 [contract]: DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ACTIVITY_CONTRACT.md
 [replay1]: DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/RECONSTRUCTION_REPLAY_2026_12_06.md
