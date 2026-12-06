@@ -566,3 +566,38 @@ def test_no_accepted_channel_path_rejects_bad_envelope_and_active_measurements()
     task2.attrs["reconstruction_provenance"]["2"] = {"generation_id": "test-stage-2"}
     with pytest.raises(ValueError, match="conflicts with accepted channels"):
         no_accepted_channel_stage(task2, basename=name, task=3)
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_task2_observation_free_execution_metadata_links_published_generation(tmp_path, empty):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
+        ENVELOPE, acquisition_envelope, publish_empty_stage, record_empty_stage,
+        publish_no_accepted_channel_stage, record_no_accepted_channel_stage,
+    )
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_metadata import (
+        GENERATION_FIELD, POLICY_FIELD, EMPTY_POPULATION, NO_ACCEPTED_CHANNELS,
+        calibration_generation_fields,
+    )
+
+    name, frame = _inactive_task1_fixture("coincidence")
+    destination = tmp_path / "calibrated.parquet"
+    csv_path = tmp_path / "task_2_metadata_execution.csv"
+    if empty:
+        frame = frame.iloc[:0].copy()
+        frame.attrs[ENVELOPE] = acquisition_envelope(name, "coincidence", frame)
+        publish_empty_stage(frame, destination, basename=name, task=2,
+                            source_path=__file__, config={})
+        record_empty_stage(csv_path, name, "test-execution", destination, frame, task=2)
+        expected_policy = EMPTY_POPULATION
+    else:
+        publish_no_accepted_channel_stage(frame, destination, basename=name, task=2,
+                                          source_path=__file__, config={})
+        record_no_accepted_channel_stage(csv_path, name, "test-execution", destination, frame, task=2)
+        expected_policy = NO_ACCEPTED_CHANNELS
+    identity = calibration_generation_fields(pd.read_parquet(destination).attrs)
+    execution = pd.read_csv(csv_path).iloc[0]
+    assert identity[POLICY_FIELD] == expected_policy
+    assert execution[POLICY_FIELD] == expected_policy
+    assert execution[GENERATION_FIELD] == identity[GENERATION_FIELD]
+    assert int(execution["input_rows"]) == len(frame)
+    assert not (tmp_path / "task_2_metadata_calibration.csv").exists()
