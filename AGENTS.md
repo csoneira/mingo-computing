@@ -18,6 +18,17 @@ The root `CONTINUATION.md` must distinguish the **ChatGPT reasoning queue** (unr
 
 The division concerns responsibilities, not an assertion about either model's capabilities or a change to any product/model setting. Both agents remain responsible for accurate implementation, safe Git operations and honest reporting.
 
+### Execution status and authorization (mandatory)
+
+Read the active packet's explicit status from the synchronized local `CONTINUATION.md`. A scientific question awaiting ChatGPT is **not** a blocker for an authorized local evidence-collection or validation packet. The existence of a stop condition is not evidence that it has been met.
+
+- READY: execute the specified steps immediately, without requesting additional approval. An expected failure of the software under test is a valid result to capture, not a reason to stop the packet.
+- EXECUTED: the packet is finished; do not repeat it unless instructed.
+- BLOCKED: an actual obstacle prevented the authorized work, such as a missing required file, inaccessible data, unavailable runtime, unsafe Git divergence, or an unexpected decision required to proceed. Report the obstacle, complete independent steps where safe, and hand off.
+- SUPERSEDED: follow the replacement packet, not the old one.
+
+Synchronization and handover documentation are authorized regardless of packet status. If the intended audit branch is clean and strictly behind its remote, fast-forward it before evaluating the packet; do not stop merely because it is behind. Even a blocked packet permits committing and pushing a factual evidence report and `CONTINUATION.md` status update, provided the Git operation is safe. A prohibition on scientific implementation does not prohibit these actions. Do not ask the user to relay the handover when safe repository writes are available.
+
 ### At the start of every session
 
 1. Confirm the repository, active branch, remote HEAD, and PR status. Use the actual remote state as the synchronization reference, not a remembered commit hash.
