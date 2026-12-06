@@ -218,3 +218,37 @@ def test_track_fit_state_distinguishes_eligibility_attempt_and_success():
     np.testing.assert_equal(success, [False, False, True, False, True])
     with pytest.raises(ValueError, match="without eligible"):
         track_fit_state(eligible, detached_attempted, np.array([1, 0, 0, 3, 5]), values)
+
+
+def test_projection_diagnostic_recovers_slope_anisotropy_without_changing_rows():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_projection_diagnostics import (
+        projection_ellipse_diagnostic,
+    )
+
+    rng = np.random.default_rng(42)
+    size = 10_000
+    frame = pd.DataFrame({
+        "tim_xp": rng.normal(0.0, 0.30, size),
+        "tim_yp": rng.normal(0.0, 0.15, size),
+        "xp": np.zeros(size),
+        "yp": np.zeros(size),
+        "tt_task4_fit": np.full(size, 1234),
+    })
+    original = frame.copy()
+    cfg = {
+        "x_min": -2, "x_max": 2, "y_min": -2, "y_max": 2,
+        "axis_quantile_min": 0.001, "axis_quantile_max": 0.999,
+        "bin_count": 40, "focus_definitive_tt": ["1234", "123"],
+        "min_points": 100, "smoothing_sigma_bins": 0.5,
+        "contour_fractions": [0.5],
+    }
+
+    result = projection_ellipse_diagnostic(frame, cfg, tt_col="tt_task4_fit")
+
+    assert result["projection_source"] == "tim_xp_tim_yp"
+    selected = result["tt_results"]["1234"]
+    assert selected["available"]
+    assert selected["n_points"] == size
+    assert selected["fwhm_axis_ratio_major_over_minor"] == pytest.approx(2, rel=0.10)
+    assert result["tt_results"]["123"]["reason"] == "insufficient_points"
+    pd.testing.assert_frame_equal(frame, original, check_exact=True)
