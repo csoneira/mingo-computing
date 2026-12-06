@@ -230,6 +230,9 @@ def no_accepted_channel_stage(frame, *, basename, task, gate_transform=None):
         if result["tt_task5_gated"].ne(0).any() or result["tt_task5_post"].ne(0).any():
             raise ValueError("Task 5 inactive publication cannot accept events")
     validate_event_population(result, expected, source=basename)
+    for name in ("datetime", "acquisition_type"):
+        if not result[name].reset_index(drop=True).equals(frame[name].reset_index(drop=True)):
+            raise ValueError(f"{basename}: inactive publication changed {name}")
     validate_activity_transition(result, task)
     if task in (2, 3):
         validate_component_topology(result, task)
@@ -262,6 +265,12 @@ def record_no_accepted_channel_stage(path, basename, execution_timestamp, destin
         "execution_timestamp": execution_timestamp,
         "input_rows": len(frame),
         "output_rows": len(frame),
+        "retained_event_count": len(frame),
+        "active_event_count": 0,
+        "inactive_event_count": len(frame),
+        "row_retention_percentage": 100.0,
+        "active_event_percentage": 0.0,
+        "inactive_event_percentage": 100.0,
         "acquisition_state": NO_ACCEPTED_CHANNELS,
         "task2_calibration_status": "not_attempted_no_accepted_channels",
         "output_path": str(destination),
