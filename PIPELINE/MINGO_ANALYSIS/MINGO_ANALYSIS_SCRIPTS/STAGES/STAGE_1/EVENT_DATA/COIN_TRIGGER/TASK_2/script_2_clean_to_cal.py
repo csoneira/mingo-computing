@@ -209,6 +209,12 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_ac
     publish_empty_stage, record_empty_stage, no_accepted_channel_input,
     publish_no_accepted_channel_stage, record_no_accepted_channel_stage,
 )
+from uuid import uuid4
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_metadata import (
+    GENERATION_FIELD, POLICY_FIELD, WRITE_IF_ENABLED, NO_NEW_MEASUREMENTS,
+    CALIBRATION_IDENTITY_FIELDS, extract_calibration_metadata,
+    is_calibration_metadata_column, should_drop_calibration_metadata_field,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -580,21 +586,6 @@ def save_plot_figure(
 
 
 
-def is_calibration_metadata_column(column_name: str) -> bool:
-    return bool(CALIBRATION_METADATA_PATTERN.match(column_name))
-
-def should_drop_calibration_metadata_field(column_name: str) -> bool:
-    """
-    Keep calibration metadata CSV schema strictly scoped to:
-      - filename_base
-      - execution_timestamp
-      - param_hash
-      - P*_s*_{Q_B,Q_F,Q_crosstalk_*,Q_derivative_*,Q_gamma_*,Q_offset_*,Q_width_*,Q_FB_coeffs(__N),Q_TDIF_coeffs(__N),Q_sum,T_sum,T_dif,T_dif_FWHM_*,T_dif_softplus_*,T_slew_*}
-    """
-    if column_name in ("filename_base", "execution_timestamp", "param_hash"):
-        return False
-    return not is_calibration_metadata_column(column_name)
-
 def _resolve_station_mode(raw, station_id: str, default: str = "make") -> str:
     """Resolve a calibration-mode config value for a specific station.
 
@@ -610,27 +601,6 @@ def _resolve_station_mode(raw, station_id: str, default: str = "make") -> str:
             return v if v is not None else default
         return default
     return raw if raw is not None else default
-
-def extract_calibration_metadata(
-    metadata: dict[str, object],
-    remove_from_source: bool = True,
-) -> dict[str, object]:
-    extracted: dict[str, object] = {}
-    for key in ("filename_base", "execution_timestamp", "param_hash"):
-        if key in metadata:
-            extracted[key] = metadata[key]
-
-    for key in list(metadata.keys()):
-        if not isinstance(key, str):
-            continue
-        if not is_calibration_metadata_column(key):
-            continue
-        extracted[key] = metadata[key]
-        if remove_from_source:
-            metadata.pop(key, None)
-
-    return extracted
-
 
 def _exit_without_status_row(message: str) -> None:
     print(message)
@@ -8259,9 +8229,6 @@ plt.close = _guarded_close
 
 # Runtime figures are PNG-only; FINAL reporting is standalone.
 
-CALIBRATION_METADATA_PATTERN = re.compile(
-    r"^P[1-4]_s[1-4]_((?:Q_FB|Q_TDIF)_coeffs(?:__[0-9]+)?|Q_sum|Q_F|Q_B|Q_crosstalk_[A-Za-z0-9_]+|Q_derivative_[A-Za-z0-9_]+|Q_gamma_[A-Za-z0-9_]+|Q_offset_[A-Za-z0-9_]+|Q_width_[A-Za-z0-9_]+|T_sum|T_dif|T_dif_FWHM_(?:ns|sample_count|status)|T_dif_softplus_[A-Za-z0-9_]+|T_slew_[A-Za-z0-9_]+)$"
-)
 # Warning Filters
 warnings.filterwarnings("ignore", message=".*Data has no positive values, and therefore cannot be log-scaled.*")
 
@@ -10147,7 +10114,7 @@ for joined_record in joined_input_records:
             joined_frame, destination, basename=empty_basename, task=2,
             source_path=__file__, config=config, station_root=station_directory,
         )
-        record_empty_stage(csv_path, empty_basename, status_execution_date, destination, joined_frame)
+        record_empty_stage(csv_path, empty_basename, status_execution_date, destination, joined_frame, task=2)
         if not user_file_selection:
             safe_move(joined_path, joined_record["completed_file_path"])
         if status_execution_date is not None:
@@ -16387,7 +16354,21 @@ print(f"Execution timestamp: {execution_timestamp}")
 print(f"Data purity percentage: {data_purity_percentage:.2f}%")
 print(f"Total execution time: {total_execution_time_minutes:.2f} minutes")
 
+# Reserve the ID before any linked metadata is written. The same ID is
+# installed in the published Task 2 Parquet, not generated a second time.
+task2_generation_id = uuid4().hex
+task2_calibration_row_requested = apply_T_dif_calibration or any(
+    m == "make" for m in [charge_side_mode, charge_front_back_mode,
+                          time_calibration_mode, time_dif_calibration_mode,
+                          q_dif_t_dif_correction_mode]
+)
+task2_metadata_policy = WRITE_IF_ENABLED if task2_calibration_row_requested else NO_NEW_MEASUREMENTS
+task2_metadata_identity = {
+    GENERATION_FIELD: task2_generation_id,
+    POLICY_FIELD: task2_metadata_policy,
+}
 execution_metadata_row = {
+    **task2_metadata_identity,
     "filename_base": filename_base,
     "execution_timestamp": execution_timestamp,
     "param_hash": param_hash_value,
@@ -16501,15 +16482,15 @@ _crosstalk_widths = {
 for _artifact_metadata in source_artifact_metadata.values():
     _artifact_metadata["task2_crosstalk_widths"] = dict(_crosstalk_widths)
     _artifact_metadata["task2_qdif_convention"] = "back_minus_front"
+    _artifact_metadata[POLICY_FIELD] = task2_metadata_policy
 # Only write a calibration row if at least one calibration was freshly computed
 # (make mode). null and file modes produce no new information worth persisting.
-if apply_T_dif_calibration or any(m == "make" for m in [charge_side_mode, charge_front_back_mode,
-                                                          time_calibration_mode, time_dif_calibration_mode,
-                                                          q_dif_t_dif_correction_mode]):
+if task2_calibration_row_requested:
+    calibration_variables.update(task2_metadata_identity)
     metadata_calibration_csv_path = save_metadata(
         csv_path_calibration,
         calibration_variables,
-        preferred_fieldnames=("filename_base", "execution_timestamp", "param_hash"),
+        preferred_fieldnames=CALIBRATION_IDENTITY_FIELDS,
         drop_field_predicate=should_drop_calibration_metadata_field,
     )
     print(f"Metadata (calibration) CSV updated at: {metadata_calibration_csv_path}")
@@ -16602,7 +16583,8 @@ if joined_analysis_active:
         )
         joined_output_df = canonicalize_step1_columns(joined_output_df)
         stamp_reconstruction_artifact(joined_output_df, source_artifact_metadata[joined_basename],
-                                      task=2, source_path=__file__, config=config, execution_timestamp=execution_timestamp)
+                                      task=2, source_path=__file__, config=config, execution_timestamp=execution_timestamp,
+                                      generation_id=task2_generation_id)
         atomic_write_parquet(joined_output_df,
             joined_out_path,
             engine="pyarrow",
@@ -16620,7 +16602,8 @@ else:
     )
     output_df = canonicalize_step1_columns(output_df)
     stamp_reconstruction_artifact(output_df, source_artifact_metadata[basename_no_ext],
-                                  task=2, source_path=__file__, config=config, execution_timestamp=execution_timestamp)
+                                  task=2, source_path=__file__, config=config, execution_timestamp=execution_timestamp,
+                                      generation_id=task2_generation_id)
     atomic_write_parquet(output_df, OUT_PATH, engine="pyarrow", compression="zstd", index=False)
     print(f"Calibrated dataframe saved to: {OUT_PATH}")
 _prof["s_output_write_s"] = round(time.perf_counter() - _t_sec, 2)
