@@ -672,4 +672,3 @@ def apply_task2_unified_strip_combination_filter(
         dtype=bool,
     )
     return summary
-

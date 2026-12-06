@@ -542,4 +542,3 @@ def _task2_strip_component_columns_map(
             elif accepted_only or calibrated_only:
                 raise KeyError(f"Missing required Task 2 strip components: {cols}")
     return strip_map
-
