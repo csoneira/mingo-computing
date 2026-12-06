@@ -430,3 +430,139 @@ def test_empty_population_publishes_all_stages_and_contributes_coverage_once(tmp
     with pytest.raises(ValueError, match="lacks recorded acquisition bounds"):
         publish_empty_stage(frame, tmp_path / "missing.parquet", basename=empty_name,
                             task=5, source_path=__file__, config={})
+
+
+def _inactive_task1_fixture(population):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
+        ENVELOPE, acquisition_envelope,
+    )
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
+        MEASUREMENT_COLUMNS, measurement_activity, channel_activity,
+    )
+
+    basename = "mi0126317171353"
+    name = f"selftrigger_{basename}" if population == "selftrigger" else basename
+    # Preserve a deliberately nonmonotone ID sequence, and include a real
+    # measurement rejected upstream. The bypass must use masks, not values.
+    frame = pd.DataFrame({
+        "datetime": [at(59), at(60), at(61)],
+        "event_id": np.array([13, 9, 21], dtype=np.int64),
+        "acquisition_type": np.ones(3, dtype=np.int8),
+        **{column: np.zeros(3, dtype=np.float32) for column in MEASUREMENT_COLUMNS},
+    })
+    if population == "coincidence":
+        frame[MEASUREMENT_COLUMNS[0]] = [0., 12., 0.]
+    frame["pre_column_activity"] = measurement_activity(frame)
+    frame["pos_column_activity"] = frame["pre_column_activity"]
+    frame["pre_channel_activity"] = channel_activity(
+        frame["pos_column_activity"].to_numpy(), require_both=False,
+    )
+    frame["pos_channel_activity"] = np.zeros(3, dtype=np.uint32)
+    frame["passes_task_1"] = np.zeros(3, dtype=np.uint32)
+    frame["tt_task1_clean"] = np.zeros(3, dtype=np.int16)
+    frame.attrs["acquisition_intervals_utc"] = [[at(59).isoformat(), at(61).isoformat()]]
+    frame.attrs[ENVELOPE] = acquisition_envelope(basename, population, frame)
+    frame.attrs["reconstruction_provenance"] = {
+        str(task): {"generation_id": f"test-stage-{task}"} for task in range(2)
+    }
+    return name, frame
+
+
+@pytest.mark.parametrize("population", ["coincidence", "selftrigger"])
+def test_no_accepted_channels_preserve_events_through_publication(tmp_path, population):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
+        ENVELOPE, NO_ACCEPTED_CHANNELS, no_accepted_channel_input,
+        publish_no_accepted_channel_stage,
+    )
+
+    name, frame = _inactive_task1_fixture(population)
+    original = frame.copy(deep=True)
+
+    def evaluated_gates(candidate):
+        # The production entry point supplies its configured gate evaluator.
+        # Test that the publisher accepts the inclusive result and never
+        # substitutes a hard-coded zero gate mask.
+        assert candidate["tt_task5_gated"].eq(0).all()
+        assert candidate["pos_event_activity"].eq(0).all()
+        candidate["gate_mask"] = np.ones(len(candidate), dtype=np.uint64)
+        candidate["gate"] = "all_events"
+        return candidate
+
+    for task in range(2, 6):
+        assert no_accepted_channel_input(frame, task)
+        path = tmp_path / f"task{task}.parquet"
+        publish_no_accepted_channel_stage(
+            frame, path, basename=name, task=task,
+            source_path=__file__, config={},
+            gate_transform=evaluated_gates if task == 5 else None,
+        )
+        frame = pd.read_parquet(path)
+        pd.testing.assert_frame_equal(frame.loc[:, original.columns], original)
+        assert frame.attrs[ENVELOPE] == original.attrs[ENVELOPE]
+        assert frame.attrs["acquisition_intervals_utc"] == original.attrs["acquisition_intervals_utc"]
+        assert frame.attrs["acquisition_state"] == NO_ACCEPTED_CHANNELS
+        assert frame.attrs["task2_calibration_status"] == "not_attempted_no_accepted_channels"
+        assert list(frame.attrs["reconstruction_provenance"]) == list(map(str, range(task + 1)))
+        level = {2: "strip", 3: "plane", 4: "event"}.get(task)
+        if level:
+            dtype = {2: np.uint16, 3: np.uint8, 4: np.uint8}[task]
+            for column in (f"pre_{level}_activity", f"pos_{level}_activity", f"passes_task_{task}"):
+                assert frame[column].dtype == dtype
+                assert frame[column].eq(0).all()
+
+    assert frame["tt_task5_gated"].eq(0).all()
+    assert frame["tt_task5_post"].eq(0).all()
+    assert frame["gate_mask"].eq(1).all()
+    assert frame["gate"].eq("all_events").all()
+    assert frame["event_charge"].eq(0).all()
+    for flag in ("eligible", "attempted", "successful", "accepted"):
+        assert frame[f"track_fit_{flag}"].dtype == bool
+        assert not frame[f"track_fit_{flag}"].any()
+    assert frame[["event_x", "event_y", "event_theta", "event_phi", "event_s", "event_t0"]].isna().all().all()
+    assert frame.attrs["task4_fit_status"] == "not_attempted_no_accepted_channels"
+    prepared, intervals = prepare_task5_input(frame, name)
+    assert prepared["definitive_tt"].eq(0).all()
+    # The accumulation kernel receives the accepted population, not the
+    # inclusive diagnostic gate; its coverage is independent of that selection.
+    accepted = prepared.loc[prepared["definitive_tt"].ne(0)]
+    result = accumulate_sources([(name, (accepted, intervals))])
+    assert result[LIVE].tolist() == [1, 2]
+    assert result[COUNT + KEY].tolist() == [0, 0]
+    assert result[KEY].tolist() == [0., 0.]
+    result = accumulate_sources([(name, (accepted, intervals)), ("other", source("other", [60], 59, 61))])
+    assert result[LIVE].tolist() == [1, 2]
+    assert result[COUNT + KEY].tolist() == [0, 1]
+
+
+def test_no_accepted_channel_path_rejects_bad_envelope_and_active_measurements():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
+        ENVELOPE, no_accepted_channel_input, no_accepted_channel_stage,
+    )
+
+    name, frame = _inactive_task1_fixture("coincidence")
+    active = frame.copy(deep=True)
+    active.loc[1, "pos_channel_activity"] = np.uint32(1)
+    assert not no_accepted_channel_input(active, 2)
+    with pytest.raises(ValueError, match="not applicable"):
+        no_accepted_channel_stage(active, basename=name, task=2)
+
+    bad = frame.copy(deep=True)
+    bad.attrs[ENVELOPE] = dict(bad.attrs[ENVELOPE], recorded_rows=0)
+    with pytest.raises(ValueError, match="matching acquisition envelope"):
+        no_accepted_channel_stage(bad, basename=name, task=2)
+
+    bad = frame.copy(deep=True)
+    bad.loc[1, "datetime"] = at(62)
+    with pytest.raises(ValueError, match="outside recorded coverage"):
+        no_accepted_channel_stage(bad, basename=name, task=2)
+
+    bad = frame.copy(deep=True)
+    bad.loc[1, "passes_task_1"] = bad.loc[1, "pre_channel_activity"]
+    with pytest.raises(ValueError, match="local filter mask"):
+        no_accepted_channel_stage(bad, basename=name, task=2)
+
+    task2 = no_accepted_channel_stage(frame, basename=name, task=2)
+    task2.loc[1, "pos_channel_activity"] = np.uint32(1)
+    task2.attrs["reconstruction_provenance"]["2"] = {"generation_id": "test-stage-2"}
+    with pytest.raises(ValueError, match="conflicts with accepted channels"):
+        no_accepted_channel_stage(task2, basename=name, task=3)
