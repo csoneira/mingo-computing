@@ -108,6 +108,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (reference_plane_charge, slopes_from_angles)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge, wilson_binomial_bounds
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, validate_activity_transition
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_state import track_fit_state
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_kernels import (
     _detached_vectorized, combine_fit_estimates, timtrack_solution_converged,
     fmahd, solve_only, solve_and_covdiag, _accumulate_mk_va,
@@ -5099,6 +5100,7 @@ _det_X = np.column_stack([working_df[f'p{p}_xpos'].to_numpy(dtype=float) for p i
 _det_Y    = np.column_stack([working_df[f'p{p}_ypos'].to_numpy(dtype=float)     for p in range(1, nplan + 1)])
 _det_Tsum = np.column_stack([working_df[f'p{p}_tsum'].to_numpy(dtype=float) for p in range(1, nplan + 1)])
 
+detached_attempted = np.zeros(n, dtype=bool)
 # Alternative analysis starts -----------------------------------------------
 if run_detached_fit:
     repeat = number_of_det_executions - 1
@@ -5114,7 +5116,7 @@ if run_detached_fit:
         det_ext_res_tdif_arr = np.full((n, 4), np.nan, dtype=float)
         det_tt_task3_list_arr = working_df.get("tt_task3_list", pd.Series([0]*n)).astype(int).to_numpy()
 
-        _detached_vectorized(
+        detached_attempted |= _detached_vectorized(
             _det_Q, _det_X, _det_Y, _det_Tsum,
             z_positions, tdiff_to_x,
             anc_sx, anc_sy, anc_sz, anc_sts,
@@ -5879,11 +5881,17 @@ if "event_s_err" not in working_df.columns:
 # LOCAL EVENT ACCEPTANCE: all detector and fit quantities are defined.
 # Event acceptance is separate from the availability and quality of a fit.
 working_df["pre_event_activity"] = (plane_activity != 0).astype(np.uint8)
-working_df["track_fit_eligible"] = measured_planes.sum(axis=1) >= 2
-working_df["track_fit_attempted"] = working_df["track_fit_eligible"] & (run_detached_fit or run_timtrack_fit)
-working_df["track_fit_successful"] = working_df["track_fit_attempted"] & np.isfinite(
-    working_df.loc[:, ["x", "y", "theta", "phi", "s", "t0"]].to_numpy(dtype=float)
-).all(axis=1)
+valid_fit_planes = measured_planes & np.isfinite(_det_X) & np.isfinite(_det_Y) & np.isfinite(_det_Tsum)
+fit_eligible = valid_fit_planes.sum(axis=1) >= 2
+working_df["track_fit_eligible"] = fit_eligible
+attempted, successful = track_fit_state(
+    fit_eligible,
+    detached_attempted,
+    working_df["tim_timtrack_iterations"].to_numpy(dtype=float),
+    working_df.loc[:, ["x", "y", "theta", "phi", "s", "t0"]].to_numpy(dtype=float),
+)
+working_df["track_fit_attempted"] = attempted
+working_df["track_fit_successful"] = successful
 
 working_df, _, task4_final_filter_summary = apply_task4_final_filter(
     working_df,

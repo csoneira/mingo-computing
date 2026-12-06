@@ -203,3 +203,18 @@ def test_scaled_normal_solver_rejects_empty_or_nonvector_rhs(kernels):
         result, variance = kernels["solve_and_covdiag"](matrix, rhs)
         assert np.isnan(result).all() and np.isnan(variance).all()
         assert np.isnan(kernels["solve_only"](matrix, rhs)).all()
+
+
+def test_track_fit_state_distinguishes_eligibility_attempt_and_success():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_state import track_fit_state
+
+    eligible = np.array([False, True, True, True, True])
+    detached_attempted = np.array([False, False, True, False, False])
+    timtrack_iterations = np.array([0, 0, 0, 3, 5])
+    values = np.ones((5, 6))
+    values[3, 0] = np.nan
+    attempted, success = track_fit_state(eligible, detached_attempted, timtrack_iterations, values)
+    np.testing.assert_equal(attempted, [False, False, True, True, True])
+    np.testing.assert_equal(success, [False, False, True, False, True])
+    with pytest.raises(ValueError, match="without eligible"):
+        track_fit_state(eligible, detached_attempted, np.array([1, 0, 0, 3, 5]), values)

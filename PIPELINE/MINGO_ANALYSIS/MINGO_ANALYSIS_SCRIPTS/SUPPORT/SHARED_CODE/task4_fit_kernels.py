@@ -69,6 +69,8 @@ def _detached_vectorized(
     )
     bitmask = (q_pos * (1 << np.arange(nplan))).sum(axis=1).astype(np.int32)
 
+    attempted = np.zeros(len(bitmask), dtype=bool)
+
     for bm in np.unique(bitmask):
         if bm == 0:
             continue
@@ -78,6 +80,7 @@ def _detached_vectorized(
             continue
         plane_ids = active_idx + 1                                    # 1-based
         g_idx     = np.where(bitmask == bm)[0]
+        attempted[g_idx] = True
         n_g       = len(g_idx)
         z_sel     = z_positions[active_idx]                           # (n_pl,)
         Tdif_g    = det_Tdif[np.ix_(g_idx, active_idx)]
@@ -136,6 +139,8 @@ def _detached_vectorized(
             s_p    = np.einsum('ni,ni->n', pos_p, d_lo) - rdist_lo[:, 0]
             t_p    = Tsum_g[:, k_exc] - ts_lo[:, 0]
             ext_res_tsum[g_idx, out_p] = t_p - (k_lo * s_p + b_lo)
+
+    return attempted
 
 
 def combine_fit_estimates(detached, timtrack, detached_valid, timtrack_valid, *, circular=False):
