@@ -124,3 +124,16 @@ The same station 1 acquisition, `mi0126317171353`, was read from copied data at 
 In the refactored coincidence replay, pre-to-pos activity counts were 212539→212539 measurements, 101252→89730 channels, 40451→25062 strips, 23980→23975 planes and 12055→12055 events. Calibration fits retain their specialized selection logic. The changed Task 1 accepted channel population can change which input measurements reach those selections. The baseline classified every row in the one-strip gate because its downstream strip representation did not reflect the accepted strip population. The refactored result uses the propagated mask, excluding strips from planes rejected by the plane filter.
 
 The replay covers one acquisition and demonstrates the interfaces and event conservation. It does not characterize all stations or certify detector performance. Runtime and memory are single-run observations.
+
+
+## Empty trigger populations and recorded coverage
+
+Task 0 records an acquisition envelope separately for each trigger population. It includes the source acquisition basename, population, number of recorded rows, coverage basis and intervals. An acquisition with parsed records in one population supplies recorded coverage for its empty sibling. A raw file without parsed observations cannot establish coverage by itself.
+
+Tasks 1–5 validate the empty population's envelope, acquisition coverage and upstream generations before emitting typed empty reconstruction artifacts. Both the coincidence and self-trigger paths advance stage provenance and report zero input and output rows. Calibration and fitting estimators require observations and do not run on this path. Nonempty inputs with no accepted measurements follow ordinary reconstruction and retain their event rows and identities. Older empty artifacts without an envelope need a replay from Task 0 using the original acquisition.
+
+Stage 2 reads recorded coverage independently of accepted counts. An exposed bin with no accepted events has zero rate. When inputs share acquisition intervals, their coverage contributes through the existing interval union. This coverage is derived from recorded timestamps with acquisition timestamp resolution and measures neither physical DAQ live time nor detector dead time.
+
+## Joined analysis contract
+
+The single-acquisition guard remains active. A future joined mode should partition events using the stable acquisition identity and trigger population before selecting per-acquisition geometry or calibration. Any explicitly pooled estimation would need to record its input membership and effective constants alongside per-acquisition metadata. Each partition must retain its event order, source timestamps, recorded intervals and stage provenance. Exposure can be combined by interval union at the consumer, while event counts and per-acquisition scientific statistics must be published once per partition. Shared diagnostics belong under a separate group identifier. Before the guard is lifted, a replay should compare individual and joined partitions, including an empty branch, an overlapping recorded interval and different effective calibrations.
