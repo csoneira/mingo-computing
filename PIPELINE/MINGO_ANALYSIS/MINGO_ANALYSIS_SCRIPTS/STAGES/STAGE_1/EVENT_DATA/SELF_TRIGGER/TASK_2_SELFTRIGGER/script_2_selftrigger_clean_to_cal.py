@@ -41,7 +41,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
     MEASUREMENT_COLUMNS, accepted_channels, accepted_measurements, accepted_strip_plane_mean, channel_activity,
     measurement_safety_activity, plane_topology, positive_calibrated_strip, strip_activity,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import publish_empty_stage, record_empty_stage
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
+    publish_empty_stage, record_empty_stage, no_accepted_channel_input,
+    publish_no_accepted_channel_stage, record_no_accepted_channel_stage,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,
     capture_event_population,
@@ -555,6 +558,19 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
         source_attrs = dict(working_df.attrs)
         require_current_selftrigger_generation(directories["task0_output"], basename, source_attrs)
         read_seconds = time.perf_counter() - read_start
+        if no_accepted_channel_input(working_df, 2):
+            publish_no_accepted_channel_stage(
+                working_df, output_path, basename=f"selftrigger_{basename}", task=2,
+                source_path=__file__, config=config,
+            )
+            _publish_for_task3(output_path, basename, directories["coincidence_task2_output"])
+            record_no_accepted_channel_stage(
+                directories["metadata"] / "task_2_metadata_execution.csv",
+                basename, execution_id, output_path, working_df, task=2,
+            )
+            _move(processing_path, directories["completed"] / processing_path.name)
+            update_status_progress(status_path, basename, execution_id, 1.0)
+            return 0
         if working_df.empty:
             publish_empty_stage(
                 working_df, output_path, basename=f"selftrigger_{basename}", task=2,
