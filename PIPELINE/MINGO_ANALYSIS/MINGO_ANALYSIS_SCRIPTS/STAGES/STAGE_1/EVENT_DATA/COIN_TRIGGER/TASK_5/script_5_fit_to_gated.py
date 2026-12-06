@@ -93,7 +93,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import accepted_plane_event_charge, validate_task5_activity
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import publish_empty_stage, record_empty_stage
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
+    publish_empty_stage, record_empty_stage, no_accepted_channel_input,
+    publish_no_accepted_channel_stage, record_no_accepted_channel_stage,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     resolve_reprocessing_options,
     filter_unprocessed_with_existing_outputs,
@@ -1968,6 +1971,35 @@ source_event_populations = {}
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    if len(joined_input_records) == 1 and no_accepted_channel_input(joined_frame, 5):
+        inactive_basename = joined_record["basename_no_ext"]
+        destination = Path(output_directory) / f"postprocessed_{inactive_basename}.parquet"
+        # Evaluate the configured diagnostic gates even for zero accepted events.
+        def _inactive_gate_transform(frame):
+            frame = _ensure_task5_internal_event_aliases(frame)
+            frame = add_task5_strip_topology_gate_columns(frame)
+            frame = apply_task5_gates(frame, _load_task5_gate_config(task5_gate_config_path))
+            return canonicalize_step1_columns(
+                frame.drop(columns=list(TASK5_TOPOLOGY_GATE_COLUMNS)),
+                validate_conflicts=False,
+            )
+
+        publish_no_accepted_channel_stage(
+            joined_frame, destination, basename=inactive_basename, task=5,
+            source_path=__file__, config=config, station_root=station_directory,
+            gate_transform=_inactive_gate_transform,
+        )
+        record_no_accepted_channel_stage(
+            csv_path, inactive_basename, status_execution_date, destination, joined_frame, task=5,
+        )
+        if not user_file_selection:
+            safe_move(joined_path, joined_record["completed_file_path"])
+        if status_execution_date is not None:
+            update_status_progress(
+                csv_path_status, filename_base=status_filename_base,
+                execution_date=status_execution_date, completion_fraction=1.0,
+            )
+        sys.exit(0)
     if joined_frame.empty and len(joined_input_records) == 1:
         empty_basename = joined_record["basename_no_ext"]
         destination = Path(output_directory) / f"postprocessed_{empty_basename}.parquet"
