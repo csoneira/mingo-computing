@@ -28,6 +28,8 @@ The Station 1 serial replay compared all 12 artifacts produced for `mi0126317171
 
 Station 2 acquisition `mi0226299061753` added a second detector configuration. Its 14,400 coincidence rows and 18,167 self-trigger rows matched exactly across all 12 before/after Parquet pairs at `2edafd0` and `70325cb`. The largest absolute calibration metadata difference was `2.22e-15` across 1,105 selected fields.
 
+The second Station 1 acquisition, `mi0126317172949`, matched all 12 artifacts against the saved `e099eeb` reference. The intervening changes through `2edafd0` affect the report and trailing file whitespace only. The replay preserved 38,299 coincidence and 19,343 self-trigger rows. The maximum calibration metadata difference was `7.77e-16`. Across both stations, this follow-up compared 36 exact Parquet pairs covering 156,693 recorded events.
+
 ## Serial performance
 
 The Station 1 pair was run back to back with the same Python environment and one OpenBLAS/OMP thread. GNU time measured each invocation. The table sums wall and CPU time across the 11 invocations and reports the maximum of their individual peak RSS values. Warning counts are occurrences printed in the logs.
