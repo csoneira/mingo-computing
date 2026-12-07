@@ -1,0 +1,991 @@
+{
+  "packet": "C-014",
+  "status": "EXECUTED",
+  "next_responsible_agent": "CHATGPT",
+  "date_utc": "2026-12-07",
+  "repository": "csoneira/mingo-computing",
+  "branch": "fix/task2-calibration-contract",
+  "starting_local_revision_before_sync": "aad2ccbe1fdf4f975677ce5198a15056c1668861",
+  "synchronized_revision": "ce97c369d846c3b9ba45c3d3cad50fb847cbff40",
+  "code_checkpoint": "5095df460093ba8e17f4d97bb2e8c36a77a5beb8",
+  "production_main_modified": false,
+  "source_or_test_edits_by_codex": false,
+  "ci": {
+    "run_id": "47818906089",
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "5095df460093ba8e17f4d97bb2e8c36a77a5beb8",
+    "url": "https://github.com/csoneira/mingo-computing/actions/runs/47818906089"
+  },
+  "validation": {
+    "py_compile_exit_status": 0,
+    "focused_test_results": {
+      "prescribed_test_files": [
+        "test_task4_fit_batches.py",
+        "test_task4_timtrack.py",
+        "test_task4_fit_closure.py"
+      ],
+      "total_passed": 30,
+      "exit_status": 0
+    }
+  },
+  "scratch_root": "/home/mingo/c014-task4-20261207T122515Z",
+  "reference_root": "/home/mingo/c008-r1-run-n9ke1i3k",
+  "code_config_sha256": "a0c0d62ed50a217f6edd7f9c9b6e8487dc36c7e5d84681c81b255c080872d28b",
+  "populations": {
+    "coin": {
+      "status": "PASS",
+      "exit_status": 0,
+      "worktree": "/home/mingo/c014-task4-20261207T122515Z/coin",
+      "worktree_revision": "5095df460093ba8e17f4d97bb2e8c36a77a5beb8",
+      "command": "cd /home/mingo/c014-task4-20261207T122515Z/coin && DATAFLOW_PATHS_CONFIG=/home/mingo/c014-task4-20261207T122515Z/coin/replay_paths.json PYTHONPATH=/home/mingo/c014-task4-20261207T122515Z/coin OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 MPLBACKEND=Agg MPLCONFIGDIR=/home/mingo/c014-task4-20261207T122515Z/coin/mplconfig /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py 1 --input-file /home/mingo/c014-task4-20261207T122515Z/coin/replay_input/listed_mi0126317171353.parquet",
+      "log_path": "/home/mingo/c014-task4-20261207T122515Z/coin-task4.log",
+      "source_config_root": "/home/mingo/c007-coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES",
+      "optional_CURRENT_json_copied": false,
+      "input": {
+        "source_path": "/home/mingo/c007-coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_3/OUTPUT_FILES/listed_mi0126317171353.parquet",
+        "copied_path": "/home/mingo/c014-task4-20261207T122515Z/coin/replay_input/listed_mi0126317171353.parquet",
+        "sha256": "4c3b3ba29c061d56ef8ada976be64c33c247fb57da08af5ace786137531419ad",
+        "shape": [
+          12137,
+          490
+        ],
+        "stage3_code_commit": "49e1c990bfe7099962d9eeb3d6e0247c3ed0c9b8",
+        "stage3_generation": "426d10658c0341e28a2b89f7405289bf",
+        "event_id_unique": true,
+        "event_id_nonnull": true
+      },
+      "reference": {
+        "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/OUTPUT_FILES/fitted_mi0126317171353.parquet",
+        "sha256": "6827301679fd5cfa22eb2b8a58c2cf15b0e35dc7c9fb8451c099dcc2b57bd362",
+        "shape": [
+          12137,
+          745
+        ],
+        "code_commit": "07278ced5edfcd8a1205ea5ddf88bddcdcdff645",
+        "generation_id": "454999b7403d4bd487b329834d3fe9bc"
+      },
+      "candidate_output": {
+        "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/OUTPUT_FILES/fitted_mi0126317171353.parquet",
+        "sha256": "064a7ff2ff8e9e1d1bd0d3460a11cf3d54e3edd12b4d72facb6bd6a4f6124fb4",
+        "shape": [
+          12137,
+          745
+        ],
+        "code_commit": "5095df460093ba8e17f4d97bb2e8c36a77a5beb8",
+        "generation_id": "e7a0f8eefa03428283e6166a5c504b2c",
+        "effective_config_sha256": "a0c0d62ed50a217f6edd7f9c9b6e8487dc36c7e5d84681c81b255c080872d28b"
+      },
+      "comparison": {
+        "decoded_dataframe_exact": true,
+        "ordered_columns_equal": true,
+        "dtypes_equal": true,
+        "index_equal": true,
+        "missing_placements_equal": true,
+        "stable_attrs_equal_after_task4_run_provenance_exclusion": true,
+        "geometry": {
+          "source": "task3_parquet_z_columns:input_file_conf_17:exact_overlap_latest_start",
+          "z_mm": [
+            0.0,
+            90.0,
+            190.0,
+            420.0
+          ]
+        },
+        "metadata": {
+          "file_sets_equal": true,
+          "field_names_ordered_equal": true,
+          "stable_fields_compared": 3302,
+          "stable_differences": [],
+          "run_specific_field_differences": [
+            {
+              "file": "task_4_metadata_chi2_four_plane.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_deep_fiter.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_efficiency.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_execution.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_execution.csv",
+              "field": "total_execution_time_minutes"
+            },
+            {
+              "file": "task_4_metadata_execution.csv",
+              "field": "code_commit_id"
+            },
+            {
+              "file": "task_4_metadata_filter.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_data_read_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_timtrack_fitting_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_tt_intro_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_tt_main_fit_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_tt_residual_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_tt_residual_loo_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_trigger_type_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_fitting_loop_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_post_fit_filtering_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_metadata_write_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_output_write_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_finalize_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "total_s"
+            },
+            {
+              "file": "task_4_metadata_rate_histogram.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_robust_efficiency.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_specific.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_status.csv",
+              "field": "execution_date"
+            },
+            {
+              "file": "task_4_metadata_trigger_type.csv",
+              "field": "execution_timestamp"
+            }
+          ],
+          "per_file": [
+            {
+              "file": "task_4_metadata_chi2_four_plane.csv",
+              "rows": 1,
+              "columns": 210,
+              "stable_fields_compared": 209,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_deep_fiter.csv",
+              "rows": 1,
+              "columns": 37,
+              "stable_fields_compared": 36,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_efficiency.csv",
+              "rows": 1,
+              "columns": 2024,
+              "stable_fields_compared": 2023,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_execution.csv",
+              "rows": 1,
+              "columns": 12,
+              "stable_fields_compared": 9,
+              "run_specific_fields_differing": [
+                "execution_timestamp",
+                "total_execution_time_minutes",
+                "code_commit_id"
+              ]
+            },
+            {
+              "file": "task_4_metadata_filter.csv",
+              "rows": 1,
+              "columns": 45,
+              "stable_fields_compared": 44,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "rows": 1,
+              "columns": 33,
+              "stable_fields_compared": 15,
+              "run_specific_fields_differing": [
+                "execution_timestamp",
+                "s_data_read_s",
+                "s_timtrack_fitting_s",
+                "s_tt_intro_s",
+                "s_tt_main_fit_s",
+                "s_tt_residual_s",
+                "s_tt_residual_loo_s",
+                "s_trigger_type_s",
+                "s_fitting_loop_s",
+                "s_post_fit_filtering_s",
+                "s_metadata_write_s",
+                "s_output_write_s",
+                "s_finalize_s",
+                "total_s"
+              ]
+            },
+            {
+              "file": "task_4_metadata_rate_histogram.csv",
+              "rows": 1,
+              "columns": 50,
+              "stable_fields_compared": 49,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_robust_efficiency.csv",
+              "rows": 1,
+              "columns": 78,
+              "stable_fields_compared": 77,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_specific.csv",
+              "rows": 1,
+              "columns": 387,
+              "stable_fields_compared": 386,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_status.csv",
+              "rows": 1,
+              "columns": 4,
+              "stable_fields_compared": 3,
+              "run_specific_fields_differing": [
+                "execution_date"
+              ]
+            },
+            {
+              "file": "task_4_metadata_trigger_type.csv",
+              "rows": 1,
+              "columns": 452,
+              "stable_fields_compared": 451,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            }
+          ]
+        }
+      },
+      "event_lifecycle_counts": {
+        "track_fit_eligible": 8560,
+        "track_fit_attempted": 8560,
+        "track_fit_successful": 8560,
+        "track_fit_accepted": 8560,
+        "timtrack_converged": 8560
+      },
+      "loo_columns": {
+        "schema_prefix": "event_ plus the requested tim_ext_res_{ystr,tsum,tdif}_{1..4} names",
+        "bare_names_present": false,
+        "published_fields": {
+          "event_tim_ext_res_ystr_1": {
+            "candidate_finite": 429,
+            "reference_finite": 429,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_ystr_2": {
+            "candidate_finite": 504,
+            "reference_finite": 504,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_ystr_3": {
+            "candidate_finite": 515,
+            "reference_finite": 515,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_ystr_4": {
+            "candidate_finite": 294,
+            "reference_finite": 294,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tsum_1": {
+            "candidate_finite": 429,
+            "reference_finite": 429,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tsum_2": {
+            "candidate_finite": 504,
+            "reference_finite": 504,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tsum_3": {
+            "candidate_finite": 515,
+            "reference_finite": 515,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tsum_4": {
+            "candidate_finite": 294,
+            "reference_finite": 294,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tdif_1": {
+            "candidate_finite": 429,
+            "reference_finite": 429,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tdif_2": {
+            "candidate_finite": 504,
+            "reference_finite": 504,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tdif_3": {
+            "candidate_finite": 515,
+            "reference_finite": 515,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tdif_4": {
+            "candidate_finite": 294,
+            "reference_finite": 294,
+            "exact_values_equal": true
+          }
+        },
+        "profiling_metrics": {
+          "tt_events_loo_eligible_n": 2873,
+          "tt_events_loo_processed_n": 554,
+          "tt_loo_refits_total_n": 1742,
+          "tt_loo_timtrack_iterations_total_n": 1742,
+          "tt_loo_iter_per_refit": 1.0,
+          "tt_loo_every_n": 5,
+          "tt_loo_iter_max": 10,
+          "tt_loo_cocut": 1.0,
+          "tt_loo_mode": "single_step"
+        },
+        "profiling_metrics_equal_reference": true
+      },
+      "final_filter_log": "[TASK4_FINAL_FILTER] has_effect=yes input_rows=12137 flagged_rows=82 rows_affected=82 values_zeroed=0 failed_pair_any=82",
+      "data_purity_percentage": 100.0,
+      "runtime_warnings": [],
+      "selftrigger_marker": null,
+      "metadata_artifacts": {
+        "candidate_directory": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA",
+        "candidate_csvs": {
+          "task_4_metadata_chi2_four_plane.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_chi2_four_plane.csv",
+            "sha256": "21182d4121c9cc22805f130447cbb6b45d13be7d2f34cb6e2763e872aae20add"
+          },
+          "task_4_metadata_deep_fiter.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_deep_fiter.csv",
+            "sha256": "1faa415a1ce9b81dfbf155587ac9d9640a9e16ccb04ca8bf40fe11497c870ba5"
+          },
+          "task_4_metadata_efficiency.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_efficiency.csv",
+            "sha256": "c5b2ce3e40c1bdfee39bf61162eb7cd44d0ed55d1a9ea3660c4fe2ef14ad50a4"
+          },
+          "task_4_metadata_execution.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_execution.csv",
+            "sha256": "2940c7aaa653ac4b282959059779cdaa3abeed99afea3c9f35c5af731e6dd1c1"
+          },
+          "task_4_metadata_filter.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_filter.csv",
+            "sha256": "7f2c6b4dd8c7cbc04152f1b18553e0a329d5df9fb6cdd488a23a8f02050df0f6"
+          },
+          "task_4_metadata_profiling.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_profiling.csv",
+            "sha256": "492f711ae48abf353d3830a8dccd0d0b78b82efd6c661dd1f190763e1f0ea7e6"
+          },
+          "task_4_metadata_rate_histogram.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_rate_histogram.csv",
+            "sha256": "4d31e2772015c2e11eaa924001c8b25d995fc2589b7eaa67de8fa9fcdba1d905"
+          },
+          "task_4_metadata_robust_efficiency.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_robust_efficiency.csv",
+            "sha256": "3c5b203c762543f8d787e640b20ff7440590fa51208ffdbb21e82ba12d278ab4"
+          },
+          "task_4_metadata_specific.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_specific.csv",
+            "sha256": "d13de3b75df3d643e6c37c5e26e1176a722686c38d9781a902b9a8fe68f64205"
+          },
+          "task_4_metadata_status.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_status.csv",
+            "sha256": "2680c31a9c6d9f25fb6db070f739e10cadab3c6875f4296549f37635cb263483"
+          },
+          "task_4_metadata_trigger_type.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_trigger_type.csv",
+            "sha256": "8d8b75c9c81fd7a9b7e798cf72f6a3f4184a0355dec136a72cd1f0b22beabf20"
+          }
+        },
+        "reference_directory": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA",
+        "reference_csvs": {
+          "task_4_metadata_chi2_four_plane.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_chi2_four_plane.csv",
+            "sha256": "4fdf1179d81e45a0687ae21df1735343ed9c9207daf032b3813dd9a350d55813"
+          },
+          "task_4_metadata_deep_fiter.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_deep_fiter.csv",
+            "sha256": "919ddcc5a6220da4dfb5f11cb60a8cc21fdcc9dcc39111b9e52d7eac60b12b06"
+          },
+          "task_4_metadata_efficiency.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_efficiency.csv",
+            "sha256": "e41c15465a555ce6e9535ce892dbe24d0773558dfebe6065a99f13d6a3d865e2"
+          },
+          "task_4_metadata_execution.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_execution.csv",
+            "sha256": "fe5da1f39e676f2b1aeeceed82556151d0eaa440a3d2f006160821b714fc1dea"
+          },
+          "task_4_metadata_filter.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_filter.csv",
+            "sha256": "5282ef73a0c869521787d4195c0a55843df850252e569fa032904383e0c67538"
+          },
+          "task_4_metadata_profiling.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_profiling.csv",
+            "sha256": "c243e4380466a71ee423f0904648a4c43d27a4d990e9ad2ff79e2b4e4cc8c699"
+          },
+          "task_4_metadata_rate_histogram.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_rate_histogram.csv",
+            "sha256": "e95c700e0df5af23c6bdac15e9ec9ebbae642add11920b02dd8152c1a39a5a10"
+          },
+          "task_4_metadata_robust_efficiency.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_robust_efficiency.csv",
+            "sha256": "55e56da21caebc8eb93878573e4d04d3078c5c62a260038d8a07b8d317c6de4a"
+          },
+          "task_4_metadata_specific.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_specific.csv",
+            "sha256": "0512e2e7e2ae49c6137f9ecbdece5da83b5e634466b655a63bbc056d17e0ef18"
+          },
+          "task_4_metadata_status.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_status.csv",
+            "sha256": "6e1e2b8241fabf38319c862608615fbd84a31697f463429e96a24a17d8a199db"
+          },
+          "task_4_metadata_trigger_type.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/coin-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_trigger_type.csv",
+            "sha256": "1c9e8b1e10880d97950a3b6c12568f23952bb7acc1470b617e382fdc1e18bea4"
+          }
+        }
+      }
+    },
+    "self": {
+      "status": "PASS",
+      "exit_status": 0,
+      "worktree": "/home/mingo/c014-task4-20261207T122515Z/self",
+      "worktree_revision": "5095df460093ba8e17f4d97bb2e8c36a77a5beb8",
+      "command": "cd /home/mingo/c014-task4-20261207T122515Z/self && DATAFLOW_PATHS_CONFIG=/home/mingo/c014-task4-20261207T122515Z/self/replay_paths.json PYTHONPATH=/home/mingo/c014-task4-20261207T122515Z/self OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 MPLBACKEND=Agg MPLCONFIGDIR=/home/mingo/c014-task4-20261207T122515Z/self/mplconfig /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py 1 --input-file /home/mingo/c014-task4-20261207T122515Z/self/replay_input/listed_selftrigger_mi0126317171353.parquet",
+      "log_path": "/home/mingo/c014-task4-20261207T122515Z/self-task4.log",
+      "source_config_root": "/home/mingo/c007-self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES",
+      "optional_CURRENT_json_copied": false,
+      "input": {
+        "source_path": "/home/mingo/c007-self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_3/OUTPUT_FILES/listed_selftrigger_mi0126317171353.parquet",
+        "copied_path": "/home/mingo/c014-task4-20261207T122515Z/self/replay_input/listed_selftrigger_mi0126317171353.parquet",
+        "sha256": "80759510da80fd37401cc06565425985a4752c4f87f789c108e19f3b4bd94caf",
+        "shape": [
+          54347,
+          406
+        ],
+        "stage3_code_commit": "49e1c990bfe7099962d9eeb3d6e0247c3ed0c9b8",
+        "stage3_generation": "5baf28ec614e45d7b0e85bc4dff35fbd",
+        "event_id_unique": true,
+        "event_id_nonnull": true
+      },
+      "reference": {
+        "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/OUTPUT_FILES/fitted_selftrigger_mi0126317171353.parquet",
+        "sha256": "f7aa48598b4007522268298c899ca835cd38fed399d418df9a719b40e54a480f",
+        "shape": [
+          54347,
+          661
+        ],
+        "code_commit": "07278ced5edfcd8a1205ea5ddf88bddcdcdff645",
+        "generation_id": "aa4be1ec545449118e96405aabc2d69c"
+      },
+      "candidate_output": {
+        "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/OUTPUT_FILES/fitted_selftrigger_mi0126317171353.parquet",
+        "sha256": "75fed23596c42bee109293dcdb5b25f618749357e7b9e48b7174f27286d6f30d",
+        "shape": [
+          54347,
+          661
+        ],
+        "code_commit": "5095df460093ba8e17f4d97bb2e8c36a77a5beb8",
+        "generation_id": "451fc9d96a484abea1dfeb83381e8840",
+        "effective_config_sha256": "a0c0d62ed50a217f6edd7f9c9b6e8487dc36c7e5d84681c81b255c080872d28b"
+      },
+      "comparison": {
+        "decoded_dataframe_exact": true,
+        "ordered_columns_equal": true,
+        "dtypes_equal": true,
+        "index_equal": true,
+        "missing_placements_equal": true,
+        "stable_attrs_equal_after_task4_run_provenance_exclusion": true,
+        "geometry": {
+          "source": "task3_parquet_z_columns:input_file_conf_17:exact_overlap_latest_start",
+          "z_mm": [
+            0.0,
+            90.0,
+            190.0,
+            420.0
+          ]
+        },
+        "metadata": {
+          "file_sets_equal": true,
+          "field_names_ordered_equal": true,
+          "stable_fields_compared": 3252,
+          "stable_differences": [],
+          "run_specific_field_differences": [
+            {
+              "file": "task_4_metadata_chi2_four_plane.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_deep_fiter.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_efficiency.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_execution.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_execution.csv",
+              "field": "total_execution_time_minutes"
+            },
+            {
+              "file": "task_4_metadata_execution.csv",
+              "field": "code_commit_id"
+            },
+            {
+              "file": "task_4_metadata_filter.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_data_read_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_detached_fitting_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_timtrack_fitting_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_tt_intro_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_tt_main_fit_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_tt_residual_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_trigger_type_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_fitting_loop_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_post_fit_filtering_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_output_write_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "s_finalize_s"
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "field": "total_s"
+            },
+            {
+              "file": "task_4_metadata_rate_histogram.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_robust_efficiency.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_specific.csv",
+              "field": "execution_timestamp"
+            },
+            {
+              "file": "task_4_metadata_status.csv",
+              "field": "execution_date"
+            },
+            {
+              "file": "task_4_metadata_trigger_type.csv",
+              "field": "execution_timestamp"
+            }
+          ],
+          "per_file": [
+            {
+              "file": "task_4_metadata_chi2_four_plane.csv",
+              "rows": 1,
+              "columns": 210,
+              "stable_fields_compared": 209,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_deep_fiter.csv",
+              "rows": 1,
+              "columns": 37,
+              "stable_fields_compared": 36,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_efficiency.csv",
+              "rows": 1,
+              "columns": 2024,
+              "stable_fields_compared": 2023,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_execution.csv",
+              "rows": 1,
+              "columns": 12,
+              "stable_fields_compared": 9,
+              "run_specific_fields_differing": [
+                "execution_timestamp",
+                "total_execution_time_minutes",
+                "code_commit_id"
+              ]
+            },
+            {
+              "file": "task_4_metadata_filter.csv",
+              "rows": 1,
+              "columns": 45,
+              "stable_fields_compared": 44,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_profiling.csv",
+              "rows": 1,
+              "columns": 33,
+              "stable_fields_compared": 15,
+              "run_specific_fields_differing": [
+                "execution_timestamp",
+                "s_data_read_s",
+                "s_detached_fitting_s",
+                "s_timtrack_fitting_s",
+                "s_tt_intro_s",
+                "s_tt_main_fit_s",
+                "s_tt_residual_s",
+                "s_trigger_type_s",
+                "s_fitting_loop_s",
+                "s_post_fit_filtering_s",
+                "s_output_write_s",
+                "s_finalize_s",
+                "total_s"
+              ]
+            },
+            {
+              "file": "task_4_metadata_rate_histogram.csv",
+              "rows": 1,
+              "columns": 50,
+              "stable_fields_compared": 49,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_robust_efficiency.csv",
+              "rows": 1,
+              "columns": 78,
+              "stable_fields_compared": 77,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_specific.csv",
+              "rows": 1,
+              "columns": 337,
+              "stable_fields_compared": 336,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            },
+            {
+              "file": "task_4_metadata_status.csv",
+              "rows": 1,
+              "columns": 4,
+              "stable_fields_compared": 3,
+              "run_specific_fields_differing": [
+                "execution_date"
+              ]
+            },
+            {
+              "file": "task_4_metadata_trigger_type.csv",
+              "rows": 1,
+              "columns": 452,
+              "stable_fields_compared": 451,
+              "run_specific_fields_differing": [
+                "execution_timestamp"
+              ]
+            }
+          ]
+        }
+      },
+      "event_lifecycle_counts": {
+        "track_fit_eligible": 774,
+        "track_fit_attempted": 774,
+        "track_fit_successful": 774,
+        "track_fit_accepted": 774,
+        "timtrack_converged": 774
+      },
+      "loo_columns": {
+        "schema_prefix": "event_ plus the requested tim_ext_res_{ystr,tsum,tdif}_{1..4} names",
+        "bare_names_present": false,
+        "published_fields": {
+          "event_tim_ext_res_ystr_1": {
+            "candidate_finite": 71,
+            "reference_finite": 71,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_ystr_2": {
+            "candidate_finite": 84,
+            "reference_finite": 84,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_ystr_3": {
+            "candidate_finite": 83,
+            "reference_finite": 83,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_ystr_4": {
+            "candidate_finite": 41,
+            "reference_finite": 41,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tsum_1": {
+            "candidate_finite": 71,
+            "reference_finite": 71,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tsum_2": {
+            "candidate_finite": 84,
+            "reference_finite": 84,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tsum_3": {
+            "candidate_finite": 83,
+            "reference_finite": 83,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tsum_4": {
+            "candidate_finite": 41,
+            "reference_finite": 41,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tdif_1": {
+            "candidate_finite": 71,
+            "reference_finite": 71,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tdif_2": {
+            "candidate_finite": 84,
+            "reference_finite": 84,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tdif_3": {
+            "candidate_finite": 83,
+            "reference_finite": 83,
+            "exact_values_equal": true
+          },
+          "event_tim_ext_res_tdif_4": {
+            "candidate_finite": 41,
+            "reference_finite": 41,
+            "exact_values_equal": true
+          }
+        },
+        "profiling_metrics": {
+          "tt_events_loo_eligible_n": 392,
+          "tt_events_loo_processed_n": 85,
+          "tt_loo_refits_total_n": 279,
+          "tt_loo_timtrack_iterations_total_n": 279,
+          "tt_loo_iter_per_refit": 1.0,
+          "tt_loo_every_n": 5,
+          "tt_loo_iter_max": 10,
+          "tt_loo_cocut": 1.0,
+          "tt_loo_mode": "single_step"
+        },
+        "profiling_metrics_equal_reference": true
+      },
+      "final_filter_log": "[TASK4_FINAL_FILTER] has_effect=yes input_rows=54347 flagged_rows=4130 rows_affected=4130 values_zeroed=0 failed_pair_any=4130",
+      "data_purity_percentage": 100.0,
+      "runtime_warnings": [],
+      "selftrigger_marker": {
+        "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_0/OUTPUT_FILES/selftrigger_state_mi0126317171353.json",
+        "sha256": "68932b0236d86f688ee8a8c1ae0393e78a3106820c45acae800f52851bfd3f70",
+        "state": "ready",
+        "generation_id": "b1817969cf6548339156ce2435f20e3c"
+      },
+      "metadata_artifacts": {
+        "candidate_directory": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA",
+        "candidate_csvs": {
+          "task_4_metadata_chi2_four_plane.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_chi2_four_plane.csv",
+            "sha256": "49d21ff93670551898745694845a9117822f288bcfb5d3106ceb0d63a9fbccef"
+          },
+          "task_4_metadata_deep_fiter.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_deep_fiter.csv",
+            "sha256": "6e2f10e0e2138be93eaabdd1a349a00485f22e41d9a43d68ff1b6a2155a4d190"
+          },
+          "task_4_metadata_efficiency.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_efficiency.csv",
+            "sha256": "286e22e77714d90a6648ceb704bb536b05a961afa1bfce29c506d02a1a7acd5f"
+          },
+          "task_4_metadata_execution.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_execution.csv",
+            "sha256": "142825f71655e3979f6e3ea0c9d93725434ef9e83578e63228d8e12cdca5e5b9"
+          },
+          "task_4_metadata_filter.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_filter.csv",
+            "sha256": "cf39b65a694644ff0b2f4ac5149969b4322274ce5e9a0a753ae8c185549240e0"
+          },
+          "task_4_metadata_profiling.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_profiling.csv",
+            "sha256": "f57f69adcdcec010c2ce2320d6a08e9610ddf26d8cb8a6e8ce71359d6954f727"
+          },
+          "task_4_metadata_rate_histogram.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_rate_histogram.csv",
+            "sha256": "f12452869a071519f5804f815f1181d4dba81200ecca13ffeaf707a4f937d0a6"
+          },
+          "task_4_metadata_robust_efficiency.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_robust_efficiency.csv",
+            "sha256": "b9d5d820d4d7d1190b4a289383343c5d8bfd2f4d3170840e4a5f721e877dacf5"
+          },
+          "task_4_metadata_specific.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_specific.csv",
+            "sha256": "fcfe07cb5ed0eb42408d876612f742e823b446b7771090ce45e5755ec753e003"
+          },
+          "task_4_metadata_status.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_status.csv",
+            "sha256": "d4191a19b41655d62a0853e6a7f506980d691e53984544fd5b558a125f245230"
+          },
+          "task_4_metadata_trigger_type.csv": {
+            "path": "/home/mingo/c014-task4-20261207T122515Z/self/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_trigger_type.csv",
+            "sha256": "dcadc8ce1e35a7de010aac310233d95c8f87d642c7fec14854724e9d1e3ba24c"
+          }
+        },
+        "reference_directory": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA",
+        "reference_csvs": {
+          "task_4_metadata_chi2_four_plane.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_chi2_four_plane.csv",
+            "sha256": "a62a9bdf7de8edc7816cc05963831523ed924b68f836834a06e63e129bf5126f"
+          },
+          "task_4_metadata_deep_fiter.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_deep_fiter.csv",
+            "sha256": "7700d7ae1f80e66dd233f7859f6dd3b8e5a9c26b38035080e29da61fe4f93289"
+          },
+          "task_4_metadata_efficiency.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_efficiency.csv",
+            "sha256": "7a49712035c730a60ae952beb01c7d5f3baeb23b97c337f95b30d052f6d71fd3"
+          },
+          "task_4_metadata_execution.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_execution.csv",
+            "sha256": "edb04cfd0d25310d507463b587f87e5b6b40044381cc6bdd505bd85e8fa13457"
+          },
+          "task_4_metadata_filter.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_filter.csv",
+            "sha256": "f8b0a79a2867293fdcc0117411bbbd9b71473b51e0d9fa1fa9f36bd5bf91e6cd"
+          },
+          "task_4_metadata_profiling.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_profiling.csv",
+            "sha256": "65d0eed58c5ae3691658b375bc6eb5ca4c14e21957e88255279494b22932f2e9"
+          },
+          "task_4_metadata_rate_histogram.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_rate_histogram.csv",
+            "sha256": "389a0a53970008a0abd68f154097a9fe8de1c6bdba382f5339259aa2cd32ccdb"
+          },
+          "task_4_metadata_robust_efficiency.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_robust_efficiency.csv",
+            "sha256": "afdcdcf9c14113eefb0baa7d26ed567bf4938cba7b49b01712fcd05f91981f15"
+          },
+          "task_4_metadata_specific.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_specific.csv",
+            "sha256": "f89580a102e3176536f3f3025e02a7f18652bcb8ca7b638decd3fcbdf711afc6"
+          },
+          "task_4_metadata_status.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_status.csv",
+            "sha256": "ec7b9cee67ed593a67747a1dc6d513da26f6e54583047f8826cf0628b7ae4873"
+          },
+          "task_4_metadata_trigger_type.csv": {
+            "path": "/home/mingo/c008-r1-run-n9ke1i3k/self-after/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_trigger_type.csv",
+            "sha256": "8d182ffd78176019e4c047c2299e595e9b80153c440cd6f72a3251d09d571daa"
+          }
+        }
+      }
+    }
+  },
+  "known_schema_note": "The requested residual bases are tim_ext_res_{ystr,tsum,tdif}_{1..4}; published Parquet columns carry the event_ prefix. All 12 event_tim_ext_res_* fields exist in both candidate/reference outputs and their finite counts and values match exactly.",
+  "limitations": [
+    "Only the two specified MINGO01 saved acquisitions and this Task 4 behavior-preserving refactor were validated.",
+    "No performance claim is made from single executions; the profiling fields are run-specific and excluded from stable metadata comparison.",
+    "The initial historical C-008 helper did not count LOO columns because it searched the wrong leading prefix; C-014 compared the event_tim_ext_res_* fields directly."
+  ]
+}
