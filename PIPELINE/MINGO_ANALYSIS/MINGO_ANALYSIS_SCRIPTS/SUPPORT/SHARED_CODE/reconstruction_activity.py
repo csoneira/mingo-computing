@@ -83,7 +83,7 @@ def accepted_channels(frame):
 
 
 def strip_activity(channels):
-    """Require both endpoints of each strip, in plane then strip bit order."""
+    """Double-ended strip reconstruction prerequisite (AND), not OR projection."""
     strips = np.zeros(len(channels), dtype=np.uint16)
     for plane in range(4):
         front = channels >> (8 * plane)
@@ -275,13 +275,16 @@ def validate_activity_transition(frame, task):
             raise ValueError("Task 0 has no local measurement filter; pre/post activity must agree")
         expected = measurement_activity(frame)
     elif task == 1:
-        expected = channel_activity(accepted_measurements(frame), require_both=False)
+        expected = project_activity(accepted_measurements(frame), 0, 1)
     elif task == 2:
-        expected = strip_activity(accepted_channels(frame))
+        channels = accepted_channels(frame)
+        expected = project_activity(channels, 1, 2)
+        if np.any(pos & ~strip_activity(channels)):
+            raise ValueError("Task 2 accepted strip lacks both accepted endpoints")
     elif task == 3:
-        expected = planes_from_strips(frame["pos_strip_activity"].to_numpy())
+        expected = project_activity(frame["pos_strip_activity"].to_numpy(), 2, 3)
     else:
-        expected = (frame["pos_plane_activity"].to_numpy() != 0).astype(np.uint8)
+        expected = project_activity(frame["pos_plane_activity"].to_numpy(), 3, 4)
     if not np.array_equal(pre, expected):
         raise ValueError(f"Task {task} pre-activity disagrees with accepted upstream activity")
     if task == 3:
@@ -401,10 +404,51 @@ def raw_charge_activity(measurements):
 
 
 def any_endpoint_strip_activity(channels):
-    """Raw diagnostic strip occupancy with at least one active endpoint."""
+    """Hierarchical channel-to-strip OR projection in physical strip order."""
     strips = np.zeros(len(channels), dtype=np.uint16)
     for plane in range(4):
         front = channels >> (8 * plane)
         back = channels >> (8 * plane + 4)
         strips |= ((front | back) & 15).astype(np.uint16) << (4 * plane)
     return strips
+
+
+def project_activity(activity, source_task, target_task):
+    """Project an authoritative pattern upward using only hierarchical OR.
+
+    The same-task projection is the identity. No calibration or future
+    reconstruction validity is applied, and no new persistent column is needed.
+    """
+    if not 0 <= source_task <= target_task <= 4:
+        raise ValueError("Activity projection requires 0 <= source <= target <= 4")
+    dtypes = (np.uint64, np.uint32, np.uint16, np.uint8, np.uint8)
+    widths = (64, 32, 16, 4, 1)
+    result = np.asarray(activity)
+    if result.ndim != 1 or result.dtype != dtypes[source_task]:
+        raise ValueError("Activity projection requires a one-dimensional source mask of the declared dtype")
+    if source_task >= 3 and np.any(result >= (1 << widths[source_task])):
+        raise ValueError("Activity projection contains reserved bits")
+    for level in range(source_task, target_task):
+        if level == 0:
+            result = channel_activity(result, require_both=False)
+        elif level == 1:
+            result = any_endpoint_strip_activity(result)
+        elif level == 2:
+            result = planes_from_strips(result)
+        else:
+            result = (result != 0).astype(np.uint8)
+    return result
+
+
+def reconstructible_strip_activity(frame):
+    """Double-ended input to calibrated-observable diagnostics, not occupancy.
+
+    Historical standalone diagnostic tables without channel masks retain the
+    former paired pre-strip population. Current reconstruction has channels.
+    """
+    pre = frame["pre_strip_activity"]
+    if pre.dtype != np.uint16:
+        raise ValueError("pre_strip_activity must be stored as uint16")
+    if "pos_channel_activity" not in frame:
+        return pre.to_numpy()
+    return pre.to_numpy() & strip_activity(accepted_channels(frame))

@@ -231,7 +231,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import eligible_component_pair, event_retention_metrics, finalize_component_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    accepted_channels, ensure_activity_topology, plane_topology, strip_activity,
+    accepted_channels, ensure_activity_topology, plane_topology, project_activity, strip_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
     publish_empty_stage, record_empty_stage, no_accepted_channel_input,
@@ -11928,12 +11928,15 @@ if task2_slewing_enabled and apply_slewing_correction_from_pair_fit:
         )
 
 # LOCAL STRIP ACCEPTANCE: all calibrated Qsum/Qdif/Tsum/Tdif now exist.
-working_df["pre_strip_activity"] = strip_activity(channel_bits)
+working_df["pre_strip_activity"] = project_activity(channel_bits, 1, 2)
 pre_strip_activity = working_df["pre_strip_activity"].to_numpy(dtype=np.uint16)
-# Evaluate local bounds and calibrated-component validity before relationships.
+# OR establishes presence; AND is the local double-ended prerequisite.
+reconstructible_strips = strip_activity(channel_bits)
+# Only reconstructed double-ended quantities enter the existing numeric checks.
 strip_input_pass, final_calibrated_strip_gate_summary = evaluate_local_strip_conditions(
-    working_df, pre_strip_activity, final_calibrated_strip_gate_config,
+    working_df, reconstructible_strips, final_calibrated_strip_gate_config,
 )
+strip_input_pass &= ~pre_strip_activity | reconstructible_strips
 candidate_strip_activity = pre_strip_activity & strip_input_pass
 
 strip_combination_summary = apply_task2_unified_strip_combination_filter(
@@ -12670,7 +12673,7 @@ task2_activation_initial = store_task2_strip_activation_snapshot(
     scalar_meta={},
     df=working_df,
     snapshot_label="initial",
-    tt_series=pd.Series(plane_topology(pre_strip_activity, 4), index=working_df.index),
+    tt_series=pd.Series(plane_topology(reconstructible_strips, 4), index=working_df.index),
     streamer_high_charge_factor_value=streamer_high_charge_factor,
 )
 task2_activation_filtered = store_task2_strip_activation_snapshot(

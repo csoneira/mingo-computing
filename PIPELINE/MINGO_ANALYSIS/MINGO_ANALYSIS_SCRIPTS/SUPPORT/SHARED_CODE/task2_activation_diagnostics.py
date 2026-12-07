@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 
+from .reconstruction_activity import reconstructible_strip_activity
 from .step1_activation import (
     ACTIVATION_METADATA_DECIMALS,
     compute_conditional_matrices_by_tt,
@@ -23,7 +24,7 @@ def strip_activation_population(df: pd.DataFrame, snapshot_label: str):
     mask_column = "pos_strip_activity" if filtered else "pre_strip_activity"
     if mask_column not in df or df[mask_column].dtype != np.uint16:
         raise ValueError(f"Task 2 requires {mask_column} as uint16")
-    activity = df[mask_column].to_numpy()
+    activity = df[mask_column].to_numpy() if filtered else reconstructible_strip_activity(df)
     suffix = "task2" if filtered else "cal"
     labels, charges, signals = [], [], []
     for bit in range(16):

@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
+from .reconstruction_activity import reconstructible_strip_activity
+
 
 def strip_observable_populations(df: pd.DataFrame, plane: int, strip: int, variable: str):
     """Select finite candidate and accepted values by bit masks, including zero."""
@@ -18,7 +20,8 @@ def strip_observable_populations(df: pd.DataFrame, plane: int, strip: int, varia
     for mask_column, suffix in (("pre_strip_activity", "cal"), ("pos_strip_activity", "task2")):
         if mask_column not in df or df[mask_column].dtype != np.uint16:
             raise ValueError(f"Task 2 plotting requires {mask_column} as uint16")
-        activity = df[mask_column].to_numpy()
+        activity = (reconstructible_strip_activity(df) if suffix == "cal"
+                    else df[mask_column].to_numpy())
         values = pd.to_numeric(df[f"p{plane}_s{strip}_{variable}_{suffix}"], errors="coerce").to_numpy(dtype=float)
         populations.append(values[((activity & bit) != 0) & np.isfinite(values)])
     return tuple(populations)

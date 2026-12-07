@@ -39,7 +39,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import any_endpoint_strip_activity, finalize_component_activity, raw_charge_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     MEASUREMENT_COLUMNS, accepted_channels, accepted_measurements, accepted_strip_plane_mean, channel_activity,
-    measurement_safety_activity, plane_topology, positive_calibrated_strip, strip_activity,
+    measurement_safety_activity, plane_topology, positive_calibrated_strip, project_activity, strip_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
     publish_empty_stage, record_empty_stage, no_accepted_channel_input,
@@ -599,12 +599,13 @@ def process_one(station: int, explicit_input: str | None = None, *, verbose: boo
             else channel_activity(accepted_measurements(working_df), require_both=False)
         )
         working_df["pos_channel_activity"] = channels
-        pre = strip_activity(channels)
+        pre = project_activity(channels, 1, 2)
+        reconstructible_strips = strip_activity(channels)
         # Define strip quantities before filtering. The endpoint bounds now
         # contribute to the strip mask without overwriting raw endpoint values.
         # Derive production strip quantities from the accepted channel population.
         # The original endpoint columns remain untouched in the published table.
-        working_df = _build_and_calibrate_components(working_df, matrices, pre)
+        working_df = _build_and_calibrate_components(working_df, matrices, reconstructible_strips)
         working_df["pre_strip_activity"] = pre
         surviving_measurements, filter_metrics = measurement_safety_activity(working_df, filter_config)
         surviving_channels = channels & channel_activity(surviving_measurements, require_both=True)
