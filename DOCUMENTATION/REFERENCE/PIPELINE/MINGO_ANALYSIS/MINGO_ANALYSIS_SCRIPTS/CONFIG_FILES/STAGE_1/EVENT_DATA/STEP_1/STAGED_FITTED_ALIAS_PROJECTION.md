@@ -1,0 +1,13 @@
+# Staged fitted-event alias projection
+
+Prepared by ChatGPT while Codex validates C-025. Staging base: 172bf275a5af78a0095511e2926e8e3266b23800. This is a candidate, not an active publication format, and is not a new READY Codex packet.
+
+The first lossless reduction targets exactly 102 possible redundant representations: five pre masks, effective strip mask, five plane topology labels (Task 0 remains charge-only; Task 4 remains measured plane topology), three binary strings, and 88 Task 4 numerical working aliases generated from canonical accepted Task 2/3 observables and masks. The 88 aliases use the very same shared observable mapping as current Task 4 materialization. No independent fit quantities, raw/rejected snapshots, condition masks or accepted physical values are removed. A historical paired pre-strip mask is not removed if it differs from OR. Missing canonical sources and differing dtypes/values retain the existing column. Float64 candidate aliases additionally require identical bit patterns, including signed zero and NaN representations.
+
+A small versioned acquisition-level manifest records only removed columns and their original positions; exact restoration can be tested after Parquet serialization. This is a transitional compatibility candidate, not a recommendation to reconstruct hundreds of aliases in every future consumer. Migrate consumers to canonical values and derived patterns directly where possible. Do not enable publication until the C-025 schema and dependency inventory has been reviewed. The current Task 5 full read and Step 2 projected reader need explicit compatible input handling before enabling this format; other readers and offload/QA must be audited. No configuration switch or producer change is introduced.
+
+## Validation after C-025
+
+Run test_fitted_alias_projection.py and test_reconstruction_activity.py in the existing environment. Read the saved C-024-R1 fitted reference only, apply compact_fitted_aliases in memory, write to a fresh scratch path outside the production tree, read back and restore_fitted_aliases; compare the entire decoded DataFrame with pd.testing.assert_frame_equal(check_exact=True), including order and dtypes, plus exact attrs, record omitted names, retained discrepancies, original/candidate file sizes and schema width. No reconstruction replay is necessary for this codec comparison. Refuse an existing destination, never overwrite the reference. If missing authoritative masks or sources, report rather than guess.
+
+Next ChatGPT integrates only independently reviewed changes into the latest development branch after Codex returns. Do not overwrite CONTINUATION.md or its new evidence. Real savings are not established by the synthetic maximum.

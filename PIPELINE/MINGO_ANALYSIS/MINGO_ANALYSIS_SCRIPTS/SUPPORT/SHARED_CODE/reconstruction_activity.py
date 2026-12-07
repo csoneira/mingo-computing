@@ -155,6 +155,18 @@ def ensure_activity_topology(frame, activity_column, topology_column, bits_per_p
     frame[topology_column] = expected
 
 
+def task4_observable_specs(strips, planes):
+    """Canonical accepted source for each Task 4 numerical working alias."""
+    for plane in range(1, 5):
+        active_plane = (planes & (1 << (plane - 1))) != 0
+        for variable in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos"):
+            yield f"p{plane}_{variable}", "task3", active_plane
+        for strip in range(1, 5):
+            active_strip = (strips & (1 << (4 * (plane - 1) + strip - 1))) != 0
+            for variable in ("qsum", "qdif", "tsum", "tdif"):
+                yield f"p{plane}_s{strip}_{variable}", "task2", active_strip
+
+
 def materialize_task4_observables(frame):
     """Use only the accepted Task 2/3 observables for the Task 4 handoff.
 
@@ -172,15 +184,7 @@ def materialize_task4_observables(frame):
             or not np.array_equal(effective.to_numpy(), strips_in_accepted_planes(strips, planes))
             or not np.array_equal(planes_from_strips(effective.to_numpy()), planes)):
         raise ValueError("Task 4 inconsistent effective strip/plane activity; rebuild Task 3")
-    specs = []
-    for plane in range(1, 5):
-        active_plane = (planes & (1 << (plane - 1))) != 0
-        for variable in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos"):
-            specs.append((f"p{plane}_{variable}", "task3", active_plane))
-        for strip in range(1, 5):
-            active_strip = (strips & (1 << (4 * (plane - 1) + strip - 1))) != 0
-            for variable in ("qsum", "qdif", "tsum", "tdif"):
-                specs.append((f"p{plane}_s{strip}_{variable}", "task2", active_strip))
+    specs = list(task4_observable_specs(strips, planes))
     missing = [f"{name}_{stage}" for name, stage, _ in specs if f"{name}_{stage}" not in frame]
     if missing:
         raise ValueError(f"Task 4 missing accepted observables: {missing}; rebuild upstream")
