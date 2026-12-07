@@ -63,6 +63,16 @@ def _variant(activity, labels):
                   "joint_counts": channel_cooccurrence(activity[labels == tt]).tolist()}
         for tt in selected
     }
+    # Preserve the old diagnostic panel selection (124 and 134 when present),
+    # independently of the six metadata groups. Reuse shared joint counts.
+    required = [tt for tt in (124, 134) if int(frequencies.get(tt, 0)) > 0]
+    plot_tts = (required + [tt for tt in selected if tt not in required])[:6]
+    result["plot_tts"] = plot_tts
+    result["additional_plot_by_tt"] = {
+        str(tt): {"event_count": int(np.count_nonzero(labels == tt)),
+                  "joint_counts": channel_cooccurrence(activity[labels == tt]).tolist()}
+        for tt in plot_tts if tt not in selected
+    }
     # The historical global/by-1234 scalar metadata needs 1234 independently
     # of whether it is one of the six displayed panels.
     full = activity[labels == 1234]

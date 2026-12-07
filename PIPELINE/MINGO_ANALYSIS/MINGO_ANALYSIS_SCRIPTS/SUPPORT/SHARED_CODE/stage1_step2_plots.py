@@ -71,8 +71,9 @@ def _activation_figures(activation, include_by_tt):
         item = activation[variant]
         samples = [(variant, item["joint_counts"])]
         if include_by_tt:
-            samples.extend((f"{variant}_tt{tt}", sub["joint_counts"])
-                           for tt, sub in item.get("by_tt", {}).items())
+            groups = {**item.get("by_tt", {}), **item.get("additional_plot_by_tt", {})}
+            samples.extend((f"{variant}_tt{tt}", groups[str(tt)]["joint_counts"])
+                           for tt in item.get("plot_tts", list(groups)))
         for name, counts in samples:
             fig, ax = _matrix(conditional_from_counts(counts), labels,
                               f"Channel activation: {name}", probability=True)
@@ -176,7 +177,8 @@ def render_acquisition_plots(result, output_dir, families=FAMILIES, *, include_b
 
 def plot_revision(settings):
     digest = hashlib.sha256(Path(__file__).read_bytes())
-    digest.update(json.dumps(settings, sort_keys=True).encode())
+    visual_settings = {key: settings[key] for key in ("families", "include_by_tt")}
+    digest.update(json.dumps(visual_settings, sort_keys=True).encode())
     return digest.hexdigest()
 
 

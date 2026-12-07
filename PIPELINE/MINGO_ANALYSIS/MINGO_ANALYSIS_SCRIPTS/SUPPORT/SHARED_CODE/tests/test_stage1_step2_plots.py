@@ -73,3 +73,13 @@ def test_plot_freshness_is_independent_of_numerical_publication(tmp_path):
     assert publish_plots(numerical, output, new_settings, new_signature) == 0
     assert not (output / "fit_counts.png").exists()
     assert plots_current(output, new_signature)
+
+def test_legacy_required_tt_panels_do_not_change_primary_metadata_groups():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_activation import _variant
+    labels = np.repeat([12, 13, 14, 23, 24, 34, 124, 134], [40, 39, 38, 37, 36, 35, 1, 2])
+    activity = np.ones(len(labels), dtype=np.uint32)
+    result = _variant(activity, labels)
+    assert result["selected_tts"] == [12, 13, 14, 23, 24, 34]
+    assert result["plot_tts"] == [124, 134, 12, 13, 14, 23]
+    assert result["additional_plot_by_tt"]["124"]["event_count"] == 1
+    assert result["additional_plot_by_tt"]["134"]["event_count"] == 2
