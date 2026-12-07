@@ -5262,7 +5262,7 @@ for iteration in range(repeat + 1):
                     )
                     _tt_loo_refits_total += 1
                     _tt_loo_timtrack_iterations_total += int(loo.iterations)
-                    if loo.converged and plane_idx_ref < 4:
+                    if loo.usable and plane_idx_ref < 4:
                         (
                             ext_res_ystr_arr[pos, plane_idx_ref],
                             ext_res_tsum_arr[pos, plane_idx_ref],
