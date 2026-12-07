@@ -284,7 +284,16 @@ def build_tsum_pair_residuals(
     z_positions: np.ndarray,
     tdiff_to_x: float,
     c_mm_ns: float,
+    component_source: str = "components",
 ) -> pd.DataFrame:
+    """Construct pairs from one explicitly selected component representation.
+
+    Calibration samples hold calibrated values in-place; deferred working
+    samples hold them in separate _cal columns. Never mix the two.
+    """
+    if component_source not in {"components", "calibrated"}:
+        raise ValueError(f"Unknown pair component source: {component_source!r}")
+    suffix = "_cal" if component_source == "calibrated" else ""
     # _compute_slew_pair consumes the canonical lowercase Task 2 component
     # names. Select that exact schema here; substring matching with uppercase
     # display names silently produced an empty residual table.
@@ -294,16 +303,18 @@ def build_tsum_pair_residuals(
         for strip in range(1, 5)
         for family in ("qsum", "tsum", "tdif")
     ]
-    missing_columns = [column for column in component_columns if column not in df.columns]
+    missing_columns = [column + suffix for column in component_columns
+                       if column + suffix not in df.columns]
     if missing_columns:
-        print(
-            "Warning: T_sum pair residual construction is missing canonical "
-            f"Task 2 component columns: {', '.join(missing_columns)}"
-        )
+        message = ("T_sum pair residual construction is missing selected "
+                   f"Task 2 component columns: {', '.join(missing_columns)}")
+        if component_source == "calibrated":
+            raise ValueError(message)
+        print(f"Warning: {message}")
     data_arrays: dict[str, np.ndarray] = {
-        column: pd.to_numeric(df[column], errors="coerce").to_numpy(dtype=float)
+        column: pd.to_numeric(df[column + suffix], errors="coerce").to_numpy(dtype=float)
         for column in component_columns
-        if column in df.columns
+        if column + suffix in df.columns
     }
     data_arrays["__row_index__"] = df.index.to_numpy(copy=False)
 
