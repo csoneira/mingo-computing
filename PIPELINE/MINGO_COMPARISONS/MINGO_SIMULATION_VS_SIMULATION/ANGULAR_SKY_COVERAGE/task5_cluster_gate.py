@@ -16,7 +16,8 @@ if str(ROOT) not in sys.path:
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_metadata import (
     GENERATION_FIELD, POLICY_FIELD, WRITE_IF_ENABLED, NO_ACCEPTED_CHANNELS,
-    EMPTY_POPULATION, CONFIGURED_SELFTRIGGER, select_generation_calibration_row,
+    EMPTY_POPULATION, CONFIGURED_SELFTRIGGER, NO_NEW_MEASUREMENTS,
+    select_generation_calibration_row,
 )
 
 
@@ -88,8 +89,12 @@ def load_artifact_crosstalk_thresholds(
     generation = stage.get("generation_id")
     if not isinstance(generation, str) or not generation.strip():
         raise ValueError(f"{basename}: Task 2 generation unavailable; rebuild the comparison artifact")
-    if attrs.get(POLICY_FIELD) in {NO_ACCEPTED_CHANNELS, EMPTY_POPULATION, CONFIGURED_SELFTRIGGER}:
+    policy = attrs.get(POLICY_FIELD)
+    if (policy in {NO_ACCEPTED_CHANNELS, EMPTY_POPULATION, CONFIGURED_SELFTRIGGER}
+            or attrs.get("acquisition_state") == "valid_no_accepted_channels"):
         raise ValueError(f"{basename}: no coincidence crosstalk calibration for this artifact")
+    if policy not in (None, WRITE_IF_ENABLED, NO_NEW_MEASUREMENTS):
+        raise ValueError(f"{basename}: unknown Task 2 calibration metadata policy")
     if "task2_crosstalk_widths" in attrs:
         widths = attrs["task2_crosstalk_widths"]
         if not isinstance(widths, Mapping):
