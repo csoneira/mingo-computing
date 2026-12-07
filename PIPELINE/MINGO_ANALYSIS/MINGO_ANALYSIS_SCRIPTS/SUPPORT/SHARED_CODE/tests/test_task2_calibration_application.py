@@ -8,6 +8,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_ca
     apply_timing_offsets_to_components, materialize_charge_columns,
     materialize_timing_columns,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import positive_calibrated_strip
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_strip_filtering import (
     apply_task2_final_calibrated_strip_gate,
 )
@@ -89,6 +90,6 @@ def test_unavailable_measurements_are_not_converted_to_acceptable_strip_values(e
     # The independent finite/positive local criterion in the entry point
     # must reject these rows even when the configurable range gate is off.
     values = result[[f"p1_s1_{family}_cal" for family in ("qsum", "qdif", "tsum", "tdif")]].to_numpy()
-    passes_finite = np.isfinite(values).all(axis=1) & (values[:, 0] > 0)
+    passes_finite = positive_calibrated_strip(values)
     assert passes_finite.tolist() == [True, False, False, False, False, False]
     assert result.index.equals(frame.index)

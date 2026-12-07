@@ -282,7 +282,7 @@
           "completion_fraction": 0.5,
           "execution_date": "2026-12-07_10.40.25",
           "filename_base": "mi0126317171353",
-          "param_hash": NaN
+          "param_hash": null
         }
       ]
     },
@@ -297,7 +297,7 @@
           "completion_fraction": 0.5,
           "execution_date": "2026-12-07_10.40.46",
           "filename_base": "mi0126317171353",
-          "param_hash": NaN
+          "param_hash": null
         }
       ]
     }
