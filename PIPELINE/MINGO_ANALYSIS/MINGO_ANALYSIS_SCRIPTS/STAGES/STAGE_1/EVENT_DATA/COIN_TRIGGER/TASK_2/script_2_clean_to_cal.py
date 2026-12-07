@@ -14589,6 +14589,13 @@ if apply_T_dif_calibration or not task2_tdif_enabled:
             if pd.api.types.is_float_dtype(target_dtype):
                 corrected_values = np.asarray(corrected_values, dtype=target_dtype)
             deferred_calibration_columns[cal_column_name] = corrected_values
+else:
+    # Explicit null is an identity operation, not a measured zero offset.
+    # Preserve the measured component (including dtype and nonfinite values).
+    for plane in range(1, 5):
+        for strip in range(1, 5):
+            column_name = f"p{plane}_s{strip}_tdif"
+            deferred_calibration_columns[f"{column_name}_cal"] = working_df[column_name].copy()
 
 if apply_T_sum_calibration or not task2_tsum_enabled:
     for plane in range(1, 5):
@@ -14605,6 +14612,12 @@ if apply_T_sum_calibration or not task2_tsum_enabled:
             if pd.api.types.is_float_dtype(target_dtype):
                 corrected_values = np.asarray(corrected_values, dtype=target_dtype)
             deferred_calibration_columns[cal_column_name] = corrected_values
+else:
+    # The final gate requires both timing columns even when calibration is skipped.
+    for plane in range(1, 5):
+        for strip in range(1, 5):
+            column_name = f"p{plane}_s{strip}_tsum"
+            deferred_calibration_columns[f"{column_name}_cal"] = working_df[column_name].copy()
 
 print(
     "Skipping post-application T_dif/T_sum filtering on working_df; "
