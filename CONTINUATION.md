@@ -2,7 +2,31 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
-## Current checkpoint — 2026-12-07 (Local Codex, C-025 executed)
+## Current checkpoint — 2026-12-07 (ChatGPT, C-026 linear execution)
+
+C-025 review complete. Starting active HEAD `d3071991300c7605497a58238d1bef19090061d2`, PR #5 open. Independently fetched detailed C-025 evidence: focused 139 tests passed; code/hand-over CI 47865324251 and 47868429958 successful. Coincidence and self-trigger Task 2 replay tables (12,137×438 and 54,347×351) differ from their saved references only in pre_strip_activity and passes_task_2; all accepted quantities match exactly. New pre populations 49,279 and 72,406 bits, adding 8,828 and 8,023 single-ended bits; all partial strips rejected locally. Coincidence calibration support unchanged, maximum coefficient/basis difference 1.4988010832439613e-15; self-trigger separate calibration metadata unavailable. See preserved report below.
+
+User clarified the primary objective: the *actual principal Step 1 scripts* should read load -> infer input binary pattern -> calculate magnitudes on valid support -> build condition mask -> apply AND -> save -> exit. Column reduction follows from this, not the other way around. [Linear execution contract](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/LINEAR_RECONSTRUCTION_EXECUTION.md) is now the governing priority, reflected in AGENTS and the hierarchical contract.
+
+Code checkpoint `0cd3686467f9d13f70cf6e1733ca2a0de98ade5a` integrates the independent staged changes from 1944e6af655da03371fd68ecf3dc830932d5571a after verifying all existing touched paths were unchanged by Codex. Coincidence Task 1 and self-trigger Task 1 use shared pure OR projection; Task 2 pre-strip and paired support inferred immediately after accepted channel input, with paired support reused per endpoint; Task 3 pre-plane pattern inferred before plane magnitude calculations, strip mask read once; Task 4 pre-event pattern inferred before fits. Task 1/3 relational offender and validity mask loops consolidated in one pure index-aligned helper. Preserve existing pre-column insertion positions and numerical conditions so this refactor is expected to yield exact decoded table equality. Added three local-condition test cases. The monolithic principal scripts and Task 4 combined final-filter evaluation/publication are not yet fully simplified. No CI or local execution result claimed for the new checkpoint. The separate staging/lean-fitted-alias-projection branch (8e102127c79d72704975027f50e05cd93af92a71) remains deferred; do not activate or cherry-pick it in C-026.
+
+## Active Codex execution packet — C-026
+
+**Status: READY. Next actor: LOCAL CODEX.** Applicable to code checkpoint `0cd3686467f9d13f70cf6e1733ca2a0de98ade5a` and documentation-only descendants. Validation only; no source/test/config changes. Safe sync per AGENTS. Inspect actual code/head CI; if known failure, report and stop without repair. Compile changed five entry points (coincidence Tasks 1–4 and self-trigger Task 1), shared reconstruction_activity.py and test_linear_reconstruction_conditions.py. Run new local-condition tests plus test_hierarchical_activity.py, test_reconstruction_activity.py, test_task2_strip_sequence.py, test_task3_reconstruction.py, test_task4_timtrack.py, test_task4_fit_batches.py and test_reconstruction_audit.py; locate paths with git ls-files. Record actual results.
+
+Use isolated saved-acquisition replays with exact effective configuration/prerequisites, one BLAS/OMP/MKL thread and plots disabled. Do not run full chain. First prioritize coincidence Task 2 against **new C-025 calibrated candidate**, using the same cleaned input and config recorded in C025_HIERARCHICAL_ACTIVITY_AND_SCHEMA_VALIDATION.md. Task 3 and Task 4 use exact independent C-024-R1 inputs/configs and saved outputs, not a new upstream product unless proven equivalent with compatible provenance. For Task 1 coincidence and self-trigger, use existing matching raw input/config and saved cleaned reference from C-002 or C-007 reports if available; run each once, never rebuild missing references or run Task 0 just for this. Compare full decoded ordered table exactly (including pre/post/condition masks, numeric values, identities, dtypes, order), provenance generation separately; numerical metadata roundoff tolerance <=1e-12 where appropriate. Ensure no partial strip acceptance, no reactivation and no gate columns in Task 4. If one task's exact prerequisites are unavailable, record specific blocker and complete independent feasible tasks. No production modification, no alias-schema projection or new inventory.
+
+Commit concise evidence and CONTINUATION.md only, actual test/replay statuses, exact differences, paths, unresolved limitations. Mark EXECUTED or BLOCKED and next actor CHATGPT. Do not modify source/test/config.
+
+## ChatGPT reasoning queue — current
+
+1. Review C-026, address actual discrepancies before another change.
+2. **Primary work:** simplify the actual Task 2 and Task 3 normal execution paths around input mask, calibration/physical magnitudes, local condition mask, AND, publication, exit. Identify and remove needless repeated computations and recoverable diagnostics. Avoid introducing extra general frameworks or merely relocating long scripts. Separate Task 4 detector condition evaluation from fit acceptance and publication. Preserve calibration and scientific populations, essential provenance and routing; verify each bounded change.
+3. Defer the fitted alias adapter until the simplified execution flow establishes the canonical quantities and consumer requirements; use C-025 inventory for evidence, not an arbitrary target. No production change, deployment or main merge.
+
+## Previous checkpoint (preserved C-025 evidence)
+
+### 2026-12-07 (Local Codex, C-025 executed)
 
 Starting synchronized development HEAD was `172bf275a5af78a0095511e2926e8e3266b23800`; substantive code checkpoint exercised was `65e266668a9501d5809d8b0cf9de6cb3c2be9e13`. PR #5 remains OPEN. C-025 validation is complete; see [detailed report](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/C025_HIERARCHICAL_ACTIVITY_AND_SCHEMA_VALIDATION.md) and [ordered schema/consumer evidence](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/C025_STAGE1_SCHEMA_INVENTORY.json).
 
@@ -10,7 +34,7 @@ At synchronized HEAD, corrected Python compilation exited 0; five focused suites
 
 The schema inventory covers Task 1–4 products for one real acquisition and records ordered types/nullability/families/storage, duplicate/constant candidates and bounded source-token consumer references. It is not a schema deletion decision. Production checkout, `main`, existing stash and independent worktrees remain untouched.
 
-**Active Codex execution packet — C-025: EXECUTED. Next actor: CHATGPT.** Review the real replay and schema evidence, then identify the next scientific/architectural work and prepare the next local execution packet.
+**Archived Codex execution packet — C-025: EXECUTED. Next actor: CHATGPT.** Review the real replay and schema evidence, then identify the next scientific/architectural work and prepare the next local execution packet.
 
 ## Previous checkpoint (preserved C-024-R1 evidence)
 
