@@ -43,6 +43,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import (
     resolve_simulated_z_positions,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import (
+    RAW_ACTIVATION_COLUMNS, RAW_ACTIVATION_SCHEMA, raw_activation_patterns,
+    validate_raw_activation, raw_activation_summary, local_filter_impact,
+)
 from analysis_functions import raw_channel_rename_map, station_matches_file
 
 DEFAULT_CONFIG = SCRIPTS / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_0/config_task_0_essential.yaml"
@@ -124,11 +128,13 @@ def save_data(frame, output, source, config, mapping, parse_counts):
     inherited["task0_mapping"] = mapping
     inherited["task0_measurement_bounds"] = config["measurement_bounds"]
     inherited["task0_measurement_columns"] = list(MEASUREMENT_COLUMNS)
+    inherited["raw_activation_schema"] = RAW_ACTIVATION_SCHEMA
     generation = uuid4().hex
     columns = [
         "event_id", "datetime", "acquisition_type", "param_hash",
         *ACQUISITION_EXPOSURE_COLUMNS, *MEASUREMENT_COLUMNS,
         "pre_column_activity", "passes_task_0", "pos_column_activity",
+        *RAW_ACTIVATION_COLUMNS,
     ]
     trigger = frame["acquisition_type"]
     partitions = (
@@ -136,7 +142,7 @@ def save_data(frame, output, source, config, mapping, parse_counts):
         ("selftrigger", "selftrigger_raw", trigger.eq(2)),
         ("auxiliary", "auxiliary", ~trigger.isin([1, 2])),
     )
-    counts = {}
+    counts, raw_summaries, filter_impacts = {}, {}, {}
     for population, prefix, mask in partitions:
         product = frame.loc[mask, columns].copy()
         product.attrs.update(inherited)
@@ -147,12 +153,18 @@ def save_data(frame, output, source, config, mapping, parse_counts):
         atomic_write_parquet(product, output / f"{prefix}_{source.stem}.parquet",
                              engine="pyarrow", compression="zstd", index=False)
         counts[population] = len(product)
+        raw_summaries[population] = raw_activation_summary(product)
+        filter_impacts[population] = local_filter_impact(
+            product["pre_column_activity"].to_numpy(), product["pos_column_activity"].to_numpy(), 64,
+        )
     if sum(counts.values()) != len(frame):
         raise RuntimeError("Acquisition partition changed event population")
     # Written last: only directories with this marker are complete experimental products.
     (output / "complete.json").write_text(json.dumps({
         "contract": CONTRACT, "generation_id": generation, "input": str(source),
         "mapping": mapping, "config": config, "parse": parse_counts, "rows": counts,
+        "raw_activation_schema": RAW_ACTIVATION_SCHEMA,
+        "raw_activation": raw_summaries, "local_filter_impact": filter_impacts,
     }, indent=2) + "\n", encoding="utf-8")
 
 
@@ -186,6 +198,10 @@ def main():
     # INFER: initial measurement presence, in physical bit order.
     pre = measurement_activity(data)
 
+    # BASELINE: both raw hierarchies, before any configured filter.
+    for name, pattern in raw_activation_patterns(pre).items():
+        data[name] = pattern
+
     # FILTER: one configured range condition per measurement.
     conditions = measurement_filter_mask(data, config["measurement_bounds"])
 
@@ -197,6 +213,7 @@ def main():
 
     # SAVE AND EXIT: no plots, studies, file moves or later tasks.
     validate_task0(data, config["measurement_bounds"])
+    validate_raw_activation(data)
     validate_event_population(data, population, source=str(source))
     save_data(data, output, source, config, mapping, parse_counts)
     print(f"Essential Task 0: {len(data)} events saved to {output}")

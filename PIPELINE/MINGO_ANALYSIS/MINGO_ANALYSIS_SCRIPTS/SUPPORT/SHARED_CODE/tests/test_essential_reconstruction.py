@@ -108,13 +108,22 @@ def test_essential_task0_cli(tmp_path, include_self):
                                ("auxiliary", "auxiliary")]:
         frame = pd.read_parquet(output / f"{prefix}_{source.stem}.parquet")
         frames[population] = frame
-        assert frame.shape[1] == 74
+        assert frame.shape[1] == 81
         assert frame.attrs["essential_reconstruction_contract"] == "essential-step1-v1"
         assert frame.attrs["reconstruction_provenance"]["0"]["generation_id"] == manifest["generation_id"]
         assert frame.attrs["acquisition_intervals_utc"]
         assert frame["pos_column_activity"].dtype == np.uint64
         assert frame["pre_column_activity"].tolist() == [15] * len(frame)
         assert frame["pos_column_activity"].tolist() == [14] * len(frame)
+        assert frame["raw_channel_activity_and"].tolist() == [3] * len(frame)
+        assert frame["raw_channel_activity_or"].tolist() == [3] * len(frame)
+        assert frame["raw_strip_activity_and_and"].tolist() == [0] * len(frame)
+        assert frame["raw_strip_activity_or_or"].tolist() == [3] * len(frame)
+        assert frame["raw_plane_activity_and_and_or"].tolist() == [0] * len(frame)
+        assert frame["raw_plane_activity_or_or_or"].tolist() == [1] * len(frame)
+        assert frame["raw_plane_activity_and_and_and"].tolist() == [0] * len(frame)
+        assert manifest["local_filter_impact"][population]["rejected_bits"] == len(frame)
+        assert manifest["raw_activation"][population]["raw_plane_activity_or_or_or"]["plane_combination_counts"][1] == len(frame)
         assert frame["p1_s1_ef_q"].tolist() == [1001.] * len(frame)
         assert frame["p1_s1_ef_t"].tolist() == [-1000.] * len(frame)
         assert frame["acquisition_type"].tolist() == [dict(coincidence=1, selftrigger=2, auxiliary=7)[population]] * len(frame)
@@ -132,13 +141,14 @@ def test_essential_task0_cli(tmp_path, include_self):
     result = subprocess.run(task1_command, env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     product = pd.read_parquet(cleaned / f"cleaned_{source.stem}.parquet")
-    assert product.shape == (1, 77)
+    assert product.shape == (1, 84)
     pd.testing.assert_frame_equal(product.loc[:, frames["coincidence"].columns], frames["coincidence"])
     assert product["pre_channel_activity"].tolist() == [2]
     assert product["pos_channel_activity"].tolist() == [2]
     assert product["passes_task_1"].dtype == np.uint32
     assert product.attrs["reconstruction_provenance"]["0"] == frames["coincidence"].attrs["reconstruction_provenance"]["0"]
     task1_manifest = json.loads((cleaned / "complete.json").read_text())
+    assert task1_manifest["local_filter_impact"]["rejected_bits"] == 0
     assert task1_manifest["upstream_generation_id"] == manifest["generation_id"]
     assert task1_manifest["generation_id"] == product.attrs["reconstruction_provenance"]["1"]["generation_id"]
 

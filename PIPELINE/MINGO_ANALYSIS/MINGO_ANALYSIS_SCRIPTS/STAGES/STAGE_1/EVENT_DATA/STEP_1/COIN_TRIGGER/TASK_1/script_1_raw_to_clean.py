@@ -32,6 +32,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     stamp_reconstruction_artifact, validate_event_population,
 )
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import (
+    RAW_ACTIVATION_SCHEMA, validate_raw_activation, local_filter_impact,
+)
+
 DEFAULT_CONFIG = SCRIPTS / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_1/config_filter_parameters_task_1.csv"
 
 
@@ -82,6 +86,10 @@ def load_data(source, station):
     if bounds != manifest["config"]["measurement_bounds"]:
         raise ValueError("Task 0 measurement configuration mismatch")
     validate_task0(data, bounds)
+    if (attrs.get("raw_activation_schema") != RAW_ACTIVATION_SCHEMA
+            or manifest.get("raw_activation_schema") != RAW_ACTIVATION_SCHEMA):
+        raise ValueError("Input lacks the required unfiltered raw activation schema")
+    validate_raw_activation(data)
     return data
 
 
@@ -97,6 +105,10 @@ def save_data(data, output, source, config):
         "contract": CONTRACT, "task": 1, "generation_id": generation,
         "input": str(source), "upstream_generation_id": data.attrs["reconstruction_provenance"]["0"]["generation_id"],
         "config": config, "rows": {"coincidence": len(data)}, "output": target.name,
+        "raw_activation_schema": RAW_ACTIVATION_SCHEMA,
+        "local_filter_impact": local_filter_impact(
+            data["pre_channel_activity"].to_numpy(), data["pos_channel_activity"].to_numpy(), 32,
+        ),
     }, indent=2) + "\n", encoding="utf-8")
 
 
@@ -136,6 +148,7 @@ def main():
     data["pos_channel_activity"] = pos
 
     # SAVE AND EXIT: no duplicated accepted Q/T columns or secondary studies.
+    validate_raw_activation(data)
     validate_event_population(data, population, source=str(source))
     save_data(data, output, source, config)
     print(f"Essential Task 1: {len(data)} events saved to {output}")
