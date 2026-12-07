@@ -247,19 +247,17 @@ def test_invalid_tsum_matrix_is_rejected(offsets):
 
 def test_task2_tsum_calibration_rejects_disconnected_graph():
     metadata = {}
-    calculate = load_function(
-        2, "calculate_task2_tsum_calibration_from_pair_residuals",
-        pair_offset_lookup={}, global_variables=metadata,
-        tsum_river_config={"fit_mask": {
-            "use_high_common_charge_cut": False, "high_common_charge_quantiles": [0.0],
-            "minimum_events_per_pair": 2, "minimum_events_per_charge_cut": 2,
-        }},
-        _coerce_config_bool=lambda value, default: bool(value),
-        summary=np.mean, gaussian_timing_fit=gaussian_timing_fit,
-        CRT_gaussian_fit_quantile=0.0, timing_graph_offsets=timing_graph_offsets,
-        summarize_equivalent_crt_ps=summarize_equivalent_crt_ps,
-        validate_tsum_offset_matrix=validate_tsum_offset_matrix,
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_tsum import (
+        calculate_tsum_calibration,
     )
+
+    def calculate(pairs):
+        return calculate_tsum_calibration(
+            pairs, pair_offset_lookup={}, metadata=metadata,
+            use_high_common_charge_cut=False, q_cut_quantiles=[0.0],
+            min_events_per_pair=2, min_events_per_q_cut=2,
+            gaussian_tail_probability=0.0,
+        )
     pairs = pd.DataFrame({
         "label1": ["P1s1", "P1s1"], "label2": ["P3s1", "P3s1"],
         "Q_sum_1": [10., 10.], "Q_sum_2": [20., 20.],
