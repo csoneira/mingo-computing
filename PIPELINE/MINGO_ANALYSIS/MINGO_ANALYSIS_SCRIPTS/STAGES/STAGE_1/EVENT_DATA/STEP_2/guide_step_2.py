@@ -30,7 +30,9 @@ def gate_revision(config_root):
     """Fingerprint local configuration and code used by the default gate job."""
     event = Path(config_root) / "STAGE_1/EVENT_DATA"
     paths = [p for p in (event / "STEP_2/TASK_5").rglob("*") if p.is_file()]
-    paths += [p for p in (event / "STEP_1/TASK_1").glob("*") if p.is_file()]
+    # Task 5 references Task 4 parameters, which in turn reference Tasks 2/3.
+    for task in range(5):
+        paths += [p for p in (event / f"STEP_1/TASK_{task}").glob("*") if p.is_file()]
     paths += [p for p in (event / "STEP_1").glob("*") if p.is_file()]
     paths += [p for p in (HERE / "TASK_5").glob("*.py")]
     paths += [p for p in (SCRIPTS / "SUPPORT/SHARED_CODE").glob("*.py")]
