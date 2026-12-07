@@ -415,3 +415,95 @@ def test_frozen_pedestal_medians_use_latest_direct_center_per_acquisition() -> N
     medians, counts = generate(frame)
     assert medians == {"P1_s1_F": 93.}
     assert counts == {"P1_s1_F": 2}
+
+
+def test_deferred_timing_materialization_with_skipped_modes() -> None:
+    """Execute the actual entry-point block before its production strip gate.
+
+    All four timing-mode combinations retain the same timing output schema.
+    Skipping never reads a calibration matrix or coerces a missing measurement
+    into a numeric zero.
+    """
+    tree = ast.parse(_source())
+    start = next(i for i, node in enumerate(tree.body)
+                 if isinstance(node, ast.AnnAssign)
+                 and isinstance(node.target, ast.Name)
+                 and node.target.id == "deferred_calibration_columns")
+    nodes = tree.body[start:start + 3]
+    assert all(isinstance(node, ast.If) for node in nodes[1:])
+    block = compile(ast.Module(body=nodes, type_ignores=[]), str(SCRIPT_PATH), "exec")
+    index = pd.Index([29, 11, 42], name="event_index")
+    for apply_dif in (False, True):
+        for apply_sum in (False, True):
+            raw = pd.DataFrame({
+                f"p{p}_s{s}_{kind}": np.array(
+                    [2.0, 3.0, np.nan] if kind == "tdif" else [10.0, 12.0, np.nan],
+                    dtype=np.float32,
+                )
+                for p in range(1, 5) for s in range(1, 5)
+                for kind in ("tdif", "tsum")
+            }, index=index)
+            before = raw.copy(deep=True)
+            calls = []
+
+            def application_mask(df, config, plane, strip):
+                assert df is raw
+                calls.append((config, plane, strip))
+                return np.array([True, False, False])
+
+            scope = {
+                "working_df": raw, "np": np, "pd": pd,
+                "apply_T_dif_calibration": apply_dif,
+                "apply_T_sum_calibration": apply_sum,
+                "task2_tdif_enabled": True, "task2_tsum_enabled": True,
+                "tdif_river_config": {"application_mask": "dif"},
+                "tsum_river_config": {"application_mask": "sum"},
+                "build_task2_application_mask": application_mask,
+            }
+            # A skipped mode must not access the corresponding matrix.
+            if apply_dif:
+                scope["Tdiff_cal"] = np.full((4, 4), 0.25)
+            if apply_sum:
+                scope["Tsum_cal"] = np.full((4, 4), 0.5)
+            exec(block, scope)
+            result = pd.DataFrame(scope["deferred_calibration_columns"], index=index)
+            assert result.shape == (3, 32)
+            assert result.index.equals(index)
+            assert list(result.columns) == [
+                f"p{p}_s{s}_{kind}_cal"
+                for kind in ("tdif", "tsum")
+                for p in range(1, 5) for s in range(1, 5)
+            ]
+            for name in raw.columns:
+                applied = apply_dif if name.endswith("tdif") else apply_sum
+                expected = before[name].copy()
+                if applied:
+                    expected.iloc[0] += -0.25 if name.endswith("tdif") else 0.5
+                    # Existing applied-mode numeric conversion is unchanged.
+                    expected.iloc[2] = 0.0
+                pd.testing.assert_series_equal(
+                    result[name + "_cal"], expected.rename(name + "_cal")
+                )
+            assert len(calls) == 16 * (int(apply_dif) + int(apply_sum))
+            pd.testing.assert_frame_equal(raw, before)
+
+            # Exercise the actual final calibrated gate with the timing output,
+            # including a nonfinite skipped observation and inactive candidate.
+            frame = pd.concat([raw, result], axis=1)
+            for p in range(1, 5):
+                for s in range(1, 5):
+                    frame[f"p{p}_s{s}_qsum_cal"] = 20.0
+                    frame[f"p{p}_s{s}_qdif_cal"] = 1.0
+            gate = {"enabled": True, "limits": {
+                key: {"min": -100, "max": 100}
+                for key in ("qsum", "qdif", "tsum", "tdif")
+            }}
+            candidates = np.array([1, 0, 1], dtype=np.uint16)
+            summary = apply_task2_final_calibrated_strip_gate(
+                frame, gate, candidate_activity=candidates
+            )
+            assert summary["strip_blocks_tested"] == 2
+            assert summary["strip_blocks_zeroed"] == int(not (apply_dif and apply_sum))
+            assert frame["filter_task2_calibrated_strip_P1_s1_pass"].tolist() == [
+                True, True, apply_dif and apply_sum
+            ]
