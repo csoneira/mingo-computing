@@ -19,7 +19,7 @@ from matplotlib.colors import Normalize, PowerNorm, TwoSlopeNorm
 from analyze_angular_sky_coverage import (
     HERE, PARAMS, ROOT, load_and_join,
 )
-from task5_cluster_gate import load_file_crosstalk_thresholds, task5_cluster_1_or_2_mask
+from task5_cluster_gate import load_artifact_crosstalk_thresholds, task5_cluster_1_or_2_mask
 
 
 DEFAULT_BASENAME = "mi0007265000000"
@@ -762,12 +762,9 @@ def plot_opposite_sector_asymmetry(
     phi_edges = np.linspace(-180.0, 180.0, 9)  # Original bin origin, retained for comparison.
     orientation_methods = ("existing_phi_edges", "compass_centered_phi0_north")
     records = []
-    crosstalk = load_file_crosstalk_thresholds(
-        "MINGO00", [str(metadata["basename"]) for metadata, _ in frames]
-    )
     for metadata, df in frames:
         basename = str(metadata["basename"])
-        threshold_values, _ = crosstalk[basename]
+        threshold_values, _ = load_artifact_crosstalk_thresholds("MINGO00", basename, df)
         selected = df.loc[task5_cluster_1_or_2_mask(df, threshold_values)]
         theta = pd.to_numeric(selected["theta_truth_deg"], errors="coerce").to_numpy(float)
         phi = pd.to_numeric(selected["phi_truth_deg"], errors="coerce").to_numpy(float)
