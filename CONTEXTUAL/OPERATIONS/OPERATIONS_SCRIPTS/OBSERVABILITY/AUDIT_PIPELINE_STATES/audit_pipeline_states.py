@@ -30,7 +30,7 @@ PROCESSED_ROOT = (
     / "OUTPUT_FILES"
 )
 
-TASK_PREFIXES = ("cleaned_", "calibrated_", "listed_", "fitted_", "corrected_", "accumulated_")
+TASK_PREFIXES = ("cleaned_", "calibrated_", "listed_", "fitted_", "postprocessed_", "corrected_", "accumulated_")
 SUFFIXES = (
     ".hld.tar.gz",
     ".hld-tar-gz",
@@ -88,6 +88,8 @@ KNOWN_FLAGS = [
     "t5_error",
     "t5_output",
     "t5_status",
+    "t6_status",
+    "t7_status",
     "step1_to_2_output",
     "s2_unprocessed",
     "s2_processing",
@@ -103,11 +105,11 @@ STAGE_RANK = [
     ("processed_final", "Processed"),
     ("s3_task1_to_2", "Step 3 Split"),
     ("s2_output", "Step 2 Output"),
-    ("step1_to_2_output", "Step 1 Output"),
+    ("step1_to_2_output", "Stage 1 Gated Output"),
     ("t5_output", "Task 5 Output"),
     ("t5_processing", "Task 5 Processing"),
     ("t5_unprocessed", "Task 5 Unprocessed"),
-    ("t4_output", "Task 4 Output"),
+    ("t4_output", "Task 4 Fitted Output"),
     ("t4_processing", "Task 4 Processing"),
     ("t4_unprocessed", "Task 4 Unprocessed"),
     ("t3_output", "Task 3 Output"),
@@ -485,6 +487,7 @@ def station_inventory_entries(station: str) -> List[Dict[str, str]]:
         count_dir_files(stage0_to_1),
     )
 
+    # Historical Task 5 queues remain visible, but are no longer active producers.
     for task in range(1, 6):
         task_root = base_event / "STEP_1" / f"TASK_{task}"
         dirs = collect_task_dirs(task_root)
@@ -499,7 +502,7 @@ def station_inventory_entries(station: str) -> List[Dict[str, str]]:
             add_entry(
                 label,
                 path,
-                f"STEP_1/TASK_{task} {suffix} files.",
+                f"Historical Task 5 {suffix} files (read-only inventory)." if task == 5 else f"STEP_1/TASK_{task} {suffix} files.",
                 f"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_{task}/script_{task}_*.py",
                 count_dir_files(path),
             )
@@ -513,8 +516,26 @@ def station_inventory_entries(station: str) -> List[Dict[str, str]]:
             add_entry(
                 kind,
                 path,
-                f"STEP_1/TASK_{task} metadata CSV.",
+                "Historical Task 5 metadata CSV." if task == 5 else f"STEP_1/TASK_{task} metadata CSV.",
                 f"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_{task}/script_{task}_*.py",
+                count_csv_rows(path),
+            )
+
+    fitted = station_dir / "STAGE_1_PRODUCTS" / "EVENT_DATA" / "FITTED_LAKE"
+    add_entry(
+        "output_dir", fitted, "Durable ungated Task 4 fitted acquisition lake.",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py",
+        sum(p.is_file() for p in fitted.glob("fitted_*.parquet")),
+    )
+    for task in (5, 6, 7):
+        metadata = base_event / "STEP_2" / f"TASK_{task}" / "METADATA"
+        for family in ("execution", "specific", "filter", "status", "profiling"):
+            path = metadata / f"task_{task}_metadata_{family}.csv"
+            if family in ("specific", "filter") and not path.exists():
+                continue
+            add_entry(
+                f"metadata_{family}", path, f"STEP_2/TASK_{task} native metadata CSV.",
+                f"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/TASK_{task}/script_{task}_*.py",
                 count_csv_rows(path),
             )
 
@@ -523,7 +544,7 @@ def station_inventory_entries(station: str) -> List[Dict[str, str]]:
         "output_dir",
         step1_to_2,
         "Stage 1 event parquet lake (task 5 postprocessed products).",
-        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_5/script_5_fit_to_gated.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/TASK_5/script_5_fit_to_gated.py",
         count_dir_files(step1_to_2),
     )
 
@@ -733,7 +754,24 @@ def collect_station_states(
         )
         mark_events(status_events, f"t{task}_status", str(status_path))
 
-    # STEP 2 queues + outputs
+    # Durable outputs are not queues. Keep historical queue flags above,
+    # but recognize current products and native task status separately.
+    fitted = station_dir / "STAGE_1_PRODUCTS" / "EVENT_DATA" / "FITTED_LAKE"
+    mark_dir_events(
+        [event for event in collect_dir_events(fitted)
+         if Path(event[2]).match("fitted_*.parquet")],
+        "t4_output", str(fitted),
+    )
+    for task in (5, 6, 7):
+        status_path = base_event / "STEP_2" / f"TASK_{task}" / "METADATA" / f"task_{task}_metadata_status.csv"
+        mark_events(load_csv_basename_events(
+            status_path,
+            base_columns=("filename_base", "basename"),
+            timestamp_columns=("execution_date", "execution_timestamp", "timestamp"),
+            fallback_to_mtime=True,
+        ), f"t{task}_status", str(status_path))
+
+    # Stage 2 accumulation queues + outputs
     step2_root = station_dir / "STAGE_2" / "EVENT_DATA" / "STEP_1_ACCUMULATION"
     mark_dir_events(
         collect_dir_events(step2_root / "INPUT_FILES" / "UNPROCESSED"),
