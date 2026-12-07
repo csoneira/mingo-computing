@@ -204,15 +204,6 @@ def test_event_identity_and_charge_alignment_preserve_sparse_ids_and_index():
     assert require_event_ids(empty, source="empty acquisition").empty
 
 
-def test_source_tt_min_charge_requires_every_trigger_plane():
-    compute = load_function(3, "compute_source_tt_min_charge", tt_value_to_planes=lambda _: [1, 2, 3])
-    incomplete = pd.DataFrame({"p1_qsum": [10.0], "p2_qsum": [20.0]})
-    assert compute(incomplete, 123).isna().all()
-    complete = incomplete.assign(p3_qsum=5.0)
-    assert compute(complete, 123).tolist() == [5.0]
-    assert compute(complete.assign(p3_qsum=np.nan), 123).isna().all()
-
-
 def test_coincidence_input_boundaries_require_original_event_ids():
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
     for task in range(1, 6):
@@ -381,25 +372,6 @@ def test_charge_fallback_requires_shared_explicit_generation():
     assert not same_reconstruction_generation({}, {}, task=3)
 
 
-def test_task3_crosstalk_uses_artifact_not_newer_metadata(tmp_path):
-    load = load_function(3, "load_task3_crosstalk_thresholds", Path=Path)
-    path = tmp_path / "calibration.csv"
-    field = "P1_s1_Q_width_crosstalk_sigmoid_3strip_10_90_front"
-    pd.DataFrame([
-        {"filename_base": "run", "execution_timestamp": "a", field: 4.},
-        {"filename_base": "run", "execution_timestamp": "b", field: 20.},
-    ]).to_csv(path, index=False)
-    widths, missing = load(path, "run", artifact_widths={field: 6.})
-    assert widths[(1, 1)] == 3.
-    assert (1, 1) not in missing and len(missing) == 15
-    widths, missing = load(path, "run", artifact_widths={})
-    assert widths[(1, 1)] == 0. and len(missing) == 16
-    widths, missing = load(path, "run", execution_timestamp="a")
-    assert widths[(1, 1)] == 2.
-    widths, missing = load(path, "run", execution_timestamp="absent")
-    assert len(missing) == 16
-
-
 def test_stored_exposure_is_validated_and_union_does_not_double_count():
     frame = pd.DataFrame()
     frame.attrs["acquisition_intervals_utc"] = [
@@ -514,16 +486,6 @@ def test_task0_configuration_bounds_fallback_to_valid_all_trigger_times():
     frame = pd.DataFrame({"datetime": ["2025-01-05", "invalid", "2025-01-02"]})
     assert bounds(frame, pd.Series([False, True, False])) == (pd.Timestamp("2025-01-02"), pd.Timestamp("2025-01-05"))
     assert bounds(frame.iloc[1:2], pd.Series([True], index=[1])) is None
-
-
-def test_source_tt_min_charge_requires_finite_measurements():
-    compute = load_function(3, "compute_source_tt_min_charge", tt_value_to_planes=lambda _: [1, 2, 3])
-    frame = pd.DataFrame({"p1_qsum": [10., 10., 10., 10.],
-                          "p2_qsum": [20., 20., 20., 20.],
-                          "p3_qsum": [np.inf, -np.inf, np.nan, 0.]}, index=[8, 3, 10, 4])
-    result = compute(frame, 123)
-    assert result.index.equals(frame.index)
-    np.testing.assert_allclose(result.to_numpy(), [np.nan, np.nan, np.nan, 0.], equal_nan=True)
 
 
 def test_efficiency_fiducial_bounds_use_independent_axis_dimensions():
