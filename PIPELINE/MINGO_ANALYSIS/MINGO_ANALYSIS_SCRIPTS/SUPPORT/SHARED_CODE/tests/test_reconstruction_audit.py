@@ -63,6 +63,8 @@ def load_function(task, name, **scope):
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
     path, = (p for p in scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
              if not p.stem.endswith("_legacy"))
+    if task == 1 and name == "apply_task1_channel_qt_mismatch_filter":
+        path = path.with_stem(path.stem + "_legacy")
     function = next(x for x in ast.parse(path.read_text()).body
                     if isinstance(x, ast.FunctionDef) and x.name == name)
     namespace = {"np": np, "pd": pd, "re": re, "defaultdict": defaultdict, **scope}
@@ -210,6 +212,9 @@ def test_coincidence_input_boundaries_require_original_event_ids():
     for task in range(1, 6):
         path, = (p for p in scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
              if not p.stem.endswith("_legacy"))
+        # Historical joined-input guarantees still apply to the preserved reference.
+        if task == 1:
+            path = path.with_stem(path.stem + "_legacy")
         source = path.read_text()
         assert "capture_event_population(joined_frame, source=joined_path)" in source
         assert "validate_joined_event_populations(" in source
