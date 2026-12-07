@@ -2135,7 +2135,8 @@ def step1_logging_enabled(
 def infer_step1_metadata_type(metadata_path: str | Path) -> str | None:
     path = Path(metadata_path)
     path_text = path.as_posix()
-    if "/STAGE_1/EVENT_DATA/STEP_1/" not in path_text or "/METADATA/" not in path_text:
+    if (not any(f"/STAGE_1/EVENT_DATA/STEP_{step}/" in path_text for step in (1, 2))
+            or "/METADATA/" not in path_text):
         return None
     match = re.fullmatch(r"task_\d+_metadata_([a-z_]+)\.csv", path.name)
     if not match:
@@ -2154,6 +2155,12 @@ def should_write_step1_metadata(
     master_config_root: str | Path | None = None,
 ) -> tuple[bool, str | None, Path]:
     metadata_type = infer_step1_metadata_type(metadata_path)
+    if "/STAGE_1/EVENT_DATA/STEP_2/" in Path(metadata_path).as_posix():
+        root = Path(master_config_root) if master_config_root is not None else get_master_config_root()
+        config_path = root / "STAGE_1/EVENT_DATA/STEP_2/config_step_2.yaml"
+        settings = load_yaml_mapping(config_path).get("metadata_outputs", {})
+        enabled = _normalize_bool_setting(settings.get(metadata_type, True), True) if isinstance(settings, Mapping) else True
+        return enabled, metadata_type, config_path
     config_path, resolved = load_step1_metadata_output_overrides(
         master_config_root=master_config_root,
     )

@@ -154,9 +154,14 @@ def process_acquisition(source, destination, revision, *, family=None):
     if "event_id" in frame and (frame["event_id"].isna().any() or not frame["event_id"].is_unique):
         raise ValueError("Lake acquisition has missing or duplicate event IDs")
     basename = source.stem.removeprefix("postprocessed_").removeprefix("fitted_")
+    if family is not None:
+        stages = frame.attrs.get("reconstruction_provenance", {})
+        if not stages.get("4", {}).get("generation_id") or "5" in stages:
+            raise ValueError("Step 2 characterization requires an ungated Task 4 generation")
     result = summarize_acquisition(frame, basename, family=family)
     if family is not None:
         result["characterization_family"] = family
+        result["filename_base"] = basename
     result.update(schema_version=SCHEMA_VERSION, analysis_revision=revision,
                   source_file=source.name, source_signature=signature)
     if source_signature(source) != signature:

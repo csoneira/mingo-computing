@@ -1518,280 +1518,25 @@ else:
     exists_input_file = False
     print("Input configuration file does not exist.")
 
-sync_unprocessed_with_date_range(
-    config=config,
-    unprocessed_directory=base_directories["unprocessed_directory"],
-    out_of_date_directory=base_directories["out_of_date_directory"],
-    log_fn=print,
-    station_id=station,
-    master_config_root=config_root,
-)
-unprocessed_files = _expected_input_files(os.listdir(base_directories["unprocessed_directory"]))
-processing_files = _expected_input_files(os.listdir(base_directories["processing_directory"]))
-completed_files = _expected_input_files(os.listdir(base_directories["completed_directory"]))
-date_ranges = load_date_ranges_from_config(
-    config,
-    station_id=station,
-    master_config_root=config_root,
-)
-if date_ranges:
-    processing_before = len(processing_files)
-    completed_before = len(completed_files)
-    processing_files = [
-        name
-        for name in processing_files
-        if file_name_in_any_date_range(name, date_ranges)
-    ]
-    completed_files = [
-        name
-        for name in completed_files
-        if file_name_in_any_date_range(name, date_ranges)
-    ]
-    skipped_processing = processing_before - len(processing_files)
-    skipped_completed = completed_before - len(completed_files)
-    if skipped_processing > 0:
-        print(
-            f"[DATE_RANGE] Ignoring {skipped_processing} out-of-range file(s) in PROCESSING_DIRECTORY.",
-            force=True,
-        )
-    if skipped_completed > 0:
-        print(
-            f"[DATE_RANGE] Ignoring {skipped_completed} out-of-range file(s) in COMPLETED_DIRECTORY.",
-            force=True,
-        )
-active_qa_retry_basenames: set[str] = set()
-if file_selection_mode == "qa":
-    active_qa_retry_basenames = load_active_qa_retry_basenames(
-        station,
-        repo_root=repo_root,
-    )
-    qa_unprocessed_files = filter_filenames_by_qa_retry_basenames(
-        unprocessed_files, active_qa_retry_basenames
-    )
-    qa_processing_files = filter_filenames_by_qa_retry_basenames(
-        processing_files, active_qa_retry_basenames
-    )
-    qa_completed_files = filter_filenames_by_qa_retry_basenames(
-        completed_files, active_qa_retry_basenames
-    )
-    if qa_unprocessed_files or qa_processing_files or qa_completed_files:
-        unprocessed_files = qa_unprocessed_files
-        processing_files = qa_processing_files
-        completed_files = qa_completed_files
-    print(
-        "[FILE_SELECTION] mode=qa; QA candidates are preferred with fallback: "
-        f"UNPROCESSED={len(qa_unprocessed_files)} "
-        f"PROCESSING={len(qa_processing_files)} "
-        f"COMPLETED={len(qa_completed_files)}"
-    )
-elif process_only_qa_retry_files:
-    active_qa_retry_basenames = load_active_qa_retry_basenames(
-        station,
-        repo_root=repo_root,
-    )
-    unprocessed_files = filter_filenames_by_qa_retry_basenames(
-        unprocessed_files,
-        active_qa_retry_basenames,
-    )
-    processing_files = filter_filenames_by_qa_retry_basenames(
-        processing_files,
-        active_qa_retry_basenames,
-    )
-    completed_files = filter_filenames_by_qa_retry_basenames(
-        completed_files,
-        active_qa_retry_basenames,
-    )
-    print(
-        "[QA_ONLY] Active basenames="
-        f"{len(active_qa_retry_basenames)} eligible files: "
-        f"UNPROCESSED={len(unprocessed_files)} "
-        f"PROCESSING={len(processing_files)} "
-        f"COMPLETED={len(completed_files)}"
-    )
-last_file_test = bool(config.get("last_file_test", False))
+# The Step 2 guide owns file selection; this task reads one immutable input.
 keep_all_columns_output = _coerce_config_bool(
-    config.get("keep_all_columns_output", False),
-    default=False,
+    config.get("keep_all_columns_output", False), default=False,
 )
+processing_file_path = user_file_path
+file_name = os.path.basename(user_file_path)
+if not Path(processing_file_path).is_file() or not file_name.startswith("fitted_") or not file_name.endswith(".parquet"):
+    raise ValueError(f"Expected an existing fitted_*.parquet input: {processing_file_path}")
+if process_only_qa_retry_files:
+    active_qa_retry_basenames = load_active_qa_retry_basenames(station, repo_root=repo_root)
+    if canonical_processing_basename(file_name) not in active_qa_retry_basenames:
+        raise ValueError("[QA_ONLY] The selected input is not in the active QA retry list")
 
-if not user_file_selection and not reprocess_from_unprocessed:
-    _unprocessed_before_duplicate_guard = len(unprocessed_files)
-    unprocessed_files = filter_unprocessed_with_existing_outputs(
-        unprocessed_files,
-        base_directories["output_directory"],
-        input_prefix="fitted_",
-        output_prefix="postprocessed_",
-        force_reprocess=reprocess_from_unprocessed,
-    )
-    if len(unprocessed_files) != _unprocessed_before_duplicate_guard:
-        print(f"[FILE_SELECTION] skipped {_unprocessed_before_duplicate_guard - len(unprocessed_files)} UNPROCESSED input(s) with existing outputs")
-
-if user_file_selection:
-    processing_file_path = user_file_path
-    file_name = os.path.basename(user_file_path)
-    if (
-        process_only_qa_retry_files
-        and canonical_processing_basename(file_name) not in active_qa_retry_basenames
-    ):
-        sys.exit(
-            "[QA_ONLY] The selected input file is not present in the active QA retry list: "
-            f"{canonical_processing_basename(file_name)}"
-        )
-else:
-    if last_file_test:
-        latest_unprocessed = select_latest_candidate(unprocessed_files, station)
-        if latest_unprocessed:
-            file_name = latest_unprocessed
-            selected_file_source = "unprocessed"
-            selected_source_candidates = list(unprocessed_files)
-            unprocessed_file_path = os.path.join(base_directories["unprocessed_directory"], file_name)
-            processing_file_path = os.path.join(base_directories["processing_directory"], file_name)
-            completed_file_path = os.path.join(base_directories["completed_directory"], file_name)
-
-            print(f"Processing the newest file in UNPROCESSED: {unprocessed_file_path}")
-            print(f"Moving '{file_name}' to PROCESSING...")
-            safe_move(unprocessed_file_path, processing_file_path)
-            print(f"File moved to PROCESSING: {processing_file_path}")
-
-        else:
-            latest_processing = select_latest_candidate(processing_files, station)
-            if latest_processing:
-                file_name = latest_processing
-                selected_file_source = "processing"
-                selected_source_candidates = list(processing_files)
-                processing_file_path = os.path.join(base_directories["processing_directory"], file_name)
-                completed_file_path = os.path.join(base_directories["completed_directory"], file_name)
-
-                print(f"Processing the newest file already in PROCESSING:\n    {processing_file_path}")
-                error_file_path = os.path.join(base_directories["error_directory"], file_name)
-                print(f"File '{processing_file_path}' is already in PROCESSING. Moving it temporarily to ERROR for analysis...")
-                safe_move(processing_file_path, error_file_path)
-                processing_file_path = error_file_path
-                print(f"File moved to ERROR: {processing_file_path}")
-
-            elif reprocess_from_completed and completed_files:
-                latest_completed = select_latest_candidate(completed_files, station)
-                if latest_completed:
-                    file_name = latest_completed
-                    selected_file_source = "completed"
-                    selected_source_candidates = list(completed_files)
-                    processing_file_path = os.path.join(base_directories["processing_directory"], file_name)
-                    completed_file_path = os.path.join(base_directories["completed_directory"], file_name)
-
-                    print(f"Reprocessing the newest file in COMPLETED: {completed_file_path}")
-                    print(f"Moving '{completed_file_path}' to PROCESSING...")
-                    safe_move(completed_file_path, processing_file_path)
-                    print(f"File moved to PROCESSING: {processing_file_path}")
-                else:
-                    _exit_without_status_row("No files to process in COMPLETED after normalization.")
-            else:
-                _exit_without_status_row(
-                    "No files to process in UNPROCESSED, PROCESSING and decided to not reanalyze COMPLETED."
-                )
-
-    else:
-        if unprocessed_files:
-            print("Selecting a random file in UNPROCESSED...")
-            file_name = random.choice(unprocessed_files)
-            selected_file_source = "unprocessed"
-            selected_source_candidates = list(unprocessed_files)
-            unprocessed_file_path = os.path.join(base_directories["unprocessed_directory"], file_name)
-            processing_file_path = os.path.join(base_directories["processing_directory"], file_name)
-            completed_file_path = os.path.join(base_directories["completed_directory"], file_name)
-
-            print(f"Moving '{file_name}' to PROCESSING...")
-            safe_move(unprocessed_file_path, processing_file_path)
-            print(f"File moved to PROCESSING: {processing_file_path}")
-
-        elif processing_files:
-            print("Selecting a random file in PROCESSING...")
-            file_name = random.choice(processing_files)
-            selected_file_source = "processing"
-            selected_source_candidates = list(processing_files)
-            processing_file_path = os.path.join(base_directories["processing_directory"], file_name)
-            completed_file_path = os.path.join(base_directories["completed_directory"], file_name)
-
-            print(f"Processing the last file in PROCESSING: {processing_file_path}")
-            error_file_path = os.path.join(base_directories["error_directory"], file_name)
-            print(f"File '{processing_file_path}' is already in PROCESSING. Moving it temporarily to ERROR for analysis...")
-            safe_move(processing_file_path, error_file_path)
-            processing_file_path = error_file_path
-            print(f"File moved to ERROR: {processing_file_path}")
-
-        elif completed_files:
-            if reprocess_from_completed:
-                print("Selecting a random file in COMPLETED...")
-                file_name = random.choice(completed_files)
-                selected_file_source = "completed"
-                selected_source_candidates = list(completed_files)
-                completed_file_path = os.path.join(base_directories["completed_directory"], file_name)
-                processing_file_path = os.path.join(base_directories["processing_directory"], file_name)
-
-                print(f"Moving '{file_name}' to PROCESSING...")
-                safe_move(completed_file_path, processing_file_path)
-                print(f"File moved to PROCESSING: {processing_file_path}")
-            else:
-                _exit_without_status_row(
-                    "No files to process in UNPROCESSED, PROCESSING and decided to not reanalyze COMPLETED."
-                )
-
-        else:
-            _exit_without_status_row("No files to process in UNPROCESSED, PROCESSING, or COMPLETED.")
-
-joined_input_records = [
-    {
-        "file_name": file_name,
-        "processing_file_path": processing_file_path,
-        "completed_file_path": completed_file_path if not user_file_selection else "",
-        "basename_no_ext": file_name.replace("fitted_", "").replace(".parquet", ""),
-    }
-]
-if (
-    not user_file_selection
-    and joined_analysis_files > 1
-    and selected_file_source in {"unprocessed", "completed"}
-):
-    joined_file_names = select_joined_analysis_file_names(
-        file_name,
-        selected_source_candidates,
-        station_id=station,
-        max_files=joined_analysis_files,
-        tolerance_hours=joined_analysis_time_tolerance_hours,
-        selection_order=os.environ.get("DATAFLOW_STEP1_SELECTION_ORDER", "latest"),
-        log_fn=print,
-    )
-    source_directory = (
-        base_directories["unprocessed_directory"]
-        if selected_file_source == "unprocessed"
-        else base_directories["completed_directory"]
-    )
-    for joined_file_name in joined_file_names:
-        if joined_file_name == file_name:
-            continue
-        joined_source_path = os.path.join(source_directory, joined_file_name)
-        joined_processing_path = os.path.join(base_directories["processing_directory"], joined_file_name)
-        joined_completed_path = os.path.join(base_directories["completed_directory"], joined_file_name)
-        if not os.path.exists(joined_source_path):
-            print(f"Warning: joined analysis candidate disappeared before move; skipping {joined_source_path}.")
-            continue
-        if os.path.exists(joined_processing_path):
-            print(f"Warning: joined analysis candidate already exists in PROCESSING; skipping {joined_processing_path}.")
-            continue
-        print(f"Moving joined analysis file to PROCESSING: {joined_source_path} -> {joined_processing_path}")
-        safe_move(joined_source_path, joined_processing_path)
-        joined_input_records.append(
-            {
-                "file_name": joined_file_name,
-                "processing_file_path": joined_processing_path,
-                "completed_file_path": joined_completed_path,
-                "basename_no_ext": joined_file_name.replace("fitted_", "").replace(".parquet", ""),
-            }
-        )
-elif joined_analysis_files > 1:
-    print(
-        "Joined analysis not expanded for this selection "
-        f"(source={selected_file_source or 'unknown'}, user_file_selection={user_file_selection})."
-    )
+joined_input_records = [{
+    "file_name": file_name,
+    "processing_file_path": processing_file_path,
+    "completed_file_path": "",
+    "basename_no_ext": file_name.removeprefix("fitted_").removesuffix(".parquet"),
+}]
 
 # This is for all cases
 file_path = processing_file_path
@@ -1844,28 +1589,13 @@ simulated_z_positions, simulated_param_hash = resolve_simulated_z_positions(
 analysis_date = datetime.now().strftime("%Y-%m-%d")
 print(f"Analysis date and time: {analysis_date}")
 
-# Modify the time of the processing file to the current time so it looks fresh
-now = time.time()
-if user_file_selection:
-    pass  # The fitted input is immutable, including its modification time.
-elif os.path.exists(processing_file_path):
-    os.utime(processing_file_path, (now, now))
-else:
-    print(
-        f"Warning: processing file path not found for timestamp refresh: {processing_file_path}"
-    )
-
 # Check the station number in the datafile
 file_station_number = infer_station_number_from_processing_name(basename_no_ext)
 if file_station_number is None:
     sys.exit(f"Invalid station number in file '{file_name}'. Exiting.")
 if file_station_number != int(station):
     print(f'File station number is: {file_station_number}, it does not match.')
-    # Move the file to the ERROR directory
-    error_file_path = os.path.join(base_directories["error_directory"], file_name)
-    print(f"Moving file '{file_name}' to ERROR directory: {error_file_path}")
-    if not user_file_selection:
-        process_file(file_path, error_file_path)
+    # Never move an immutable fitted source on a selection error.
     sys.exit(f"File '{file_name}' does not belong to station {station}. Exiting.")
 
 if status_execution_date is not None:
@@ -1895,8 +1625,9 @@ source_event_populations = {}
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
-    if "5" in joined_frame.attrs.get("reconstruction_provenance", {}):
-        raise ValueError("Gating requires an ungated fitted acquisition, not a Task 5 product")
+    stages = joined_frame.attrs.get("reconstruction_provenance", {})
+    if not stages.get("4", {}).get("generation_id") or "5" in stages:
+        raise ValueError("Gating requires an ungated Task 4 generation, not a Task 5 product")
     joined_frame.attrs["task5_gate_context"] = task5_gate_context
     if len(joined_input_records) == 1 and no_accepted_channel_input(joined_frame, 5):
         inactive_basename = joined_record["basename_no_ext"]
@@ -2031,6 +1762,10 @@ working_df["tt_task5_post"] = working_df[GATED_TT_COLUMN]
 
 working_df = add_task5_strip_topology_gate_columns(working_df)
 working_df = apply_task5_gates(working_df, task5_gate_definitions)
+# Overlapping gates are counted independently; totals need not sum to N.
+for definition in task5_gate_definitions:
+    bit = np.uint64(definition["bit_value"])
+    global_variables[f"gate_{definition['name']}_count"] = int(((working_df["gate_mask"].to_numpy() & bit) != 0).sum())
 working_df.drop(columns=list(TASK5_TOPOLOGY_GATE_COLUMNS), inplace=True)
 # print("Columns loaded from parquet:")
 # for col in working_df.columns:

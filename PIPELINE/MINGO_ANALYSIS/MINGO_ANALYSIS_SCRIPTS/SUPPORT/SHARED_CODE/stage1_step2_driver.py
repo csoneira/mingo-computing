@@ -16,7 +16,7 @@ _REPO_IMPORT_ROOT = next(p for p in Path(__file__).resolve().parents
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root, get_master_config_root
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_derived import (
     analysis_revision, is_current, process_acquisition,
 )
@@ -115,9 +115,7 @@ def main(task, family):
         parser.error("--lake and --output-dir must be supplied together")
     plot_settings = None
     if not args.no_plots:
-        scripts_root = next(p for p in Path(__file__).resolve().parents
-                            if p.name == "MINGO_ANALYSIS_SCRIPTS")
-        config_path = args.plot_config or scripts_root / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_2/config_plots.yaml"
+        config_path = args.plot_config or get_master_config_root() / "STAGE_1/EVENT_DATA/STEP_2/config_plots.yaml"
         settings = yaml.safe_load(config_path.read_text()) or {}
         if settings.get("enabled", False):
             from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_plots import FAMILIES

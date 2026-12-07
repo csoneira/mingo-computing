@@ -44,7 +44,7 @@ class Task5StripTopologyGateTests(unittest.TestCase):
         frame["pos_event_activity"] = np.array([0] + [1] * (len(patterns) - 1), dtype=np.uint8)
         self.frame = analysis.add_task5_strip_topology_gate_columns(frame)
         self.config = yaml.safe_load(
-            (next(p for p in TASK_DIR.parents if p.name == "MINGO_ANALYSIS_SCRIPTS") / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_5/config_gates_task_5.yaml").read_text()
+            (next(p for p in TASK_DIR.parents if p.name == "MINGO_ANALYSIS_SCRIPTS") / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_2/TASK_5/config_gates_task_5.yaml").read_text()
         )
 
     def test_topology_gate_selections_match_strip_patterns(self):
@@ -87,7 +87,7 @@ class Task5StripTopologyGateTests(unittest.TestCase):
                 plt.close(figure)
 
     def test_final_config_uses_explicit_plot_lists(self):
-        config_path = next(p for p in TASK_DIR.parents if p.name == "MINGO_ANALYSIS_SCRIPTS") / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_5/config_final_plots_task_5.yaml"
+        config_path = next(p for p in TASK_DIR.parents if p.name == "MINGO_ANALYSIS_SCRIPTS") / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_2/TASK_5/config_final_plots_task_5.yaml"
         config = yaml.safe_load(config_path.read_text())
         aliases = final_plotting._enabled_aliases(config)
         self.assertEqual(aliases, config["-plot"])
@@ -159,7 +159,7 @@ def test_production_topology_gates_exclude_rejected_events_but_keep_inclusive_ga
     })
     analysis.add_task5_strip_topology_gate_columns(frame)
     config = yaml.safe_load(
-        (next(p for p in TASK_DIR.parents if p.name == "MINGO_ANALYSIS_SCRIPTS") / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_5/config_gates_task_5.yaml").read_text()
+        (next(p for p in TASK_DIR.parents if p.name == "MINGO_ANALYSIS_SCRIPTS") / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_2/TASK_5/config_gates_task_5.yaml").read_text()
     )
     selected = {name: frame.loc[frame.eval(gate["expression"], engine="python"), "event_id"].tolist()
                 for name, gate in config["gates"].items()}
