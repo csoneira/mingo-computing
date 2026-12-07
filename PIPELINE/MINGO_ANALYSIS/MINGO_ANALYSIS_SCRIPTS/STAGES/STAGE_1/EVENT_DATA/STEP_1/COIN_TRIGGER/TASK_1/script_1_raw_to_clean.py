@@ -33,7 +33,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
 )
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import (
-    RAW_ACTIVATION_SCHEMA, validate_raw_activation, local_filter_impact,
+    ACTIVITY_SCHEMA, activity_patterns, validate_activity_patterns,
 )
 
 DEFAULT_CONFIG = SCRIPTS / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_1/config_filter_parameters_task_1.csv"
@@ -86,10 +86,10 @@ def load_data(source, station):
     if bounds != manifest["config"]["measurement_bounds"]:
         raise ValueError("Task 0 measurement configuration mismatch")
     validate_task0(data, bounds)
-    if (attrs.get("raw_activation_schema") != RAW_ACTIVATION_SCHEMA
-            or manifest.get("raw_activation_schema") != RAW_ACTIVATION_SCHEMA):
-        raise ValueError("Input lacks the required unfiltered raw activation schema")
-    validate_raw_activation(data)
+    if (attrs.get("activity_schema") != ACTIVITY_SCHEMA
+            or manifest.get("activity_schema") != ACTIVITY_SCHEMA):
+        raise ValueError("Input lacks the required activity projection schema")
+    validate_activity_patterns(data, 0)
     return data
 
 
@@ -105,10 +105,7 @@ def save_data(data, output, source, config):
         "contract": CONTRACT, "task": 1, "generation_id": generation,
         "input": str(source), "upstream_generation_id": data.attrs["reconstruction_provenance"]["0"]["generation_id"],
         "config": config, "rows": {"coincidence": len(data)}, "output": target.name,
-        "raw_activation_schema": RAW_ACTIVATION_SCHEMA,
-        "local_filter_impact": local_filter_impact(
-            data["pre_channel_activity"].to_numpy(), data["pos_channel_activity"].to_numpy(), 32,
-        ),
+        "activity_schema": ACTIVITY_SCHEMA,
     }, indent=2) + "\n", encoding="utf-8")
 
 
@@ -147,8 +144,12 @@ def main():
     data["passes_task_1"] = conditions
     data["pos_channel_activity"] = pos
 
+    # PROJECT: what later reconstruction could see with no further filters.
+    for name, pattern in activity_patterns(pos, 1).items():
+        data[name] = pattern
+
     # SAVE AND EXIT: no duplicated accepted Q/T columns or secondary studies.
-    validate_raw_activation(data)
+    validate_activity_patterns(data, 1)
     validate_event_population(data, population, source=str(source))
     save_data(data, output, source, config)
     print(f"Essential Task 1: {len(data)} events saved to {output}")
