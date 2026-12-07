@@ -32,6 +32,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     stamp_reconstruction_artifact, validate_event_population,
 )
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import (
+    ACTIVITY_SCHEMA, activity_patterns, validate_activity_patterns,
+)
+
 DEFAULT_CONFIG = SCRIPTS / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_1/config_filter_parameters_task_1.csv"
 
 
@@ -82,6 +86,10 @@ def load_data(source, station):
     if bounds != manifest["config"]["measurement_bounds"]:
         raise ValueError("Task 0 measurement configuration mismatch")
     validate_task0(data, bounds)
+    if (attrs.get("activity_schema") != ACTIVITY_SCHEMA
+            or manifest.get("activity_schema") != ACTIVITY_SCHEMA):
+        raise ValueError("Input lacks the required activity projection schema")
+    validate_activity_patterns(data, 0)
     return data
 
 
@@ -97,6 +105,7 @@ def save_data(data, output, source, config):
         "contract": CONTRACT, "task": 1, "generation_id": generation,
         "input": str(source), "upstream_generation_id": data.attrs["reconstruction_provenance"]["0"]["generation_id"],
         "config": config, "rows": {"coincidence": len(data)}, "output": target.name,
+        "activity_schema": ACTIVITY_SCHEMA,
     }, indent=2) + "\n", encoding="utf-8")
 
 
@@ -123,6 +132,10 @@ def main():
     # INFER: charge AND time establish channel presence.
     pre = reconstruction_input_activity(data["pos_column_activity"].to_numpy(), 1)
 
+    # PROJECT: this task PRE, without this or any later local filter.
+    for name, pattern in activity_patterns(pre, 1).items():
+        data[name] = pattern
+
     # CALCULATE: channel Q/T are already measured, pair quantities are transient.
     magnitudes, active = channel_magnitudes(data, pre)
 
@@ -136,6 +149,7 @@ def main():
     data["pos_channel_activity"] = pos
 
     # SAVE AND EXIT: no duplicated accepted Q/T columns or secondary studies.
+    validate_activity_patterns(data, 1)
     validate_event_population(data, population, source=str(source))
     save_data(data, output, source, config)
     print(f"Essential Task 1: {len(data)} events saved to {output}")

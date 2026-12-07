@@ -2,7 +2,25 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
-## Current checkpoint — 2026-12-07 (Local Codex, E-002 executed)
+## Current checkpoint — 2026-12-07 (ChatGPT, E-003 forward PRE matrix)
+
+E-002 reviewed at f02f05504f28b7b43c93539453e07e7ee0d2e9d3: 136 tests passed, exact accepted channel mask (89,730 bits) and 179,460 accepted Q/T values versus legacy; no surviving relation violations. Raw range cut removed 46 pre-channel bits already rejected by legacy Task 1. No zero semi-sums observed. One Station 1 acquisition only; no general station or self-trigger validation claim.
+
+Integrated the seven final staged code/test/doc blobs from 847b2746ee243ef0550439411ef7e8a68815ea01. Recursive tree comparison verified no conflicts at these paths against E-002 base 198a7f7488290f0032e5784bdc5b98429957cd7c; preserved all Codex evidence and this handover. No Task 2 source included. Authoritative [ESSENTIAL_STEP1_REWRITE.md](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL_STEP1_REWRITE.md) defines receiving-task ownership, same-width PRE AND F = POS, forward matrix from every task PRE. No statistics, histograms, loss counters, duplicate diagonals or backwards projections. Unsuffixed AND/AND/OR/OR path, _or occupancy for sources 64/32 only. Schema activity-projections-v2. Task 0 82 columns; Task 1 91. Prior values and reconstruction masks must be unchanged. No execution claimed yet.
+
+## Active Codex execution packet — E-003
+
+**Status: READY. Next actor: LOCAL CODEX.** Applicable to this E-003 integration commit and documentation-only descendants on rewrite/step1-essential. Safe fast-forward in existing separate experimental worktree only. Compile canonical Task 0/1, raw_activation.py and test_raw_activation.py, test_essential_reconstruction.py. Run pytest -q test_raw_activation.py, test_essential_reconstruction.py, test_essential_channel.py, test_reconstruction_audit.py, test_hierarchical_activity.py, test_reconstruction_activity.py, test_step1_runtime_final_plot_split.py (locate tracked paths). Stop on real compilation or scientific test failure; record exact output; no source/test/config changes. 
+
+Replay Task 0 once using exact E-001 raw .dat source and recorded SHA-256 from E001_TASK0_REAL_ACQUISITION_VALIDATION.md, same station and effective config; use new scratch outside checkout/production and DATAFLOW_PATHS_CONFIG pointing to experimental checkout, thread counts 1. Replay Task 1 once using new Task 0 coincidence product and E-002 exact effective station-1 relation CSV (hash a7a0428fe31bab9a4ee139a2e893a85ea6f857afad91757bc90eac2c8ab63055). Compare all original decoded columns including pre/pass/pos and dtypes exactly against E-001 and E-002 references; compare generation-dependent provenance separately. Require Task 0 82 cols, Task 1 91, no changed event rows/raw values/acceptance. Independently compute AND and OR paths for all 16 strips and 4 planes from original 64-bit PRE, and all 32-bit PRE paths from Task 1 PRE (not POS). Check that Task 1 preserves all 82 input columns exactly; independently verify Task 1 PRE equals projection of Task 0 POS, and its own row represents no local or downstream filters. Check empty partitions, correct packed dtypes, schema marker, no histogram or filter-loss metadata. Test fixtures cover all five source levels and PRE/POS difference. Do not run Task 2, self-trigger Task 1, scheduler or production. Record exact paths/hashes/results in E003 report and CONTINUATION, commit/push documentation only to rewrite/step1-essential. Stop on actual validation failure and hand back.
+
+## ChatGPT reasoning queue
+
+Review E-003; fix any issues. Independent Task 2 staging branch has strip kernels and calibration/timing estimators; complete integration there, then validate with a separate packet after E-003. Do not blindly merge staging branches or overwrite current evidence. No main/production operations.
+
+## Archived E-002 evidence
+
+### Previous checkpoint — 2026-12-07 (Local Codex, E-002 executed)
 
 E-002 ran on experimental branch `rewrite/step1-essential`, synchronized start revision `198a7f7488290f0032e5784bdc5b98429957cd7c`; substantive Task 1 code checkpoint `dcc97596b6b1deb571f1e496e7cb1470cda15bc5`. Runtime Task 1 provenance records `198a7f7`. The operational branch `fix/task2-calibration-contract` remains clean and unchanged at `6aae60c071fdeeef80882ca8a766b11fa6f398f4`, equal to its remote. Production checkout and `main` untouched.
 
@@ -12,7 +30,7 @@ Effective station 1 limits are identical to the C-026/C-002 active CSV (same SHA
 
 Detailed command, exact input/reference/output/log paths, SHA-256 values, per-relation counts, provenance, test-discovery scan and limitations: [E-002 report](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E002_ESSENTIAL_TASK1_VALIDATION.md) and [machine evidence](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E002_ESSENTIAL_TASK1_EVIDENCE.json). No relevant test discovery collision found. No source/test/config changes; no self-trigger, Task 2, scheduler, full CI, production, or main operation.
 
-**Active Codex execution packet — E-002: EXECUTED. Next actor: CHATGPT.** Review the unchanged accepted mask, zero-sum policy, and raw range-cut impact. Prepare the next bounded packet. One Station 1 coincidence acquisition only; self-trigger and stations 0/2 remain unvalidated.
+**Archived Codex execution packet — E-002: EXECUTED. Next actor: CHATGPT.** Review the unchanged accepted mask, zero-sum policy, and raw range-cut impact. Prepare the next bounded packet. One Station 1 coincidence acquisition only; self-trigger and stations 0/2 remain unvalidated.
 
 ## Archived pre-execution E-002 checkpoint
 

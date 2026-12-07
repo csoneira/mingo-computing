@@ -43,6 +43,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import (
     resolve_simulated_z_positions,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import (
+    ACTIVITY_SCHEMA, activity_columns, activity_patterns, validate_activity_patterns,
+)
 from analysis_functions import raw_channel_rename_map, station_matches_file
 
 DEFAULT_CONFIG = SCRIPTS / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_0/config_task_0_essential.yaml"
@@ -124,11 +127,13 @@ def save_data(frame, output, source, config, mapping, parse_counts):
     inherited["task0_mapping"] = mapping
     inherited["task0_measurement_bounds"] = config["measurement_bounds"]
     inherited["task0_measurement_columns"] = list(MEASUREMENT_COLUMNS)
+    inherited["activity_schema"] = ACTIVITY_SCHEMA
     generation = uuid4().hex
     columns = [
         "event_id", "datetime", "acquisition_type", "param_hash",
         *ACQUISITION_EXPOSURE_COLUMNS, *MEASUREMENT_COLUMNS,
         "pre_column_activity", "passes_task_0", "pos_column_activity",
+        *activity_columns(0),
     ]
     trigger = frame["acquisition_type"]
     partitions = (
@@ -153,6 +158,7 @@ def save_data(frame, output, source, config, mapping, parse_counts):
     (output / "complete.json").write_text(json.dumps({
         "contract": CONTRACT, "generation_id": generation, "input": str(source),
         "mapping": mapping, "config": config, "parse": parse_counts, "rows": counts,
+        "activity_schema": ACTIVITY_SCHEMA,
     }, indent=2) + "\n", encoding="utf-8")
 
 
@@ -186,6 +192,10 @@ def main():
     # INFER: initial measurement presence, in physical bit order.
     pre = measurement_activity(data)
 
+    # BASELINE: both raw hierarchies, before any configured filter.
+    for name, pattern in activity_patterns(pre, 0).items():
+        data[name] = pattern
+
     # FILTER: one configured range condition per measurement.
     conditions = measurement_filter_mask(data, config["measurement_bounds"])
 
@@ -197,6 +207,7 @@ def main():
 
     # SAVE AND EXIT: no plots, studies, file moves or later tasks.
     validate_task0(data, config["measurement_bounds"])
+    validate_activity_patterns(data, 0)
     validate_event_population(data, population, source=str(source))
     save_data(data, output, source, config, mapping, parse_counts)
     print(f"Essential Task 0: {len(data)} events saved to {output}")
