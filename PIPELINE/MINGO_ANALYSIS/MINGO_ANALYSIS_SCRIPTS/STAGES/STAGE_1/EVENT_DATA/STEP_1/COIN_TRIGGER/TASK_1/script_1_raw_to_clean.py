@@ -93,11 +93,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
     load_qa_reprocessing_context_for_file,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import SIM_PARAMS_DEFAULT, resolve_simulated_z_positions
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_activation import (
-    compute_conditional_matrices_by_tt,
-    store_activation_matrices_by_tt_metadata,
-    store_activation_matrix_metadata,
-)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, finalize_component_activity, raw_charge_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_activity_flags, channel_pattern_strings, plane_topology,
@@ -191,10 +186,6 @@ TASK1_PLOT_ALIASES: tuple[str, ...] = (
     "channel_histograms_filtered",
     "tq_scatter_filtered",
     "tsum_spread_diagnostics",
-    "channel_contamination_matrix_32",
-    "channel_contagion_by_tt",
-    "channel_contamination_matrix_32_raw",
-    "channel_contagion_by_tt_task0_raw",
     "tsum_spread_histograms_filtered_og",
     "tq_scatter_raw_by_tt",
     "tq_scatter_filtered_by_tt",
@@ -409,214 +400,6 @@ def refresh_global_count_metadata(df: pd.DataFrame, column_names: Iterable[str])
             tt_label = normalize_tt_label(tt_value)
             global_variables[f"{column_name}_{tt_label}_count"] = int(count)
 
-
-def _compute_channel_contagion_inputs(
-    df: pd.DataFrame,
-) -> tuple[list[str], np.ndarray] | None:
-    """Return channel labels and active-mask matrix (rows=events, cols=channels)."""
-    for activity_column in ("pos_channel_activity", "pre_channel_activity"):
-        if activity_column in df.columns:
-            bit_by_key = {key: bit for bit, key in enumerate(TASK1_CHANNEL_KEYS)}
-            indices = np.array([
-                bit_by_key[plane, side, strip] for plane, strip, side in TASK1_CHANNEL_PATTERN_ORDER
-            ], dtype=np.uint32)
-            labels = [f"P{plane}S{strip}{side}" for plane, strip, side in TASK1_CHANNEL_PATTERN_ORDER]
-            active = ((df[activity_column].to_numpy()[:, None] >> indices) & 1).astype(bool)
-            return labels, active
-    ch_labels: list[str] = []
-    ch_cols: list[str] = []
-    for _p, _s, _sd in TASK1_CHANNEL_PATTERN_ORDER:
-        col = f"Q{_p}_{_sd}_{_s}"
-        if col in df.columns:
-            ch_labels.append(f"P{_p}S{_s}{_sd}")
-            ch_cols.append(col)
-    if not ch_cols:
-        return None
-    vals = df.loc[:, ch_cols].fillna(0).to_numpy(dtype=np.float32, copy=False)
-    active = vals != 0
-    return ch_labels, active
-
-def _compute_channel_conditional_matrix_from_active(active: np.ndarray) -> np.ndarray:
-    """Compute P(ch_j active | ch_i active) from boolean activity matrix."""
-    co = active.T.astype(np.int64) @ active.astype(np.int64)
-    diag = np.diag(co).astype(float)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        cond = np.divide(
-            co.astype(float),
-            diag[:, None],
-            out=np.full_like(co, np.nan, dtype=float),
-            where=diag[:, None] > 0,
-        )
-    return cond
-
-def _compute_channel_conditional_matrix(df: pd.DataFrame) -> tuple[list[str], np.ndarray] | None:
-    """Compute full-table conditional channel activation matrix."""
-    inputs = _compute_channel_contagion_inputs(df)
-    if inputs is None:
-        return None
-    ch_labels, active = inputs
-    return ch_labels, _compute_channel_conditional_matrix_from_active(active)
-
-def _compute_channel_conditional_matrix_for_tt(
-    df: pd.DataFrame,
-    tt_column: str,
-    tt_value: int,
-) -> tuple[list[str], np.ndarray] | None:
-    """Compute conditional channel activation matrix for a specific TT value."""
-    if tt_column not in df.columns:
-        return None
-    inputs = _compute_channel_contagion_inputs(df)
-    if inputs is None:
-        return None
-    ch_labels, active = inputs
-    tt_s = pd.to_numeric(df[tt_column], errors="coerce").fillna(0).astype(int)
-    mask_tt = (tt_s == int(tt_value)).to_numpy(dtype=bool)
-    if not np.any(mask_tt):
-        return None
-    return ch_labels, _compute_channel_conditional_matrix_from_active(active[mask_tt])
-
-def _summarize_channel_conditional_matrix(cond: np.ndarray) -> tuple[float, float, float]:
-    """Return mean/max off-diagonal and mean off-diagonal inter-plane values."""
-    n_ch = int(cond.shape[0])
-    if n_ch <= 1:
-        return (float("nan"), float("nan"), float("nan"))
-
-    idx = np.arange(n_ch)
-    offdiag_mask = idx[:, None] != idx[None, :]
-    offdiag_vals = cond[offdiag_mask]
-    offdiag_finite = offdiag_vals[np.isfinite(offdiag_vals)]
-    mean_offdiag = float(np.mean(offdiag_finite)) if offdiag_finite.size else float("nan")
-    max_offdiag = float(np.max(offdiag_finite)) if offdiag_finite.size else float("nan")
-
-    plane_ids = idx // 8
-    interplane_mask = offdiag_mask & (plane_ids[:, None] != plane_ids[None, :])
-    inter_vals = cond[interplane_mask]
-    inter_finite = inter_vals[np.isfinite(inter_vals)]
-    mean_interplane = float(np.mean(inter_finite)) if inter_finite.size else float("nan")
-    return (mean_offdiag, max_offdiag, mean_interplane)
-
-def _store_channel_contagion_metrics_variant(
-    variant: str,
-    matrix_data: tuple[list[str], np.ndarray] | None,
-) -> None:
-    """Store global/by-TT channel contagion summary metrics for a variant."""
-    key_mean = f"mean_off_diagonal_{variant}"
-    key_max = f"max_off_diagonal_{variant}"
-    key_inter = f"mean_off_diagonal_interplane_{variant}"
-    if matrix_data is None:
-        channel_contagion_metrics[key_mean] = float("nan")
-        channel_contagion_metrics[key_max] = float("nan")
-        channel_contagion_metrics[key_inter] = float("nan")
-        return
-    _, cond = matrix_data
-    mean_offdiag, max_offdiag, mean_interplane = _summarize_channel_conditional_matrix(cond)
-    channel_contagion_metrics[key_mean] = mean_offdiag
-    channel_contagion_metrics[key_max] = max_offdiag
-    channel_contagion_metrics[key_inter] = mean_interplane
-
-def _plot_channel_contamination_global(
-    df: pd.DataFrame,
-    stage_label: str,
-    fig_idx_val: int,
-    base_dir: str,
-    save: bool,
-    show: bool,
-    plist: list[str],
-) -> int:
-    """Plot a single 32×32 channel contamination heatmap."""
-    matrix_data = _compute_channel_conditional_matrix(df)
-    if matrix_data is None:
-        return fig_idx_val
-    ch_labels, cond = matrix_data
-    fig, ax = plt.subplots(figsize=(13, 11))
-    sns.heatmap(cond, vmin=0.0, vmax=1.0, cmap="viridis",
-                xticklabels=ch_labels, yticklabels=ch_labels, ax=ax,
-                cbar_kws={"label": "P(ch j active | ch i active)"})
-    ax.set_title(f"Task 1 {stage_label} — 32-channel contamination matrix")
-    ax.set_xlabel("Channel j")
-    ax.set_ylabel("Channel i")
-    ax.tick_params(axis="x", labelrotation=90, labelsize=7)
-    ax.tick_params(axis="y", labelrotation=0, labelsize=7)
-    fig.tight_layout()
-    if save:
-        fname = f"{fig_idx_val}_{stage_label.lower().replace(' ', '_')}_channel_contamination_matrix_32.png"
-        fig_idx_val += 1
-        spath = os.path.join(base_dir, fname)
-        plist.append(spath)
-        save_plot_figure(spath, fig=fig, format="png", dpi=150)
-    if show:
-        plt.show()
-    plt.close(fig)
-    return fig_idx_val
-
-def _plot_channel_contagion_by_tt(
-    df: pd.DataFrame,
-    tt_column: str,
-    stage_label: str,
-    fig_idx_val: int,
-    base_dir: str,
-    save: bool,
-    show: bool,
-    plist: list[str],
-    min_events: int = 30,
-    max_tt_panels: int = 6,
-) -> int:
-    """Plot 32-channel contagion matrices split by TT."""
-    required_tts: tuple[int, int] = (124, 134)
-    inputs = _compute_channel_contagion_inputs(df)
-    if inputs is None or tt_column not in df.columns:
-        return fig_idx_val
-    ch_labels_global, active = inputs
-    n_ch = len(ch_labels_global)
-    ch_labels = [lbl.replace("S", "") for lbl in ch_labels_global]
-    tt_s = pd.to_numeric(df[tt_column], errors="coerce").fillna(0).astype(int)
-    tt_cts = tt_s.value_counts()
-    required_present = [tt for tt in required_tts if int(tt_cts.get(tt, 0)) > 0]
-    optional_pool = [
-        tt for tt, cnt in tt_cts.items()
-        if tt >= 10 and cnt >= min_events and tt not in required_tts
-    ]
-    # Keep required TTs visible even when panel count is capped.
-    sel_tts = required_present + optional_pool
-    sel_tts = sel_tts[:max(max_tt_panels, len(required_present))]
-    if not sel_tts:
-        return fig_idx_val
-    ncols_tt = len(sel_tts)
-    fig_w = max(7, 6.0 * ncols_tt)
-    fig, axes = plt.subplots(1, ncols_tt, figsize=(fig_w, 7.0 + 0.15 * n_ch), squeeze=False)
-    _im = None
-    for ci, tv in enumerate(sel_tts):
-        ax = axes[0, ci]
-        mtt = (tt_s == tv).to_numpy(dtype=bool)
-        ntt = int(np.sum(mtt))
-        cond = _compute_channel_conditional_matrix_from_active(active[mtt])
-        _im = ax.imshow(cond, cmap="viridis", vmin=0, aspect="equal")
-        ax.set_xticks(range(n_ch))
-        ax.set_xticklabels(ch_labels, fontsize=4, rotation=90)
-        ax.set_yticks(range(n_ch))
-        ax.set_yticklabels(ch_labels, fontsize=4)
-        for bnd in range(8, n_ch, 8):
-            ax.axhline(bnd - 0.5, color="grey", linewidth=0.7, alpha=0.6)
-            ax.axvline(bnd - 0.5, color="grey", linewidth=0.7, alpha=0.6)
-        ax.set_title(f"TT {tv} (N={ntt})", fontsize=10)
-    if _im is not None:
-        fig.colorbar(_im, ax=axes[0, -1], label="P(ch j | ch i)", shrink=0.75, pad=0.02)
-    fig.suptitle(
-        f"Task 1 {stage_label} — channel contagion by TT\n"
-        "P(channel j active | channel i active)",
-        fontsize=13,
-    )
-    fig.tight_layout(rect=[0, 0, 0.97, 0.93])
-    if save:
-        fname = f"{fig_idx_val}_{stage_label.lower().replace(' ', '_')}_channel_contagion_by_tt.png"
-        fig_idx_val += 1
-        spath = os.path.join(base_dir, fname)
-        plist.append(spath)
-        save_plot_figure(spath, fig=fig, format="png", dpi=150)
-    if show:
-        plt.show()
-    plt.close(fig)
-    return fig_idx_val
 
 
 def record_activity_metric(name: str, affected: float, total: float, label: str = "affected") -> None:
@@ -2669,16 +2452,9 @@ csv_path_pattern = os.path.join(
     f"task_{task_number}_metadata_pattern_compact.csv",
 )
 pattern_metadata_enabled = should_write_step1_metadata(csv_path_pattern)[0]
-legacy_channel_activation_metadata_enabled = _coerce_config_bool(
-    config.get("legacy_channel_activation_metadata_enabled", True), True,
-)
 csv_path_rate_histogram = os.path.join(
     metadata_directory,
     f"task_{task_number}_metadata_rate_histogram.csv",
-)
-csv_path_activation = os.path.join(
-    metadata_directory,
-    f"task_{task_number}_metadata_activation.csv",
 )
 csv_path_trigger_type = os.path.join(
     metadata_directory,
@@ -3262,24 +3038,6 @@ Q_clip_max_ST = Q_clip_max_ST
 
 global_variables = {}
 
-CHANNEL_CONTAGION_METADATA_FIELDS: tuple[str, ...] = (
-    "mean_off_diagonal_global_raw",
-    "max_off_diagonal_global_raw",
-    "mean_off_diagonal_interplane_global_raw",
-    "mean_off_diagonal_global_clean",
-    "max_off_diagonal_global_clean",
-    "mean_off_diagonal_interplane_global_clean",
-    "mean_off_diagonal_by_tt_task0_raw",
-    "max_off_diagonal_by_tt_task0_raw",
-    "mean_off_diagonal_interplane_by_tt_task0_raw",
-    "mean_off_diagonal_by_tt_clean",
-    "max_off_diagonal_by_tt_clean",
-    "mean_off_diagonal_interplane_by_tt_clean",
-)
-channel_contagion_metrics: dict[str, float] = {
-    key: float("nan") for key in CHANNEL_CONTAGION_METADATA_FIELDS
-}
-activation_metadata: dict[str, object] = {}
 pattern_metadata: dict[str, object] = {}
 
 TT_COUNT_VALUES: tuple[int, ...] = (
@@ -4406,19 +4164,6 @@ raw_channel_patterns = pd.Series(
 if pattern_metadata_enabled:
     store_pattern_rates(pattern_metadata, raw_channel_patterns, "raw_channel_pattern", working_df)
 
-# Always compute raw-stage channel contagion metrics for metadata.
-if legacy_channel_activation_metadata_enabled:
-    raw_channel_matrix_data = _compute_channel_conditional_matrix(working_df)
-    _store_channel_contagion_metrics_variant(
-        "global_raw",
-        raw_channel_matrix_data,
-    )
-    raw_channel_by_tt_data = _compute_channel_conditional_matrix_for_tt(working_df, "tt_task0_raw", 1234)
-    _store_channel_contagion_metrics_variant(
-        "by_tt_task0_raw",
-        raw_channel_by_tt_data,
-    )
-
 # Print the counts of each tt_task0_raw value and the percentage
 total_events = len(working_df)
 print("Raw TT counts and percentages:")
@@ -4466,19 +4211,6 @@ if task1_plot_enabled("tt_task0_raw_overview"):
 
     if show_plots: plt.show()
     plt.close()
-
-# --- Pre-filter (raw) channel contamination matrices ---
-if task1_plot_enabled("channel_contamination_matrix_32_raw"):
-    fig_idx = _plot_channel_contamination_global(
-        working_df, "raw", fig_idx, base_directories["figure_directory"],
-        save_plots, show_plots, plot_list,
-    )
-
-if task1_plot_enabled("channel_contagion_by_tt_task0_raw"):
-    fig_idx = _plot_channel_contagion_by_tt(
-        working_df, "tt_task0_raw", "raw", fig_idx, base_directories["figure_directory"],
-        save_plots, show_plots, plot_list,
-    )
 
 if task1_plot_enabled("channel_histograms_raw"):
     # Create the grand figure for T values
@@ -5417,67 +5149,6 @@ clean_channel_patterns = working_df["topology_task1_channel"]
 if pattern_metadata_enabled:
     store_pattern_rates(pattern_metadata, clean_channel_patterns, "clean_channel_pattern", working_df)
 
-# Always compute clean-stage channel contagion metrics for metadata.
-if legacy_channel_activation_metadata_enabled:
-    clean_channel_matrix_data = _compute_channel_conditional_matrix(working_df)
-    _store_channel_contagion_metrics_variant(
-        "global_clean",
-        clean_channel_matrix_data,
-    )
-    _store_channel_contagion_metrics_variant(
-        "by_tt_clean",
-        _compute_channel_conditional_matrix_for_tt(working_df, "tt_task1_clean", 1234),
-    )
-    clean_channel_inputs = _compute_channel_contagion_inputs(working_df)
-    if clean_channel_matrix_data is not None and clean_channel_inputs is not None:
-        clean_channel_labels, clean_channel_active = clean_channel_inputs
-        _, clean_channel_matrix = clean_channel_matrix_data
-        clean_channel_given_counts = {
-            label: int(clean_channel_active[:, idx].sum())
-            for idx, label in enumerate(clean_channel_labels)
-        }
-        store_activation_matrix_metadata(
-            activation_metadata,
-            "activation_channel_signal_to_signal_filtered",
-            clean_channel_labels,
-            clean_channel_matrix,
-            clean_channel_given_counts,
-            group_ids=[idx // 8 for idx in range(len(clean_channel_labels))],
-        )
-        clean_selected_tts, tt_task1_clean_matrices, tt_task1_clean_given_counts, tt_task1_clean_event_counts = (
-            compute_conditional_matrices_by_tt(
-                pd.to_numeric(working_df["tt_task1_clean"], errors="coerce").fillna(0).astype(int),
-                clean_channel_labels,
-                [clean_channel_active[:, idx] for idx in range(clean_channel_active.shape[1])],
-            )
-        )
-        store_activation_matrices_by_tt_metadata(
-            activation_metadata,
-            "activation_channel_signal_to_signal_filtered_by_tt",
-            clean_channel_labels,
-            clean_channel_labels,
-            clean_selected_tts,
-            tt_task1_clean_matrices,
-            tt_task1_clean_given_counts,
-            tt_task1_clean_event_counts,
-        )
-        del clean_channel_active
-        del clean_channel_matrix
-        del clean_selected_tts, tt_task1_clean_matrices, tt_task1_clean_given_counts, tt_task1_clean_event_counts
-        gc.collect()
-
-# --- Post-filter (clean) channel contamination matrices ---
-if task1_plot_enabled("channel_contamination_matrix_32"):
-    fig_idx = _plot_channel_contamination_global(
-        working_df, "clean", fig_idx, base_directories["figure_directory"],
-        save_plots, show_plots, plot_list,
-    )
-
-if task1_plot_enabled("channel_contagion_by_tt"):
-    fig_idx = _plot_channel_contagion_by_tt(
-        working_df, "tt_task1_clean", "clean", fig_idx, base_directories["figure_directory"],
-        save_plots, show_plots, plot_list,
-    )
 
 _finalize_stage_t0 = _t_sec
 
@@ -5686,10 +5357,6 @@ print(f"Execution timestamp: {execution_timestamp}")
 print(f"Data purity percentage: {data_purity_percentage:.2f}%")
 print(f"Total execution time: {total_execution_time_minutes:.2f} minutes")
 
-if legacy_channel_activation_metadata_enabled:
-    for _metric_name, _metric_value in channel_contagion_metrics.items():
-        global_variables[_metric_name] = _metric_value
-
 execution_metadata_row = {
     "filename_base": filename_base,
     "execution_timestamp": execution_timestamp,
@@ -5697,7 +5364,6 @@ execution_metadata_row = {
     "data_purity_percentage": round(float(data_purity_percentage), 4),
     "total_execution_time_minutes": round(float(total_execution_time_minutes), 4),
     "joined_analysis_files_used": int(len(joined_input_records)),
-    **(channel_contagion_metrics if legacy_channel_activation_metadata_enabled else {}),
 }
 apply_qa_reprocessing_context(execution_metadata_row, qa_reprocessing_context)
 
@@ -5712,17 +5378,9 @@ metadata_execution_csv_path = save_metadata(
         "total_execution_time_minutes",
         "joined_analysis_files_used",
         *QA_REPROCESSING_METADATA_KEYS,
-        *CHANNEL_CONTAGION_METADATA_FIELDS,
     ),
 )
 print(f"Metadata (execution) CSV updated at: {metadata_execution_csv_path}")
-
-if legacy_channel_activation_metadata_enabled:
-    activation_metadata["filename_base"] = filename_base
-    activation_metadata["execution_timestamp"] = execution_timestamp
-    activation_metadata["param_hash"] = param_hash_value
-    metadata_activation_csv_path = save_metadata(csv_path_activation, activation_metadata)
-    print(f"Metadata (activation) CSV updated at: {metadata_activation_csv_path}")
 
 pattern_metadata["filename_base"] = filename_base
 pattern_metadata["execution_timestamp"] = execution_timestamp
