@@ -193,7 +193,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_st
     _coerce_config_bool,
     _iter_task2_strip_relation_pairs,
     _task2_empty_strip_combination_relation_summary,
-    apply_task2_final_calibrated_strip_gate,
+    evaluate_local_strip_conditions,
+    publish_accepted_strip_observables,
     apply_task2_unified_strip_combination_filter,
     build_task2_combined_strip_pass_bits,
 )
@@ -236,7 +237,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import eligible_component_pair, event_retention_metrics, finalize_component_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    accepted_channels, ensure_activity_topology, plane_topology, positive_calibrated_strip, strip_activity,
+    accepted_channels, ensure_activity_topology, plane_topology, strip_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
     publish_empty_stage, record_empty_stage, no_accepted_channel_input,
@@ -13414,23 +13415,10 @@ if task2_slewing_enabled and apply_slewing_correction_from_pair_fit:
 # LOCAL STRIP ACCEPTANCE: all calibrated Qsum/Qdif/Tsum/Tdif now exist.
 working_df["pre_strip_activity"] = strip_activity(channel_bits)
 pre_strip_activity = working_df["pre_strip_activity"].to_numpy(dtype=np.uint16)
-final_calibrated_strip_gate_summary = apply_task2_final_calibrated_strip_gate(
-    working_df,
-    final_calibrated_strip_gate_config,
-    candidate_activity=pre_strip_activity,
+# Evaluate local bounds and calibrated-component validity before relationships.
+strip_input_pass, final_calibrated_strip_gate_summary = evaluate_local_strip_conditions(
+    working_df, pre_strip_activity, final_calibrated_strip_gate_config,
 )
-# Filter decisions only. Calibrated measurements remain unchanged until the
-# final post-mask defines accepted copies.
-strip_input_pass = np.full(len(working_df), np.uint16(0xFFFF), dtype=np.uint16)
-for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
-    prefix = f"p{plane}_s{strip}"
-    columns = [f"{prefix}_{name}_cal" for name in ("qsum", "qdif", "tsum", "tdif")]
-    calibrated = working_df.loc[:, columns].to_numpy(dtype=float)
-    eligible = (pre_strip_activity & np.uint16(1 << bit)) != 0
-    gate_pass = working_df[f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"].to_numpy(dtype=bool)
-    positive_and_finite = positive_calibrated_strip(calibrated)
-    local_pass = gate_pass & positive_and_finite
-    strip_input_pass[eligible & ~local_pass] &= np.uint16(0xFFFF ^ (1 << bit))
 candidate_strip_activity = pre_strip_activity & strip_input_pass
 
 strip_combination_summary = apply_task2_unified_strip_combination_filter(
@@ -13446,12 +13434,7 @@ passes_task_2 = build_task2_combined_strip_pass_bits(
 
 # ACCEPTED OBSERVABLES AND TOPOLOGY
 pos_strip_activity = finalize_component_activity(working_df, 2, passes_task_2)
-for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
-    accepted = (pos_strip_activity & np.uint16(1 << bit)) != 0
-    for variable in ("qsum", "qdif", "tsum", "tdif"):
-        name = f"p{plane}_s{strip}_{variable}_task2"
-        source = f"p{plane}_s{strip}_{variable}_cal"
-        working_df[name] = working_df[source].where(accepted, 0)
+publish_accepted_strip_observables(working_df, pos_strip_activity)
 
 # Monitoring below reads the finalized masks and unchanged calibrated inputs.
 record_activity_metric(
