@@ -1,0 +1,118 @@
+{
+  "packet": "C-018",
+  "status": "EXECUTED",
+  "next_responsible_agent": "ChatGPT",
+  "revisions": {
+    "session_start": "a927a7c4544262843071c7f89d66d5db638c30be",
+    "synchronized_head": "911475a8c40d32053429e4711097e06d4dae6760",
+    "applicable_code_checkpoint": "ce88d47c9202e5f35dd073ee627123262ad201bb",
+    "code_changes_by_Codex": false
+  },
+  "branch": {
+    "name": "fix/task2-calibration-contract",
+    "pr": 5,
+    "pr_state": "OPEN",
+    "production_main_modified": false,
+    "stash_preserved": "stash@{0}"
+  },
+  "ci": [
+    {
+      "run_id": 47844242188,
+      "head_sha": "ce88d47c9202e5f35dd073ee627123262ad201bb",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/csoneira/mingo-computing/actions/runs/47844242188"
+    },
+    {
+      "run_id": 47844462625,
+      "head_sha": "911475a8c40d32053429e4711097e06d4dae6760",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/csoneira/mingo-computing/actions/runs/47844462625"
+    }
+  ],
+  "commands": [
+    {
+      "operation": "safe sync",
+      "command": "git fetch origin && git merge --ff-only origin/fix/task2-calibration-contract",
+      "exit_status": 0
+    },
+    {
+      "operation": "compile",
+      "command": "/home/mingo/mingo-computing/.venv/bin/python -m py_compile PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/config_loader.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/guide_step_2.py",
+      "exit_status": 0
+    },
+    {
+      "operation": "focused regression",
+      "command": "/home/mingo/mingo-computing/.venv/bin/python -m pytest -q PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_stage1_step2_chain.py",
+      "exit_status": 0,
+      "result": "4 passed in 0.51 s"
+    },
+    {
+      "operation": "Task 5 default-profile real acquisition",
+      "exit_status": 0,
+      "script": "/home/mingo/c018-step2-reference-20261207T911475a/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/TASK_5/script_5_fit_to_gated.py",
+      "input": "/home/mingo/c018-step2-reference-20261207T911475a/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE/fitted_mi0126317171353.parquet",
+      "log": "/home/mingo/c018-step2-reference-20261207T911475a/task5-default.log",
+      "result": "100% data purity; no warnings, missing det_pos_filter, unresolved numbered references or traceback"
+    }
+  ],
+  "scratch": {
+    "root": "/home/mingo/c018-step2-reference-20261207T911475a",
+    "worktree": "/home/mingo/c018-step2-reference-20261207T911475a/run",
+    "head": "911475a8c40d32053429e4711097e06d4dae6760",
+    "paths_config": "/home/mingo/c018-step2-reference-20261207T911475a/paths.yaml",
+    "task0_to_4_rerun": false,
+    "temporary_step2_task4_config_copied": false,
+    "step2_task2_or_task3_duplicate_config_dirs": false,
+    "step1_event_data_config_files_hash_exact": 38,
+    "step1_task4_config_source_manifest": "/home/mingo/c018-step2-reference-20261207T911475a/step1-config-source.sha256",
+    "step1_task4_config_copy_manifest": "/home/mingo/c018-step2-reference-20261207T911475a/step1-config-copy.sha256"
+  },
+  "input": {
+    "fitted_parquet": "/home/mingo/c018-step2-reference-20261207T911475a/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE/fitted_mi0126317171353.parquet",
+    "sha256": "f37c31f89ab1596e93c3c1956564686970ba90fdcf041a26ec508fb76709fade",
+    "size_bytes": 18860323,
+    "mtime_ns_before": 1796653126977138231,
+    "mtime_ns_after": 1796653126977138231,
+    "source_unchanged": true,
+    "task4_generation_id": "4f3f4aef377143b4a038c5c8860de061"
+  },
+  "output_comparison": {
+    "candidate": "/home/mingo/c018-step2-reference-20261207T911475a/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE/postprocessed_mi0126317171353.parquet",
+    "reference": "/home/mingo/c018-step2-reference-20261207T911475a/expected-default.parquet",
+    "shape": [
+      12137,
+      688
+    ],
+    "decoded_table_exact": true,
+    "columns_and_dtypes_exact": true,
+    "event_ids_and_order_exact": true,
+    "index_exact": true,
+    "gate_values_and_masks_exact": true,
+    "different_columns": [],
+    "different_rows": 0,
+    "default_profile": true,
+    "six_gate_definitions_exact": true,
+    "task4_generation_matches": true
+  },
+  "step1_metadata": {
+    "source_snapshot": "/home/mingo/c018-step2-reference-20261207T911475a/step1-metadata-before.txt",
+    "postrun_snapshot": "/home/mingo/c018-step2-reference-20261207T911475a/step1-metadata-after.txt",
+    "files": 33,
+    "unchanged": true
+  },
+  "logs": {
+    "task5": "/home/mingo/c018-step2-reference-20261207T911475a/task5-default.log",
+    "task5_exit": "/home/mingo/c018-step2-reference-20261207T911475a/task5-exit.txt",
+    "table_comparison": "/home/mingo/c018-step2-reference-20261207T911475a/table-comparison.txt",
+    "path_preflight": "/home/mingo/c018-step2-reference-20261207T911475a/path-preflight.log",
+    "forbidden_config_dirs_check": "/home/mingo/c018-step2-reference-20261207T911475a/forbidden-step2-config-dirs.txt"
+  },
+  "limitations": [
+    "One Station 1 coincidence acquisition only.",
+    "No station or configuration matrix was tested.",
+    "C-018 did not run the full guide or plots; scheduler cache behavior was checked by the four focused chain tests.",
+    "No source/test/config changes in the audit branch; effective configs and all products were confined to the new detached scratch worktree."
+  ]
+}
