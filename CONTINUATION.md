@@ -2,6 +2,20 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
+## Current checkpoint — 2026-12-07 (Local Codex, E-001 executed)
+
+Executed E-001 from a separate worktree on experimental branch `rewrite/step1-essential`; the operational audit branch `fix/task2-calibration-contract` remains clean and unchanged at `6aae60c071fdeeef80882ca8a766b11fa6f398f4`, equal to its remote. E-001 started at branch revision `5a6ff1cc46098af4df92c690d399bfb123df9af0`, validating substantive code checkpoint `13ef8278b3422fc88e18a8331f71c8158dfba649`. The current E-001 handover revision is recorded by branch/remote HEAD after this documentation commit. No source, tests, configuration, production data, main, or PR #5 changed.
+
+Compilation passed. Six focused suites passed **133 tests in 5.10 s**. One original Station 1 acquisition was replayed once from a byte-identical scratch copy; command exit 0. All 66,484 parsed input lines were valid and preserved across coincidence (12,137), self-trigger (54,347), and typed-empty auxiliary (0) outputs. Independent physical-order calculations exactly reproduce the three masks. Both nonempty outputs match the saved C-002 references exactly for event IDs/order, timestamps, trigger classes, all 64 mapped measurements, parameter hashes, and exposure. The legacy accepted raw presence is bit-for-bit the new pre-mask.
+
+The provisional inclusive [-1000,1000] measurement bounds reject 38 Q and 30 T values from coincidence, plus 27 Q and 19 T from self-trigger. All rejected values remain stored. Accepted Q∧T channel masks lose 31 bits across 10 coincidence events and 19 bits across 8 self-trigger events; there are no newly active bits. Rejected raw values reach magnitudes around 10^12 and are identical in the saved legacy measurements. This is a material scientific review item: the observed values predate the rewrite, and Codex made no decision to alter the provisional bounds. See [E-001 report](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E001_TASK0_REAL_ACQUISITION_VALIDATION.md) and [machine evidence](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E001_TASK0_REAL_ACQUISITION_EVIDENCE.json).
+
+The active test selectors inspected exclude `_legacy.py`; no test discovery collision was found. The operational guide still invokes the canonical Task 0 path using the old scheduler arguments, which do not meet the new explicit input/output CLI. The scheduler was not run; operational integration remains deferred. Replay products and logs are retained at `/home/mingo/e001-task0-replay-20261207/`.
+
+**Active Codex execution packet — E-001: EXECUTED. Next actor: CHATGPT.** Review the independent masks and exact reference agreement; decide the scientific validity of the provisional raw Q/T bounds against the observed legacy outliers, then prepare the next bounded rewrite packet. Station 2, station 0, later essential tasks, and scheduling remain unvalidated.
+
+## Archived pre-execution E-001 checkpoint
+
 ## Current checkpoint — 2026-12-07 (ChatGPT, E-001 essential Task 0)
 
 The user approved replacing the monolithic scripts progressively from scratch, preserving each existing script beside its replacement with a _legacy suffix. **This branch is experimental: rewrite/step1-essential.** Base 6aae60c071fdeeef80882ca8a766b11fa6f398f4 contains completed C-026 evidence (138 focused tests, five exact decoded table replays, two documented metadata-field differences). PR #5 and its working branch remain the operational reference. Do not mix the new scientific contract with the old one; do not merge or deploy. The independently staged fitted alias and dead-code branches are deferred.
@@ -24,6 +38,7 @@ Record report under the Step 1 documentation directory, update this CONTINUATION
 2. Rewrite Task 1 from scratch, preserve original nearby as _legacy, strictly read essential Task 0 manifest/contract and authoritative 64-bit mask, derive channel Q AND T, calculate essential quantities and configured relational mask, AND, publish and exit. Transfer only justified capabilities, retain raw observations for independent detector characterization.
 3. Rewrite Tasks 2, 3 and 4 progressively, keeping calibrated numerical estimators, signs, units, support and geometry; no separate validity mask. Do not switch scheduling or use incomplete experimental products with legacy tasks. Restore essential operational integration after scientific chain and publication are validated.
 4. C-026 omitted Task 1 activation summary fields and added Task 3 zero topology-rate fields are recorded historical metadata discrepancies, not evidence of reconstruction failure. Do not recreate them automatically in essential scripts. Review only if a required scientific consumer is identified.
+
 
 ## Previous checkpoint (preserved C-026 evidence)
 

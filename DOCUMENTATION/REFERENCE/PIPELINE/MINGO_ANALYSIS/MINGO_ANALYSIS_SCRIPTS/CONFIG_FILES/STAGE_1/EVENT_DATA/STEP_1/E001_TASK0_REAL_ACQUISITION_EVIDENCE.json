@@ -1,0 +1,743 @@
+{
+  "packet": "E-001",
+  "status": "EXECUTED",
+  "branch": "rewrite/step1-essential",
+  "starting_revision": "5a6ff1cc46098af4df92c690d399bfb123df9af0",
+  "code_checkpoint": "13ef8278b3422fc88e18a8331f71c8158dfba649",
+  "runtime_provenance_revision": "5a6ff1cc46098af4df92c690d399bfb123df9af0",
+  "commands": {
+    "py_compile": "/home/mingo/mingo-computing/.venv/bin/python -m py_compile STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_0/script_0_acq_to_raw.py STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_0/script_0_acq_to_raw_legacy.py SUPPORT/SHARED_CODE/essential_reconstruction.py SUPPORT/SHARED_CODE/tests/test_essential_reconstruction.py SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py (run from /home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS)",
+    "pytest": "/home/mingo/mingo-computing/.venv/bin/python -m pytest -q PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_reconstruction.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_step1_raw_parser.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_hierarchical_activity.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_activity.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_step1_runtime_final_plot_split.py (run from /home/mingo/mingo-step1-essential)",
+    "replay": "DATAFLOW_PATHS_CONFIG=/home/mingo/e001-task0-replay-20261207/DATAFLOW_PATHS_CONFIG.yaml /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_0/script_0_acq_to_raw.py 1 --input-file /home/mingo/e001-task0-replay-20261207/input/mi0126317171353.dat --output-dir /home/mingo/e001-task0-replay-20261207/output"
+  },
+  "exit_status": {
+    "py_compile": 0,
+    "focused_pytest": 0,
+    "replay": 0
+  },
+  "focused_pytest_result": "133 passed in 5.10s",
+  "analysis": {
+    "source": "/home/mingo/e001-task0-replay-20261207/input/mi0126317171353.dat",
+    "source_sha256_before_after": {
+      "before": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+      "after": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+      "unchanged": true
+    },
+    "partitions": {
+      "coincidence": {
+        "rows": 12137,
+        "columns": 74,
+        "schema_dtypes": {
+          "float32": 64,
+          "uint64": 3,
+          "datetime64[ns, UTC]": 2,
+          "object": 2,
+          "int8": 1,
+          "int64": 1,
+          "datetime64[ns]": 1
+        },
+        "pre_mask_independent_match": true,
+        "filter_mask_independent_match": true,
+        "accepted_mask_independent_match": true,
+        "total_nonzero_finite_measurements": 202489,
+        "accepted_measurements": 202421,
+        "active_bits_by_quantity": {
+          "q": 101252,
+          "t": 101237
+        },
+        "range_rejections_by_quantity": {
+          "q": 38,
+          "t": 30
+        },
+        "events_with_range_rejection_by_quantity": {
+          "q": 11,
+          "t": 9
+        },
+        "event_id_unique": true,
+        "event_id_order_head": [
+          1,
+          2,
+          3
+        ],
+        "event_id_order_tail": [
+          66482,
+          66483,
+          66484
+        ],
+        "trigger_counts": {
+          "1": 12137
+        },
+        "row_identity_preserved_vs_old": true,
+        "mapped_measurements_exact_vs_old": true,
+        "old_accepted_presence_channel_comparison": {
+          "old_preexisting_channels": 101237,
+          "new_pre_Q_AND_T_channels": 101237,
+          "new_accepted_Q_AND_T_channels": 101206,
+          "new_pre_channel_bits_not_old": 0,
+          "old_channel_bits_not_new_pre": 0,
+          "new_accepted_channel_bits_not_old": 0,
+          "old_channel_bits_not_new_accepted": 31,
+          "events_new_pre_channels_differ_old": 0,
+          "events_new_accepted_channels_differ_old": 10
+        },
+        "event_ids_match_partition_trigger": true,
+        "time_min_max": [
+          "2026-11-13 17:13:52",
+          "2026-11-13 17:29:48"
+        ],
+        "exposure_start_end": [
+          "2026-11-13 17:13:52+00:00",
+          "2026-11-13 17:29:48+00:00"
+        ],
+        "old_pos_measurement_bits": 202489,
+        "new_pre_measurement_bits": 202489,
+        "new_accepted_measurement_bits": 202421,
+        "old_pos_mask_equal_new_pre": true,
+        "old_raw_Q_AND_T_channels": 101237
+      },
+      "selftrigger": {
+        "rows": 54347,
+        "columns": 74,
+        "schema_dtypes": {
+          "float32": 64,
+          "uint64": 3,
+          "datetime64[ns, UTC]": 2,
+          "object": 2,
+          "int8": 1,
+          "int64": 1,
+          "datetime64[ns]": 1
+        },
+        "pre_mask_independent_match": true,
+        "filter_mask_independent_match": true,
+        "accepted_mask_independent_match": true,
+        "total_nonzero_finite_measurements": 273570,
+        "accepted_measurements": 273524,
+        "active_bits_by_quantity": {
+          "q": 136789,
+          "t": 136781
+        },
+        "range_rejections_by_quantity": {
+          "q": 27,
+          "t": 19
+        },
+        "events_with_range_rejection_by_quantity": {
+          "q": 13,
+          "t": 8
+        },
+        "event_id_unique": true,
+        "event_id_order_head": [
+          2543,
+          2544,
+          2545
+        ],
+        "event_id_order_tail": [
+          56887,
+          56888,
+          56889
+        ],
+        "trigger_counts": {
+          "2": 54347
+        },
+        "row_identity_preserved_vs_old": true,
+        "mapped_measurements_exact_vs_old": true,
+        "old_accepted_presence_channel_comparison": {
+          "old_preexisting_channels": 136781,
+          "new_pre_Q_AND_T_channels": 136781,
+          "new_accepted_Q_AND_T_channels": 136762,
+          "new_pre_channel_bits_not_old": 0,
+          "old_channel_bits_not_new_pre": 0,
+          "new_accepted_channel_bits_not_old": 0,
+          "old_channel_bits_not_new_accepted": 19,
+          "events_new_pre_channels_differ_old": 0,
+          "events_new_accepted_channels_differ_old": 8
+        },
+        "event_ids_match_partition_trigger": true,
+        "time_min_max": [
+          "2026-11-13 17:17:01",
+          "2026-11-13 17:18:01"
+        ],
+        "exposure_start_end": [
+          "2026-11-13 17:13:52+00:00",
+          "2026-11-13 17:29:48+00:00"
+        ],
+        "old_pos_measurement_bits": 273570,
+        "new_pre_measurement_bits": 273570,
+        "new_accepted_measurement_bits": 273524,
+        "old_pos_mask_equal_new_pre": true,
+        "old_raw_Q_AND_T_channels": 136781
+      },
+      "auxiliary": {
+        "rows": 0,
+        "columns": 74,
+        "schema_dtypes": {
+          "float32": 64,
+          "uint64": 3,
+          "datetime64[ns, UTC]": 2,
+          "object": 2,
+          "int8": 1,
+          "int64": 1,
+          "datetime64[ns]": 1
+        },
+        "pre_mask_independent_match": true,
+        "filter_mask_independent_match": true,
+        "accepted_mask_independent_match": true,
+        "total_nonzero_finite_measurements": 0,
+        "accepted_measurements": 0,
+        "active_bits_by_quantity": {
+          "q": 0,
+          "t": 0
+        },
+        "range_rejections_by_quantity": {
+          "q": 0,
+          "t": 0
+        },
+        "events_with_range_rejection_by_quantity": {
+          "q": 0,
+          "t": 0
+        },
+        "event_id_unique": true,
+        "event_id_order_head": [],
+        "event_id_order_tail": [],
+        "trigger_counts": {},
+        "row_identity_preserved_vs_old": null,
+        "mapped_measurements_exact_vs_old": null,
+        "old_accepted_presence_channel_comparison": null,
+        "empty_partition_all_measurement_dtypes_float32": true,
+        "empty_partition_mask_dtypes": {
+          "pre_column_activity": "uint64",
+          "passes_task_0": "uint64",
+          "pos_column_activity": "uint64"
+        }
+      }
+    },
+    "independent_checks": {},
+    "completion_manifest": {
+      "contract": "essential-step1-v1",
+      "generation_id": "838ecec83cad4231930b42e715728c98",
+      "input": "/home/mingo/e001-task0-replay-20261207/input/mi0126317171353.dat",
+      "mapping": {
+        "station": "1",
+        "run_configuration": null,
+        "plane4_swap_3_4": false
+      },
+      "config": {
+        "expected_columns": 71,
+        "measurement_bounds": {
+          "q": [
+            -1000.0,
+            1000.0
+          ],
+          "t": [
+            -1000.0,
+            1000.0
+          ]
+        }
+      },
+      "parse": {
+        "read_lines": 66484,
+        "valid_lines": 66484
+      },
+      "rows": {
+        "coincidence": 12137,
+        "selftrigger": 54347,
+        "auxiliary": 0
+      }
+    }
+  },
+  "artifact_inventory": {
+    "input_file": "/home/mingo/e001-task0-replay-20261207/input/mi0126317171353.dat",
+    "historical_source": "/home/mingo/mingo-c002-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_0_TO_1/mi0126317171353.dat",
+    "reference_files": {
+      "raw_mi0126317171353.parquet": {
+        "path": "/home/mingo/mingo-c002-normal-current/reference/raw_mi0126317171353.parquet",
+        "sha256": "c8e8e7f0f7e79196eebb264a51436f41328055e0ba7e713b10c45174fb97731d",
+        "bytes": 1227787,
+        "attrs_provenance": {
+          "code_commit_id": "28a10ed4870336b9a1f2267a604d9649f8b762d5",
+          "config_snapshot_id": "",
+          "script": "script_0_acq_to_raw.py",
+          "generation_id": "866d48d1245c4521ad2ef01e3b5c0f81",
+          "script_sha256": "1444a2e62b5d312f4d37055ed450110b76b65cb8c0ed23c0cab89315fd0c0181",
+          "effective_config_sha256": "13a05e690da678088623d51f720b3009923b27ce7cb5905217c0edee1a753487"
+        }
+      },
+      "selftrigger_raw_mi0126317171353.parquet": {
+        "path": "/home/mingo/mingo-c002-normal-current/reference/selftrigger_raw_mi0126317171353.parquet",
+        "sha256": "8916aa3c143d55c5f6cc4704acd16e3544af505ec2e8afce516f8f26e3cfc7b2",
+        "bytes": 1730982,
+        "attrs_provenance": {
+          "code_commit_id": "28a10ed4870336b9a1f2267a604d9649f8b762d5",
+          "config_snapshot_id": "",
+          "script": "script_0_acq_to_raw.py",
+          "generation_id": "b1817969cf6548339156ce2435f20e3c",
+          "script_sha256": "1444a2e62b5d312f4d37055ed450110b76b65cb8c0ed23c0cab89315fd0c0181",
+          "effective_config_sha256": "13a05e690da678088623d51f720b3009923b27ce7cb5905217c0edee1a753487"
+        }
+      }
+    },
+    "output_files": {
+      "mi0126317171353.dat": {
+        "path": "/home/mingo/e001-task0-replay-20261207/input/mi0126317171353.dat",
+        "sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+        "bytes": 45675416
+      },
+      "DATAFLOW_PATHS_CONFIG.yaml": {
+        "path": "/home/mingo/e001-task0-replay-20261207/DATAFLOW_PATHS_CONFIG.yaml",
+        "sha256": "62014c7272265e9133b03d24ded27089cb129cbac6b629420af74a639f0c50f2",
+        "bytes": 68
+      },
+      "complete.json": {
+        "path": "/home/mingo/e001-task0-replay-20261207/output/complete.json",
+        "sha256": "807ce6108eac212c7d4f039471cbcc4f4c1c9712b7064ee4f99667872fe98cb9",
+        "bytes": 617
+      },
+      "run.log": {
+        "path": "/home/mingo/e001-task0-replay-20261207/run.log",
+        "sha256": "56b300edfded63d32e61eb4252109c5e7360e19fd3ca8d37a4dd3f2f69f3d178",
+        "bytes": 86
+      },
+      "raw_mi0126317171353.parquet": {
+        "path": "/home/mingo/e001-task0-replay-20261207/output/raw_mi0126317171353.parquet",
+        "sha256": "bbb7660d4a519b81283cc7cd99f69cd1263cf6a9b7ac6556927aabb4d8bc5b5f",
+        "bytes": 1165860,
+        "shape": [
+          12137,
+          74
+        ],
+        "ordered_columns": [
+          "event_id",
+          "datetime",
+          "acquisition_type",
+          "param_hash",
+          "acquisition_start_utc",
+          "acquisition_end_utc",
+          "acquisition_exposure_basis",
+          "p1_s1_ef_q",
+          "p1_s1_ef_t",
+          "p1_s2_ef_q",
+          "p1_s2_ef_t",
+          "p1_s3_ef_q",
+          "p1_s3_ef_t",
+          "p1_s4_ef_q",
+          "p1_s4_ef_t",
+          "p1_s1_eb_q",
+          "p1_s1_eb_t",
+          "p1_s2_eb_q",
+          "p1_s2_eb_t",
+          "p1_s3_eb_q",
+          "p1_s3_eb_t",
+          "p1_s4_eb_q",
+          "p1_s4_eb_t",
+          "p2_s1_ef_q",
+          "p2_s1_ef_t",
+          "p2_s2_ef_q",
+          "p2_s2_ef_t",
+          "p2_s3_ef_q",
+          "p2_s3_ef_t",
+          "p2_s4_ef_q",
+          "p2_s4_ef_t",
+          "p2_s1_eb_q",
+          "p2_s1_eb_t",
+          "p2_s2_eb_q",
+          "p2_s2_eb_t",
+          "p2_s3_eb_q",
+          "p2_s3_eb_t",
+          "p2_s4_eb_q",
+          "p2_s4_eb_t",
+          "p3_s1_ef_q",
+          "p3_s1_ef_t",
+          "p3_s2_ef_q",
+          "p3_s2_ef_t",
+          "p3_s3_ef_q",
+          "p3_s3_ef_t",
+          "p3_s4_ef_q",
+          "p3_s4_ef_t",
+          "p3_s1_eb_q",
+          "p3_s1_eb_t",
+          "p3_s2_eb_q",
+          "p3_s2_eb_t",
+          "p3_s3_eb_q",
+          "p3_s3_eb_t",
+          "p3_s4_eb_q",
+          "p3_s4_eb_t",
+          "p4_s1_ef_q",
+          "p4_s1_ef_t",
+          "p4_s2_ef_q",
+          "p4_s2_ef_t",
+          "p4_s3_ef_q",
+          "p4_s3_ef_t",
+          "p4_s4_ef_q",
+          "p4_s4_ef_t",
+          "p4_s1_eb_q",
+          "p4_s1_eb_t",
+          "p4_s2_eb_q",
+          "p4_s2_eb_t",
+          "p4_s3_eb_q",
+          "p4_s3_eb_t",
+          "p4_s4_eb_q",
+          "p4_s4_eb_t",
+          "pre_column_activity",
+          "passes_task_0",
+          "pos_column_activity"
+        ],
+        "dtypes": {
+          "float32": 64,
+          "uint64": 3,
+          "datetime64[ns, UTC]": 2,
+          "object": 2,
+          "int8": 1,
+          "int64": 1,
+          "datetime64[ns]": 1
+        }
+      },
+      "selftrigger_raw_mi0126317171353.parquet": {
+        "path": "/home/mingo/e001-task0-replay-20261207/output/selftrigger_raw_mi0126317171353.parquet",
+        "sha256": "3c83a4632c213efee63c2dcd7c2931503790d4fb8cb36d627f577e85d165ce3d",
+        "bytes": 1638388,
+        "shape": [
+          54347,
+          74
+        ],
+        "ordered_columns": [
+          "event_id",
+          "datetime",
+          "acquisition_type",
+          "param_hash",
+          "acquisition_start_utc",
+          "acquisition_end_utc",
+          "acquisition_exposure_basis",
+          "p1_s1_ef_q",
+          "p1_s1_ef_t",
+          "p1_s2_ef_q",
+          "p1_s2_ef_t",
+          "p1_s3_ef_q",
+          "p1_s3_ef_t",
+          "p1_s4_ef_q",
+          "p1_s4_ef_t",
+          "p1_s1_eb_q",
+          "p1_s1_eb_t",
+          "p1_s2_eb_q",
+          "p1_s2_eb_t",
+          "p1_s3_eb_q",
+          "p1_s3_eb_t",
+          "p1_s4_eb_q",
+          "p1_s4_eb_t",
+          "p2_s1_ef_q",
+          "p2_s1_ef_t",
+          "p2_s2_ef_q",
+          "p2_s2_ef_t",
+          "p2_s3_ef_q",
+          "p2_s3_ef_t",
+          "p2_s4_ef_q",
+          "p2_s4_ef_t",
+          "p2_s1_eb_q",
+          "p2_s1_eb_t",
+          "p2_s2_eb_q",
+          "p2_s2_eb_t",
+          "p2_s3_eb_q",
+          "p2_s3_eb_t",
+          "p2_s4_eb_q",
+          "p2_s4_eb_t",
+          "p3_s1_ef_q",
+          "p3_s1_ef_t",
+          "p3_s2_ef_q",
+          "p3_s2_ef_t",
+          "p3_s3_ef_q",
+          "p3_s3_ef_t",
+          "p3_s4_ef_q",
+          "p3_s4_ef_t",
+          "p3_s1_eb_q",
+          "p3_s1_eb_t",
+          "p3_s2_eb_q",
+          "p3_s2_eb_t",
+          "p3_s3_eb_q",
+          "p3_s3_eb_t",
+          "p3_s4_eb_q",
+          "p3_s4_eb_t",
+          "p4_s1_ef_q",
+          "p4_s1_ef_t",
+          "p4_s2_ef_q",
+          "p4_s2_ef_t",
+          "p4_s3_ef_q",
+          "p4_s3_ef_t",
+          "p4_s4_ef_q",
+          "p4_s4_ef_t",
+          "p4_s1_eb_q",
+          "p4_s1_eb_t",
+          "p4_s2_eb_q",
+          "p4_s2_eb_t",
+          "p4_s3_eb_q",
+          "p4_s3_eb_t",
+          "p4_s4_eb_q",
+          "p4_s4_eb_t",
+          "pre_column_activity",
+          "passes_task_0",
+          "pos_column_activity"
+        ],
+        "dtypes": {
+          "float32": 64,
+          "uint64": 3,
+          "datetime64[ns, UTC]": 2,
+          "object": 2,
+          "int8": 1,
+          "int64": 1,
+          "datetime64[ns]": 1
+        }
+      },
+      "auxiliary_mi0126317171353.parquet": {
+        "path": "/home/mingo/e001-task0-replay-20261207/output/auxiliary_mi0126317171353.parquet",
+        "sha256": "7fedfbddd5c8806c166682f958e1a3135b183770fdcaa46cd4d204bf745b4e15",
+        "bytes": 43429,
+        "shape": [
+          0,
+          74
+        ],
+        "ordered_columns": [
+          "event_id",
+          "datetime",
+          "acquisition_type",
+          "param_hash",
+          "acquisition_start_utc",
+          "acquisition_end_utc",
+          "acquisition_exposure_basis",
+          "p1_s1_ef_q",
+          "p1_s1_ef_t",
+          "p1_s2_ef_q",
+          "p1_s2_ef_t",
+          "p1_s3_ef_q",
+          "p1_s3_ef_t",
+          "p1_s4_ef_q",
+          "p1_s4_ef_t",
+          "p1_s1_eb_q",
+          "p1_s1_eb_t",
+          "p1_s2_eb_q",
+          "p1_s2_eb_t",
+          "p1_s3_eb_q",
+          "p1_s3_eb_t",
+          "p1_s4_eb_q",
+          "p1_s4_eb_t",
+          "p2_s1_ef_q",
+          "p2_s1_ef_t",
+          "p2_s2_ef_q",
+          "p2_s2_ef_t",
+          "p2_s3_ef_q",
+          "p2_s3_ef_t",
+          "p2_s4_ef_q",
+          "p2_s4_ef_t",
+          "p2_s1_eb_q",
+          "p2_s1_eb_t",
+          "p2_s2_eb_q",
+          "p2_s2_eb_t",
+          "p2_s3_eb_q",
+          "p2_s3_eb_t",
+          "p2_s4_eb_q",
+          "p2_s4_eb_t",
+          "p3_s1_ef_q",
+          "p3_s1_ef_t",
+          "p3_s2_ef_q",
+          "p3_s2_ef_t",
+          "p3_s3_ef_q",
+          "p3_s3_ef_t",
+          "p3_s4_ef_q",
+          "p3_s4_ef_t",
+          "p3_s1_eb_q",
+          "p3_s1_eb_t",
+          "p3_s2_eb_q",
+          "p3_s2_eb_t",
+          "p3_s3_eb_q",
+          "p3_s3_eb_t",
+          "p3_s4_eb_q",
+          "p3_s4_eb_t",
+          "p4_s1_ef_q",
+          "p4_s1_ef_t",
+          "p4_s2_ef_q",
+          "p4_s2_ef_t",
+          "p4_s3_ef_q",
+          "p4_s3_ef_t",
+          "p4_s4_ef_q",
+          "p4_s4_ef_t",
+          "p4_s1_eb_q",
+          "p4_s1_eb_t",
+          "p4_s2_eb_q",
+          "p4_s2_eb_t",
+          "p4_s3_eb_q",
+          "p4_s3_eb_t",
+          "p4_s4_eb_q",
+          "p4_s4_eb_t",
+          "pre_column_activity",
+          "passes_task_0",
+          "pos_column_activity"
+        ],
+        "dtypes": {
+          "float32": 64,
+          "uint64": 3,
+          "datetime64[ns, UTC]": 2,
+          "object": 2,
+          "int8": 1,
+          "int64": 1,
+          "datetime64[ns]": 1
+        }
+      }
+    },
+    "trigger_extremes": {
+      "coincidence": {
+        "q": {
+          "rejected_count": 38,
+          "extreme_samples_by_abs_value": [
+            {
+              "event_id": 639,
+              "column": "p2_s1_ef_q",
+              "value": -1791606915072.0
+            },
+            {
+              "event_id": 61302,
+              "column": "p3_s3_ef_q",
+              "value": 692012646400.0
+            },
+            {
+              "event_id": 61302,
+              "column": "p3_s4_ef_q",
+              "value": 644994433024.0
+            },
+            {
+              "event_id": 65385,
+              "column": "p3_s3_ef_q",
+              "value": 396727812096.0
+            },
+            {
+              "event_id": 65863,
+              "column": "p3_s3_ef_q",
+              "value": 360728625152.0
+            }
+          ]
+        },
+        "t": {
+          "rejected_count": 30,
+          "extreme_samples_by_abs_value": [
+            {
+              "event_id": 1378,
+              "column": "p1_s3_ef_t",
+              "value": -2276795351040.0
+            },
+            {
+              "event_id": 1378,
+              "column": "p1_s2_ef_t",
+              "value": -2236907520000.0
+            },
+            {
+              "event_id": 1378,
+              "column": "p2_s2_eb_t",
+              "value": -2056804106240.0
+            },
+            {
+              "event_id": 1378,
+              "column": "p2_s2_ef_t",
+              "value": -1883159920640.0
+            },
+            {
+              "event_id": 58950,
+              "column": "p3_s4_ef_t",
+              "value": 820800520192.0
+            }
+          ]
+        }
+      },
+      "selftrigger": {
+        "q": {
+          "rejected_count": 27,
+          "extreme_samples_by_abs_value": [
+            {
+              "event_id": 53154,
+              "column": "p1_s2_eb_q",
+              "value": -2539361927168.0
+            },
+            {
+              "event_id": 44823,
+              "column": "p2_s1_eb_q",
+              "value": -2159717253120.0
+            },
+            {
+              "event_id": 7766,
+              "column": "p2_s1_eb_q",
+              "value": -2104303288320.0
+            },
+            {
+              "event_id": 54623,
+              "column": "p2_s1_ef_q",
+              "value": -1999469674496.0
+            },
+            {
+              "event_id": 45787,
+              "column": "p2_s1_ef_q",
+              "value": -1976397725696.0
+            }
+          ]
+        },
+        "t": {
+          "rejected_count": 19,
+          "extreme_samples_by_abs_value": [
+            {
+              "event_id": 28930,
+              "column": "p1_s4_ef_t",
+              "value": -2436565827584.0
+            },
+            {
+              "event_id": 56799,
+              "column": "p1_s2_ef_t",
+              "value": -2387360612352.0
+            },
+            {
+              "event_id": 28930,
+              "column": "p1_s3_ef_t",
+              "value": -2387073040384.0
+            },
+            {
+              "event_id": 53154,
+              "column": "p1_s2_ef_t",
+              "value": -2372743462912.0
+            },
+            {
+              "event_id": 32002,
+              "column": "p1_s2_ef_t",
+              "value": -2350673821696.0
+            }
+          ]
+        }
+      }
+    },
+    "all_partitions": {
+      "coincidence": {
+        "rows": 12137,
+        "finite_measurement_values": 776768,
+        "nonfinite_measurement_values": 0,
+        "zero_measurement_values": 574279
+      },
+      "selftrigger": {
+        "rows": 54347,
+        "finite_measurement_values": 3478208,
+        "nonfinite_measurement_values": 0,
+        "zero_measurement_values": 3204638
+      },
+      "auxiliary": {
+        "rows": 0,
+        "finite_measurement_values": 0,
+        "nonfinite_measurement_values": 0,
+        "zero_measurement_values": 0
+      }
+    },
+    "input_file_info": {
+      "mi0126317171353.dat": {
+        "path": "/home/mingo/mingo-c002-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_0_TO_1/mi0126317171353.dat",
+        "sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+        "bytes": 45675416
+      }
+    }
+  },
+  "report": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E001_TASK0_REAL_ACQUISITION_VALIDATION.md",
+  "limitations": [
+    "Only one Station 1 acquisition",
+    "Station 0 simulation and Station 2 wiring not validated",
+    "No downstream essential Task 1\u20134 or scheduler run",
+    "Provisional raw Q/T bounds require scientific review"
+  ]
+}
