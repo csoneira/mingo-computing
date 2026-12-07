@@ -2,7 +2,29 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
-## Current checkpoint — 2026-12-07 (ChatGPT after C-017)
+## Current checkpoint — 2026-12-07 (ChatGPT after C-018)
+
+Started at `344952f877e791c28afe55b285f8801fea33a532`, PR #5 open. Independently fetched C-018 report and successful code CI 47844242188 and starting HEAD CI 47845522017. Codex reports 4 focused tests, no reference warnings, exit 0, exact 12,137×688 default gated table without duplicate config, fitted input/Step 1 metadata unchanged. C-018 EXECUTED, do not repeat. One station/acquisition only.
+
+Operational consumer audit: `CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/AUDIT_PIPELINE_STATES/audit_pipeline_states.py` still assumed a Step 1 Task 5 queue, missed durable fitted lake and native Step 2 status files, and did not normalize postprocessed_ prefix, so the gated product could appear as a different acquisition from fitted/raw. Implemented `0afba5e7a71f906ac11adf28fdd406ee230bdd11`: read-only inventory recognizes fitted lake, current Task 5 producer path and Task 5/6/7 metadata/status, normalizes postprocessed_ prefix, retains historical Task 5 queue visibility with explicit inventory labels. Existing queue/anomaly flags retained for historical visibility; no claims about generation validity from file presence. Substantive checkpoint `3601a8495ca7c33f015409d08b04f6a902338bef`: two synthetic filesystem regression tests in SUPPORT/SHARED_CODE/tests/test_stage1_pipeline_inventory.py. CI for implementation 47846374358 in progress, latest test commit run not yet visible when queried. No local execution claimed.
+
+Reviewed offload_parquet_lake.py: currently manages only PARQUET_LAKE with destination station/basename and replacement semantics; it must not be blindly extended to fitted generations or reuse the same destination. No offload, migration, deletion, scheduler activation, or changes to main/production. Historical Task 5 queues remain read-only inventory and may still trigger legacy anomaly flags; future review should distinguish historical from active queue semantics. Gate freshness external references and other consumers still outstanding.
+
+## Active Codex execution packet — C-019
+
+**Status: READY. Next actor: LOCAL CODEX.** Applicable to code checkpoint 3601a849 plus documentation-only descendants. Validation of read-only operational monitoring only, no reconstruction or plots. No source/test changes.
+
+1. Safe sync per AGENTS.md. Check CI for 3601a849; if failed record exact failures and return. Compile CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/AUDIT_PIPELINE_STATES/audit_pipeline_states.py and run SUPPORT/SHARED_CODE/tests/test_stage1_pipeline_inventory.py (under PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS) using /home/mingo/mingo-computing/.venv/bin/python; expect two tests pass. Pending CI alone not a blocker.
+2. Use existing C-018 scratch station root /home/mingo/c018-step2-reference-20261207T911475a/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS and existing C-017 scratch station root /home/mingo/c017-stage1-chain-20261207Tyd8QMV/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS. Import the new audit script by importlib.util.spec_from_file_location, set module STATIONS_ROOT to each scratch root in turn and PROCESSED_ROOT to corresponding scratch root/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/UPDATE_EXECUTION_CSVS/OUTPUT_FILES; call collect_station_states("1"). No CLI report writes, no file modification. For mi0126317171353 verify t4_output, t5_output, step1_to_2_output, t5_status all true, no separate postprocessed_mi0126317171353 identity, C-017 t6_status/t7_status true. Check fitted lake inventory row and correct Task 5 source path. If other historical flags present record without repair. Status means observed record, not proof of success/current generation.
+3. Short evidence report with focused exits, CI status, actual flags and paths, discrepancy/blocker if any. Commit/push docs only, C-019 EXECUTED or BLOCKED and next actor CHATGPT. Do not rerun Task 0–7, offload, migrate, or enable scheduling.
+
+## ChatGPT reasoning queue — current
+
+1. Review C-019 and CI. Continue remaining operational consumers, metadata export and QA retry, and define non-destructive fitted retention/offload policy with distinct storage and generation protection before cutover.
+2. Resolve external mutable gate dependency tracking and native vs historical monitor semantics.
+3. Proceed with recoverable detector and track characterization (Tasks 8/9), QA integration and Stage 2 profile/generation semantics. Preserve existing scientific contract.
+
+## Archived checkpoint — through C-018
 
 Started at `a927a7c4544262843071c7f89d66d5db638c30be`, PR #5 open. Independently retrieved successful current-head CI 47842955320 and the actual C-017 report. C-017 EXECUTED; do not repeat it. Real results are Codex-reported, not independently replayed by ChatGPT. Initial Task 5 failure KeyError det_pos_filter and warnings for task_2/task_3/task_3_filter traced to shared config_loader._resolve_reference_path resolving numbered references in the consuming STEP_2 directory instead of owning STEP_1. The copied scratch Task 4 CSV is a workaround, not a production dependency.
 
@@ -10,7 +32,7 @@ Started at `a927a7c4544262843071c7f89d66d5db638c30be`, PR #5 open. Independently
 - `91b2e56ab056015e6af958b7e195b882e20452d3`: guide gate_revision includes top-level files in all Step 1 Task 0–4 configuration directories. Conservative invalidation may cause extra work, but prevents stale products after changes to referenced task CSVs. External references outside these directories still require a dependency audit.
 - **Substantive checkpoint `ce88d47c9202e5f35dd073ee627123262ad201bb`**: two regression tests in test_stage1_step2_chain.py for authoritative station/default/filter reference resolution and upstream fingerprint changes. CI 47844242188 in progress at inspection; earlier runs 47844150307 and 47844192760 also in progress. No local execution claimed. No physical constants or thresholds changed. No production config/data, scheduler activation or merge.
 
-## Active Codex execution packet — C-018
+## Archived Codex execution packet — C-018
 
 **Status: EXECUTED. Next actor: CHATGPT.** Applied to code checkpoint `ce88d47c9202e5f35dd073ee627123262ad201bb` plus documentation-only descendants; synchronized start was `a927a7c4544262843071c7f89d66d5db638c30be`, validation worktree head `911475a8c40d32053429e4711097e06d4dae6760`. CI runs 47844242188 (code checkpoint) and 47844462625 (validation head) both succeeded. Focused compile and four chain tests passed. Task 5 exited 0 with no unresolved-reference warnings, and the 12,137×688 default output exactly matched C-017. Input fitted bytes/mtime and Step 1 metadata were unchanged. No source/test changes. Detailed results: [C-018 report](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/C018_CROSS_STEP_GATE_REFERENCE_VALIDATION.md) and [strict machine-readable evidence](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/C018_CROSS_STEP_GATE_REFERENCE_VALIDATION_EVIDENCE.json).
 
@@ -25,7 +47,7 @@ Started at `a927a7c4544262843071c7f89d66d5db638c30be`; fetched and fast-forwarde
 
 Created fresh detached scratch worktree `/home/mingo/c018-step2-reference-20261207T911475a/run`, reused C-017 effective config/prerequisites, omitted temporary `STEP_2/TASK_4`, and verified there were no Step 2 Task 2/3 duplicate configs. All 38 copied Step 1 event config files matched source hashes. Copied fitted input with attrs intact and copied Step 1 Task 4 metadata. Ran only default Task 5 on `mi0126317171353`; exit 0, 100% data purity, no unresolved numbered-reference warnings or missing `det_pos_filter`. Output 12,137×688 decoded-table exactly equals C-017 default product including masks, event identity/order and Task 4 generation. Fitted source SHA, size and mtime remained unchanged. Step 1 metadata snapshot (33 files) unchanged. No source/test edits or production writes. Limitations: one Station 1 coincidence acquisition; no full guide/plot replay, with cache semantics covered only by focused tests. C-018 EXECUTED. Details in the linked C-018 report and evidence JSON. This documentation handover is pending commit/push verification in this session. Next actor ChatGPT.
 
-## ChatGPT reasoning queue — current
+## Archived reasoning queue — after C-018
 
 1. Review C-018 and CI, resolve any numerical discrepancies. Audit remaining hard-coded moved Task 5 consumers, fitted queues, metadata export, monitoring, QA retry and offload/retention. Keep scheduler disabled.
 2. Audit effective gate dependency freshness beyond top-level tracked task config files, particularly external mutable files and explicit CSV references. Avoid redundant broad invalidation where justified.
