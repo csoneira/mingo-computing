@@ -451,7 +451,7 @@ def test_deferred_timing_materialization_with_skipped_modes(monkeypatch) -> None
             def application_mask(df, config, plane, strip):
                 assert df is raw
                 calls.append((config, plane, strip))
-                return np.array([True, False, False])
+                return np.array([True, False, True])
 
             monkeypatch.setattr(task2_calibration_application, "build_task2_application_mask", application_mask)
             scope = {
@@ -483,8 +483,7 @@ def test_deferred_timing_materialization_with_skipped_modes(monkeypatch) -> None
                 expected = before[name].copy()
                 if applied:
                     expected.iloc[0] += -0.25 if name.endswith("tdif") else 0.5
-                    # Existing applied-mode numeric conversion is unchanged.
-                    expected.iloc[2] = 0.0
+                    # The active missing observation must remain unavailable.
                 pd.testing.assert_series_equal(
                     result[name + "_cal"], expected.rename(name + "_cal")
                 )
@@ -507,7 +506,7 @@ def test_deferred_timing_materialization_with_skipped_modes(monkeypatch) -> None
                 frame, gate, candidate_activity=candidates
             )
             assert summary["strip_blocks_tested"] == 2
-            assert summary["strip_blocks_zeroed"] == int(not (apply_dif and apply_sum))
+            assert summary["strip_blocks_zeroed"] == 1
             assert frame["filter_task2_calibrated_strip_P1_s1_pass"].tolist() == [
-                True, True, apply_dif and apply_sum
+                True, True, False
             ]

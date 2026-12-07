@@ -42,8 +42,8 @@ def apply_task2_tsum_offsets_to_components(df, tsum_calibration, application_con
 
 
 def _calibrated_array(source, mask, offset, *, subtract):
-    """Retain the existing deferred float64 calculation and float dtype policy."""
-    values = pd.to_numeric(source, errors="coerce").fillna(0).to_numpy(dtype=float)
+    """Preserve unavailable measurements through the finite-value acceptance gate."""
+    values = pd.to_numeric(source, errors="coerce").to_numpy(dtype=float)
     corrected = values.copy()
     if subtract:
         corrected[mask] = values[mask] - offset
