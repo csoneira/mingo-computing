@@ -146,8 +146,9 @@ def fit_per_channel_polynomial_slewing_model(
     here. The preceding T_sum calibration estimates/applies the collective
     additive strip timing offsets; this fit is intended to capture the
     charge-dependent slope. Its centered basis sets the slewing correction to
-    zero in expectation over the calibration sample (for degree one, at its mean charge coordinate). An additive
-    ordinate is mathematically independent of the slope, but in this
+    zero mean on the channel's centering sample (for degree one, zero at its
+    mean charge coordinate). An additive ordinate is mathematically independent
+    of the slope, but in this
     pair-difference fit it would add another set of parameters on top of the
     T_sum calibration. Historical comparisons at matched HV and charge
     coverage show no measurable correlation between T_sum-offset changes and
@@ -187,8 +188,7 @@ def fit_per_channel_polynomial_slewing_model(
     q_fit_1_column = "Q_sum_1_log" if use_log_qsum else "Q_sum_1"
     q_fit_2_column = "Q_sum_2_log" if use_log_qsum else "Q_sum_2"
     required_columns = {
-        "label1", "label2", "Q_sum_1", "Q_sum_2",
-        q_fit_1_column, q_fit_2_column, residual_column,
+        "label1", "label2", "Q_sum_1", "Q_sum_2", residual_column,
     }
     missing_columns = required_columns.difference(pair_residuals_df.columns)
     if missing_columns:
@@ -199,8 +199,15 @@ def fit_per_channel_polynomial_slewing_model(
         return {}, diagnostics
 
     work_df = pair_residuals_df.loc[:, list(required_columns)].copy()
-    for column in ["Q_sum_1", "Q_sum_2", q_fit_1_column, q_fit_2_column, residual_column]:
+    for column in ["Q_sum_1", "Q_sum_2", residual_column]:
         work_df[column] = pd.to_numeric(work_df[column], errors="coerce")
+    # The estimator owns the coordinate recorded in its model. Plotting tables
+    # may contain absent or stale transformed columns; never fit those instead.
+    if use_log_qsum:
+        for raw, transformed in (("Q_sum_1", q_fit_1_column), ("Q_sum_2", q_fit_2_column)):
+            work_df[transformed] = charge_coordinate(
+                work_df[raw].to_numpy(dtype=float), use_log_qsum=True,
+            )
     valid = (
         np.isfinite(work_df["Q_sum_1"])
         & np.isfinite(work_df["Q_sum_2"])
