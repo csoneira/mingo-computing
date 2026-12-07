@@ -129,15 +129,15 @@ def test_r24_distinct_front_back_mismatch_rows_count_correctly():
 
 
 def test_r25_reject_rank_deficient_slewing_fit_despite_charge_coverage():
-    fit = load_function(2, "fit_per_channel_polynomial_slewing_model", config={},
-                        _task2_slewing_per_channel_degree=lambda: 1,
-                        _slewing_delta_t_column=lambda frame: "residual",
-                        _slewing_qsum_column=lambda column: column,
-                        _task2_parse_strip_label=lambda label: (int(label[1]), int(label[3])))
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_slewing import (
+        fit_per_channel_polynomial_slewing_model as fit,
+    )
     q = np.arange(1., 21.)
     data = pd.DataFrame({"label1": "P1s1", "label2":"P2s1", "Q_sum_1":q,
                          "Q_sum_2":q, "residual":q-q.mean()})
-    model, diagnostic = fit(data, context_label="rank-one synthetic sample")
+    model, diagnostic = fit(data, context_label="rank-one synthetic sample", degree=1,
+                            use_log_qsum=False, residual_column="residual",
+                            max_partial_points_per_channel=30000)
     assert model == {}
     assert diagnostic["rank_deficient"] and diagnostic["rank"] == 1
 
