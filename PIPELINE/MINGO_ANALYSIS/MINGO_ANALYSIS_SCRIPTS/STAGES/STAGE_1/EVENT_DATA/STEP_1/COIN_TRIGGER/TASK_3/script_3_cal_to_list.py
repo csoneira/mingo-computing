@@ -128,7 +128,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_pl
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, finalize_component_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    ensure_activity_topology, plane_topology, planes_from_strips, strips_in_accepted_planes,
+    component_condition_mask, ensure_activity_topology, plane_topology, project_activity, strips_in_accepted_planes,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
     publish_empty_stage, record_empty_stage, no_accepted_channel_input,
@@ -4426,8 +4426,10 @@ active_strip_cols = {}
 active_strip_masks: dict[int, np.ndarray] = {}
 _strip_pattern_labels = np.asarray([f"{pattern:04b}" for pattern in range(16)])
 
+# INFER INPUT ACTIVITY BEFORE CALCULATING PLANE MAGNITUDES.
+strip_bits = working_df["pos_strip_activity"].to_numpy()
+pre_plane_activity = project_activity(strip_bits, 2, 3)
 for plane_id in range(1, 5):
-    strip_bits = working_df["pos_strip_activity"].to_numpy()
     bits = np.arange(4, dtype=np.uint16) + 4 * (plane_id - 1)
     active_strips_binary = ((strip_bits[:, None] >> bits) & 1).astype(np.uint8)
     active_strip_masks[plane_id] = active_strips_binary
@@ -5792,7 +5794,7 @@ if filter6_cols and task3_any_plot_enabled(
         )
 
 # LOCAL PLANE ACCEPTANCE: measured X/Y/Q/T are now defined.
-pre_plane_activity = planes_from_strips(working_df["pos_strip_activity"].to_numpy())
+# Publish the already inferred mask here to preserve the existing column order.
 working_df["pre_plane_activity"] = pre_plane_activity
 valid_plane_activity = pre_plane_activity.copy()
 for plane in range(1, 5):
@@ -5826,16 +5828,12 @@ plane_combination_summary = apply_task3_plane_combination_filter(
     apply_changes=False,
     eligible_planes=valid_plane_activity,
 )
-passes_task_3 = np.full(len(working_df), np.uint8(0x0F), dtype=np.uint8)
-plane_fail_masks = plane_combination_summary.get("selected_offender_mask_by_plane", {})
-if isinstance(plane_fail_masks, dict):
-    for bit_idx, plane_key in enumerate(TASK3_PLANE_KEYS):
-        fail_series = plane_fail_masks.get(plane_key)
-        if fail_series is None:
-            continue
-        fail_mask = fail_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
-        passes_task_3[fail_mask] &= np.uint8(~(1 << bit_idx) & 0x0F)
-passes_task_3 &= ~(pre_plane_activity & ~valid_plane_activity)
+passes_task_3 = component_condition_mask(
+    working_df.index, TASK3_PLANE_KEYS,
+    plane_combination_summary.get("selected_offender_mask_by_plane", {}),
+    pre_plane_activity, valid_plane_activity,
+)
+# APPLY: pre-plane AND local conditions, then publish accepted magnitudes.
 pos_plane_activity = finalize_component_activity(working_df, 3, passes_task_3)
 _task3_pass_bits_final = pos_plane_activity
 for bit_index, plane in enumerate(TASK3_PLANE_KEYS):

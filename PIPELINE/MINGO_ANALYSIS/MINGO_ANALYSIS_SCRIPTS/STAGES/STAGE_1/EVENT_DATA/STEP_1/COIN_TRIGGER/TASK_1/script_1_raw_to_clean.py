@@ -95,7 +95,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import SIM_PARAMS_DEFAULT, resolve_simulated_z_positions
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, finalize_component_activity, raw_charge_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_activity_flags, channel_pattern_strings, plane_topology,
+    CHANNEL_KEYS, MEASUREMENT_COLUMNS, accepted_measurements, channel_activity, channel_activity_flags, channel_pattern_strings, component_condition_mask, plane_topology, project_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import publish_empty_stage, record_empty_stage
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
@@ -4156,7 +4156,7 @@ tt_task0_raw_counts = working_df["tt_task0_raw"].value_counts()
 
 # INPUT: TASK 0 pos_column_activity. Charge or time establishes initial presence.
 column_activity = accepted_measurements(working_df)
-working_df["pre_channel_activity"] = channel_activity(column_activity, require_both=False)
+working_df["pre_channel_activity"] = project_activity(column_activity, 0, 1)
 matched_channel_activity = channel_activity(column_activity, require_both=True)
 raw_channel_patterns = pd.Series(
     channel_pattern_strings(working_df["pre_channel_activity"].to_numpy()), index=working_df.index,
@@ -4716,25 +4716,14 @@ plane_combination_summary = apply_task1_plane_combination_filter(
     accepted_channels=matched_channel_activity,
 )
 
-# FINALIZE LOCAL ACCEPTANCE (before monitoring and plotting).
-# Task 1 channel pass bitmask. Bit 0 is the first TASK1_CHANNEL_KEYS entry,
-# bit 31 is the last; 1 means the channel survived all Task 1 channel checks.
-passes_task_1 = np.full(len(working_df), np.uint32(0xFFFFFFFF), dtype=np.uint32)
-for bit_idx, channel_key in enumerate(TASK1_CHANNEL_KEYS):
-    channel_fail_masks = plane_combination_summary.get("selected_offender_mask_by_channel", {})
-    fail_series = channel_fail_masks.get(channel_key) if isinstance(channel_fail_masks, dict) else None
-    if fail_series is None:
-        fail_mask = np.zeros(len(working_df), dtype=bool)
-    else:
-        fail_mask = fail_series.reindex(working_df.index, fill_value=False).to_numpy(dtype=bool)
-    if not np.any(fail_mask):
-        continue
-    passes_task_1[fail_mask] &= np.uint32(~(1 << bit_idx) & 0xFFFFFFFF)
-# Keep the input channel measurements intact and expose Task-1 accepted copies
-# for Task 2. Build these columns together: inserting them one at a time
-# fragments the wide event dataframe and slows every later operation on it.
+# LOCAL CHANNEL CONDITIONS: Q/T validity and relational offender decisions.
 pre_channel_activity = working_df["pre_channel_activity"].to_numpy()
-passes_task_1 &= ~(pre_channel_activity & ~matched_channel_activity)
+passes_task_1 = component_condition_mask(
+    working_df.index, TASK1_CHANNEL_KEYS,
+    plane_combination_summary.get("selected_offender_mask_by_channel", {}),
+    pre_channel_activity, matched_channel_activity,
+)
+# APPLY: pre-channel AND local condition mask, then publish accepted copies.
 pos_channel_activity = finalize_component_activity(working_df, 1, passes_task_1)
 task1_channel_columns = {}
 for bit_idx, (plane, side, strip) in enumerate(TASK1_CHANNEL_KEYS):

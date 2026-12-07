@@ -37,7 +37,7 @@ if str(_REPO_IMPORT_ROOT) not in sys.path:
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import finalize_component_activity, validate_activity_transition, validate_component_topology
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    accepted_measurements, channel_activity, channel_pattern_strings, plane_topology,
+    accepted_measurements, channel_activity, channel_pattern_strings, plane_topology, project_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import publish_empty_stage, record_empty_stage
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
@@ -476,7 +476,7 @@ def process_one(station: int, explicit_input: str | None = None) -> int:
             return 0
         # Self-trigger Task 1 is diagnostic and leaves acquisition activity intact.
         measurements = accepted_measurements(working_df)
-        active = channel_activity(measurements, require_both=False)
+        active = project_activity(measurements, 0, 1)
         working_df["pos_column_activity"] = measurements
         working_df["pre_channel_activity"] = active
         finalize_component_activity(working_df, 1, np.full(len(working_df), np.uint32(0xFFFFFFFF), dtype=np.uint32))

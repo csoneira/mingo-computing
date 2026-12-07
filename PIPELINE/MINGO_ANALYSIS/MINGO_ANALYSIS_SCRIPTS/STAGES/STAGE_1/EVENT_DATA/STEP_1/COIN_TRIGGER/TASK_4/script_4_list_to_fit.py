@@ -115,7 +115,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fi
     calculate_angles,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
-    accepted_plane_event_charge, ensure_activity_topology, materialize_task4_observables, plane_topology, task4_compact_columns,
+    accepted_plane_event_charge, ensure_activity_topology, materialize_task4_observables, plane_topology, project_activity, task4_compact_columns,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
     publish_empty_stage, record_empty_stage, no_accepted_channel_input,
@@ -2776,6 +2776,8 @@ missing_x = [f"p{plane}_xpos" for plane in range(1, 5) if f"p{plane}_xpos" not i
 if missing_x:
     raise ValueError(f"Task 4 requires Task 3 measured X coordinates: {missing_x}")
 plane_activity = working_df["pos_plane_activity"].to_numpy()
+# INFER INPUT ACTIVITY BEFORE CALCULATING EVENT MAGNITUDES AND FITS.
+pre_event_activity = project_activity(plane_activity, 3, 4)
 measured_planes = ((plane_activity[:, None] >> np.arange(4, dtype=np.uint8)) & 1).astype(bool)
 
 TRACK_COMBINATIONS: tuple[str, ...] = (
@@ -3301,7 +3303,8 @@ working_df = combine_task4_fits(
 
 # LOCAL EVENT ACCEPTANCE: all detector and fit quantities are defined.
 # Event acceptance is separate from the availability and quality of a fit.
-working_df["pre_event_activity"] = (plane_activity != 0).astype(np.uint8)
+# Publish the already inferred mask here to preserve the existing column order.
+working_df["pre_event_activity"] = pre_event_activity
 valid_fit_planes = measured_planes & np.isfinite(_det_X) & np.isfinite(_det_Y) & np.isfinite(_det_Tsum)
 fit_eligible = valid_fit_planes.sum(axis=1) >= 2
 working_df["track_fit_eligible"] = fit_eligible

@@ -452,3 +452,30 @@ def reconstructible_strip_activity(frame):
     if "pos_channel_activity" not in frame:
         return pre.to_numpy()
     return pre.to_numpy() & strip_activity(accepted_channels(frame))
+
+
+def component_condition_mask(index, keys, offender_masks, pre, valid):
+    """Build the local AND condition mask from validity and relational failures.
+
+    The input pattern remains immutable; bits absent from pre are not rejected
+    merely because they are absent. Preserve the existing all-pass convention
+    for untested components and the existing index-aligned offender semantics.
+    """
+    pre, valid = np.asarray(pre), np.asarray(valid)
+    width = len(keys)
+    dtype = {32: np.uint32, 4: np.uint8}[width]
+    full = (1 << width) - 1
+    if (pre.dtype != dtype or valid.dtype != dtype or
+            pre.shape != (len(index),) or valid.shape != pre.shape):
+        raise ValueError("Incompatible component condition inputs")
+    if np.any((pre | valid) > full):
+        raise ValueError("Invalid component condition bits")
+    passed = np.full(len(index), full, dtype=dtype)
+    if isinstance(offender_masks, dict):
+        for bit, key in enumerate(keys):
+            series = offender_masks.get(key)
+            if series is None:
+                continue
+            failed = series.reindex(index, fill_value=False).to_numpy(dtype=bool)
+            passed[failed] &= dtype(full ^ (1 << bit))
+    return passed & ~(pre & ~valid)

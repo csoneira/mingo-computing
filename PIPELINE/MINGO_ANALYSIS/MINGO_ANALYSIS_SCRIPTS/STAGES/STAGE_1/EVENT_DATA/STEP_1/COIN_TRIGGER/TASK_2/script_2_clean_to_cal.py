@@ -7468,12 +7468,14 @@ if "acquisition_exposure_basis" in working_df.columns:
 # Task 2 consumes Task-1 accepted endpoint values. Preserve the incoming raw
 # endpoints under an explicit name and retain Task-1's own accepted columns.
 channel_bits = accepted_channels(working_df)
+# INFER INPUT ACTIVITY BEFORE CALCULATING STRIP MAGNITUDES.
+pre_strip_activity = project_activity(channel_bits, 1, 2)
+reconstructible_strips = strip_activity(channel_bits)
 for bit_index, (plane, side, strip) in enumerate(TASK2_TASK1_CHANNEL_KEYS):
     side_code = "ef" if side == "F" else "eb"
     task1_pass = (channel_bits & np.uint32(1 << bit_index)) != 0
-    other_side = "B" if side == "F" else "F"
-    other_bit = TASK2_TASK1_CHANNEL_BIT_BY_KEY[(plane, other_side, strip)]
-    paired_task1_pass = task1_pass & ((channel_bits & np.uint32(1 << other_bit)) != 0)
+    strip_bit = np.uint16(1 << (4 * (plane - 1) + strip - 1))
+    paired_task1_pass = (reconstructible_strips & strip_bit) != 0
     for component in ("q", "t"):
         source_column = f"p{plane}_s{strip}_{side_code}_{component}"
         task1_column = f"{source_column}_task1"
@@ -7487,7 +7489,7 @@ for bit_index, (plane, side, strip) in enumerate(TASK2_TASK1_CHANNEL_KEYS):
             working_df.loc[:, task1_column] = values.where(task1_pass, 0)
         paired_values = pd.to_numeric(working_df[task1_column], errors="coerce")
         working_df.loc[:, source_column] = paired_values.where(paired_task1_pass, 0)
-# Input channel mask retained; publish the strip candidate mask after calibration.
+# Keep the inferred mask in memory until its existing publication position.
 
 joined_analysis_active = len(joined_input_records) > 1
 if joined_analysis_active:
@@ -11928,10 +11930,9 @@ if task2_slewing_enabled and apply_slewing_correction_from_pair_fit:
         )
 
 # LOCAL STRIP ACCEPTANCE: all calibrated Qsum/Qdif/Tsum/Tdif now exist.
-working_df["pre_strip_activity"] = project_activity(channel_bits, 1, 2)
-pre_strip_activity = working_df["pre_strip_activity"].to_numpy(dtype=np.uint16)
+# Publish the already inferred mask here to preserve the existing column order.
+working_df["pre_strip_activity"] = pre_strip_activity
 # OR establishes presence; AND is the local double-ended prerequisite.
-reconstructible_strips = strip_activity(channel_bits)
 # Only reconstructed double-ended quantities enter the existing numeric checks.
 strip_input_pass, final_calibrated_strip_gate_summary = evaluate_local_strip_conditions(
     working_df, reconstructible_strips, final_calibrated_strip_gate_config,
