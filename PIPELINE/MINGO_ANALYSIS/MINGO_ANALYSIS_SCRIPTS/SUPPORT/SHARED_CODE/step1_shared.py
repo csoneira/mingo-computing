@@ -1774,6 +1774,7 @@ def load_step1_filter_parameter_state(
 def build_step1_task_config_paths(
     task_number: int,
     *,
+    step_number: int = 1,
     master_config_root: str | Path | None = None,
 ) -> dict[str, Path]:
     root = (
@@ -1782,7 +1783,7 @@ def build_step1_task_config_paths(
         else get_master_config_root()
     )
     step1_root = root / "STAGE_1" / "EVENT_DATA" / "STEP_1"
-    task_root = step1_root / f"TASK_{task_number}"
+    task_root = step1_root.with_name(f"STEP_{step_number}") / f"TASK_{task_number}"
     plot_catalog_path = task_root / f"config_plots_task_{task_number}.yaml"
     if not plot_catalog_path.is_file():
         plot_catalog_path = step1_root / "config_plots_task_default.yaml"
@@ -1802,12 +1803,14 @@ def build_step1_task_config_paths(
 def load_step1_task_config_bundle(
     task_number: int,
     *,
+    step_number: int = 1,
     master_config_root: str | Path | None = None,
     include_filter_parameter_config: bool = True,
     log_fn: Callable[..., None] = builtins.print,
 ) -> dict[str, object]:
     task_config_paths = build_step1_task_config_paths(
         task_number,
+        step_number=step_number,
         master_config_root=master_config_root,
     )
     config_file_path = Path(task_config_paths["config_file_path"])
@@ -2132,7 +2135,8 @@ def step1_logging_enabled(
 def infer_step1_metadata_type(metadata_path: str | Path) -> str | None:
     path = Path(metadata_path)
     path_text = path.as_posix()
-    if "/STAGE_1/EVENT_DATA/STEP_1/" not in path_text or "/METADATA/" not in path_text:
+    if (not any(f"/STAGE_1/EVENT_DATA/STEP_{step}/" in path_text for step in (1, 2))
+            or "/METADATA/" not in path_text):
         return None
     match = re.fullmatch(r"task_\d+_metadata_([a-z_]+)\.csv", path.name)
     if not match:
@@ -2151,6 +2155,12 @@ def should_write_step1_metadata(
     master_config_root: str | Path | None = None,
 ) -> tuple[bool, str | None, Path]:
     metadata_type = infer_step1_metadata_type(metadata_path)
+    if "/STAGE_1/EVENT_DATA/STEP_2/" in Path(metadata_path).as_posix():
+        root = Path(master_config_root) if master_config_root is not None else get_master_config_root()
+        config_path = root / "STAGE_1/EVENT_DATA/STEP_2/config_step_2.yaml"
+        settings = load_yaml_mapping(config_path).get("metadata_outputs", {})
+        enabled = _normalize_bool_setting(settings.get(metadata_type, True), True) if isinstance(settings, Mapping) else True
+        return enabled, metadata_type, config_path
     config_path, resolved = load_step1_metadata_output_overrides(
         master_config_root=master_config_root,
     )

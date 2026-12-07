@@ -86,10 +86,17 @@ def plane_migration(before, after):
     return np.bincount(i.astype(np.int64) * 16 + j, minlength=256).reshape(16, 16)
 
 
-def summarize_topology(frame, labels):
+def summarize_topology(frame, labels, *, fitted_only=False):
     """Counts, migration matrices and exact strip-pattern distributions."""
+    if fitted_only:
+        labels = dict(labels)
+        if "tt_task5_gated" in labels:
+            labels["tt_task4_accepted"] = labels.pop("tt_task5_gated")
+        stages = (*STAGE_LABELS[:-1], "tt_task4_accepted")
+    else:
+        stages = STAGE_LABELS
     migrations = {}
-    for before, after in zip(STAGE_LABELS, STAGE_LABELS[1:]):
+    for before, after in zip(stages, stages[1:]):
         if before in labels and after in labels:
             migrations[f"{before}__{after}"] = plane_migration(
                 labels[before], labels[after]).tolist()
@@ -135,7 +142,7 @@ def summarize_topology(frame, labels):
     return {
         "plane_labels": PLANE_LABELS,
         "plane_counts": {name: _counts(values) for name, values in labels.items()},
-        "unavailable_stages": [name for name in STAGE_LABELS if name not in labels],
+        "unavailable_stages": [name for name in stages if name not in labels],
         "migration_counts": migrations,
         "strip_patterns": strip_patterns,
     }

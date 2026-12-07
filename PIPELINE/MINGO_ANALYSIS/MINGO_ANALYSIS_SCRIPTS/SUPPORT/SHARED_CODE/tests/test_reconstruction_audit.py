@@ -61,7 +61,7 @@ def test_recover_pruned_simulation_geometry_only_for_exact_acquisition(tmp_path)
 
 def load_function(task, name, **scope):
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
-    path, = scripts.glob(f"STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+    path, = scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
     function = next(x for x in ast.parse(path.read_text()).body
                     if isinstance(x, ast.FunctionDef) and x.name == name)
     namespace = {"np": np, "pd": pd, "re": re, "defaultdict": defaultdict, **scope}
@@ -216,7 +216,7 @@ def test_source_tt_min_charge_requires_every_trigger_plane():
 def test_coincidence_input_boundaries_require_original_event_ids():
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
     for task in range(1, 6):
-        path, = scripts.glob(f"STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+        path, = scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
         source = path.read_text()
         assert "capture_event_population(joined_frame, source=joined_path)" in source
         assert "validate_joined_event_populations(" in source
@@ -566,7 +566,7 @@ def test_task2_candidate_gate_only_flags_before_final_activity():
 
 def test_task5_labels_are_projection_of_overlapping_gate_bits():
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
-    path, = scripts.glob("STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_5/script_5_*.py")
+    path, = scripts.glob("STAGE_1/EVENT_DATA/STEP_2/TASK_5/script_5_*.py")
     node = next(n for n in ast.parse(path.read_text()).body
                 if isinstance(n, ast.FunctionDef) and n.name == "apply_task5_gates")
     namespace = {"np": np, "pd": pd,
@@ -588,7 +588,7 @@ def test_local_acceptance_blocks_precede_monitoring():
         (4, "# LOCAL EVENT ACCEPTANCE:", 'working_df["track_fit_accepted"] = (', "# Monitoring below observes the completed event"),
     ]
     for task, start, finish, monitoring in pairs:
-        path, = scripts.glob(f"STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+        path, = scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
         source = path.read_text()
         start_at = source.index(start)
         finish_at = source.index(finish, start_at)

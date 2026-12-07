@@ -84,7 +84,7 @@ Usage:
 Options:
   -s, --station   Station numbers (0-4). Comma-separated or space-separated. Default: all.
   -t, --task      Task IDs to run (default: all tasks for selected flow).
-  --self-trigger  Select the parallel self-trigger task sequence instead of coincidence Tasks 0-5.
+  --self-trigger  Select the parallel self-trigger task sequence instead of coincidence Tasks 0-4.
                   Self-trigger tasks run as a parallel numbered sequence (currently 1-2).
   --run-anyway    Skip the check that prevents overlapping guide_raw_to_corrected.sh runs.
   -v, --verbose   Pass --verbose to each inner STEP_1 Python task script.
@@ -161,7 +161,6 @@ TASK_SCRIPTS=(
   "$SCRIPT_DIR/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py"
   "$SCRIPT_DIR/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py"
   "$SCRIPT_DIR/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py"
-  "$SCRIPT_DIR/COIN_TRIGGER/TASK_5/script_5_fit_to_gated.py"
 )
 
 TASK_LABELS=(
@@ -170,11 +169,10 @@ TASK_LABELS=(
   "clean_to_cal"
   "cal_to_list"
   "list_to_fit"
-  "fit_to_corr"
 )
 
 # Self-trigger Tasks 1 and 2 keep a separate queue; Task 2 hands calibrated
-# events into the shared coincidence Task 3→4→5 processing chain.
+# events into the shared coincidence Task 3→4 reconstruction chain.
 SELF_TRIGGER_TASK_SCRIPTS=(
   ""
   "$SCRIPT_DIR/SELF_TRIGGER/TASK_1_SELFTRIGGER/script_1_selftrigger_raw_to_diagnostic.py"
@@ -406,7 +404,7 @@ parse_list() {
 }
 
 ALL_STATIONS=(0 1 2 3 4)
-COINCIDENCE_TASK_IDS=(0 1 2 3 4 5)
+COINCIDENCE_TASK_IDS=(0 1 2 3 4)
 SELF_TRIGGER_TASK_IDS=(1 2)
 if [[ "$self_trigger_mode" == true ]]; then
   ALL_TASK_IDS=("${SELF_TRIGGER_TASK_IDS[@]}")
@@ -550,10 +548,10 @@ validate_tasks() {
         log_warn "ignoring invalid self-trigger task '$t' (registered IDs: ${registered_ids[*]})"
       fi
     else
-      if [[ "$t" =~ ^[0-5]$ ]]; then
+      if [[ "$t" =~ ^[0-4]$ ]]; then
         validated+=("$t")
       else
-        log_warn "ignoring invalid coincidence task '$t' (must be 0-5)"
+        log_warn "ignoring invalid coincidence task '$t' (must be 0-4)"
       fi
     fi
   done

@@ -12,6 +12,8 @@ REPO_ROOT = Path(__file__).resolve().parents[6]
 SCRIPTS = REPO_ROOT / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS"
 CFG = SCRIPTS / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1"
 STEP = SCRIPTS / "STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER"
+STEP2 = STEP.parents[1] / "STEP_2"
+CFG2 = CFG.with_name("STEP_2")
 
 
 def aliases(path: Path) -> set[str]:
@@ -25,17 +27,17 @@ def aliases(path: Path) -> set[str]:
 class RuntimeFinalPlotSplitTests(unittest.TestCase):
     def test_runtime_and_final_catalogs_are_disjoint(self):
         for task in range(6):
-            runtime_path = CFG / f"TASK_{task}/config_plots_task_{task}.yaml"
+            runtime_path = (CFG2 if task == 5 else CFG) / f"TASK_{task}/config_plots_task_{task}.yaml"
             if not runtime_path.exists():
                 runtime_path = CFG / "config_plots_task_default.yaml"
             runtime_config = yaml.safe_load(runtime_path.read_text(encoding="utf-8")) or {}
             runtime = set(runtime_config.get("-plot", []) or [])
             self.assertEqual(set(runtime_config), {"-plot", "-not_plot"})
             self.assertFalse(runtime & set(runtime_config.get("-not_plot", []) or []))
-            final = aliases(CFG / f"TASK_{task}/config_final_plots_task_{task}.yaml")
+            final = aliases((CFG2 if task == 5 else CFG) / f"TASK_{task}/config_final_plots_task_{task}.yaml")
             self.assertFalse(runtime & final, (task, sorted(runtime & final)))
             final_config = yaml.safe_load(
-                (CFG / f"TASK_{task}/config_final_plots_task_{task}.yaml").read_text(
+                ((CFG2 if task == 5 else CFG) / f"TASK_{task}/config_final_plots_task_{task}.yaml").read_text(
                     encoding="utf-8"
                 )
             ) or {}
@@ -43,7 +45,7 @@ class RuntimeFinalPlotSplitTests(unittest.TestCase):
 
     def test_each_task_has_standalone_final_plotter_with_one_cli_argument(self):
         for task in range(6):
-            path = STEP / f"TASK_{task}/final_plots_task_{task}.py"
+            path = (STEP2 if task == 5 else STEP) / f"TASK_{task}/final_plots_task_{task}.py"
             source = path.read_text(encoding="utf-8")
             ast.parse(source, filename=str(path))
             self.assertEqual(source.count("parser.add_argument("), 1, task)
@@ -61,7 +63,7 @@ class RuntimeFinalPlotSplitTests(unittest.TestCase):
             4: "script_4_list_to_fit.py",
             5: "script_5_fit_to_gated.py",
         }.items():
-            source = (STEP / f"TASK_{task}/{script_name}").read_text(encoding="utf-8")
+            source = ((STEP2 if task == 5 else STEP) / f"TASK_{task}/{script_name}").read_text(encoding="utf-8")
             active_source = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
             self.assertNotIn("PdfPages", active_source, task)
             self.assertNotIn("finalize_saved_plots_to_pdf", active_source, task)
