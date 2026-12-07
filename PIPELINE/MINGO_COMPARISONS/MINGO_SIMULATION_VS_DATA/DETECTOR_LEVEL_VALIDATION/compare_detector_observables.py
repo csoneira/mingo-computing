@@ -21,7 +21,7 @@ ROOT = next(p for p in HERE.parents if (p / "CONTEXTUAL/CONFIG/config_paths.yaml
 ANGULAR_DIR = ROOT / "PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_SIMULATION/ANGULAR_SKY_COVERAGE"
 sys.path.insert(0, str(ANGULAR_DIR))
 import analyze_angular_sky_coverage as angular  # noqa: E402
-from task5_cluster_gate import load_file_crosstalk_thresholds, task5_cluster_1_or_2_mask  # noqa: E402
+from task5_cluster_gate import load_artifact_crosstalk_thresholds, task5_cluster_1_or_2_mask  # noqa: E402
 
 GEOMETRY_Z_MM = (0.0, 90.0, 190.0, 420.0)
 TRIGGER_TYPES = ("12", "23", "234")
@@ -378,11 +378,9 @@ def main() -> None:
     if sim_params.empty:
         raise RuntimeError("No MINGO00 simulation files found for the selected geometry and angle setup.")
     data_basename = latest_data_file()
-    threshold_map = load_file_crosstalk_thresholds("MINGO00", sim_params["basename"].astype(str).tolist())
-    threshold_map.update(load_file_crosstalk_thresholds("MINGO01", [data_basename]))
     datasets = []
     frame, data_eff = read_real_data(data_basename)
-    data_threshold, _ = threshold_map[data_basename]
+    data_threshold, _ = load_artifact_crosstalk_thresholds("MINGO01", data_basename, frame)
     data_samples, gate_summaries = [], []
     append_dataset(frame, data_basename, "real_data", data_eff, data_threshold,
                    data_samples, gate_summaries)
@@ -392,7 +390,7 @@ def main() -> None:
         basename = str(row["basename"])
         frame, meta = angular.load_and_join(basename, extra_fit_columns=SIM_EXTRA_FIT_COLUMNS)
         eff = tuple(float(x) for x in ast.literal_eval(str(row["efficiencies"])))
-        thresholds, _ = threshold_map[basename]
+        thresholds, _ = load_artifact_crosstalk_thresholds("MINGO00", basename, frame)
         samples = []
         append_dataset(frame, basename, "simulation", eff, thresholds, samples, gate_summaries)
         datasets.append({"source": "simulation", "basename": basename, "mean_efficiency": float(np.mean(eff)),
