@@ -609,9 +609,6 @@ def save_plot_figure(
     target_fig.savefig(save_path, **savefig_kwargs)
 
 
-
-
-
 def _exit_without_status_row(message: str) -> None:
     print(message)
     if status_execution_date is not None:
@@ -776,9 +773,6 @@ def _task2_relation_limit_value(
     return abs(converted_value) if absolute else converted_value
 
 
-def get_tt_color(tt_value: object) -> tuple[float, float, float, float]:
-    """Return a stable color for a trigger-type label across all Task 2 plots."""
-    return TT_COLOR_MAP.get(normalize_tt_label(tt_value), TT_COLOR_DEFAULT)
 
 def ensure_global_count_keys(prefixes: Iterable[str]) -> None:
     for prefix in prefixes:
@@ -877,9 +871,6 @@ def _task2_original_raw_qsum_by_plane_for_rows(
     }
 
 
-
-
-
 TASK2_TASK1_CHANNEL_KEYS: tuple[tuple[int, str, int], ...] = tuple(
     (plane, side, strip)
     for plane in range(1, 5)
@@ -902,37 +893,6 @@ def pass_bit_series(mask_series: pd.Series, bit_index: int) -> pd.Series:
         index=mask_series.index,
     )
 
-def build_task2_task1_pass_eligibility_mask_from_raw(
-    df: pd.DataFrame,
-    *,
-    context_label: str,
-) -> pd.Series:
-    """Require Task 1 front/back channel pass bits for every active calibration strip."""
-    if "passes_task_1" not in df.columns:
-        raise RuntimeError(
-            f"Task 2 {context_label} calibration sample requires passes_task_1, "
-            "but the input dataframe does not contain that column. Re-run Task 1 "
-            "with non-destructive pass-mask output before estimating Task 2 calibrations."
-        )
-    eligibility = pd.Series(True, index=df.index, dtype=bool)
-    active_by_plane = _task2_active_strip_matrix_from_raw(df)
-    for plane in range(1, 5):
-        plane_active_matrix = active_by_plane.get(plane)
-        if plane_active_matrix is None or plane_active_matrix.size == 0:
-            continue
-        for strip in range(1, 5):
-            active_strip = pd.Series(
-                plane_active_matrix[:, strip - 1],
-                index=df.index,
-                dtype=bool,
-            )
-            if not bool(active_strip.any()):
-                continue
-            for side in ("F", "B"):
-                bit_index = TASK2_TASK1_CHANNEL_BIT_BY_KEY[(plane, side, strip)]
-                side_pass = pass_bit_series(df["passes_task_1"], bit_index)
-                eligibility &= (~active_strip) | side_pass
-    return eligibility
 
 def _format_task2_plane_topologies(
     topologies: tuple[tuple[int, ...], ...],
@@ -1356,12 +1316,6 @@ def filter_task2_calibration_after_slewing(
     )
 
 
-
-
-
-
-
-
 def _task2_strip_offender_metric_key(strip_key: tuple[int, int]) -> str:
     plane, strip = strip_key
     return f"strip_combination_filter_offender_count_P{plane}s{strip}"
@@ -1407,30 +1361,6 @@ def _task2_strip_column_name(plane: int, strip: int, variable_name: str) -> str:
     prefix = "Q" if variable_name.startswith("Q") else "T"
     return f"{prefix}{plane}_{variable_name}_{strip}"
 
-
-def _task2_filter_tt_series(df: pd.DataFrame) -> pd.Series:
-    for candidate in ("tt_task2_cal", "tt_task1_clean", "tt_task0_raw"):
-        if candidate in df.columns:
-            return df[candidate].apply(normalize_tt_label).astype(str)
-    return pd.Series(["0"] * len(df), index=df.index, dtype=str)
-
-def _task2_tt_column_name(retained_df: pd.DataFrame, removed_df: pd.DataFrame) -> str | None:
-    for candidate in ("tt_task1_clean", "tt_task0_raw"):
-        if candidate in retained_df.columns or candidate in removed_df.columns:
-            return candidate
-    return None
-
-def _task2_tt_series(df: pd.DataFrame, tt_column: str | None) -> pd.Series:
-    if df.empty:
-        return pd.Series(dtype=str, index=df.index)
-    if tt_column is None or tt_column not in df.columns:
-        return pd.Series(["0"] * len(df), index=df.index, dtype=str)
-    return df[tt_column].apply(normalize_tt_label).astype(str)
-
-def _task2_plane_pair_mask(tt_series: pd.Series, plane_i: int, plane_j: int) -> pd.Series:
-    if tt_series.empty:
-        return pd.Series(dtype=bool, index=tt_series.index)
-    return tt_series.str.contains(str(plane_i)) & tt_series.str.contains(str(plane_j))
 
 def _task2_series_to_numpy(df: pd.DataFrame, column_name: str) -> np.ndarray:
     if column_name not in df.columns:
@@ -1564,107 +1494,6 @@ def collect_task2_strip_combination_histogram_payload(
         return pd.DataFrame(columns=payload_columns)
     return pd.concat(payload_rows, ignore_index=True)
 
-def subtract_task2_strip_combination_payload(
-    left_payload: pd.DataFrame,
-    right_payload: pd.DataFrame,
-) -> pd.DataFrame:
-    if left_payload.empty:
-        return left_payload.copy()
-    if right_payload.empty or not {"row_index", "combo"}.issubset(left_payload.columns) or not {"row_index", "combo"}.issubset(right_payload.columns):
-        return left_payload.copy()
-
-    reduced_right = right_payload.loc[:, ["row_index", "combo"]].drop_duplicates()
-    removed_payload = left_payload.merge(
-        reduced_right,
-        on=["row_index", "combo"],
-        how="left",
-        indicator=True,
-    )
-    return removed_payload.loc[removed_payload["_merge"] == "left_only"].drop(columns="_merge")
-
-
-def _task2_original_numpy(df: pd.DataFrame, column_name: str) -> np.ndarray:
-    return _task2_original_series(df, column_name).to_numpy(dtype=float)
-
-def _task2_touched_mask(df: pd.DataFrame, column_name: str) -> np.ndarray:
-    if (
-        not track_removed_rows_task2
-        or column_name not in df.columns
-        or column_name not in original_columns_store
-    ):
-        return np.zeros(len(df), dtype=bool)
-    current = pd.to_numeric(df[column_name], errors="coerce")
-    original = pd.to_numeric(
-        original_columns_store[column_name].reindex(df.index),
-        errors="coerce",
-    )
-    current_arr = current.to_numpy(dtype=float)
-    original_arr = original.to_numpy(dtype=float)
-    current_nan = np.isnan(current_arr)
-    original_nan = np.isnan(original_arr)
-    return (~(current_nan & original_nan)) & ~np.isclose(
-        current_arr,
-        original_arr,
-        equal_nan=True,
-    )
-
-def _task2_strip_valid_mask(df: pd.DataFrame, plane: int, strip: int) -> np.ndarray:
-    q_col = _task2_strip_column_name(plane, strip, "Q_sum")
-    t_col = _task2_strip_column_name(plane, strip, "T_sum")
-    if q_col not in df.columns or t_col not in df.columns:
-        return np.zeros(len(df), dtype=bool)
-    q_values = _task2_series_to_numpy(df, q_col)
-    t_values = _task2_series_to_numpy(df, t_col)
-    return np.isfinite(q_values) & np.isfinite(t_values) & (q_values != 0) & (t_values != 0)
-
-def _task2_limit_range(variable_name: str) -> tuple[float, float]:
-    if variable_name == "Q_sum":
-        return float(Q_sum_left_cal), float(Q_sum_right_cal)
-    if variable_name == "Q_dif":
-        limit = abs(float(Q_dif_cal_threshold_FB))
-        return -limit, limit
-    if variable_name == "T_sum":
-        if has_T_sum_RPC_filter:
-            return float(T_sum_RPC_left), float(T_sum_RPC_right)
-        return float(T_sum_left_pre_cal), float(T_sum_right_pre_cal)
-    if variable_name == "T_dif":
-        limit = abs(float(T_dif_cal_threshold))
-        return -limit, limit
-    return 0.0, 1.0
-
-def _task2_compute_variable_range(
-    arrays: Iterable[np.ndarray],
-    default_limits: tuple[float, float],
-) -> tuple[float, float]:
-    finite_parts: list[np.ndarray] = []
-    for values in arrays:
-        if values.size == 0:
-            continue
-        finite_values = values[np.isfinite(values) & (values != 0)]
-        if finite_values.size:
-            finite_parts.append(finite_values)
-
-    if finite_parts:
-        merged = np.concatenate(finite_parts)
-        lo, hi = np.nanpercentile(merged, [1.0, 99.0])
-        if not np.isfinite(lo) or not np.isfinite(hi):
-            lo, hi = default_limits
-        elif lo == hi:
-            pad = abs(lo) * 0.05 + 1e-6
-            lo -= pad
-            hi += pad
-    else:
-        lo, hi = default_limits
-
-    lo = min(float(lo), float(default_limits[0]))
-    hi = max(float(hi), float(default_limits[1]))
-    if lo == hi:
-        hi = lo + 1.0
-    pad = max(1e-3, 0.03 * (hi - lo))
-    return lo - pad, hi + pad
-
-
-
 
 def plot_task2_strip_activation_before_after(
     initial_snapshot: dict[str, object],
@@ -1747,12 +1576,6 @@ def append_removed_rows(rows: pd.DataFrame) -> None:
             return
     diagnostic_removed_rows_df = pd.concat([diagnostic_removed_rows_df, rows_to_add], ignore_index=False, sort=False)
 
-def append_removed_rows_from_mask(frame: pd.DataFrame, removed_mask: pd.Series) -> None:
-    if not track_removed_rows_task2 or frame.empty:
-        return
-    aligned_mask = removed_mask.reindex(frame.index, fill_value=False)
-    if aligned_mask.any():
-        append_removed_rows(frame.loc[aligned_mask].copy())
 
 def build_original_columns_frame() -> pd.DataFrame:
     if not track_removed_rows_task2 or not original_columns_store:
@@ -1830,14 +1653,6 @@ def _calibrate_strip_tdiff_details(T_F, T_B):
         relative_threshold=calibrate_strip_T_dif_T_rel_th,
         absolute_threshold=calibrate_strip_T_dif_T_abs_th,
     )
-
-
-def calibrate_strip_T_diff(T_F, T_B, self_trigger_mode = False):
-    _ = self_trigger_mode
-    # Keep the historical selection and estimator unchanged; share its exact
-    # histogram calculation with the diagnostic plotter.
-    offset, _details = _calibrate_strip_tdiff_details(T_F, T_B)
-    return offset
 
 
 def _save_tdif_softplus_cdf_diagnostic(results, *, plane_combinations):
@@ -2419,12 +2234,6 @@ def _estimate_charge_pedestal_offset(
     if np.isfinite(histogram_offset):
         return selected, metrics, float(histogram_offset), "histogram fallback"
     return selected, metrics, 0.0, "0.0 fallback"
-
-
-
-
-
-
 
 
 def calibrate_strip_Q_pedestal(
@@ -4462,35 +4271,6 @@ def calculate_task2_tsum_calibration_from_pair_residuals(
     )
 
 
-def hist_1d(vdat, bin_number, title, axis_label, name_of_file):
-    global fig_idx
-    fig = plt.figure(figsize=(8, 5))
-    ax = fig.add_subplot(1, 1, 1)
-    vdat = np.array(vdat)  # Convert list to NumPy array
-    cond = (vdat > -coincidence_window_cal_ns) & (vdat < coincidence_window_cal_ns)  # This should result in a boolean array
-    vdat = vdat[cond]
-    counts, bins, _ = ax.hist(vdat, bins=bin_number, alpha=0.5, color="red", label=f"All hits, {len(vdat)} events", density=False)
-    bin_centers = (bins[:-1] + bins[1:]) / 2
-    mu, std = gaussian_timing_fit(vdat, CRT_gaussian_fit_quantile)
-    p = norm.pdf(bin_centers, mu, std) * len(vdat) * (bins[1] - bins[0])  # Scale to match histogram
-    label_plot = f'Gaussian fit:\n    $\\mu={mu:.2g}$,\n    $\\sigma={std:.2g}$\n    CRT$={std/np.sqrt(2)*1000:.3g}$ ps'
-    ax.plot(bin_centers, p, 'k', linewidth=2, label=label_plot)
-    ax.legend()
-    ax.set_title(title)
-    plt.xlabel(axis_label)
-    plt.ylabel("Counts")
-    plt.tight_layout()
-    if save_plots:
-        name_of_file = 'timing'
-        final_filename = f'{fig_idx}_{name_of_file}.png'
-        fig_idx += 1
-        save_fig_path = os.path.join(base_directories["figure_directory"], final_filename)
-        plot_list.append(save_fig_path)
-        save_plot_figure(save_fig_path, format='png')
-    if show_plots: plt.show()
-    plt.close()
-
-
 # Count non-zero entries in the new _T_sum, _T_diff, _Q_sum, _Q_diff columns
 def record_strip_entries(df: pd.DataFrame, suffix: str) -> None:
     """Store per-plane/strip entry counts using the canonical T_sum columns."""
@@ -4503,46 +4283,6 @@ def record_strip_entries(df: pd.DataFrame, suffix: str) -> None:
             global_variables[f"P{plane}_s{strip}_entries_{suffix}"] = count
 
 
-def _task2_charge_gate_payload_from_raw(
-    df: pd.DataFrame,
-    *,
-    required_planes: Iterable[int],
-    strip_charge_threshold_scope: str,
-) -> tuple[np.ndarray, list[np.ndarray], np.ndarray]:
-    """Return the exact detector/plane/strip quantities tested by the charge gate."""
-    required_set = {int(plane) for plane in required_planes}
-    detector_total = np.zeros(len(df), dtype=float)
-    plane_totals: list[np.ndarray] = []
-    strip_values: list[np.ndarray] = []
-    for plane in range(1, 5):
-        plane_matrix = _task2_plane_strip_qsum_from_raw(df, plane)
-        plane_total = np.sum(plane_matrix, axis=1)
-        detector_total += plane_total
-        if plane not in required_set:
-            plane_totals.append(np.array([], dtype=float))
-            continue
-        plane_totals.append(plane_total[np.isfinite(plane_total)])
-        active_matrix = np.isfinite(plane_matrix) & (plane_matrix != 0)
-        if strip_charge_threshold_scope == "highest_active_strip":
-            gate_values = np.max(
-                np.where(active_matrix, plane_matrix, -np.inf),
-                axis=1,
-            )
-            strip_values.append(gate_values[np.isfinite(gate_values)])
-        elif strip_charge_threshold_scope == "all_active_strips":
-            strip_values.append(plane_matrix[active_matrix])
-        else:
-            raise ValueError(
-                "Invalid strip_charge_threshold_scope="
-                f"{strip_charge_threshold_scope!r}."
-            )
-    detector_total = detector_total[np.isfinite(detector_total)]
-    strip_flat = (
-        np.concatenate([arr for arr in strip_values if arr.size > 0])
-        if any(arr.size > 0 for arr in strip_values)
-        else np.array([], dtype=float)
-    )
-    return detector_total, plane_totals, strip_flat
 
 def _task2_flatten_finite(arrays: Iterable[np.ndarray], *, positive_only: bool = False) -> np.ndarray:
     chunks: list[np.ndarray] = []
@@ -6384,7 +6124,6 @@ slewing_correction = config["slewing_correction"]
 time_window_filtering = config["time_window_filtering"]
 
 # Time calibration (time_calibration_mode is read later with the other calibration modes)
-old_timing_method = config["old_timing_method"]
 
 # Y position
 
