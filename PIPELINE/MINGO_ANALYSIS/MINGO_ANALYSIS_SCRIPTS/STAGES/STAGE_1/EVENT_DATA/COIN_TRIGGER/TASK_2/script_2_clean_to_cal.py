@@ -151,6 +151,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
     load_qa_reprocessing_context_for_file,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import resolve_simulated_z_positions
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_tdif import (
+    estimate_tdif_offset, measure_tdif_fwhm,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_tsum import (
     timing_centroid as summary,
     calculate_tsum_calibration,
@@ -1907,65 +1910,11 @@ def _zpos_from_conf(row):
 # -----------------------------------------------------------------------------
 
 def _calibrate_strip_tdiff_details(T_F, T_B):
-    """Return the existing Tdif offset and the histogram details that define it."""
-    t_front = np.asarray(T_F, dtype=float)
-    t_back = np.asarray(T_B, dtype=float)
-
-    valid_mask = np.isfinite(t_front) & np.isfinite(t_back) & (t_front != 0) & (t_back != 0)
-    t_front = t_front[valid_mask]
-    t_back = t_back[valid_mask]
-    if t_front.size == 0 or t_back.size == 0:
-        return np.nan, {"values": np.array([], dtype=float), "status": "empty"}
-
-    values = (t_back - t_front) / 2.0
-    if values.size == 0:
-        return np.nan, {"values": values, "status": "empty"}
-
-    robust_center = float(np.median(values))
-    counts, bin_edges = np.histogram(values, bins="auto")
-    max_counts = int(np.max(counts))
-    threshold = max(calibrate_strip_T_dif_T_rel_th * max_counts,
-                    calibrate_strip_T_dif_T_abs_th)
-    non_empty_bins = counts >= threshold
-
-    max_length = current_length = 0
-    start_index = end_index = 0
-    temp_start = 0
-    for i, is_non_empty in enumerate(non_empty_bins):
-        if is_non_empty:
-            if current_length == 0:
-                temp_start = i
-            current_length += 1
-            if current_length > max_length:
-                max_length = current_length
-                start_index = temp_start
-                end_index = i
-        else:
-            current_length = 0
-
-    plateau = None
-    if max_length >= 2 and start_index != 0 and end_index != len(non_empty_bins) - 1:
-        plateau = (float(bin_edges[start_index]), float(bin_edges[end_index + 1]))
-        offset = (plateau[0] + plateau[1]) / 2.0
-        if not np.isfinite(offset):
-            offset = robust_center
-            status = "median_fallback_nonfinite"
-        else:
-            status = "plateau_midpoint"
-    else:
-        offset = robust_center
-        status = "median_fallback_unstable_plateau"
-
-    return float(offset), {
-        "values": values,
-        "counts": counts,
-        "bin_edges": bin_edges,
-        "threshold": float(threshold),
-        "plateau": plateau,
-        "offset": float(offset),
-        "median": robust_center,
-        "status": status,
-    }
+    return estimate_tdif_offset(
+        T_F, T_B,
+        relative_threshold=calibrate_strip_T_dif_T_rel_th,
+        absolute_threshold=calibrate_strip_T_dif_T_abs_th,
+    )
 
 
 def calibrate_strip_T_diff(T_F, T_B, self_trigger_mode = False):
@@ -2176,38 +2125,6 @@ def _save_tdiff_calibration_diagnostics(samples, details, *, sample_label: str, 
         save_path = os.path.join(base_directories["figure_directory"], filename)
         save_plot_figure(save_path, fig=fig, alias=alias, format="png", dpi=150)
         plt.close(fig)
-
-def measure_tdif_fwhm(values, bin_width_ns: float = 0.05) -> tuple[float, int, str]:
-    """Measure the central peak FWHM of calibrated Tdif values in nanoseconds."""
-    sample = np.asarray(values, dtype=float)
-    sample = sample[np.isfinite(sample)]
-    n = int(sample.size)
-    if n < 20:
-        return np.nan, n, "insufficient_sample"
-    lo, hi = np.quantile(sample, [0.005, 0.995])
-    if not np.isfinite(lo + hi) or hi <= lo:
-        return np.nan, n, "degenerate_distribution"
-    bin_count = max(20, int(np.ceil((hi - lo) / bin_width_ns)))
-    edges = lo + np.arange(bin_count + 1, dtype=float) * bin_width_ns
-    counts, edges = np.histogram(sample, bins=edges)
-    peak = int(np.argmax(counts))
-    half = counts[peak] / 2.0
-    left = right = peak
-    while left > 0 and counts[left - 1] >= half:
-        left -= 1
-    while right < len(counts) - 1 and counts[right + 1] >= half:
-        right += 1
-    if counts[peak] <= 0 or left == 0 or right == len(counts) - 1:
-        return np.nan, n, "peak_unbounded"
-    centers = (edges[:-1] + edges[1:]) / 2.0
-    left_x = centers[left]
-    if left > 0 and counts[left] != counts[left - 1]:
-        left_x = centers[left - 1] + (half - counts[left - 1]) * (centers[left] - centers[left - 1]) / (counts[left] - counts[left - 1])
-    right_x = centers[right]
-    if right < len(counts) - 1 and counts[right] != counts[right + 1]:
-        right_x = centers[right] + (counts[right] - half) * (centers[right + 1] - centers[right]) / (counts[right] - counts[right + 1])
-    return float(max(0.0, right_x - left_x)), n, "ok"
-
 
 def sanitize_tdiff_offsets_matrix(offset_matrix: np.ndarray, *, label: str) -> np.ndarray:
     """Replace non-finite T_dif offsets with zero and report affected strips."""
