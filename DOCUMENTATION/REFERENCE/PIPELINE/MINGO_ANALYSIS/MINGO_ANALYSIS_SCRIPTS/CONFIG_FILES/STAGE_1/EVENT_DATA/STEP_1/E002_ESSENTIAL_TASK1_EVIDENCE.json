@@ -1,0 +1,388 @@
+{
+  "packet": "E-002",
+  "status": "EXECUTED",
+  "branch": "rewrite/step1-essential",
+  "synchronized_start_revision": "198a7f7488290f0032e5784bdc5b98429957cd7c",
+  "substantive_code_checkpoint": "dcc97596b6b1deb571f1e496e7cb1470cda15bc5",
+  "runtime_provenance_revision": "198a7f7488290f0032e5784bdc5b98429957cd7c",
+  "compile": {
+    "exit_status": 0
+  },
+  "focused_tests": {
+    "exit_status": 0,
+    "result": "136 passed in 7.21s"
+  },
+  "actual_replay": {
+    "exit_status": 0,
+    "terminal_reported_wall_seconds": 0.596,
+    "command": "DATAFLOW_PATHS_CONFIG=/home/mingo/e002-task1-replay-20261207/DATAFLOW_PATHS_CONFIG.yaml OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_1/script_1_raw_to_clean.py 1 --input-file /home/mingo/e001-task0-replay-20261207/output/raw_mi0126317171353.parquet --output-dir /home/mingo/e002-task1-replay-20261207/output"
+  },
+  "input_unchanged": {
+    "parquet_sha256_before": "bbb7660d4a519b81283cc7cd99f69cd1263cf6a9b7ac6556927aabb4d8bc5b5f",
+    "parquet_sha256_after": "bbb7660d4a519b81283cc7cd99f69cd1263cf6a9b7ac6556927aabb4d8bc5b5f",
+    "completion_manifest_sha256_before": "807ce6108eac212c7d4f039471cbcc4f4c1c9712b7064ee4f99667872fe98cb9",
+    "completion_manifest_sha256_after": "807ce6108eac212c7d4f039471cbcc4f4c1c9712b7064ee4f99667872fe98cb9"
+  },
+  "results": {
+    "input": "/home/mingo/e001-task0-replay-20261207/output/raw_mi0126317171353.parquet",
+    "input_sha256_before": "bbb7660d4a519b81283cc7cd99f69cd1263cf6a9b7ac6556927aabb4d8bc5b5f",
+    "output": "/home/mingo/e002-task1-replay-20261207/output/cleaned_mi0126317171353.parquet",
+    "c026_reference": "/home/mingo/c026-linear-replay-20261207/task1_coin_code/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_1/OUTPUT_FILES/cleaned_mi0126317171353.parquet",
+    "shapes": {
+      "input": [
+        12137,
+        74
+      ],
+      "candidate": [
+        12137,
+        77
+      ],
+      "c026": [
+        12137,
+        183
+      ]
+    },
+    "ordered_columns": [
+      "event_id",
+      "datetime",
+      "acquisition_type",
+      "param_hash",
+      "acquisition_start_utc",
+      "acquisition_end_utc",
+      "acquisition_exposure_basis",
+      "p1_s1_ef_q",
+      "p1_s1_ef_t",
+      "p1_s2_ef_q",
+      "p1_s2_ef_t",
+      "p1_s3_ef_q",
+      "p1_s3_ef_t",
+      "p1_s4_ef_q",
+      "p1_s4_ef_t",
+      "p1_s1_eb_q",
+      "p1_s1_eb_t",
+      "p1_s2_eb_q",
+      "p1_s2_eb_t",
+      "p1_s3_eb_q",
+      "p1_s3_eb_t",
+      "p1_s4_eb_q",
+      "p1_s4_eb_t",
+      "p2_s1_ef_q",
+      "p2_s1_ef_t",
+      "p2_s2_ef_q",
+      "p2_s2_ef_t",
+      "p2_s3_ef_q",
+      "p2_s3_ef_t",
+      "p2_s4_ef_q",
+      "p2_s4_ef_t",
+      "p2_s1_eb_q",
+      "p2_s1_eb_t",
+      "p2_s2_eb_q",
+      "p2_s2_eb_t",
+      "p2_s3_eb_q",
+      "p2_s3_eb_t",
+      "p2_s4_eb_q",
+      "p2_s4_eb_t",
+      "p3_s1_ef_q",
+      "p3_s1_ef_t",
+      "p3_s2_ef_q",
+      "p3_s2_ef_t",
+      "p3_s3_ef_q",
+      "p3_s3_ef_t",
+      "p3_s4_ef_q",
+      "p3_s4_ef_t",
+      "p3_s1_eb_q",
+      "p3_s1_eb_t",
+      "p3_s2_eb_q",
+      "p3_s2_eb_t",
+      "p3_s3_eb_q",
+      "p3_s3_eb_t",
+      "p3_s4_eb_q",
+      "p3_s4_eb_t",
+      "p4_s1_ef_q",
+      "p4_s1_ef_t",
+      "p4_s2_ef_q",
+      "p4_s2_ef_t",
+      "p4_s3_ef_q",
+      "p4_s3_ef_t",
+      "p4_s4_ef_q",
+      "p4_s4_ef_t",
+      "p4_s1_eb_q",
+      "p4_s1_eb_t",
+      "p4_s2_eb_q",
+      "p4_s2_eb_t",
+      "p4_s3_eb_q",
+      "p4_s3_eb_t",
+      "p4_s4_eb_q",
+      "p4_s4_eb_t",
+      "pre_column_activity",
+      "passes_task_0",
+      "pos_column_activity",
+      "pre_channel_activity",
+      "passes_task_1",
+      "pos_channel_activity"
+    ],
+    "dtypes": {
+      "event_id": "int64",
+      "pos_column_activity": "uint64",
+      "pre_channel_activity": "uint32",
+      "passes_task_1": "uint32",
+      "pos_channel_activity": "uint32"
+    },
+    "base_columns_exact_input": true,
+    "upstream_provenance_equal": true,
+    "identity_exact_c026": true,
+    "c026_raw_magnitudes_exact": true,
+    "config": {
+      "self": {
+        "q_sum_left": 85.0,
+        "q_sum_right": 150.0,
+        "q_dif_threshold": 40.0,
+        "t_sum_left": -125.0,
+        "t_sum_right": -100.0,
+        "t_dif_threshold": 4.0
+      },
+      "same_strip": {
+        "q_sum_left": 85.0,
+        "q_sum_right": 150.0,
+        "q_dif_threshold": 40.0,
+        "t_sum_left": -125.0,
+        "t_sum_right": -100.0,
+        "t_dif_threshold": 4.0
+      },
+      "same_plane": {
+        "q_sum_left": 85.0,
+        "q_sum_right": 150.0,
+        "q_dif_threshold": 40.0,
+        "t_sum_left": -125.0,
+        "t_sum_right": -100.0,
+        "t_dif_threshold": 4.0
+      },
+      "any": {
+        "q_sum_left": 85.0,
+        "q_sum_right": 150.0,
+        "q_dif_threshold": 40.0,
+        "t_sum_left": -125.0,
+        "t_sum_right": -100.0,
+        "t_dif_threshold": 4.0
+      }
+    },
+    "provenance": {
+      "0": {
+        "code_commit_id": "5a6ff1cc46098af4df92c690d399bfb123df9af0",
+        "config_snapshot_id": "",
+        "script": "script_0_acq_to_raw.py",
+        "generation_id": "838ecec83cad4231930b42e715728c98",
+        "script_sha256": "a13a1d286ad7aeb6e6b7e5f0fb80dcfd36cc43c2bbc5e7ba8f248a04e37260af",
+        "effective_config_sha256": "8d9bf121b09100751bdf213c03140f81eb4cfa327b716e33e177f752445ccb22"
+      },
+      "1": {
+        "code_commit_id": "198a7f7488290f0032e5784bdc5b98429957cd7c",
+        "config_snapshot_id": "",
+        "script": "script_1_raw_to_clean.py",
+        "generation_id": "bc730405b2194cc5a505163502fc51ec",
+        "script_sha256": "dfd582604973a9e10d84cfd4566a1d8f6a53f6da7b3d215b96414ce4077b6fec",
+        "effective_config_sha256": "a48dc3750d9cdcacbcaf5a471cdb082b851db28bfff1f0c9b7ab2afd9ee2fea9"
+      }
+    },
+    "counts": {
+      "rows": 12137,
+      "input_pre_channels": 101206,
+      "recorded_pre_channels": 101206,
+      "accepted_channels": 89730,
+      "rows_with_pre": 12136,
+      "rows_with_accepted": 12134,
+      "rows_with_removed_channels": 4245,
+      "rejected_channel_bits": 11476,
+      "range-cut channels vs C026 pre": 46
+    },
+    "mask_compare": {
+      "old_pre_bits": 101252,
+      "new_pre_bits": 101206,
+      "pre_bits_removed_by_task0_range": 46,
+      "rows_with_task0_pre_support_change": 15,
+      "old_accepted_bits_outside_new_support": 0,
+      "old_accepted_bits_on_common_new_support": 89730,
+      "new_accepted_bits_on_new_support": 89730,
+      "new_only_bits_vs_C026_common_support": 0,
+      "old_only_bits_vs_C026_common_support": 0,
+      "rows_masks_differ_on_common_support": 0,
+      "rows_new_only": 0,
+      "rows_old_only": 0,
+      "rows_with_any_raw_range_removed_channel": 15
+    },
+    "independent": {
+      "pre_q_and_t_matches": true,
+      "accepted_is_pre_and_passes": true,
+      "no_activation": true,
+      "condition_all_pass_on_untried_bits": true,
+      "all_accepted_qt_complete": true,
+      "tested_pairs_by_relation": {
+        "self": 101206,
+        "same_strip": 46916,
+        "same_plane": 106451,
+        "any": 299842
+      },
+      "failed_pairs_by_relation": {
+        "self": 10684,
+        "same_strip": 4711,
+        "same_plane": 28545,
+        "any": 45111
+      },
+      "candidate_zero_semisums": {
+        "q": 0,
+        "t": 0,
+        "either": 0
+      },
+      "zero_semisum_failures": {
+        "q": 0,
+        "t": 0,
+        "either": 0
+      },
+      "rows_with_any_zero_semisum_failure": 0,
+      "accepted_pairs_tested_by_relation": {
+        "self": 89730,
+        "same_strip": 40451,
+        "same_plane": 66966,
+        "any": 234586
+      },
+      "accepted_relation_violations_count": 0,
+      "accepted_relation_violations_examples": []
+    },
+    "common_support_values": {
+      "accepted_channel_values_compared": 179460,
+      "exact_vs_C026": true,
+      "mismatch_count": 0,
+      "mismatch_examples": []
+    },
+    "c026_reference_provenance": {
+      "task0": {
+        "code_commit_id": "28a10ed4870336b9a1f2267a604d9649f8b762d5",
+        "config_snapshot_id": "",
+        "script": "script_0_acq_to_raw.py",
+        "generation_id": "866d48d1245c4521ad2ef01e3b5c0f81",
+        "script_sha256": "1444a2e62b5d312f4d37055ed450110b76b65cb8c0ed23c0cab89315fd0c0181",
+        "effective_config_sha256": "13a05e690da678088623d51f720b3009923b27ce7cb5905217c0edee1a753487"
+      },
+      "task1": {
+        "code_commit_id": "0cd3686467f9d13f70cf6e1733ca2a0de98ade5a",
+        "config_snapshot_id": "",
+        "script": "script_1_raw_to_clean.py",
+        "generation_id": "a7bb19994b9f41c29f3838a26ded1ce1",
+        "script_sha256": "cb3e35780d3da72975c5f18e9695a77c8fdbccec125aa26984d9eadaf9a89e8f",
+        "effective_config_sha256": "97b3b870e2f92b3efbf6e86aa3345c3ab7021953503d9228f0d7ff11ad348547"
+      }
+    },
+    "complete_manifest": {
+      "contract": "essential-step1-v1",
+      "task": 1,
+      "generation_id": "bc730405b2194cc5a505163502fc51ec",
+      "input": "/home/mingo/e001-task0-replay-20261207/output/raw_mi0126317171353.parquet",
+      "upstream_generation_id": "838ecec83cad4231930b42e715728c98",
+      "config": {
+        "relation_limits": {
+          "self": {
+            "q_sum_left": 85.0,
+            "q_sum_right": 150.0,
+            "q_dif_threshold": 40.0,
+            "t_sum_left": -125.0,
+            "t_sum_right": -100.0,
+            "t_dif_threshold": 4.0
+          },
+          "same_strip": {
+            "q_sum_left": 85.0,
+            "q_sum_right": 150.0,
+            "q_dif_threshold": 40.0,
+            "t_sum_left": -125.0,
+            "t_sum_right": -100.0,
+            "t_dif_threshold": 4.0
+          },
+          "same_plane": {
+            "q_sum_left": 85.0,
+            "q_sum_right": 150.0,
+            "q_dif_threshold": 40.0,
+            "t_sum_left": -125.0,
+            "t_sum_right": -100.0,
+            "t_dif_threshold": 4.0
+          },
+          "any": {
+            "q_sum_left": 85.0,
+            "q_sum_right": 150.0,
+            "q_dif_threshold": 40.0,
+            "t_sum_left": -125.0,
+            "t_sum_right": -100.0,
+            "t_dif_threshold": 4.0
+          }
+        },
+        "station": "1",
+        "source_csv_sha256": "a7a0428fe31bab9a4ee139a2e893a85ea6f857afad91757bc90eac2c8ab63055"
+      },
+      "rows": {
+        "coincidence": 12137
+      },
+      "output": "cleaned_mi0126317171353.parquet"
+    },
+    "input_sha256_after": "bbb7660d4a519b81283cc7cd99f69cd1263cf6a9b7ac6556927aabb4d8bc5b5f",
+    "input_complete_json_sha256_after": "807ce6108eac212c7d4f039471cbcc4f4c1c9712b7064ee4f99667872fe98cb9"
+  },
+  "additional_checks": {
+    "task0_attribute_preservation": {
+      "acquisition_exposure_is_measured_live_time": true,
+      "acquisition_intervals_utc": true,
+      "essential_reconstruction_contract": true,
+      "task0_mapping": true,
+      "task0_measurement_bounds": true,
+      "task0_measurement_columns": true,
+      "acquisition_envelope": true,
+      "angular_units": true,
+      "azimuth_frame": true,
+      "reconstruction_provenance.task0": true
+    },
+    "accepted_mask_exact_to_c026": true,
+    "input_complete_json_sha256_before_after": "807ce6108eac212c7d4f039471cbcc4f4c1c9712b7064ee4f99667872fe98cb9",
+    "active_csv_sha256_c026_and_c002": "a7a0428fe31bab9a4ee139a2e893a85ea6f857afad91757bc90eac2c8ab63055",
+    "same_active_relation_thresholds_all_relations": true,
+    "same_decoded_table_c026_c002_as_verified_by_c026_packet": true,
+    "conditional_offender_set_search_required": false
+  },
+  "artifact_hashes": {
+    "/home/mingo/e001-task0-replay-20261207/output/raw_mi0126317171353.parquet": {
+      "sha256": "bbb7660d4a519b81283cc7cd99f69cd1263cf6a9b7ac6556927aabb4d8bc5b5f",
+      "bytes": 1165860
+    },
+    "/home/mingo/e001-task0-replay-20261207/output/complete.json": {
+      "sha256": "807ce6108eac212c7d4f039471cbcc4f4c1c9712b7064ee4f99667872fe98cb9",
+      "bytes": 617
+    },
+    "/home/mingo/e002-task1-replay-20261207/output/cleaned_mi0126317171353.parquet": {
+      "sha256": "c9842cae9d13489d5f2f5491b303df600da451d1e3d960f81f728e3570dff380",
+      "bytes": 1247006
+    },
+    "/home/mingo/e002-task1-replay-20261207/output/complete.json": {
+      "sha256": "6c856c4a494b2464cffd901d0443fb9a7981a222ed0ff7ea85fa12999544a289",
+      "bytes": 1353
+    },
+    "/home/mingo/e002-task1-replay-20261207/run.log": {
+      "sha256": "9c390cf7536e037ebfa843027daf85756ea69c2f386516215d1fa87d6b0653d8",
+      "bytes": 86
+    },
+    "/home/mingo/c026-linear-replay-20261207/task1_coin_code/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_1/OUTPUT_FILES/cleaned_mi0126317171353.parquet": {
+      "sha256": "e8e8ac1434b1acc7686bd9fa001bf521fb91d50e3a23fbd63a18a4971757ac90",
+      "bytes": 2299959
+    },
+    "/home/mingo/mingo-c002-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/INPUT_FILES/COMPLETED_DIRECTORY/cleaned_mi0126317171353.parquet": {
+      "sha256": "5ea6c8530b3a2b96710211f1f019452c1573d3c79e52e656970e8f3bf72408da",
+      "bytes": 2299959
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_1/config_filter_parameters_task_1.csv": {
+      "sha256": "a7a0428fe31bab9a4ee139a2e893a85ea6f857afad91757bc90eac2c8ab63055",
+      "bytes": 591
+    }
+  },
+  "test_discovery_scan": "Active test_reconstruction_audit.py script globs filter out _legacy stems. New Task 1 CLI regression points to script_1_raw_to_clean.py. No relevant test collision found.",
+  "limitations": [
+    "One Station 1 coincidence acquisition only",
+    "No Task 0 rerun, legacy CLI, self-trigger, Task 2 or scheduler execution",
+    "Station 0 simulation, station 2 wiring, and other acquisitions unvalidated",
+    "No broad CI was run"
+  ]
+}
