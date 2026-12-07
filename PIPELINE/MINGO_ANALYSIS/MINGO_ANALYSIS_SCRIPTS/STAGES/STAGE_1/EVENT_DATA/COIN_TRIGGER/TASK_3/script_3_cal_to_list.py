@@ -118,7 +118,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrix_metadata,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import acquisition_event_uniform
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_plane_observables import aggregate_plane_observables, reconstruct_plane_y
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_plane_observables import aggregate_plane_observables, reconstruct_plane_y, reference_plane_times
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_plane_filtering import (
     TASK3_PLANE_KEYS, TASK3_SELECTED_OFFENDER_CARDINALITY_VALUES,
     TASK3_PLANE_COMBINATION_LIMIT_LABELS, TASK3_PLANE_SELF_LIMIT_LABELS,
@@ -5880,7 +5880,6 @@ print(
 
 # Build the raw per-plane observables first. The filtering/zeroing path is
 # applied immediately afterwards, one variable family at a time.
-plane_raw_values: dict[int, dict[str, np.ndarray]] = {}
 final_columns: dict[str, np.ndarray] = {}
 
 for i_plane in range(1, 5):
@@ -5902,12 +5901,6 @@ for i_plane in range(1, 5):
         weighted=weighted_by_charge_for_plane_tsum_and_tdif,
     )
 
-    plane_raw_values[i_plane] = {
-        "T_sum": t_sum_final.copy(),
-        "T_dif": t_dif_final.copy(),
-        "Q_sum": q_sum_final.copy(),
-        "Q_dif": q_dif_final.copy(),
-    }
     final_columns[f'p{i_plane}_tsum'] = t_sum_final
     final_columns[f'p{i_plane}_tdif'] = t_dif_final
     final_columns[f'p{i_plane}_qsum'] = q_sum_final
@@ -5932,29 +5925,9 @@ print(
 
 tsum_cols = [f"p{plane}_tsum" for plane in range(1, 5)]
 qsum_cols = [f"p{plane}_qsum" for plane in range(1, 5)]
-if all(col in working_df.columns for col in [*tsum_cols, *qsum_cols]):
-    tsum_values = working_df.loc[:, tsum_cols].apply(pd.to_numeric, errors="coerce").fillna(0).to_numpy(dtype=float)
-    qsum_values = working_df.loc[:, qsum_cols].apply(pd.to_numeric, errors="coerce").fillna(0).to_numpy(dtype=float)
-    positive_charge_mask = np.isfinite(qsum_values) & (qsum_values > 0)
-    has_positive_charge = positive_charge_mask.any(axis=1)
-    first_positive_plane_idx = np.where(has_positive_charge, positive_charge_mask.argmax(axis=1), 0)
-    row_indices = np.arange(len(working_df))
-    reference_tsum = np.zeros(len(working_df), dtype=float)
-    reference_tsum[has_positive_charge] = tsum_values[
-        row_indices[has_positive_charge],
-        first_positive_plane_idx[has_positive_charge],
-    ]
-    tsum_relative = tsum_values.copy()
-    tsum_relative[has_positive_charge] = (
-        tsum_relative[has_positive_charge]
-        - reference_tsum[has_positive_charge, np.newaxis]
-        + 1.0
-    )
-    tsum_relative[~positive_charge_mask] = 0
-    tsum_relative[~has_positive_charge] = 0
-    working_df.loc[:, tsum_cols] = tsum_relative
-    for i_plane in range(1, 5):
-        plane_raw_values[i_plane]["T_sum"] = tsum_relative[:, i_plane - 1].copy()
+tsum_values = working_df.loc[:, tsum_cols].to_numpy(dtype=float)
+qsum_values = working_df.loc[:, qsum_cols].to_numpy(dtype=float)
+working_df.loc[:, tsum_cols] = reference_plane_times(tsum_values, qsum_values)
 
 _prof["s_rpc_vars_core_s"] = round(time.perf_counter() - _t_rpc_vars_core, 2)
 
@@ -5965,7 +5938,7 @@ _prof["s_rpc_vars_core_s"] = round(time.perf_counter() - _t_rpc_vars_core, 2)
 _prof["s_rpc_vars_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
 print("----------------------------------------------------------------------")
-print("---- Tsum already referenced to first positive-charge plane -----------")
+print("---- Tsum referenced to first finite positive-charge plane -----------")
 print("----------------------------------------------------------------------")
 
 filter6_cols: list[str] = []
