@@ -5233,7 +5233,9 @@ for iteration in range(repeat + 1):
             sigma_x=anc_sx, sigma_y=anc_sy, sigma_t=anc_sts,
         )
         th_chi_arr[pos] = chi2
-        th_chi_ndf_arrays.setdefault(ndf, np.full(n_rows, np.nan, dtype=float))[pos] = chi2
+        if ndf not in th_chi_ndf_arrays:
+            th_chi_ndf_arrays[ndf] = np.full(n_rows, np.nan, dtype=float)
+        th_chi_ndf_arrays[ndf][pos] = chi2
 
         x_arr[pos] = vsf[0]
         xp_arr[pos] = vsf[1]
