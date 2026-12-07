@@ -437,16 +437,6 @@ def ensure_global_count_keys(prefixes: Iterable[str]) -> None:
             global_variables.setdefault(f"{prefix}_{tt_value}_count", 0)
 
 
-def _task4_tt_charge_columns(columns: list[str]) -> list[str]:
-    return [
-        col
-        for col in columns
-        if str(col).lower().endswith("_q")
-        or "_qsum" in str(col).lower()
-        or "_q_sum" in str(col).lower()
-    ]
-
-
 def get_task4_tt_column(df_input: pd.DataFrame, preferred: str | None = None) -> str | None:
     if preferred is None:
         preferred = TASK4_PRIMARY_TT_COLUMN
