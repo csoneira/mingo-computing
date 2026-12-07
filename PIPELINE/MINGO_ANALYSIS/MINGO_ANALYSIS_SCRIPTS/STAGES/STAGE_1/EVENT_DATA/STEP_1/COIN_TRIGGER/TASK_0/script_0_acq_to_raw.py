@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import hashlib
+import math
 from pathlib import Path
 import sys
 from uuid import uuid4
@@ -79,11 +81,11 @@ def map_measurements(frame, station, run_config):
         ).selected_conf
         if selected is None or pd.isna(selected.get("conf")):
             raise ValueError("Station 2 has no usable wiring configuration")
-        import math
         conf = float(selected["conf"])
         if not math.isfinite(conf):
             raise ValueError("Station 2 wiring configuration must be finite")
         mapping["run_configuration"] = conf
+        mapping["run_config_sha256"] = hashlib.sha256(run_config.read_bytes()).hexdigest()
         if conf < 2:
             for endpoint in ("ef", "eb"):
                 for quantity in ("q", "t"):
@@ -103,12 +105,16 @@ def load_data(source, output, config, station, run_config, simulation_registry):
         raise ValueError("No valid events; independent exposure would be required for empty acquisition")
     frame = stamp_acquisition_exposure(frame, basis="task0_parsed_acquisition_span")
     frame, mapping = map_measurements(frame, station, run_config)
+    if station == "0" and simulation_registry is None:
+        raise ValueError("Station 0 requires --simulation-registry for reproducible provenance")
     _, param_hash = resolve_simulated_z_positions(
         source.stem, source.parent, sim_params_path=simulation_registry, dat_path=source,
     )
     if station == "0" and not param_hash:
         raise ValueError("Simulated acquisition lacks traceable parameter hash")
     frame["param_hash"] = param_hash or ""
+    if station == "0":
+        mapping["simulation_registry_sha256"] = hashlib.sha256(simulation_registry.read_bytes()).hexdigest()
     return frame, mapping, {"read_lines": read, "valid_lines": valid}
 
 
@@ -161,9 +167,11 @@ def main():
     args = parser.parse_args()
     source = args.input_file.resolve(strict=True)
     output = args.output_dir.resolve()
-    for root in (CHECKOUT.resolve(), get_repo_root().resolve()):
-        if output == root or root in output.parents:
-            parser.error("Experimental output must be outside repository and data roots")
+    # The shared provenance helper must report the checkout actually executing.
+    if get_repo_root().resolve() != CHECKOUT.resolve():
+        parser.error("Path configuration must identify this isolated checkout, not another repository")
+    if output == CHECKOUT.resolve() or CHECKOUT.resolve() in output.parents:
+        parser.error("Experimental output must be outside the repository")
     if not source.is_file():
         parser.error("Input must be a regular acquisition file")
     config = load_config(args.config)
