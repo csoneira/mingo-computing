@@ -1,0 +1,504 @@
+{
+  "accepted_relation_checks": {
+    "candidate": {
+      "checks": {
+        "any": 17011,
+        "same_plane": 1100,
+        "same_strip": 25057
+      },
+      "violations": {
+        "any": 0,
+        "same_plane": 0,
+        "same_strip": 0
+      }
+    },
+    "changed_event_masks": [
+      {
+        "added": [
+          "P4s1",
+          "P4s2"
+        ],
+        "candidate_mask_hex": "0x3200",
+        "event_id": 2415,
+        "lost": [
+          "P1s4",
+          "P2s3"
+        ],
+        "reference_mask_hex": "0x248"
+      },
+      {
+        "added": [
+          "P1s2",
+          "P2s2"
+        ],
+        "candidate_mask_hex": "0x22",
+        "event_id": 58235,
+        "lost": [
+          "P3s2",
+          "P4s2"
+        ],
+        "reference_mask_hex": "0x2200"
+      },
+      {
+        "added": [
+          "P2s4",
+          "P3s4"
+        ],
+        "candidate_mask_hex": "0x880",
+        "event_id": 60921,
+        "lost": [
+          "P1s4",
+          "P4s4"
+        ],
+        "reference_mask_hex": "0x8008"
+      },
+      {
+        "added": [
+          "P3s2",
+          "P4s1"
+        ],
+        "candidate_mask_hex": "0x1200",
+        "event_id": 65180,
+        "lost": [
+          "P1s2",
+          "P2s1"
+        ],
+        "reference_mask_hex": "0x12"
+      }
+    ],
+    "reference": {
+      "checks": {
+        "any": 17012,
+        "same_plane": 1099,
+        "same_strip": 25057
+      },
+      "violations": {
+        "any": 0,
+        "same_plane": 0,
+        "same_strip": 0
+      }
+    }
+  },
+  "active_task2_config_files_match_operational_audit_checkout_bytewise": true,
+  "active_task2_config_source_hashes": {
+    "config_calibration_subsample_task_2.yaml": "a387f63bf82e437c22fe5821de31528ec65b7c94dbeb040891ad7736deaff276",
+    "config_filter_parameters_task_2.csv": "2ce961438b5b1e1c50ae5afafd76eecdbed8e173f0d73475ddb26f264fab85cd",
+    "config_parameters_task_2.csv": "b9c30666e86a438814e2b9b60bcd140c8ef173c8dd805172ae11e9a4f7a6778c",
+    "config_task_2.yaml": "3d6d23abbf97c5b21d52142cb121401c61a6dcf1233f9aacd4bb9fed6bcf9249"
+  },
+  "analysis_harness_notes": "Initial read-only comparison helper iterations had harness errors (wrong array shape, pandas query expression, and fit-key naming). A slow iloc-based pair-check helper was terminated with exit 143; its vectorized replacement completed and independently verified candidate and reference accepted-pair inequalities. Final evidence is from the corrected outputs; no reconstruction process was interrupted.",
+  "artifacts": {
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv": {
+      "bytes": 1983,
+      "sha256": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23"
+    },
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/METADATA/task_2_metadata_calibration.csv": {
+      "bytes": 71362,
+      "sha256": "392e812d1d53be85e6d17576c1e917ea1f01e2a048a500bb75efc9778eaef418"
+    },
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/OUTPUT_FILES/calibrated_mi0126317171353.parquet": {
+      "bytes": 6455040,
+      "sha256": "952a1439a6a5b2fec8bff3681ce913e3c42ab42967152470632fc1afd115cb7f"
+    },
+    "/home/mingo/e003-forward-activity-20261207/task1_output/cleaned_mi0126317171353.parquet": {
+      "bytes": 1426598,
+      "sha256": "0359875fd3a8e1de9ab3840d64946116e510bb79c52cf3b1fde4193b46b64d59"
+    },
+    "/home/mingo/e003-forward-activity-20261207/task1_output/complete.json": {
+      "bytes": 1411,
+      "sha256": "2b22dd23ef9ce894fe0dfbb5119f75489e80cd9f4865c0742d1b779688828673"
+    },
+    "/home/mingo/e004-task2-essential-20261207/DATAFLOW_PATHS_CONFIG.yaml": {
+      "bytes": 68,
+      "sha256": "62014c7272265e9133b03d24ded27089cb129cbac6b629420af74a639f0c50f2"
+    },
+    "/home/mingo/e004-task2-essential-20261207/accepted_pair_checks.json": {
+      "bytes": 1339,
+      "sha256": "27fb477ee392967b873a9122ce4ceb8745b54cd8fa4ef43b4450ba5a54a47666"
+    },
+    "/home/mingo/e004-task2-essential-20261207/independent_comparison.json": {
+      "bytes": 9748,
+      "sha256": "65a4298eb35f11ccd6f13f02f2eb9ba93d009fdb43a132f7a319f1132e625c65"
+    },
+    "/home/mingo/e004-task2-essential-20261207/output/calibrated_mi0126317171353.parquet": {
+      "bytes": 2911615,
+      "sha256": "ae1ef50669e52e7fb11dbc620756cf75457343275a7eed15b5e661797d4fe6b6"
+    },
+    "/home/mingo/e004-task2-essential-20261207/output/complete.json": {
+      "bytes": 43061,
+      "sha256": "7a95248afe9928fa525de83ca3296a8cf7c653755f0b2a2ee118f0aa5a173af3"
+    },
+    "/home/mingo/e004-task2-essential-20261207/slewing_application_check.json": {
+      "bytes": 388,
+      "sha256": "b7299c1f40c79d397c0627ba7f894ce56b120f93010dad65996e5c0ab43a5afa"
+    },
+    "/home/mingo/e004-task2-essential-20261207/task2.log": {
+      "bytes": 494,
+      "sha256": "27b4757c9ba3cb5d2245dcff8e9ad499341d2289380be0699006854b1441173f"
+    },
+    "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_calibration_subsample_task_2.yaml": {
+      "bytes": 13951,
+      "sha256": "a387f63bf82e437c22fe5821de31528ec65b7c94dbeb040891ad7736deaff276"
+    },
+    "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_filter_parameters_task_2.csv": {
+      "bytes": 1235,
+      "sha256": "2ce961438b5b1e1c50ae5afafd76eecdbed8e173f0d73475ddb26f264fab85cd"
+    },
+    "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_parameters_task_2.csv": {
+      "bytes": 2435,
+      "sha256": "b9c30666e86a438814e2b9b60bcd140c8ef173c8dd805172ae11e9a4f7a6778c"
+    },
+    "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_task_2.yaml": {
+      "bytes": 2900,
+      "sha256": "3d6d23abbf97c5b21d52142cb121401c61a6dcf1233f9aacd4bb9fed6bcf9249"
+    }
+  },
+  "branch": "rewrite/step1-essential",
+  "calibration_comparison_to_matching_c026_metadata_generation": {
+    "qf_qb_pedestals": {
+      "different": 6,
+      "exact_equal": 26,
+      "matched_values": 32,
+      "max_abs_delta": 1.4210854715202004e-14
+    },
+    "qfb_coefficients": {
+      "different": 80,
+      "exact_equal": 0,
+      "matched_values": 80,
+      "max_abs_delta": 0.0011013623741787937
+    },
+    "qtdif_coefficients": {
+      "different": 32,
+      "exact_equal": 0,
+      "matched_values": 32,
+      "max_abs_delta": 0.0004074315028007869
+    },
+    "slewing_basis_means": {
+      "different": 16,
+      "exact_equal": 0,
+      "matched_values": 16,
+      "max_abs_delta": 0.002117109252932625
+    },
+    "slewing_coefficients": {
+      "different": 16,
+      "exact_equal": 0,
+      "matched_values": 16,
+      "max_abs_delta": 0.0017562214534088683
+    },
+    "slewing_domains": {
+      "different": 32,
+      "exact_equal": 0,
+      "matched_values": 32,
+      "max_abs_delta": 2.075125407896561e-06
+    },
+    "tdif_offsets": {
+      "different": 4,
+      "exact_equal": 12,
+      "matched_values": 16,
+      "max_abs_delta": 4.440892098500626e-16
+    },
+    "tsum_offsets": {
+      "different": 15,
+      "exact_equal": 1,
+      "matched_values": 16,
+      "max_abs_delta": 0.0016909103556992378
+    }
+  },
+  "candidate_effective_config_sha256": "a86e94c836569d1e719bed77006311514ffe6837e561508b457eb6fd96ac274a",
+  "candidate_generation_id": "e34a8e90c4df420fa80176b905845eef",
+  "candidate_geometry": {
+    "c_mm_ns": 299.792458,
+    "configuration": "17",
+    "selection_reason": "exact_overlap_latest_start",
+    "source": "run_configuration",
+    "source_sha256": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
+    "tdiff_to_x": 199.86163876659748,
+    "y_mm": [
+      [
+        -129.5,
+        -31.5,
+        66.5,
+        147.0
+      ],
+      [
+        -147.0,
+        -66.5,
+        31.5,
+        129.5
+      ],
+      [
+        -129.5,
+        -31.5,
+        66.5,
+        147.0
+      ],
+      [
+        -147.0,
+        -66.5,
+        31.5,
+        129.5
+      ]
+    ],
+    "z_mm": [
+      0.0,
+      90.0,
+      190.0,
+      420.0
+    ]
+  },
+  "candidate_provenance": {
+    "code_commit_id": "54049da81f7c03cf6827526b210438f3cf3794a6",
+    "config_snapshot_id": "",
+    "effective_config_sha256": "a86e94c836569d1e719bed77006311514ffe6837e561508b457eb6fd96ac274a",
+    "generation_id": "e34a8e90c4df420fa80176b905845eef",
+    "script": "script_2_clean_to_cal.py",
+    "script_sha256": "bbdc3aa8af2971663b6ded78dc4e991f304337dcf5b64acdb8a2c279696d176b"
+  },
+  "candidate_shape": [
+    12137,
+    160
+  ],
+  "candidate_stage_support": {
+    "old_legacy_main_sample": {
+      "accepted_channel_rows": 12134,
+      "empty_stage": null,
+      "input_rows": 12137,
+      "modes": {
+        "charge_front_back": "make",
+        "charge_side": "make",
+        "q_dif_t_dif_correction": "make",
+        "time_calibration": "make",
+        "time_dif_calibration": "make"
+      },
+      "raw_tsum_rows": 4968,
+      "slewing_application": true,
+      "slewing_diagnostics": true,
+      "slewing_enabled": true,
+      "status": "nonempty_main_sample",
+      "topology_rows": 4968
+    },
+    "pedestal_fit_n_min_max": [
+      16,
+      270
+    ],
+    "pedestal_fit_status_counts": {
+      "fit_succeeded": 26,
+      "insufficient_or_constant_sample": 6
+    },
+    "qfb_fit_n_selected_min_max": [
+      330,
+      1020
+    ],
+    "qfb_fit_status_counts": {
+      "fit_succeeded": 16
+    },
+    "qtdif_fit_n_selected_min_max": [
+      330,
+      1020
+    ],
+    "qtdif_fit_status_counts": {
+      "fit_succeeded": 16
+    },
+    "slewing_fit": {
+      "fit_n": 22790,
+      "rank": 16,
+      "status": "fit_succeeded",
+      "unknowns": 16
+    },
+    "tdif_fit_n_min_max": [
+      531,
+      1492
+    ],
+    "tdif_fit_status_counts": {
+      "median_fallback_unstable_plateau": 12,
+      "plateau_midpoint": 4
+    },
+    "tsum_pair_fit_n_min_max": [
+      101,
+      760
+    ],
+    "tsum_supported_pairs": 73
+  },
+  "ci": {
+    "experimental_branch_runs": [],
+    "note": "No GitHub Actions run was listed for rewrite/step1-essential. PR #5 remains on the separate operational branch; its current visible simulation-checks success is not a check of this code checkpoint."
+  },
+  "code_checkpoint": "54049da81f7c03cf6827526b210438f3cf3794a6",
+  "comparable_fit_support_counts": {
+    "pedestal_fit_n_vs_legacy_three_strip_min_counts": {
+      "exact": 32,
+      "max_abs_delta": 0.0,
+      "pairs": 32
+    },
+    "tdif_fit_n_vs_legacy_fwhm_counts": {
+      "exact": 16,
+      "max_abs_delta": 0.0,
+      "pairs": 16
+    }
+  },
+  "compile": {
+    "exit_status": 0,
+    "modules": [
+      "script_2_clean_to_cal.py",
+      "script_2_clean_to_cal_legacy.py (compile only)",
+      "essential_strip.py",
+      "essential_strip_calibration.py",
+      "essential_strip_timing.py",
+      "essential_task2_config.py",
+      "essential_task2_flow.py",
+      "test_essential_strip.py",
+      "test_essential_strip_calibration.py",
+      "test_essential_strip_timing.py",
+      "test_essential_task2_flow.py",
+      "test_essential_task2_boundary.py",
+      "test_reconstruction_audit.py"
+    ]
+  },
+  "component_comparison_on_common_accepted_strips": {
+    "qdif": {
+      "both_finite": 25049,
+      "candidate_dtype": "float64",
+      "common_accepted_values": 25049,
+      "different_count": 25049,
+      "exact_equal_count": 0,
+      "max_abs_delta": 0.007477169634881875,
+      "max_relative_delta": 102.92673558194599,
+      "mean_abs_delta": 0.00020373740551097796,
+      "reference_dtype": "float64"
+    },
+    "qsum": {
+      "both_finite": 25049,
+      "candidate_dtype": "float64",
+      "common_accepted_values": 25049,
+      "different_count": 25049,
+      "exact_equal_count": 0,
+      "max_abs_delta": 1.4266712611288312e-06,
+      "max_relative_delta": 5.914005326299288e-08,
+      "mean_abs_delta": 4.0928059444756253e-07,
+      "reference_dtype": "float32"
+    },
+    "tdif": {
+      "both_finite": 25049,
+      "candidate_dtype": "float64",
+      "common_accepted_values": 25049,
+      "different_count": 2596,
+      "exact_equal_count": 22453,
+      "max_abs_delta": 3.1098075670144e-08,
+      "max_relative_delta": 5.6961986364961536e-08,
+      "mean_abs_delta": 6.466586512321413e-10,
+      "reference_dtype": "float32"
+    },
+    "tsum": {
+      "both_finite": 25049,
+      "candidate_dtype": "float64",
+      "common_accepted_values": 25049,
+      "different_count": 25049,
+      "exact_equal_count": 0,
+      "max_abs_delta": 0.0054346400333997735,
+      "max_relative_delta": 5.05961577798106e-05,
+      "mean_abs_delta": 0.000400912311170874,
+      "reference_dtype": "float32"
+    }
+  },
+  "execution_revision": "54049da81f7c03cf6827526b210438f3cf3794a6",
+  "focused_tests": {
+    "duration_seconds": 6.13,
+    "exit_status": 0,
+    "modules": [
+      "test_essential_strip.py",
+      "test_essential_strip_calibration.py",
+      "test_essential_strip_timing.py",
+      "test_essential_task2_flow.py",
+      "test_essential_task2_boundary.py",
+      "test_task2_strip_sequence.py",
+      "test_reconstruction_audit.py",
+      "test_raw_activation.py",
+      "test_essential_reconstruction.py",
+      "test_step1_runtime_final_plot_split.py"
+    ],
+    "passed": 105,
+    "warnings": [
+      "2 scipy OptimizeWarning covariance could not be estimated warnings in test_full_numeric_chain_with_known_offsets_and_slewing"
+    ]
+  },
+  "independent_slewing_application_check": {
+    "compared": 40451,
+    "eligible_working_strips": 40451,
+    "fit_models": 16,
+    "min_qsum_pre": -5.613784996058939,
+    "negative_qsum_count_pre": 2986,
+    "outside_domain_clipped": 260,
+    "outside_domain_policy": "clip",
+    "pre_strip_bits": 40451,
+    "rank": 16,
+    "reconstructed_vs_saved_tsum_exact_equal": 40451,
+    "reconstructed_vs_saved_tsum_max_abs": 0.0,
+    "zero_qsum_count_pre": 0
+  },
+  "input_shape": [
+    12137,
+    91
+  ],
+  "input_unchanged": true,
+  "mask_mismatch_interpretation": "Both accepted sets pass independent configured relation checks and have 25,057 bits, but they select different strips in four events. Coefficients and calibrated magnitudes differ; exact causal attribution among new support/zero/float64 choices and changed severity selection is unresolved. No repair or claim of roundoff-only equivalence.",
+  "next_responsible_agent": "ChatGPT",
+  "packet": "E-004",
+  "preservation_and_activity": {
+    "accepted_mask_added_bits": 8,
+    "accepted_mask_differing_bits": 16,
+    "accepted_mask_differing_rows": 4,
+    "accepted_mask_equal_to_c026": false,
+    "accepted_mask_lost_bits": 8,
+    "accepted_zero_component_counts": {
+      "qdif": 0,
+      "qsum": 0,
+      "tdif": 3,
+      "tsum": 0
+    },
+    "candidate_inactive_pre_values_nan": true,
+    "candidate_pos_qsum_positive": true,
+    "candidate_pos_strip_bits": 25057,
+    "candidate_pos_values_finite": true,
+    "candidate_pre_vs_reference_pre_differing_bits": 8828,
+    "common_accepted_support_bits": 25049,
+    "condition_mask_unobserved_bits_set": true,
+    "event_identity_order_matches_input_and_reference": true,
+    "legacy_pos_strip_bits": 25057,
+    "legacy_pre_strip_bits": 49279,
+    "no_reactivation": true,
+    "partial_endpoint_strip_hits_in_task1_pos": 8828,
+    "reference_pos_strip_bits": 25057,
+    "task2_forward_16_to_1_or_matches": true,
+    "task2_forward_16_to_4_or_matches": true,
+    "task2_pos_equals_pre_and_conditions": true,
+    "task2_pre_equals_independent_front_back_and": true,
+    "task2_pre_popcount": 40451,
+    "upstream_91_columns_exact": true
+  },
+  "reference_code_commit_id": "",
+  "reference_effective_config_sha256": "2f0295f50a8df4f837a9cfe856615d0e11c25643849d034eb8651ce1d27b3a18",
+  "reference_generation_id": "c2e8f7797d6f4401b1dff48557f52b71",
+  "reference_shape": [
+    12137,
+    438
+  ],
+  "source_input": "/home/mingo/e003-forward-activity-20261207/task1_output/cleaned_mi0126317171353.parquet",
+  "source_sha256_after": "0359875fd3a8e1de9ab3840d64946116e510bb79c52cf3b1fde4193b46b64d59",
+  "source_sha256_before": "0359875fd3a8e1de9ab3840d64946116e510bb79c52cf3b1fde4193b46b64d59",
+  "starting_revision": "d2b1de039b7d8290fc334a4bdedf1e1eeb00e60a",
+  "status": "EXECUTED",
+  "task2_replay": {
+    "command": "DATAFLOW_PATHS_CONFIG=/home/mingo/e004-task2-essential-20261207/DATAFLOW_PATHS_CONFIG.yaml OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py 1 --input-file /home/mingo/e003-forward-activity-20261207/task1_output/cleaned_mi0126317171353.parquet --output-dir /home/mingo/e004-task2-essential-20261207/output --run-config /home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv",
+    "elapsed_time": "Not separately timed; terminal observed first output at 1.2 seconds and process completed on the following poll.",
+    "exit_status": 0
+  },
+  "test_discovery": {
+    "audit_test_passed": true,
+    "legacy_script_not_test_filename": true,
+    "pytest_python_files": "test_*.py",
+    "source_reference_scan": [
+      "test_essential_task2_boundary.py references the canonical entrypoint",
+      "test_reconstruction_audit.py passed and contains explicit legacy path selection"
+    ]
+  }
+}
