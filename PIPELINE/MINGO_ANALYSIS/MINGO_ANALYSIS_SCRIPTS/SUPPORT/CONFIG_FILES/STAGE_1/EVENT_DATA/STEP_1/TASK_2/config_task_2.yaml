@@ -47,15 +47,11 @@ slewing_correction: true
 # Q_sum_1 uses quantile bins; Q_sum_2 uses equal-width bins within each Q_sum_1 bin.
 slewing_delta_t_qsum1_bins: 7
 slewing_delta_t_qsum2_bins: 8
-slewing_delta_t_fit_degree: 1
 # Use signed_log1p(Q_sum) instead of linear Q_sum for the slewing stage and its
 # plots. This retains finite non-zero negative charge values.
 slewing_use_log_qsum: true
-# Reference convention for slewing_per_strip_from_pair_fit: mean_zero | max_charge
-slewing_per_strip_reference_mode: mean_zero
+# Pair residuals estimate a strip-local function; application needs no pair.
 apply_slewing_correction_from_pair_fit: true
-slewing_application_mode: per_channel_polynomial
-slewing_application_reference_mode: mean_zero
 slewing_per_channel_poly_degree: 1
 slewing_per_channel_outside_domain: clip
 slewing_per_channel_curve_max_points_per_channel: 30000
