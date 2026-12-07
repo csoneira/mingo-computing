@@ -119,3 +119,49 @@ def test_fit_derives_recorded_coordinate_from_measured_charge(stale_columns):
     np.testing.assert_allclose(model["coefficients"]["P1s1"], [0.25], atol=1e-12)
     np.testing.assert_allclose(model["coefficients"]["P2s1"], [-0.5], atol=1e-12)
     pd.testing.assert_frame_equal(frame, original)
+
+
+def test_retired_application_mode_is_rejected():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_slewing import validate_slewing_application_mode
+    validate_slewing_application_mode("per_channel_polynomial")
+    for mode in ("pair_event_solution", "unknown", None):
+        with pytest.raises(ValueError, match="Unsupported slewing_application_mode"):
+            validate_slewing_application_mode(mode)
+
+
+def test_all_sixteen_isolated_strips_receive_their_own_slewing_correction():
+    # One active strip per event, including charges outside the fit domain.
+    # No topology, event pair, Tdif, or track is available or necessary.
+    labels = [f"P{p}s{s}" for p in range(1, 5) for s in range(1, 5)]
+    model = {
+        "degree": 1, "charge_coordinate": "Q_sum",
+        "coefficients": {label: [float(i + 1)] for i, label in enumerate(labels)},
+        "basis_means": {label: {1: 2.} for label in labels},
+        "domains": {label: {"min": 1., "max": 3.} for label in labels},
+    }
+    data = {}
+    for i, label in enumerate(labels):
+        prefix = label.lower().replace("s", "_s")
+        charge = np.zeros(16, dtype=np.float32)
+        timing = np.zeros(16, dtype=np.float32)
+        charge[i], timing[i] = (4. if i % 2 == 0 else 1.), 100.
+        data[prefix + "_qsum_cal"] = charge
+        data[prefix + "_tsum_cal"] = timing
+    frame = pd.DataFrame(data, index=np.arange(100, 116))
+    original = frame.copy(deep=True)
+    diagnostics = apply_per_channel_polynomial_slewing_to_dataframe(
+        frame, model, {"active_strip": True}, context_label="isolated strips",
+        outside_domain_mode="clip", snapshot_changes=lambda *args: None,
+    )
+    assert diagnostics["working_df_hits_corrected"] == 16
+    assert diagnostics["outside_domain_clipped_hits"] == 8
+    assert diagnostics["per_channel_counts"] == dict.fromkeys(labels, 1)
+    for i, label in enumerate(labels):
+        prefix = label.lower().replace("s", "_s")
+        expected = np.zeros(16, dtype=np.float32)
+        expected[i] = 100. - (i + 1) * (1. if i % 2 == 0 else -1.)
+        np.testing.assert_array_equal(frame[prefix + "_tsum_cal"], expected)
+        assert frame[prefix + "_tsum_cal"].dtype == np.float32
+        pd.testing.assert_series_equal(frame[prefix + "_qsum_cal"],
+                                       original[prefix + "_qsum_cal"])
+    pd.testing.assert_index_equal(frame.index, original.index)
