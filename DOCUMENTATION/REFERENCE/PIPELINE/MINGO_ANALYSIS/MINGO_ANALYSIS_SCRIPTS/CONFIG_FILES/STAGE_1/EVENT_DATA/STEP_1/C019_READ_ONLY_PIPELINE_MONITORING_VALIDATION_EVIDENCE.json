@@ -1,0 +1,118 @@
+{
+  "packet": "C-019",
+  "status": "EXECUTED",
+  "next_responsible_agent": "ChatGPT",
+  "revisions": {
+    "session_start": "344952f877e791c28afe55b285f8801fea33a532",
+    "synchronized_head": "60384e4f3790cf94d2a838a5803bd87937ae7842",
+    "applicable_code_checkpoint": "3601a8495ca7c33f015409d08b04f6a902338bef"
+  },
+  "branch": {
+    "name": "fix/task2-calibration-contract",
+    "pr": 5,
+    "pr_state": "OPEN",
+    "stash_preserved": "stash@{0}",
+    "production_main_modified": false
+  },
+  "ci": [
+    {
+      "run_id": 47846492444,
+      "head_sha": "3601a8495ca7c33f015409d08b04f6a902338bef",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/csoneira/mingo-computing/actions/runs/47846492444"
+    },
+    {
+      "run_id": 47846654374,
+      "head_sha": "60384e4f3790cf94d2a838a5803bd87937ae7842",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/csoneira/mingo-computing/actions/runs/47846654374"
+    }
+  ],
+  "validation": {
+    "compile_command": "/home/mingo/mingo-computing/.venv/bin/python -m py_compile CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/AUDIT_PIPELINE_STATES/audit_pipeline_states.py",
+    "compile_exit": 0,
+    "focused_test_command": "/home/mingo/mingo-computing/.venv/bin/python -m pytest -q PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_stage1_pipeline_inventory.py",
+    "focused_test_exit": 0,
+    "focused_tests_passed": 2,
+    "focused_tests_duration_seconds": 0.05,
+    "monitor_import_method": "importlib.util.spec_from_file_location",
+    "monitor_function": "collect_station_states(\"1\")",
+    "cli_report_invoked": false,
+    "monitor_report_or_product_writes": false,
+    "raw_output_log": "/home/mingo/c019-monitoring-results.txt"
+  },
+  "observed_scratch_roots": {
+    "C018": {
+      "flags": {
+        "t4_status": true,
+        "step1_to_2_output": true,
+        "t5_output": true,
+        "t4_output": true,
+        "t5_status": true
+      },
+      "fitted_inventory": {
+        "station": "1",
+        "kind": "output_dir",
+        "path": "/home/mingo/c018-step2-reference-20261207T911475a/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE",
+        "exists": "yes",
+        "count": "1",
+        "note": "Durable ungated Task 4 fitted acquisition lake.",
+        "source": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py"
+      },
+      "gated_inventory": {
+        "station": "1",
+        "kind": "output_dir",
+        "path": "/home/mingo/c018-step2-reference-20261207T911475a/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE",
+        "exists": "yes",
+        "count": "1",
+        "note": "Stage 1 event parquet lake (task 5 postprocessed products).",
+        "source": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/TASK_5/script_5_fit_to_gated.py"
+      },
+      "state_count": 1,
+      "postprocessed_identity_present": false,
+      "last_seen": "2026-12-07 14:41:53.770418",
+      "last_seen_source": "/home/mingo/c018-step2-reference-20261207T911475a/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE/postprocessed_mi0126317171353.parquet"
+    },
+    "C017": {
+      "flags": {
+        "t4_status": true,
+        "step1_to_2_output": true,
+        "t5_output": true,
+        "t4_output": true,
+        "t5_status": true,
+        "t6_status": true,
+        "t7_status": true
+      },
+      "fitted_inventory": {
+        "station": "1",
+        "kind": "output_dir",
+        "path": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE",
+        "exists": "yes",
+        "count": "1",
+        "note": "Durable ungated Task 4 fitted acquisition lake.",
+        "source": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py"
+      },
+      "gated_inventory": {
+        "station": "1",
+        "kind": "output_dir",
+        "path": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE",
+        "exists": "yes",
+        "count": "1",
+        "note": "Stage 1 event parquet lake (task 5 postprocessed products).",
+        "source": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/TASK_5/script_5_fit_to_gated.py"
+      },
+      "state_count": 1,
+      "postprocessed_identity_present": false,
+      "last_seen": "2026-12-07 14:22:01.589216",
+      "last_seen_source": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE/postprocessed_mi0126317171353.parquet"
+    }
+  },
+  "interpretation": "Inventory flags are file/status observations only; they do not prove product generation validity or freshness.",
+  "limitations": [
+    "One acquisition and one station across two existing scratch roots.",
+    "No writing CLI, reconstruction task, plot task, offload, migration, or scheduler activation was run.",
+    "C-018 lacks Task 6/7 status records because that scratch fixture executed only Task 5; C-017 has both."
+  ]
+}
