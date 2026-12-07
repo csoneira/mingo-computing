@@ -7,6 +7,8 @@ import argparse
 from pathlib import Path
 import sys
 
+import yaml
+
 _REPO_IMPORT_ROOT = next(p for p in Path(__file__).resolve().parents
                          if p.name == "MINGO_ANALYSIS_SCRIPTS").parents[2]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
@@ -18,7 +20,14 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_s
 )
 
 
-def process_lake(lake, output, max_files, revision):
+def process_lake(lake, output, max_files, revision, plot_settings=None, plot_root=None):
+    if plot_settings:
+        from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_plots import (
+            plot_signature, plots_current, publish_plots,
+        )
+        if lake.resolve() == plot_root.resolve() or lake.resolve() in plot_root.resolve().parents:
+            raise ValueError("Plot outputs must be outside the Parquet lake")
+    plot_attempted = plot_failures = 0
     if lake.resolve() == output.resolve() or lake.resolve() in output.resolve().parents:
         raise ValueError("Derived outputs must be outside the Parquet lake")
     if not lake.is_dir():
@@ -29,20 +38,37 @@ def process_lake(lake, output, max_files, revision):
     attempted = failures = 0
     for source in sources:
         destination = output / f"{source.stem}.json"
-        if is_current(source, destination, revision):
-            continue
-        if attempted >= max_files:
+        current = is_current(source, destination, revision)
+        if not current:
+            if attempted >= max_files:
+                if not plot_settings or plot_attempted >= plot_settings["max_files"]:
+                    break
+                continue
+            attempted += 1
+            try:
+                result = process_acquisition(source, destination, revision)
+                print(f"{source.name}: {result['rows']} rows; "
+                      f"efficiency={result['efficiency_status']}")
+            except (ValueError, OSError, RuntimeError) as exc:
+                failures += 1
+                print(f"{source}: {exc}", file=sys.stderr)
+                continue
+        if plot_settings and plot_attempted < plot_settings["max_files"]:
+            try:
+                signature = plot_signature(destination, plot_settings)
+                plot_dir = plot_root / source.stem
+                if not plots_current(plot_dir, signature):
+                    plot_attempted += 1
+                    count = publish_plots(destination, plot_dir, plot_settings, signature)
+                    print(f"{source.name}: {count} plots")
+            except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
+                plot_failures += 1
+                print(f"{source}: plot failure: {exc}", file=sys.stderr)
+        if attempted >= max_files and (not plot_settings or plot_attempted >= plot_settings["max_files"]):
             break
-        attempted += 1
-        try:
-            result = process_acquisition(source, destination, revision)
-            print(f"{source.name}: {result['rows']} rows; "
-                  f"efficiency={result['efficiency_status']}")
-        except (ValueError, OSError, RuntimeError) as exc:
-            failures += 1
-            print(f"{source}: {exc}", file=sys.stderr)
-    print(f"{lake}: {attempted} attempted, {failures} failed")
-    return failures
+    print(f"{lake}: {attempted} attempted, {failures} failed; "
+          f"{plot_attempted} plot attempts, {plot_failures} plot failures")
+    return failures + plot_failures
 
 
 def main():
@@ -51,14 +77,32 @@ def main():
     parser.add_argument("--max-files", type=int, default=32, help="Maximum new/changed acquisitions per station")
     parser.add_argument("--lake", type=Path, help="Explicit isolated lake for validation")
     parser.add_argument("--output-dir", type=Path, help="Required with --lake")
+    parser.add_argument("--no-plots", action="store_true", help="Only update numerical results")
+    parser.add_argument("--plot-config", type=Path, help="Override the Step 2 plot configuration")
     args = parser.parse_args()
     if args.max_files < 1 or (args.station is not None and not 0 <= args.station <= 99):
         parser.error("Invalid station or max-files")
     if bool(args.lake) != bool(args.output_dir):
         parser.error("--lake and --output-dir must be supplied together")
+    plot_settings = None
+    if not args.no_plots:
+        scripts_root = next(p for p in Path(__file__).resolve().parents
+                            if p.name == "MINGO_ANALYSIS_SCRIPTS")
+        config_path = args.plot_config or scripts_root / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_2/config_plots.yaml"
+        settings = yaml.safe_load(config_path.read_text()) or {}
+        if settings.get("enabled", False):
+            from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_plots import FAMILIES
+            families = settings.get("families", list(FAMILIES))
+            max_plot_files = settings.get("max_files", 2)
+            if (not isinstance(families, list) or set(families) - set(FAMILIES)
+                    or not isinstance(max_plot_files, int) or max_plot_files < 1):
+                parser.error("Invalid Step 2 plot families or max_files")
+            plot_settings = {"families": families, "max_files": max_plot_files,
+                             "include_by_tt": bool(settings.get("include_by_tt", False))}
     revision = analysis_revision()
     if args.lake:
-        return int(process_lake(args.lake, args.output_dir, args.max_files, revision) != 0)
+        return int(process_lake(args.lake, args.output_dir, args.max_files, revision,
+                                plot_settings, args.output_dir / 'PLOTS') != 0)
     stations = get_repo_root() / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS"
     roots = ([stations / f"MINGO{args.station:02d}"] if args.station is not None
              else sorted(stations.glob("MINGO[0-9][0-9]")))
@@ -66,7 +110,8 @@ def main():
     for station in roots:
         lake = station / "STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE"
         output = station / "STAGE_1/EVENT_DATA/STEP_2/ACQUISITIONS"
-        failures += process_lake(lake, output, args.max_files, revision)
+        failures += process_lake(lake, output, args.max_files, revision,
+                                 plot_settings, output.parent / 'PLOTS')
     return int(failures != 0)
 
 

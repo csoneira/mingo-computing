@@ -1,0 +1,6 @@
+# Stage 1 Step 2, independent of reconstruction plot flags.
+# Numerical products remain valid even if plotting fails or is disabled.
+enabled: true
+max_files: 2  # maximum newly rendered acquisitions per station per invocation
+families: [topology, activation, efficiency, fit]
+include_by_tt: true
