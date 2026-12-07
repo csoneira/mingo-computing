@@ -22,7 +22,14 @@ class TimTrackSolution:
     parameters: np.ndarray
     iterations: int
     distance: float
-    converged: bool
+    converged: bool | None
+
+    @property
+    def usable(self):
+        """Single-step LOO has no convergence assessment, only finite validity."""
+        if self.converged is None:
+            return self.iterations > 0 and bool(np.isfinite(self.parameters).all())
+        return self.converged
 
 
 def initial_timtrack_parameters(fixed_speed, sc, seed=None, *, slope_abs_max=5.0):
@@ -112,7 +119,7 @@ class TimTrackFitter:
                 self.fixed_speed, self.mk, self.va,
             )
             vs = solve_only(self.mk, self.va)
-            return TimTrackSolution(vs, 1, np.nan, bool(np.isfinite(vs).all()))
+            return TimTrackSolution(vs, 1, np.nan, None)
         if mode != "iterative":
             raise ValueError(f"Unknown TimTrack LOO mode: {mode}")
 
