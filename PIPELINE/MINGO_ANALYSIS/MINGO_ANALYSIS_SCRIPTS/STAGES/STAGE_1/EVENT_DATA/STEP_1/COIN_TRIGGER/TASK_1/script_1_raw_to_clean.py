@@ -112,7 +112,6 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
     add_normalized_count_metadata,
     add_topology_task1_channel,
     add_trigger_type_total_offender_threshold_metadata,
-    build_step1_raw_input_dataframe,
     build_events_per_second_metadata,
     acquisition_exposure_intervals,
     stamp_acquisition_exposure,
@@ -324,7 +323,6 @@ def save_plot_figure(save_path: str, fig: mpl.figure.Figure | None = None, **sav
 
 
 
-
 def _exit_without_status_row(message: str) -> None:
     print(message)
     if status_execution_date is not None:
@@ -378,9 +376,6 @@ def _debug_plot_filter_group(
     )
 
 
-def get_tt_color(tt_value: object) -> tuple[float, float, float, float]:
-    """Return a stable color for a trigger-type label across all Task 1 plots."""
-    return TT_COLOR_MAP.get(normalize_tt_label(tt_value), TT_COLOR_DEFAULT)
 
 def ensure_global_count_keys(prefixes: Iterable[str]) -> None:
     for prefix in prefixes:
@@ -1782,27 +1777,6 @@ def plot_task1_channel_combination_filter_by_tt(
 
     return fig_idx_value
 
-def build_task1_channel_pattern_series(df: pd.DataFrame) -> pd.Series:
-    """Encode per-event front/back channel occupancy as a deterministic 32-bit string."""
-    pattern_arrays: list[np.ndarray] = []
-    for plane, strip, side in TASK1_CHANNEL_PATTERN_ORDER:
-        endpoint = "ef" if str(side).upper() == "F" else "eb"
-        col_name = f"p{plane}_s{strip}_{endpoint}_q"
-        if col_name in df.columns:
-            values = df[col_name].fillna(0).to_numpy(copy=False)
-            bits = np.where(values != 0, "1", "0")
-        else:
-            print(f"Warning: missing channel column '{col_name}' while building TASK_1 patterns.")
-            bits = np.full(len(df), "0", dtype="<U1")
-        pattern_arrays.append(bits)
-
-    if not pattern_arrays:
-        return pd.Series(dtype="object", index=df.index)
-
-    full_pattern = pattern_arrays[0].copy()
-    for bits in pattern_arrays[1:]:
-        full_pattern = np.char.add(full_pattern, bits)
-    return pd.Series(full_pattern, index=df.index, dtype="object")
 
 def store_pattern_rates(metadata: dict[str, object], patterns: pd.Series, prefix: str, df: pd.DataFrame) -> None:
     phase_meta = build_events_per_second_metadata(df)
@@ -2020,65 +1994,6 @@ def _preferred_non_qa_or_all(
     return file_names
 
 
-# Function to process each line
-def process_line(line):
-    line = ZERO_TOKEN_PATTERN.sub('0', line)  # Replace '0000.0000' with '0'
-    line = LEADING_ZERO_PATTERN.sub(r'\1', line)  # Remove leading zeros
-    line = MULTI_SPACE_PATTERN.sub(',', line.strip())  # Replace multiple spaces with a comma
-    line = XYEAR_PATTERN.sub(r'X\n\1', line)  # Replace XYYYY with X\nYYYY
-    line = NEG_GAP_PATTERN.sub(r'\1 -\2', line)  # Ensure X-Y is properly spaced
-    return line
-
-# Function to check for malformed numbers (e.g., '-120.144.0')
-def contains_malformed_numbers(line):
-    return bool(MALFORMED_NUMBER_PATTERN.search(line))  # Detects multiple decimal points
-
-# Function to validate year, month, and day
-def is_valid_date(values):
-    try:
-        year, month, day = int(values[0]), int(values[1]), int(values[2])
-        if year not in VALID_YEARS:  # Check valid years
-            return False
-        if not (1 <= month <= 12):  # Check valid month
-            return False
-        if not (1 <= day <= 31):  # Check valid day
-            return False
-        return True
-    except ValueError:  # In case of non-numeric values
-        return False
-
-def _normalize_line_for_numpy(line: str) -> str:
-    """Normalize raw text just enough for fast numeric parsing."""
-    normalized = line.strip()
-    normalized = ZERO_TOKEN_PATTERN.sub("0", normalized)
-    normalized = LEADING_ZERO_PATTERN.sub(r"\1", normalized)
-    if "X20" in normalized:
-        normalized = XYEAR_PATTERN.sub(r"X \1", normalized)
-    if "-" in normalized:
-        normalized = NEG_GAP_PATTERN.sub(r"\1 -\2", normalized)
-    return normalized
-
-def _parse_raw_line_fast(line: str, expected_columns: int) -> np.ndarray | None:
-    """Fast path for the common whitespace-only numeric rows."""
-    stripped = line.strip()
-    values = np.fromstring(stripped, sep=" ", dtype=np.float64)
-    if values.size == expected_columns and is_valid_date(values[:3]):
-        return values
-    normalized = _normalize_line_for_numpy(stripped)
-    values = np.fromstring(normalized, sep=" ", dtype=np.float64)
-    if values.size == expected_columns and is_valid_date(values[:3]):
-        return values
-    return None
-
-def _build_task1_input_dataframe(
-    source_path: str,
-    rejected_path: str,
-    expected_columns: int,
-    limit_rows: int | None = None,
-) -> tuple[pd.DataFrame, int, int]:
-    """Parse the raw .dat file in one pass and build the typed input dataframe."""
-    return build_step1_raw_input_dataframe(source_path, rejected_path, expected_columns, limit_rows)
-
 
 def _zpos_from_conf(row):
     return np.array([row.get(f"P{i}", np.nan) for i in range(1, 5)])
@@ -2116,12 +2031,6 @@ def append_removed_rows(rows: pd.DataFrame) -> None:
             return
     diagnostic_removed_rows_df = pd.concat([diagnostic_removed_rows_df, rows_to_add], ignore_index=False, sort=False)
 
-def append_removed_rows_from_mask(frame: pd.DataFrame, removed_mask: pd.Series) -> None:
-    if not track_removed_rows or frame.empty:
-        return
-    aligned_mask = removed_mask.reindex(frame.index, fill_value=False)
-    if aligned_mask.any():
-        append_removed_rows(frame.loc[aligned_mask].copy())
 
 def build_original_columns_frame() -> pd.DataFrame:
     if not track_removed_rows:
@@ -2133,31 +2042,6 @@ def build_original_columns_frame() -> pd.DataFrame:
         index=tracking_base_index,
     )
 
-def build_task1_channel_filter_stage_frames(
-    df_input: pd.DataFrame,
-    *,
-    original_reference_df: pd.DataFrame | None,
-    relation_limits_by_type: Mapping[str, Mapping[str, float]],
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    if df_input.empty:
-        empty_df = df_input.iloc[0:0].copy()
-        return empty_df, empty_df, empty_df
-
-    if original_reference_df is None or original_reference_df.empty:
-        original_df = df_input.copy()
-    else:
-        original_df = original_reference_df.reindex(df_input.index).copy()
-        for col in df_input.columns:
-            if col not in original_df.columns:
-                original_df[col] = df_input[col]
-
-    pre_combination_df = df_input.copy()
-    final_df = pre_combination_df.copy()
-    apply_task1_plane_combination_filter(
-        final_df,
-        relation_limits_by_type=relation_limits_by_type,
-    )
-    return original_df, pre_combination_df, final_df
 
 
 # ----------------------------------------------------------------------------------
@@ -2166,30 +2050,13 @@ def build_task1_channel_filter_stage_frames(
 # ----------------------------------------------------------------------------------
 # ----------------------------------------------------------------------------------
 
-def compute_tt(df: pd.DataFrame, column_name: str, columns_map: dict[int, list[str]] | None = None) -> pd.DataFrame:
-    """Compute trigger type based on planes with non-zero charge."""
-    tt_str = pd.Series("", index=df.index, dtype="object")
-    for plane in range(1, 5):
-        if columns_map:
-            charge_columns = [col for col in columns_map.get(plane, []) if col in df.columns]
-        else:
-            charge_columns = [
-                col
-                for strip in range(1, 5)
-                for col in (f"p{plane}_s{strip}_ef_q", f"p{plane}_s{strip}_eb_q")
-                if col in df.columns
-            ]
-        if charge_columns:
-            has_charge = df.loc[:, charge_columns].ne(0).any(axis=1)
-            tt_str = tt_str.where(~has_charge, tt_str + str(plane))
-    df.loc[:, column_name] = tt_str.replace("", "0").astype(int)
-    return df
 
 
 def task1_plot_enabled(alias: str) -> bool:
     if not task1_plot_status_by_alias:
         return True
     return step1_task_plot_enabled(alias, task1_plot_status_by_alias, plot_mode)
+# FLOW: SETUP / acquisition selection / effective configuration
 CLI_PARSER = build_step1_cli_parser("Run Stage 1 STEP_1 TASK_1 (RAW->CLEAN).", STATION_CHOICES)
 CLI_ARGS = CLI_PARSER.parse_args()
 validate_step1_input_file_args(CLI_PARSER, CLI_ARGS)
@@ -3044,30 +2911,6 @@ TT_COUNT_VALUES: tuple[int, ...] = (
     0, 1, 2, 3, 4, 12, 13, 14, 23, 24, 34, 123, 124, 134, 234, 1234
 )
 TT_COLOR_LABELS: tuple[str, ...] = tuple(str(tt_value) for tt_value in TT_COUNT_VALUES)
-# Colour mapping for trigger-type labels.
-# Single-plane labels ('1','2','3','4') are assigned a muted gray so the
-# more informative multi-plane combinations receive the vivid palette colors.
-TT_COLOR_CMAP = plt.get_cmap("tab10")
-_palette = sns.color_palette("tab10", n_colors=10)
-TT_COLOR_MAP: dict[str, tuple[float, float, float, float]] = {}
-_multi_idx = 0
-for tt_label in TT_COLOR_LABELS:
-    if len(tt_label) == 1:
-        # muted gray for single-plane events
-        TT_COLOR_MAP[tt_label] = (0.60, 0.60, 0.60, 1.0)
-    else:
-        rgb = _palette[_multi_idx % len(_palette)]
-        TT_COLOR_MAP[tt_label] = (float(rgb[0]), float(rgb[1]), float(rgb[2]), 1.0)
-        _multi_idx += 1
-
-# Fallback default color
-TT_COLOR_DEFAULT = (0.45, 0.45, 0.45, 1.0)
-TASK1_CHANNEL_PATTERN_ORDER: tuple[tuple[int, int, str], ...] = tuple(
-    (plane, strip, side)
-    for plane in range(1, 5)
-    for strip in range(1, 5)
-    for side in ("F", "B")
-)
 TASK1_SELECTED_OFFENDER_CARDINALITY_VALUES: tuple[int, ...] = tuple(range(0, 33))
 TASK1_THREE_TO_FOUR_MISSING_TRIGGER_BY_PLANE: dict[int, int] = {
     1: 234,
@@ -3723,13 +3566,6 @@ rejected_file = os.path.join(base_directories["rejected_files_directory"], f"tem
 print(f"Rejected-row log is {rejected_file}")
 EXPECTED_COLUMNS = EXPECTED_COLUMNS_config  # Expected number of columns
 
-ZERO_TOKEN_PATTERN = re.compile(r"0000\.0000")
-LEADING_ZERO_PATTERN = re.compile(r"\b0+([0-9]+)")
-MULTI_SPACE_PATTERN = re.compile(r" +")
-XYEAR_PATTERN = re.compile(r"X(20\d{2})")
-NEG_GAP_PATTERN = re.compile(r"(\w)-(\d)")
-MALFORMED_NUMBER_PATTERN = re.compile(r"-?\d+\.\d+\.\d+")
-VALID_YEARS = set(range(1999, 2100))
 
 T_FRONT_PATTERN = re.compile(r"^T\d+_F_\d+$")
 T_BACK_PATTERN = re.compile(r"^T\d+_B_\d+$")
@@ -4154,6 +3990,7 @@ else:
 
 tt_task0_raw_counts = working_df["tt_task0_raw"].value_counts()
 
+# FLOW: INFER INPUT ACTIVITY / immutable measurement mask to channel mask
 # INPUT: TASK 0 pos_column_activity. Charge or time establishes initial presence.
 column_activity = accepted_measurements(working_df)
 working_df["pre_channel_activity"] = project_activity(column_activity, 0, 1)
@@ -4677,6 +4514,7 @@ os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
 # (Here, you would have your data cleaning code before saving)
 # working_df = ...
 
+# FLOW: LOCAL CONDITION EVALUATION / channel relationships on valid Q/T support
 # PRODUCTION FILTERS: require both measurement bits before testing relationships.
 # The learned/manual low-charge stages remain inactive.
 task1_channel_pairs = collect_task1_channel_qt_map(working_df)
@@ -4723,6 +4561,7 @@ passes_task_1 = component_condition_mask(
     plane_combination_summary.get("selected_offender_mask_by_channel", {}),
     pre_channel_activity, matched_channel_activity,
 )
+# FLOW: APPLY / commit accepted activity and materialize accepted channel magnitudes
 # APPLY: pre-channel AND local condition mask, then publish accepted copies.
 pos_channel_activity = finalize_component_activity(working_df, 1, passes_task_1)
 task1_channel_columns = {}
@@ -5141,6 +4980,7 @@ if pattern_metadata_enabled:
 
 _finalize_stage_t0 = _t_sec
 
+# FLOW: REPORT / event retention and scientific diagnostic metadata
 # Final number of events
 final_number_of_events = len(working_df)
 print(f"Final number of events in the dataframe: {final_number_of_events}")
@@ -5562,6 +5402,7 @@ _t_sec = time.perf_counter()
 # Ensure no figure handles remain open before persistence/final move.
 plt.close("all")
 
+# FLOW: SAVE / verify reconstruction invariants before publication
 validate_activity_transition(working_df, 1)
 validate_component_topology(working_df, 1)
 validate_joined_event_populations(
