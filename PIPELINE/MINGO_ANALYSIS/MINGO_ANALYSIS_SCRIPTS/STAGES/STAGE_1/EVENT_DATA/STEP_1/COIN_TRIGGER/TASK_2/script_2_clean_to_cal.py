@@ -25,9 +25,15 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_acti
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip import (
     STRIP_KEYS, STRIP_COMPONENTS, strip_magnitudes, strip_filter_mask,
+    apply_strip_offsets, _validate_values,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip_calibration import endpoints
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task2_flow import calibrate_strips
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip_calibration import (
+    endpoints, main_calibration_support, restrict_calibration_support,
+    estimate_pedestals, estimate_tdif, estimate_qdif_polynomials, apply_qdif_polynomials,
+)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip_timing import (
+    timing_pairs, estimate_tsum_offsets, estimate_slewing, apply_slewing,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task2_config import load_config
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import (
     select_input_file_configuration,select_closest_valid_z_configuration,validate_detector_z,
@@ -152,6 +158,91 @@ def save_data(data,output,source,config,geometry_provenance,calibration):
     },indent=2,allow_nan=False)+"\n",encoding="utf-8")
 
 
+def _post(values,support,component,bounds):
+    if bounds is None:
+        return support
+    return restrict_calibration_support(values,support,component,bounds)
+
+
+def _coefficients(coeff):
+    return {f"P{p}s{s}":np.asarray(v,dtype=float).tolist() for (p,s),v in coeff.items()}
+
+
+def reconstruct_strips(raw, endpoints, pre, config, geometry):
+    """Task 2 scientific sequence: estimate, apply, filter, accept.
+
+    Every calibration is estimated on private support and applied on PRE.
+    Individual estimators and numerical corrections live in small reusable
+    modules. Their order and data dependencies belong here in Task 2.
+    """
+    _validate_values(raw,pre)
+    # Use float64 for successive calibration arithmetic. Raw input semisums
+    # retain their source precision; original input columns remain unchanged.
+    raw=raw.astype(float)
+    # CALIBRATION SAMPLE: private support, not reconstruction acceptance.
+    support=main_calibration_support(raw,endpoints,pre,
+        charge_bounds=config["charge_bounds"],topology=config["topology"],
+        raw_tsum_bounds=config["raw_tsum_bounds"])
+    if not np.any(support):
+        raise ValueError("Empty main Task 2 calibration support; no fallback authorized")
+
+    # 1. CHARGE PEDESTALS: estimate QF/QB, correct Qsum and Qdif.
+    qf,qb,pedestal=estimate_pedestals(endpoints,pre,**config["pedestal"])
+    # Zero increments for the timing stages not yet applied, not fitted offsets.
+    pending=np.zeros((4,4))
+    values=apply_strip_offsets(raw,pre,qf_pedestal=qf,qb_pedestal=qb,
+                              tdif_offset=pending,tsum_offset=pending)
+    support=_post(values,support,"qsum",config["post_pedestal"])
+
+    # 2. TDIFF: estimate and subtract the strip timing-difference offset.
+    tdif,tdif_provenance=estimate_tdif(endpoints,support,**config["tdif"])
+    active=_validate_values(values,pre)
+    values[:,:,3]=np.where(active,values[:,:,3]-tdif.reshape(16),np.nan)
+    support=_post(values,support,"tdif",config["post_tdif"])
+
+    # 3. QFB: fit and subtract Qdif(Qsum).
+    qfb,qfb_provenance=estimate_qdif_polynomials(values,support,**config["qfb"])
+    values=apply_qdif_polynomials(values,pre,qfb,predictor="qsum")
+
+    # 4. Q-TDIFF: fit and subtract Qdif(Tdif).
+    qtdif,qtdif_provenance=estimate_qdif_polynomials(values,support,**config["qtdif"])
+    values=apply_qdif_polynomials(values,pre,qtdif,predictor="tdif")
+    support=_post(values,support,"qdif",config["post_qtdif"])
+
+    # 5. TSUM: geometry-corrected pair residuals and additive offset solve.
+    pairs=timing_pairs(values,support,fit_topology=config["tsum_topology"],**geometry)
+    tsum,tsum_provenance=estimate_tsum_offsets(pairs,**config["tsum"])
+    # Add Tsum offsets without recalculating other calibrated magnitudes.
+    active=_validate_values(values,pre)
+    values[:,:,2]=np.where(active,values[:,:,2]+tsum.reshape(16),np.nan)
+    support=_post(values,support,"tsum",config["post_tsum"])
+
+    # 6. SLEWING: fit strip response and apply independently on PRE.
+    pairs=timing_pairs(values,support,fit_topology=config["slewing_topology"],**geometry)
+    slewing,slewing_provenance=estimate_slewing(pairs,**config["slewing"])
+    values=apply_slewing(values,pre,slewing,outside_domain_mode=config["outside_domain_mode"])
+
+    # No later estimator consumes the legacy post-slewing private fit cut.
+    # Do not compute it merely for diagnostic statistics.
+    provenance={
+        "charge_difference_convention":"back_minus_front",
+        "qf_pedestal":qf.tolist(),"qb_pedestal":qb.tolist(),"pedestal_fit":pedestal,
+        "tdif_offset_ns":tdif.tolist(),"tdif_fit":tdif_provenance,
+        "qfb_coefficients":_coefficients(qfb),"qfb_fit":qfb_provenance,
+        "qtdif_coefficients":_coefficients(qtdif),"qtdif_fit":qtdif_provenance,
+        "tsum_offset_ns":tsum.tolist(),"tsum_fit":tsum_provenance,
+        "slewing_model":slewing,"slewing_fit":slewing_provenance,
+        "arithmetic":"float64_calibration",
+        "fit_support_policy":"complete_strip_mask",
+        "missing_polynomial_policy":"explicit_reference_skip",
+    }
+    # LOCAL FILTER: one condition mask and one authoritative acceptance.
+    conditions = strip_filter_mask(values, pre, gate_limits=config["gate_limits"],
+                                   relation_limits=config["relation_limits"])
+    pos = pre & conditions
+    return values, provenance, conditions, pos
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("station",choices=("0","1","2","3","4"))
@@ -182,12 +273,10 @@ def main():
     raw=strip_magnitudes(data,pre)
     geometry,geometry_provenance=resolve_geometry(data,source,args.station,args.run_config,
         args.simulation_registry,config["geometry_constants"])
-    magnitudes,calibration=calibrate_strips(raw,endpoints(data,pre),pre,config,geometry)
-
-    # FILTER AND ACCEPT
-    conditions=strip_filter_mask(magnitudes,pre,gate_limits=config["gate_limits"],
-                                 relation_limits=config["relation_limits"])
-    pos=pre&conditions
+    # The explicit scientific sequence above owns calibration and local acceptance.
+    magnitudes, calibration, conditions, pos = reconstruct_strips(
+        raw, endpoints(data, pre), pre, config, geometry,
+    )
 
     # SAVE AND EXIT: one stored calibrated magnitude per component on PRE.
     columns={**projections,"pre_strip_activity":pre,"passes_task_2":conditions,"pos_strip_activity":pos}

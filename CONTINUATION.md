@@ -2,7 +2,27 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
-## Current checkpoint — 2026-12-07 (Local Codex, E-004 executed)
+## Current checkpoint — 2026-12-07 (ChatGPT, E-005 visible Task 2 calibration)
+
+E-004 EXECUTED at 8d3e16d59840d91815f2680e58b035a5ffda4ec4: 105 tests passed, one successful Station 1 replay, all 91 input columns exactly preserved, 40,451 PRE and 25,057 POS bits, valid transitions and no surviving relation violations. E-004 and C-026 differ by 16 POS bits in four events (8 lost/8 added); on 25,049 common strips max absolute Qsum/Qdif/Tsum/Tdif differences 1.427e-6/7.477e-3/5.435e-3/3.110e-8. Pedestal and Tdif fit counts identical; their coefficients agree to near machine precision. Later coefficients differ, slewing fit uses 24 additional pair rows. Source config files and z geometry identical; different normalized config payloads explain why hashes cannot alone establish a config discrepancy. No causal attribution to rounding alone justified. E-004 is a validated experimental artifact, not proof of legacy numerical parity or operational approval.
+
+Integrated user-requested visible calibration from 09c8ab3c76ed7f2345526e62b0103f2ab737271e. Compared touched paths to E-004 code checkpoint 54049da81f7c03cf6827526b210438f3cf3794a6: no collisions apart from continuation, which is preserved below. Six calibration stages now visible in task-local reconstruct_strips, old shared orchestration removed. No numerical or configuration changes intended. Tests exercise actual task-local sequence and single final filter. No tests run for this change yet.
+
+**New independent geometry finding:** Task 2 legacy lines 6797–6805 and essential_task2_config use P1/P3 widths [wide,wide,wide,narrow], P2/P4 reversed, total 357 mm (wide 98, narrow 63). Task 3 legacy lines 5546–5554 use [narrow,narrow,narrow,wide] and reverse, total 287 mm. Both cannot describe the same physical strip layout. This predates the rewrite. Do not silently adopt either as authoritative geometry or modify timing calibration in E-005. Investigate actual detector layout and geometry sources independently before Task 3 publication. Task 3 scientific kernels may be staged with explicit supplied geometry, no claimed physical layout.
+
+## Active Codex execution packet — E-005
+
+**Status: READY. Next actor: LOCAL CODEX.** On rewrite/step1-essential, safely fast-forward the separate experimental worktree only. Compile canonical Task 2 and test_essential_task2_flow.py (no removed essential_task2_flow.py). Run the same ten focused suites as E-004, unchanged except the task-local flow test. One BLAS/MKL/OMP thread; stop on compilation or test failure. No source/test/config changes. Replay canonical Task 2 exactly once with the exact E-004 command and original E-003 input and run dictionary hashes, but fresh scratch output outside checkout/production. E-004 report and JSON contain exact paths, SHA256 and commands. Compare all 160 ordered decoded columns/dtypes/values and masks exactly to /home/mingo/e004-task2-essential-20261207/output/calibrated_mi0126317171353.parquet (SHA256 ae1ef50669e52e7fb11dbc620756cf75457343275a7eed15b5e661797d4fe6b6), calibration and geometry provenance exactly; only generation, script/revision and output-path metadata may differ. Verify input untouched. Expected identical 25,057 POS bits, not merely identical count. No Task 3/4 execution.
+
+Bounded read-only discrepancy analysis (not an extra replay): for E-004 vs C-026 four differing IDs 2415,58235,60921,65180, identify forced self/finite/gate failures and failed pair graphs and weights from available unfiltered calibrated PRE magnitudes and each recorded effective limit. Enumerate minimum-cardinality covers for those events (at most 2^16 subsets); compare actual tie-break objective and selection, distinguish changed graph from changed severity ranking. If reference PRE values were zeroed or missing, state precisely which comparison is impossible; do not reconstruct unavailable values by assumption. Report whether each POS is optimal on its own graph, and whether both candidate masks would satisfy the other's graph. No extra calibration fit or broad replay to establish causality. Record findings even if inconclusive. Record E-005 evidence and continuation EXECUTED/BLOCKED, commit/push documentation only. No main/production operations.
+
+## ChatGPT reasoning queue
+
+Review E-005, determine if discrepancies require a separately controlled calibration sensitivity study. Resolve legacy transverse geometry inconsistency from physical design/authoritative simulation mapping before declaring Task 3 ready; stage reusable plane kernels independently. Preserve Task 2 and Task 3 distinct scientific policies until evidence supports unification. No legacy fallback, production or main merge.
+
+## Archived E-004 evidence
+
+### Previous checkpoint — 2026-12-07 (Local Codex, E-004 executed)
 
 E-004 started at `d2b1de039b7d8290fc334a4bdedf1e1eeb00e60a` and fast-forwarded to code checkpoint `54049da81f7c03cf6827526b210438f3cf3794a6`. Compilation exited 0; ten focused suites passed 105 tests with two SciPy covariance warnings. One actual essential Task 2 replay on the E-003 Station 1 coincidence output exited 0 and produced 12,137×160. All 91 upstream columns are exact; event IDs/order match C-026. Independent checks verify 40,451 Task 2 PRE bits from F AND B, forward projections, POS=PRE AND conditions, no reactivation, inactive PRE NaNs, positive finite accepted values and zero accepted relation violations.
 
@@ -10,7 +30,7 @@ E-004 started at `d2b1de039b7d8290fc334a4bdedf1e1eeb00e60a` and fast-forwarded t
 
 No source/test/config changes. Experimental branch had no CI runs listed. PR #5 remains open on the separate operational branch; its checks do not cover this rewrite. Production `main`, operational audit branch, and existing stash were untouched. One Station 1 coincidence acquisition only; self-trigger, other stations, alternate modes, and Tasks 3–4 remain unvalidated.
 
-## Active Codex execution packet — E-004
+## Archived Codex execution packet — E-004
 
 **Status: EXECUTED. Next actor: CHATGPT.** Completed on code checkpoint `54049da81f7c03cf6827526b210438f3cf3794a6`. Validation and the single real replay completed. The accepted-mask discrepancy, independent inequality checks, calibration support/coefficients, common-support numerical differences, provenance hash differences, and limitations are documented in the linked E-004 report and JSON evidence. No rerun or local scientific repair is authorized by this completed packet.
 
