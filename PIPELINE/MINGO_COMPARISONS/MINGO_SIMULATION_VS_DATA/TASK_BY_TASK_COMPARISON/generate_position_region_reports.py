@@ -218,9 +218,8 @@ def run_station(config: dict, config_path: Path, station: str) -> None:
     simulation_names = simulations["basename"].astype(str).tolist()
     required_tasks = (1, 3, 4, 5)
     datasets: list[dict] = []
-    threshold_map = engine.load_file_crosstalk_thresholds(station, [basename])
     data_frames = {task: engine.load_task(station, task, basename) for task in required_tasks}
-    thresholds, _ = threshold_map[basename]
+    thresholds, _ = engine.load_artifact_crosstalk_thresholds(station, basename, data_frames[3])
     active = engine.active_strip_lookup(data_frames[3], thresholds)
     cluster1_ids = engine.cluster_size_1_event_ids(data_frames[3], thresholds)
     data_common = shared_ids(data_frames)
@@ -234,11 +233,10 @@ def run_station(config: dict, config_path: Path, station: str) -> None:
         "cluster_size_1_from_task1": {basename: data_common & cluster1_ids},
     }
 
-    threshold_map = engine.load_file_crosstalk_thresholds("MINGO00", simulation_names)
     for _, row in simulations.iterrows():
         sim_name = str(row["basename"])
         frames = {task: engine.load_task("MINGO00", task, sim_name) for task in required_tasks}
-        thresholds, _ = threshold_map[sim_name]
+        thresholds, _ = engine.load_artifact_crosstalk_thresholds("MINGO00", sim_name, frames[3])
         sim_active = engine.active_strip_lookup(frames[3], thresholds)
         sim_common = shared_ids(frames)
         sim_cluster1_ids = engine.cluster_size_1_event_ids(frames[3], thresholds)
