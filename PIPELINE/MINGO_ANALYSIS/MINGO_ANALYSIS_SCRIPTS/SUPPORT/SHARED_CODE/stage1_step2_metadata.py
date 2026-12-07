@@ -46,10 +46,14 @@ def load_characterization_metadata(station_root, family, legacy):
     if family not in FAMILIES:
         raise ValueError(f"Unknown characterization family {family!r}")
     root = Path(station_root)
-    directory = root / "STAGE_1/EVENT_DATA/STEP_2/ACQUISITIONS"
+    step2 = root / "STAGE_1/EVENT_DATA/STEP_2"
+    directory = step2 / "TASK_6/METADATA"
     lake = root / "STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE"
     rows = []
-    for path in sorted(directory.glob("postprocessed_*.json")):
+    # Retain old derived records as read-only fallback; new location wins.
+    records = {p.name: p for p in (step2 / "ACQUISITIONS").glob("postprocessed_*.json")}
+    records.update({p.name: p for p in directory.glob("postprocessed_*.json")})
+    for path in sorted(records.values()):
         basename = path.stem.removeprefix("postprocessed_")
         source = lake / f"{path.stem}.parquet"
         try:

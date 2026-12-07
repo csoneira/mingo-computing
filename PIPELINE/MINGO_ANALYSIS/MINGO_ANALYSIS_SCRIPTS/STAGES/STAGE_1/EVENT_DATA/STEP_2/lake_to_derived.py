@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import sys
+import time
+from datetime import datetime, timezone
 
 import yaml
 
@@ -18,6 +20,21 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_derived import (
     analysis_revision, is_current, process_acquisition,
 )
+
+
+def _record_execution(metadata_dir, source, timestamp, elapsed, status, error=""):
+    """Keep operational records separate from numerical acquisition metadata."""
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import save_metadata
+    identity = {"filename_base": source.stem.removeprefix("postprocessed_"),
+                "execution_timestamp": timestamp}
+    for kind, values in (
+        ("execution", {"execution_status": status, "error": error,
+                       "total_execution_time_minutes": elapsed / 60}),
+        ("status", {"completion_fraction": 1.0 if status == "completed" else 0.0,
+                    "execution_status": status}),
+        ("profiling", {"total_s": elapsed}),
+    ):
+        save_metadata(metadata_dir / f"task_6_metadata_{kind}.csv", {**identity, **values})
 
 
 def process_lake(lake, output, max_files, revision, plot_settings=None, plot_root=None):
@@ -45,13 +62,25 @@ def process_lake(lake, output, max_files, revision, plot_settings=None, plot_roo
                     break
                 continue
             attempted += 1
+            timestamp = datetime.now(timezone.utc).isoformat()
+            started = time.perf_counter()
+            status, error = "completed", ""
             try:
                 result = process_acquisition(source, destination, revision)
                 print(f"{source.name}: {result['rows']} rows; "
                       f"efficiency={result['efficiency_status']}")
             except (ValueError, OSError, RuntimeError) as exc:
                 failures += 1
+                status, error = "failed", str(exc)
                 print(f"{source}: {exc}", file=sys.stderr)
+            finally:
+                try:
+                    _record_execution(output, source, timestamp,
+                                      time.perf_counter() - started, status, error)
+                except (OSError, ValueError, RuntimeError) as exc:
+                    failures += 1
+                    print(f"{source}: metadata write failed: {exc}", file=sys.stderr)
+            if status != "completed":
                 continue
         if plot_settings and plot_attempted < plot_settings["max_files"]:
             try:
@@ -109,7 +138,7 @@ def main():
     failures = 0
     for station in roots:
         lake = station / "STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE"
-        output = station / "STAGE_1/EVENT_DATA/STEP_2/ACQUISITIONS"
+        output = station / "STAGE_1/EVENT_DATA/STEP_2/TASK_6/METADATA"
         failures += process_lake(lake, output, args.max_files, revision,
                                  plot_settings, output.parent / 'PLOTS')
     return int(failures != 0)
