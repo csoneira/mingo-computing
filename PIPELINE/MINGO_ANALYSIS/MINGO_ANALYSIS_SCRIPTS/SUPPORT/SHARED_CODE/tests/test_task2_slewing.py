@@ -94,3 +94,28 @@ def test_masked_application_uses_calibrated_columns_preserves_dtype_index_and_si
     assert snapshots == [("p1_s1_tsum_cal", [17, 9, 2])]
     assert diagnostics["working_df_hits_corrected"] == 3
     assert diagnostics["outside_domain_clipped_hits"] == 1
+
+
+@pytest.mark.parametrize("stale_columns", [False, True])
+def test_fit_derives_recorded_coordinate_from_measured_charge(stale_columns):
+    q1 = np.repeat([1., 3., 9.], 3)
+    q2 = np.tile([2., 4., 16.], 3)
+    x1, x2 = np.log1p(q1), np.log1p(q2)
+    residual = -0.5 * (x2 - x2.mean()) - 0.25 * (x1 - x1.mean())
+    frame = pd.DataFrame({
+        "label1": "P1s1", "label2": "P2s1",
+        "Q_sum_1": q1, "Q_sum_2": q2, "residual": residual,
+    })
+    if stale_columns:
+        frame["Q_sum_1_log"] = q1
+        frame["Q_sum_2_log"] = q2
+    original = frame.copy(deep=True)
+    model, diag = fit_per_channel_polynomial_slewing_model(
+        frame, context_label="coordinate ownership", degree=1, use_log_qsum=True,
+        residual_column="residual", max_partial_points_per_channel=1000,
+    )
+    assert diag["rank"] == 2
+    assert model["charge_coordinate"] == "signed_log1p(Q_sum)"
+    np.testing.assert_allclose(model["coefficients"]["P1s1"], [0.25], atol=1e-12)
+    np.testing.assert_allclose(model["coefficients"]["P2s1"], [-0.5], atol=1e-12)
+    pd.testing.assert_frame_equal(frame, original)
