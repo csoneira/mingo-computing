@@ -1081,16 +1081,6 @@ def detect_streamer_threshold(
 
     return None
 
-def _task3_tt_charge_columns(columns: list[str]) -> list[str]:
-    return [
-        col
-        for col in columns
-        if str(col).lower().endswith("_q")
-        or "_qsum" in str(col).lower()
-        or "_q_sum" in str(col).lower()
-    ]
-
-
 
 def snapshot_original_columns_once(
     frame: pd.DataFrame,
