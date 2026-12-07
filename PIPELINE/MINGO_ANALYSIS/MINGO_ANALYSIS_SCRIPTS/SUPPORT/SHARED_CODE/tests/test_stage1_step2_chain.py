@@ -60,3 +60,33 @@ def test_step2_metadata_policy_independent_of_step1(tmp_path):
     two = tmp_path / "station/STAGE_1/EVENT_DATA/STEP_2/TASK_7/METADATA/task_7_metadata_execution.csv"
     assert not should_write_step1_metadata(one, master_config_root=root)[0]
     assert should_write_step1_metadata(two, master_config_root=root)[0]
+
+
+def test_step2_parameter_references_use_authoritative_step1(tmp_path):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.config_loader import load_parameter_overrides
+
+    event = tmp_path / "STAGE_1/EVENT_DATA"
+    def write(relative, rows):
+        path = event / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("parameter,default,station_1,source_task\n" + rows)
+        return path
+
+    write("STEP_1/TASK_3/config_filter_parameters_task_3.csv", "timing,2,3,\n")
+    write("STEP_1/TASK_4/config_parameters_task_4.csv", "position,100,200,\ntiming,,,task_3_filter\n")
+    # Stale copies must not override the owning task.
+    write("STEP_2/TASK_4/config_parameters_task_4.csv", "position,999,999,\n")
+    consumer = write("STEP_2/TASK_5/config_parameters_task_5.csv", "position,,,task_4\ntiming,,,task_3_filter\n")
+    assert load_parameter_overrides(consumer, "1") == {"position": 200, "timing": 3}
+    assert load_parameter_overrides(consumer, "2") == {"position": 100, "timing": 2}
+
+
+def test_gate_revision_tracks_upstream_parameter_changes(tmp_path):
+    event = tmp_path / "STAGE_1/EVENT_DATA"
+    for task in (2, 3, 4):
+        source = event / f"STEP_1/TASK_{task}/config_parameters_task_{task}.csv"
+        source.parent.mkdir(parents=True)
+        source.write_text("original")
+        before = guide.gate_revision(tmp_path)
+        source.write_text("changed")
+        assert guide.gate_revision(tmp_path) != before
