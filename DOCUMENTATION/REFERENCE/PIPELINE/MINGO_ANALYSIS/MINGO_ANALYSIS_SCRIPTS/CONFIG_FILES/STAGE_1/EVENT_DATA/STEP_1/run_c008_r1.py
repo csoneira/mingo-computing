@@ -223,23 +223,45 @@ def run_one(repo, scratch, source, input_path, marker, tag, revision):
 def population(repo, scratch, tag, source_name, filename, shape, evidence):
     source = HOME / source_name
     input_path = source / STEP / "TASK_3/OUTPUT_FILES" / filename
-    require(input_path.is_file(), f"Expected C-007 output not found: {input_path}")
+    if not input_path.is_file():
+        # Restrict fallback to this previously validated scratch worktree.
+        candidates = [
+            p for p in (source / STATION).rglob(filename)
+            if p.is_file() and pd.read_parquet(p).attrs.get(
+                "reconstruction_provenance", {}).get("3", {}).get("code_commit_id")
+                == "49e1c990bfe7099962d9eeb3d6e0247c3ed0c9b8"
+        ]
+        require(candidates, f"No actual C-007 listed output found under {source / STATION}")
+        require(len({sha(p) for p in candidates}) == 1,
+                f"Ambiguous C-007 listed outputs: {candidates}")
+        input_path = sorted(candidates)[0]
     frame = pd.read_parquet(input_path)
     require(frame.shape == shape, f"Unexpected input shape {frame.shape}, expected {shape}")
     stages = frame.attrs.get("reconstruction_provenance", {})
     require(all(str(i) in stages for i in range(4)), "Missing Task 0–3 provenance")
+    require(stages["3"].get("code_commit_id") == "49e1c990bfe7099962d9eeb3d6e0247c3ed0c9b8",
+            "Input is not the documented C-007 generation")
     require("event_id" in frame and frame["event_id"].is_unique and
             frame["event_id"].notna().all(), "Missing or nonunique event IDs")
     marker = None
     if tag == "self":
         marker = source / STEP / "TASK_0/OUTPUT_FILES/selftrigger_state_mi0126317171353.json"
-        require(marker.is_file(), f"Missing genuine C-007 marker: {marker}")
+        if not marker.is_file():
+            matches = []
+            for p in (source / STATION).rglob(marker.name):
+                state = json.loads(p.read_text())
+                if (state.get("state") == "ready" and
+                        state.get("generation_id") == stages["0"]["generation_id"]):
+                    matches.append(p)
+            require(matches, f"Missing genuine matching C-007 marker under {source / STATION}")
+            marker = sorted(matches)[0]
         state = json.loads(marker.read_text())
         require(state.get("state") == "ready" and state.get("generation_id") and
                 state["generation_id"] == stages["0"]["generation_id"], "Stale self-trigger marker")
     evidence.update({"source": str(source), "input": str(input_path), "input_sha256": sha(input_path),
                      "shape": list(frame.shape), "input_provenance": stages,
-                     "marker": str(marker) if marker else None})
+                     "marker": str(marker) if marker else None,
+                     "marker_sha256": sha(marker) if marker else None})
     del frame
     for side, revision in (("before", BASE), ("after", CANDIDATE)):
         try:
