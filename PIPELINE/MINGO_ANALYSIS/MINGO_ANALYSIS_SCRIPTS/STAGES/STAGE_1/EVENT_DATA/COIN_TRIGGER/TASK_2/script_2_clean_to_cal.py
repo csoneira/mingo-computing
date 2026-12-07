@@ -15373,6 +15373,10 @@ print(f"Metadata (activation) CSV updated at: {metadata_activation_csv_path}")
 # Specific metadata ------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
+global_variables["filename_base"] = filename_base
+global_variables["execution_timestamp"] = execution_timestamp
+global_variables["param_hash"] = param_hash_value
+
 # Fit sample counts are scientific calibration support, not event rates.
 calibration_variables = extract_calibration_metadata(
     global_variables,
@@ -15389,9 +15393,6 @@ set_global_rate_from_tt_rates(
     preferred_prefixes=("tt_task2_cal", "tt_task1_clean"),
     log_fn=print,
 )
-global_variables["filename_base"] = filename_base
-global_variables["execution_timestamp"] = execution_timestamp
-global_variables["param_hash"] = param_hash_value
 
 rate_histogram_variables = extract_rate_histogram_metadata(global_variables, remove_from_source=True)
 metadata_rate_histogram_csv_path = save_metadata(
