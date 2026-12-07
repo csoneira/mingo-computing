@@ -1,0 +1,314 @@
+{
+  "audit_handover_start": "1e3ef7c7d4e5d0334bfafe8e76da7a53281ec000",
+  "cases": {
+    "insufficient_make": {
+      "changed_config_sha256": "708d445ef3dad54ef5978e3926ed69f63b1a583fae4b785db6e0f4c41d63cf1d",
+      "command": "DATAFLOW_PATHS_CONFIG=/home/mingo/c011-tdif-20261207T103732Z/insufficient-make/paths.yaml OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 MPLBACKEND=Agg /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py 1 --input-file /home/mingo/c011-tdif-20261207T103732Z/insufficient-make/worktree/replay_input/cleaned_mi0126317171353.parquet",
+      "exact_error": "T_dif calibration (mode=make) has unavailable offsets for P1s2, P1s3, P1s4, P2s2, P2s3, P2s4, P3s2, P3s3, P3s4, P4s2, P4s3, P4s4; refusing to apply or publish unmeasured zero offsets.",
+      "exit_code": 1,
+      "expected_validator_failure": true,
+      "log": "/home/mingo/c011-tdif-20261207T103732Z/insufficient-make/candidate.log",
+      "log_sha256": "820a054b88a5cff510a83c3ce9af7e42d0ae4dd426ee9b6556ceaab2f90470b2"
+    },
+    "invalid_file": {
+      "all_source_offsets_finite_before_single_nan": true,
+      "changed_config_sha256": "0a63137cb354e3666b2e0b83ae37cf39bc7f327d466471fee30d4718673f4e51",
+      "command": "DATAFLOW_PATHS_CONFIG=/home/mingo/c011-tdif-20261207T103732Z/invalid-file/paths.yaml OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 MPLBACKEND=Agg /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py 1 --input-file /home/mingo/c011-tdif-20261207T103732Z/invalid-file/worktree/replay_input/cleaned_mi0126317171353.parquet",
+      "exact_error": "T_dif calibration (mode=file) has unavailable offsets for P3s2; refusing to apply or publish unmeasured zero offsets.",
+      "exit_code": 1,
+      "expected_validator_failure": true,
+      "fixture": "/home/mingo/c011-tdif-20261207T103732Z/invalid-file/worktree/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/ANCILLARY/QUALITY_ASSURANCE/STEP_1_CALIBRATIONS/TASK_2/STATIONS/MINGO01/OUTPUTS/FILES/calibrations_task_2.csv",
+      "fixture_sha256": "72adba8279c295c67837f66f5d9fc196e874f8d6a3b7d87cf30f1a2e0286e3fc",
+      "invalidated_column": "P3_s2_T_dif",
+      "log": "/home/mingo/c011-tdif-20261207T103732Z/invalid-file/candidate.log",
+      "log_sha256": "f47c4ae7f462f7ffb6c9b17ef0860e9b607456d87d8bcf7c38e7fc27ee47d30b",
+      "other_modes": "make",
+      "reference_generation": "13211b04ce1e43d9ac3cde70939264bc",
+      "resolved_tdif_mode": "file"
+    },
+    "normal": {
+      "all_16_offsets_finite": true,
+      "attrs_normalization": "Excluded only Task 2 provenance code_commit_id, generation_id, execution_timestamp and script_sha256; all other attrs matched exactly.",
+      "command": "cd /home/mingo/c011-tdif-20261207T103732Z/normal/worktree && DATAFLOW_PATHS_CONFIG=/home/mingo/c011-tdif-20261207T103732Z/normal/paths.yaml OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 MPLBACKEND=Agg /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py 1 --input-file /home/mingo/c011-tdif-20261207T103732Z/normal/worktree/replay_input/cleaned_mi0126317171353.parquet",
+      "dataframe_diff": null,
+      "exact_table_equality": true,
+      "exit_code": 0,
+      "generation": "867103a6d8fd4cffa9d40ece9ab273b3",
+      "log": "/home/mingo/c011-tdif-20261207T103732Z/normal/candidate.log",
+      "log_sha256": "41590d9315210e4810e81ffcf3eb542da875394cc0027465362a08a04aa3236c",
+      "main_sample": {
+        "accepted_channel_rows": 12134,
+        "empty_stage": null,
+        "input_rows": 12137,
+        "modes": {
+          "charge_front_back": "make",
+          "charge_side": "make",
+          "q_dif_t_dif_correction": "make",
+          "time_calibration": "make",
+          "time_dif_calibration": "make"
+        },
+        "raw_tsum_rows": 4968,
+        "slewing_application": true,
+        "slewing_diagnostics": true,
+        "slewing_enabled": true,
+        "status": "nonempty_main_sample",
+        "topology_rows": 4968
+      },
+      "max_abs_metadata_numeric_delta": 1.2212453270876722e-15,
+      "metadata_differences_gt_1e-12_or_exact_text": [],
+      "metadata_fields_compared": 1046,
+      "numeric_fields_compared": 948,
+      "output": "/home/mingo/c011-tdif-20261207T103732Z/normal/worktree/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/OUTPUT_FILES/calibrated_mi0126317171353.parquet",
+      "output_sha256": "b9474af3bb81ccdac429539e55486e5ff046e95b09a7c5acceeb43a870b1a53e",
+      "reference_shape": [
+        12137,
+        438
+      ],
+      "shape": [
+        12137,
+        438
+      ],
+      "slewing_application_log": "20,262 canonical and 40,451 working hits corrected",
+      "slewing_fit_log": "22,766/22,766 rows; 16 channels; rank 16",
+      "stable_attrs_equal_after_run_specific_provenance_normalization": true,
+      "tdif_fwhm": {
+        "P1_s1": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 1.135096153846154
+        },
+        "P1_s2": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 1.0449248120300751
+        },
+        "P1_s3": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 0.875
+        },
+        "P1_s4": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 0.8591212458286986
+        },
+        "P2_s1": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 1.0509615384615385
+        },
+        "P2_s2": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 0.9860197368421052
+        },
+        "P2_s3": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 0.9279761904761904
+        },
+        "P2_s4": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 1.0375
+        },
+        "P3_s1": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 0.8906695156695157
+        },
+        "P3_s2": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 1.0375
+        },
+        "P3_s3": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 1.113157894736842
+        },
+        "P3_s4": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 1.0245833333333334
+        },
+        "P4_s1": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 1.1561688311688312
+        },
+        "P4_s2": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 0.9316666666666668
+        },
+        "P4_s3": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 0.8666666666666667
+        },
+        "P4_s4": {
+          "sample_count": null,
+          "status": "ok",
+          "width_ns": 0.9238636363636364
+        }
+      },
+      "tdif_offsets_ns": {
+        "P1_s1_T_dif": 0.0596752166748046,
+        "P1_s2_T_dif": -0.0964241027832031,
+        "P1_s3_T_dif": -1.0354995727539062,
+        "P1_s4_T_dif": -0.7878494262695312,
+        "P2_s1_T_dif": 0.9005977796471637,
+        "P2_s2_T_dif": 0.8433742523193359,
+        "P2_s3_T_dif": 0.1428489685058593,
+        "P2_s4_T_dif": -0.5022506713867188,
+        "P3_s1_T_dif": -0.8178426027297974,
+        "P3_s2_T_dif": -1.1659011840820312,
+        "P3_s3_T_dif": -1.0009994506835938,
+        "P3_s4_T_dif": -2.409000396728516,
+        "P4_s1_T_dif": -1.5534000396728516,
+        "P4_s2_T_dif": -2.1270484924316406,
+        "P4_s3_T_dif": -1.7104511260986328,
+        "P4_s4_T_dif": -3.028900146484375
+      },
+      "tdif_softplus_diagnostic_support": {
+        "P1_s1": {
+          "fit_n": 434,
+          "status": "fit_succeeded"
+        },
+        "P1_s2": {
+          "fit_n": 469,
+          "status": "fit_succeeded"
+        },
+        "P1_s3": {
+          "fit_n": 485,
+          "status": "fit_succeeded"
+        },
+        "P1_s4": {
+          "fit_n": 583,
+          "status": "fit_succeeded"
+        },
+        "P2_s1": {
+          "fit_n": 508,
+          "status": "fit_succeeded"
+        },
+        "P2_s2": {
+          "fit_n": 457,
+          "status": "fit_succeeded"
+        },
+        "P2_s3": {
+          "fit_n": 438,
+          "status": "fit_succeeded"
+        },
+        "P2_s4": {
+          "fit_n": 288,
+          "status": "fit_succeeded"
+        },
+        "P3_s1": {
+          "fit_n": 297,
+          "status": "fit_succeeded"
+        },
+        "P3_s2": {
+          "fit_n": 606,
+          "status": "fit_succeeded"
+        },
+        "P3_s3": {
+          "fit_n": 565,
+          "status": "fit_succeeded"
+        },
+        "P3_s4": {
+          "fit_n": 424,
+          "status": "fit_succeeded"
+        },
+        "P4_s1": {
+          "fit_n": 626,
+          "status": "fit_succeeded"
+        },
+        "P4_s2": {
+          "fit_n": 534,
+          "status": "fit_succeeded"
+        },
+        "P4_s3": {
+          "fit_n": 488,
+          "status": "fit_succeeded"
+        },
+        "P4_s4": {
+          "fit_n": 399,
+          "status": "fit_succeeded"
+        }
+      },
+      "tsum_log": "1 connected component; 73 accepted CRT pairs; avg 521.1 ps; std 61.15 ps"
+    }
+  },
+  "ci": {
+    "conclusion": "success",
+    "run_id": 47801125585,
+    "status": "completed"
+  },
+  "code_checkpoint": "0fa553d08736be906b512815687a1cfcba487c47",
+  "compile_command": "/home/mingo/mingo-computing/.venv/bin/python -m py_compile PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_tdif.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task2_tdif.py",
+  "configuration": {
+    "effective_sha256": "2f0295f50a8df4f837a9cfe856615d0e11c25643849d034eb8651ce1d27b3a18",
+    "geometry": "input_file_conf_17 exact overlap latest start; z=[0,90,190,420] mm",
+    "source": "/home/mingo/c006-normal/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES"
+  },
+  "input": {
+    "candidate_copy": "/home/mingo/c011-tdif-20261207T103732Z/normal/worktree/replay_input/cleaned_mi0126317171353.parquet",
+    "columns": 183,
+    "rows": 12137,
+    "sha256": "5ea6c8530b3a2b96710211f1f019452c1573d3c79e52e656970e8f3bf72408da",
+    "source": "/home/mingo/mingo-c002-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/INPUT_FILES/COMPLETED_DIRECTORY/cleaned_mi0126317171353.parquet"
+  },
+  "limitations": [
+    "Offset-fit raw per-strip endpoint valid-pair counts are not persisted in metadata. FWHM values/status are persisted but FWHM sample_count, though calculated in code, is not persisted; softplus diagnostic fit_n is available as a separate sample.",
+    "No valid imported QA table was validated; invalid-file fixture exercises fail-closed validation only.",
+    "Finite full-matrix validation does not establish support adequacy or imported calibration applicability.",
+    "Parquet file hashes differ because run-specific attrs/provenance differ; decoded table values/schema/index are exactly equal."
+  ],
+  "local_checks": {
+    "deferred_timing_materialization_with_skipped_modes": "1 passed, 19 deselected",
+    "py_compile_exit": 0,
+    "test_task2_tdif": "15 passed"
+  },
+  "negative_publication_checks": [
+    {
+      "calibration_measurement_metadata_exists": false,
+      "case": "insufficient-make",
+      "completion_fraction": 0.5,
+      "execution_metadata_exists": false,
+      "final_calibrated_parquet_exists": false,
+      "status": [
+        {
+          "completion_fraction": 0.5,
+          "execution_date": "2026-12-07_10.40.25",
+          "filename_base": "mi0126317171353",
+          "param_hash": NaN
+        }
+      ]
+    },
+    {
+      "calibration_measurement_metadata_exists": false,
+      "case": "invalid-file",
+      "completion_fraction": 0.5,
+      "execution_metadata_exists": false,
+      "final_calibrated_parquet_exists": false,
+      "status": [
+        {
+          "completion_fraction": 0.5,
+          "execution_date": "2026-12-07_10.40.46",
+          "filename_base": "mi0126317171353",
+          "param_hash": NaN
+        }
+      ]
+    }
+  ],
+  "no_scientific_discrepancy_observed_for_tested_acquisition": true,
+  "packet": "C-011",
+  "reference": {
+    "code_checkpoint": "598d787653b70823634becd3e7ccaa3654b6893f",
+    "generation": "13211b04ce1e43d9ac3cde70939264bc",
+    "output": "/home/mingo/c010-candidate-nd1lg87z/worktree/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/OUTPUT_FILES/calibrated_mi0126317171353.parquet",
+    "sha256": "9b7e206a6c74724d601a604bc6bcbbf8493f94a15962d2073ebc6246ff7a7623"
+  },
+  "scratch": "/home/mingo/c011-tdif-20261207T103732Z"
+}
