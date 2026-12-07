@@ -2,7 +2,7 @@
 
 Measured positions are mm, times ns. Pair residual R = T2 - T1 - flight time;
 the additive corrections solve c1 - c2 = R. Pair construction retains the
-existing calibration-sample selection and parallel collection ordering.
+existing finite, nonzero calibration-sample selection and parallel collection ordering.
 No task configuration, plotting, or file publication is imported.
 """
 
@@ -104,23 +104,18 @@ def calculate_tsum_calibration(
         for strip_a, strip_b in strip_pair_patterns:
             label1 = f"P{plane_a}s{strip_a}"
             label2 = f"P{plane_b}s{strip_b}"
+            # The uncut centroid, the charge-cut centroid and CRT must start
+            # from the same valid-charge, finite-residual population.
             pair_mask = (
-                (pair_residuals_df["label1"] == label1)
-                & (pair_residuals_df["label2"] == label2)
+                (residual_work_df["label1"] == label1)
+                & (residual_work_df["label2"] == label2)
             )
-            values = pd.to_numeric(
-                pair_residuals_df.loc[pair_mask, "delta_t_corrected"],
-                errors="coerce",
-            ).dropna().to_numpy(dtype=float)
-            values = values[np.isfinite(values)]
+            pair_qcut_df = residual_work_df.loc[pair_mask]
+            values = pair_qcut_df["delta_t_corrected"].to_numpy(dtype=float)
             vectors.append(values if values.size >= max(2, min_events_per_pair) else np.array([]))
             if values.size < max(2, min_events_per_pair):
                 continue
             centroid_sample = values
-            pair_qcut_df = residual_work_df[
-                (residual_work_df["label1"] == label1)
-                & (residual_work_df["label2"] == label2)
-            ]
             pair_offset = np.nan
             pair_offset_q_cut = np.nan
             if len(pair_qcut_df) >= min_events_per_pair:
@@ -194,7 +189,6 @@ def calculate_tsum_calibration(
 def _compute_slew_pair(
     pair,
     data_arrays,
-    pair_topology_masks,
     y_lookup,
     z_positions,
     tdiff_to_x,
@@ -221,12 +215,13 @@ def _compute_slew_pair(
     if Q1 is None or Q2 is None or T1 is None or T2 is None or TD1 is None or TD2 is None:
         return None
 
-    pair_topology_mask = pair_topology_masks.get(pair)
-    if pair_topology_mask is None:
-        pair_topology_mask = np.ones_like(Q1, dtype=bool)
-
+    # The upstream calibration population is already selected. NaN and
+    # infinity are not hits, even though their comparison with zero is true.
+    # Preserve the legacy nonzero requirement (including for Tdif).
     valid_mask = (
-        pair_topology_mask &
+        np.isfinite(Q1) & np.isfinite(Q2) &
+        np.isfinite(T1) & np.isfinite(T2) &
+        np.isfinite(TD1) & np.isfinite(TD2) &
         (Q1 != 0) & (Q2 != 0) &
         (T1 != 0) & (T2 != 0) &
         (TD1 != 0) & (TD2 != 0)
@@ -319,11 +314,6 @@ def build_tsum_pair_residuals(
         for p2 in range(p1 + 1, 5)
         for s2 in range(1, 5)
     ]
-    pair_topology_masks = {
-        pair: np.ones(len(df), dtype=bool)
-        for pair in pairs
-    }
-
     results: list[pd.DataFrame] = []
     with ThreadPoolExecutor(max_workers=4) as executor:
         futures = {
@@ -331,7 +321,6 @@ def build_tsum_pair_residuals(
                 _compute_slew_pair,
                 pair,
                 data_arrays,
-                pair_topology_masks,
                 y_lookup,
                 z_positions,
                 tdiff_to_x,
@@ -347,7 +336,7 @@ def build_tsum_pair_residuals(
     if results:
         return pd.concat(results, ignore_index=True)
     return pd.DataFrame(columns=[
-        "plane1", "strip1", "plane2", "strip2", "label1", "label2",
+        "row_index", "plane1", "strip1", "plane2", "strip2", "label1", "label2",
         "Q_sum_1", "Q_sum_2", "T_sum_1", "T_sum_2", "T_dif_1", "T_dif_2",
         "x_1", "x_2", "x_diff", "travel_time",
         "delta_t_sum_raw", "delta_t_corrected",
