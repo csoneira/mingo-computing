@@ -168,6 +168,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_st
     apply_task2_unified_strip_combination_filter,
     build_task2_combined_strip_pass_bits,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_support import (
+    resolve_station_mode as _resolve_station_mode,
+    assess_main_calibration_sample,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_population import (
     _parse_task2_calibration_plane_topologies,
     _task2_active_plane_combination_labels,
@@ -585,22 +589,6 @@ def save_plot_figure(
 
 
 
-
-def _resolve_station_mode(raw, station_id: str, default: str = "make") -> str:
-    """Resolve a calibration-mode config value for a specific station.
-
-    raw may be:
-      - a scalar string ("make" / "file" / null) → returned as-is for every station
-      - a list [MINGO00_value, MINGO01_value, ...] → indexed by int(station_id);
-        missing indices (list too short) and None entries fall back to default.
-    """
-    station_index = int(station_id)
-    if isinstance(raw, list):
-        if station_index < len(raw):
-            v = raw[station_index]
-            return v if v is not None else default
-        return default
-    return raw if raw is not None else default
 
 def _exit_without_status_row(message: str) -> None:
     print(message)
@@ -9001,12 +8989,19 @@ res_tdif_filter = config.get("res_tdif_filter", 1.0)
 # Fitting comparison
 
 # Each calibration mode key accepts a scalar string or a per-station list.
-# _resolve_station_mode selects the value for this station; missing → "make".
+# An absent station list entry defaults to make; explicit YAML null skips.
 charge_side_mode          = _resolve_station_mode(config["charge_side"],          station)
 charge_front_back_mode    = _resolve_station_mode(config["charge_front_back"],    station)
 q_dif_t_dif_correction_mode = _resolve_station_mode(config["q_dif_t_dif_correction"], station)
 time_calibration_mode     = _resolve_station_mode(config["time_calibration"],     station)
 time_dif_calibration_mode = _resolve_station_mode(config["time_dif_calibration"], station)
+_task2_resolved_modes = {
+    "charge_side": charge_side_mode,
+    "charge_front_back": charge_front_back_mode,
+    "q_dif_t_dif_correction": q_dif_t_dif_correction_mode,
+    "time_calibration": time_calibration_mode,
+    "time_dif_calibration": time_dif_calibration_mode,
+}
 
 # Calibrations
 CRT_gaussian_fit_quantile = config["CRT_gaussian_fit_quantile"]
@@ -10480,11 +10475,20 @@ print(
     f"plane_combination={task2_calibration_plane_topology_label} "
     f"strip_topology={task2_calibration_allowed_active_strip_topologies}"
 )
+_main_sample_support_args = {
+    "input_rows": len(working_df),
+    "accepted_channel_rows": int(np.count_nonzero(channel_bits)),
+    "topology_rows": _rows_after_topology,
+    "modes": _task2_resolved_modes,
+    "slewing_enabled": task2_slewing_enabled,
+    "slewing_diagnostics": bool(slewing_correction),
+    "slewing_application": apply_slewing_correction_from_pair_fit,
+    "config_path": calibration_subsample_config_path,
+}
 if _rows_after_topology == 0:
-    raise RuntimeError(
-        "Task 2 calibration sample is empty after charge zeroing and exact-topology row selection. "
-        f"Review {calibration_subsample_config_path}."
-    )
+    # An empty calibration selection is distinct from an empty acquisition.
+    # Fail before touching any fitted constants unless explicitly uncalibrated.
+    assess_main_calibration_sample(**_main_sample_support_args, raw_tsum_rows=None)
 calibration_df = calibration_df.loc[_main_row_mask].copy()
 calibration_df = build_task2_strip_component_columns(calibration_df)
 
@@ -10504,11 +10508,15 @@ print(
     f"{task2_calibration_initial_t_sum_right:g}] "
     f"rows_before={_pre_tsum_window_rows} rows_after={_post_tsum_window_rows}"
 )
-if _post_tsum_window_rows == 0:
-    raise RuntimeError(
-        "Task 2 calibration sample is empty after the raw T_sum row filter. "
-        f"Review main_subsample.row_filters.raw_tsum in {calibration_subsample_config_path}."
-    )
+_main_sample_support = assess_main_calibration_sample(
+    **_main_sample_support_args, raw_tsum_rows=_post_tsum_window_rows,
+)
+if _main_sample_support["status"] == "empty_explicitly_disabled":
+    print("[task2-calibration-selection] Empty main sample; all five calibration "
+          "modes and slewing are explicitly disabled. No estimators or "
+          "automatic fallback will be used.")
+for _artifact_metadata in source_artifact_metadata.values():
+    _artifact_metadata["task2_main_calibration_sample"] = dict(_main_sample_support)
 
 # The charge-pedestal input comparison is drawn after the optional max-strip
 # fit-sample transformation, beside the exact QF/QB estimator calls below.
@@ -16369,6 +16377,12 @@ task2_metadata_identity = {
 }
 execution_metadata_row = {
     **task2_metadata_identity,
+    "task2_main_sample_status": _main_sample_support["status"],
+    "task2_main_sample_empty_stage": _main_sample_support["empty_stage"],
+    "task2_main_sample_input_rows": _main_sample_support["input_rows"],
+    "task2_main_sample_accepted_channel_rows": _main_sample_support["accepted_channel_rows"],
+    "task2_main_sample_topology_rows": _main_sample_support["topology_rows"],
+    "task2_main_sample_raw_tsum_rows": _main_sample_support["raw_tsum_rows"],
     "filename_base": filename_base,
     "execution_timestamp": execution_timestamp,
     "param_hash": param_hash_value,
