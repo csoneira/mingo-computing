@@ -32,3 +32,7 @@ Validation: active branch CI 47829199520 completed successfully before this prep
 ## Integration checkpoint
 
 The renderer is integrated in the sole Step 2 CLI; its configuration is `SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_2/config_plots.yaml`. Numerical results and plotting have independent freshness and attempt limits; `--no-plots` disables plotting for numerical validation. Station outputs are `STEP_2/PLOTS/<source_stem>`, explicit scratch `--output-dir` uses its `PLOTS` child. The plot manifest binds files to the numerical JSON digest and renderer/settings revision. No separate cron or reconstruction invocation.
+
+## Producer cutover
+
+C-015 exact fitted-table numerical comparison succeeded. Task 1 duplicate activation and plot blocks and Task 4 duplicate efficiency publishers were removed in `e409720`. QA steps 5/8 and primary efficiency heatmaps consume native Step 2 rows (`7b5f57d`); CI passed. Required diagnostic TT124/134 selection preserved by `75244f2`, separate from primary metadata groups. Actual lake validation C-016 pending. Historical optional task-specific plotters not all retired; their caller and scientific sample semantics must be checked before subsequent removal.
