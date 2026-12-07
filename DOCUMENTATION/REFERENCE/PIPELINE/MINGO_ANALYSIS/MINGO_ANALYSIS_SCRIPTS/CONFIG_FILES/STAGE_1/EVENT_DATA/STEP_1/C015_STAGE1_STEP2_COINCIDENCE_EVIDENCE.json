@@ -1,0 +1,132 @@
+{
+  "packet": "C-015",
+  "status": "EXECUTED",
+  "branch": "fix/task2-calibration-contract",
+  "starting_audit_revision": "65ff48553ac728036c9c736739a2962e50483f74",
+  "code_checkpoint": "6318a3ab2f519d18967b91a65de5cc6ae46645ee",
+  "scratch_root": "/home/mingo/c015-run-20261207T",
+  "worktree": "/home/mingo/c015-run-20261207T/run",
+  "ci": {
+    "run_id": 47829199520,
+    "head_sha": "65ff48553ac728036c9c736739a2962e50483f74",
+    "conclusion": "success"
+  },
+  "preflight": {
+    "py_compile_exit": 0,
+    "focused_test_command": "/home/mingo/mingo-computing/.venv/bin/python -m pytest -q PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_stage1_step2_derived.py",
+    "focused_test_exit": 0,
+    "focused_test_result": "5 passed in 0.56s"
+  },
+  "input": {
+    "raw": "/home/mingo/mingo-c002-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_1/INPUT_FILES/COMPLETED_DIRECTORY/raw_mi0126317171353.parquet",
+    "raw_sha256": "c8e8e7f0f7e79196eebb264a51436f41328055e0ba7e713b10c45174fb97731d",
+    "raw_rows_columns": [12137, 78],
+    "task3_listed": "/home/mingo/c007-coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_3/OUTPUT_FILES/listed_mi0126317171353.parquet",
+    "task3_listed_sha256": "4c3b3ba29c061d56ef8ada976be64c33c247fb57da08af5ace786137531419ad"
+  },
+  "task1": {
+    "command": "python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_1/script_1_raw_to_clean.py 1 --input-file /home/mingo/c015-run-20261207T/run/replay_inputs/raw_mi0126317171353.parquet",
+    "exit": 0,
+    "log": "/home/mingo/c015-run-20261207T/task1.log",
+    "output": "/home/mingo/c015-run-20261207T/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_1/OUTPUT_FILES/cleaned_mi0126317171353.parquet",
+    "output_sha256": "73ecf65016e062860ac5379a32d643addbf803a521be2dd1f6dab17da6aa93cb",
+    "reference": "/home/mingo/mingo-c002-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/INPUT_FILES/COMPLETED_DIRECTORY/cleaned_mi0126317171353.parquet",
+    "reference_sha256": "5ea6c8530b3a2b96710211f1f019452c1573d3c79e52e656970e8f3bf72408da",
+    "shape": [12137, 183],
+    "decoded_table_exact_equal": true,
+    "attrs_equal": false,
+    "attrs_difference_reason": "Fresh execution/configuration provenance differs"
+  },
+  "task4": {
+    "command": "python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py 1 --input-file /home/mingo/c015-run-20261207T/run/replay_inputs/listed_mi0126317171353.parquet",
+    "exit": 0,
+    "log": "/home/mingo/c015-run-20261207T/task4.log",
+    "output_after_handoff": "/home/mingo/c015-run-20261207T/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_5/INPUT_FILES/UNPROCESSED_DIRECTORY/fitted_mi0126317171353.parquet",
+    "output_sha256": "adfda9124556707d7140b45999995c99b915830d667239fd8db173e0a0b93623",
+    "reference": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/OUTPUT_FILES/fitted_mi0126317171353.parquet",
+    "reference_sha256": "064a7ff2ff8e9e1d1bd0d3460a11cf3d54e3edd12b4d72facb6bd6a4f6124fb4",
+    "shape": [12137, 745],
+    "decoded_table_exact_equal": true,
+    "task4_efficiency_context_present": true,
+    "new_legacy_efficiency_csvs": []
+  },
+  "task5": {
+    "command": "python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_5/script_5_fit_to_gated.py 1 --input-file /home/mingo/c015-run-20261207T/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/OUTPUT_FILES/fitted_mi0126317171353.parquet",
+    "exit": 1,
+    "log": "/home/mingo/c015-run-20261207T/task5.log",
+    "error_type": "FileNotFoundError",
+    "error_location": "script_5_fit_to_gated.py:1973",
+    "missing_path": "/home/mingo/c015-run-20261207T/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/OUTPUT_FILES/fitted_mi0126317171353.parquet",
+    "detail": "Task 4 handed the fitted file into Task 5 INPUT_FILES/UNPROCESSED_DIRECTORY; Task 5 attempted to read the absent TASK_4/OUTPUT_FILES joined path.",
+    "repair_attempted": false
+  },
+  "step2_pre_lake_diagnostic": {
+    "command": "python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/lake_to_derived.py --lake /home/mingo/c015-run-20261207T/lake --output-dir /home/mingo/c015-run-20261207T/derived --max-files 1",
+    "first_exit": 0,
+    "second_exit": 0,
+    "first_log": "/home/mingo/c015-run-20261207T/step2-first.log",
+    "second_log": "/home/mingo/c015-run-20261207T/step2-second.log",
+    "first_run": "1 attempted, 0 failed; 12137 rows; efficiency available",
+    "second_run": "0 attempted, 0 failed; unchanged source skipped",
+    "diagnostic_only": true,
+    "postprocessed_named_copy": "/home/mingo/c015-run-20261207T/lake/postprocessed_fitted_mi0126317171353.parquet",
+    "copied_source_sha256": "adfda9124556707d7140b45999995c99b915830d667239fd8db173e0a0b93623",
+    "derived_json": "/home/mingo/c015-run-20261207T/derived/postprocessed_fitted_mi0126317171353.json",
+    "derived_json_sha256": "cb109d19dd0636d69375617323c24756af205a4e3014f41ccd5b59ea81e40d01",
+    "rows": 12137,
+    "unique_event_ids": true,
+    "channel_activity_dtype": "uint32",
+    "efficiency_context_preserved": true,
+    "strict_json": true,
+    "track_fit_counts": {
+      "eligible": 8560,
+      "attempted": 8560,
+      "successful": 8560,
+      "accepted": 8560
+    },
+    "efficiency_legacy_comparison": {
+      "fields": 2021,
+      "differences": 0,
+      "max_abs_numeric_delta": 0.0,
+      "reference_csv": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_efficiency.csv",
+      "reference_sha256": "c5b2ce3e40c1bdfee39bf61162eb7cd44d0ed55d1a9ea3660c4fe2ef14ad50a4"
+    },
+    "robust_efficiency_legacy_comparison": {
+      "common_scientific_fields": 75,
+      "differences": 0,
+      "max_abs_numeric_delta": 0.0,
+      "plane_field_mapping": "eff{n}_* to P{n}_eff_*",
+      "reference_csv": "/home/mingo/c014-task4-20261207T122515Z/coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_robust_efficiency.csv",
+      "reference_sha256": "3c5b203c762543f8d787e640b20ff7440590fa51208ffdbb21e82ba12d278ab4"
+    },
+    "activation_legacy_comparison": {
+      "ordered_channel_pairs": 1024,
+      "pair_differences": 0,
+      "diagonal_counts": 32,
+      "diagonal_count_differences": 0,
+      "legacy_reference_csv": "/home/mingo/mingo-c002-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_1/METADATA/task_1_metadata_activation.csv",
+      "legacy_reference_sha256": "93761be18298d7e6996199a7fb87458e5d2d443be98504dacd5d65616feb6dc2",
+      "by_trigger_groups": {
+        "123": {"events": 2871, "differences": 0},
+        "12": {"events": 2860, "differences": 0},
+        "1234": {"events": 2160, "differences": 0},
+        "23": {"events": 1470, "differences": 0},
+        "34": {"events": 1470, "differences": 0},
+        "234": {"events": 874, "differences": 0}
+      }
+    },
+    "topology": {
+      "unavailable_stages": [],
+      "migration_matrix_rows_each": 12137,
+      "migration_matrices": 9
+    }
+  },
+  "logs": {
+    "task1": "/home/mingo/c015-run-20261207T/task1.log",
+    "task4": "/home/mingo/c015-run-20261207T/task4.log",
+    "task5": "/home/mingo/c015-run-20261207T/task5.log",
+    "step2_first": "/home/mingo/c015-run-20261207T/step2-first.log",
+    "step2_second": "/home/mingo/c015-run-20261207T/step2-second.log"
+  },
+  "next_responsible_agent": "ChatGPT"
+}
