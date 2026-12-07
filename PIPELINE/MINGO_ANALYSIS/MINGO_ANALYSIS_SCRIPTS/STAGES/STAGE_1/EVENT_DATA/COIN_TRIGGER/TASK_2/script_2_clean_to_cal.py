@@ -15373,6 +15373,11 @@ print(f"Metadata (activation) CSV updated at: {metadata_activation_csv_path}")
 # Specific metadata ------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
+# Fit sample counts are scientific calibration support, not event rates.
+calibration_variables = extract_calibration_metadata(
+    global_variables,
+    remove_from_source=True,
+)
 global_variables.update(build_events_per_second_metadata(working_df, exposure_intervals=recorded_exposure))
 ensure_global_count_keys(("tt_task1_clean", "tt_task2_cal", "transferred_task2_clean_to_cal"))
 add_normalized_count_metadata(
@@ -15423,10 +15428,6 @@ metadata_trigger_type_csv_path = save_metadata(
 )
 print(f"Metadata (trigger_type) CSV updated at: {metadata_trigger_type_csv_path}")
 
-calibration_variables = extract_calibration_metadata(
-    global_variables,
-    remove_from_source=True,
-)
 # Bind crosstalk measurements directly to the calibrated artifact. Missing
 # values remain missing rather than borrowing coefficients from a newer run.
 _crosstalk_widths = {

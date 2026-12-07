@@ -86,8 +86,10 @@ def read_charge_polynomial(row, key, *, sign):
         coeffs = validate_polynomial_coefficients(
             [indexed[i] for i in range(len(indexed))], label=key,
         )
-        if key in row.index and not pd.isna(row[key]):
-            raise ValueError(f"{key}: ambiguous vector and indexed coefficient representations")
+        if key in row.index:
+            raw = row[key]
+            if not (pd.api.types.is_scalar(raw) and pd.isna(raw)):
+                raise ValueError(f"{key}: ambiguous vector and indexed coefficient representations")
     else:
         raw = row.get(key)
         try:

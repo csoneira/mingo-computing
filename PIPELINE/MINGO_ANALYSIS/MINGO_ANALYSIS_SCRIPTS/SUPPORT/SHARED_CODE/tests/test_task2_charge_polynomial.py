@@ -74,3 +74,22 @@ def test_invalid_supplied_map_fails_before_any_application():
         apply_charge_polynomial(frame, {(1, 1): [1.], (4, 4): []}, {"active_strip": True},
                                 predictor="qsum", calibrated_columns=False)
     pd.testing.assert_frame_equal(frame, original)
+
+
+def test_calibration_support_is_extracted_before_event_rate_normalization():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_metadata import (
+        extract_calibration_metadata,
+    )
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
+        add_normalized_count_metadata, prune_redundant_count_metadata,
+    )
+    key = "P1_s1_T_dif_FWHM_sample_count"
+    metadata = {key: 37, "P1_s1_T_dif_FWHM_ns": .95, "detector_count": 120}
+    calibration = extract_calibration_metadata(metadata)
+    add_normalized_count_metadata(metadata, 10)
+    prune_redundant_count_metadata(metadata)
+    assert calibration[key] == 37
+    assert calibration["P1_s1_T_dif_FWHM_ns"] == .95
+    assert key not in metadata and "P1_s1_T_dif_FWHM_sample_rate_hz" not in metadata
+    assert metadata["detector_rate_hz"] == 12.
+    assert "detector_count" not in metadata
