@@ -2669,6 +2669,9 @@ csv_path_pattern = os.path.join(
     f"task_{task_number}_metadata_pattern_compact.csv",
 )
 pattern_metadata_enabled = should_write_step1_metadata(csv_path_pattern)[0]
+legacy_channel_activation_metadata_enabled = _coerce_config_bool(
+    config.get("legacy_channel_activation_metadata_enabled", True), True,
+)
 csv_path_rate_histogram = os.path.join(
     metadata_directory,
     f"task_{task_number}_metadata_rate_histogram.csv",
@@ -4404,16 +4407,17 @@ if pattern_metadata_enabled:
     store_pattern_rates(pattern_metadata, raw_channel_patterns, "raw_channel_pattern", working_df)
 
 # Always compute raw-stage channel contagion metrics for metadata.
-raw_channel_matrix_data = _compute_channel_conditional_matrix(working_df)
-_store_channel_contagion_metrics_variant(
-    "global_raw",
-    raw_channel_matrix_data,
-)
-raw_channel_by_tt_data = _compute_channel_conditional_matrix_for_tt(working_df, "tt_task0_raw", 1234)
-_store_channel_contagion_metrics_variant(
-    "by_tt_task0_raw",
-    raw_channel_by_tt_data,
-)
+if legacy_channel_activation_metadata_enabled:
+    raw_channel_matrix_data = _compute_channel_conditional_matrix(working_df)
+    _store_channel_contagion_metrics_variant(
+        "global_raw",
+        raw_channel_matrix_data,
+    )
+    raw_channel_by_tt_data = _compute_channel_conditional_matrix_for_tt(working_df, "tt_task0_raw", 1234)
+    _store_channel_contagion_metrics_variant(
+        "by_tt_task0_raw",
+        raw_channel_by_tt_data,
+    )
 
 # Print the counts of each tt_task0_raw value and the percentage
 total_events = len(working_df)
@@ -5414,52 +5418,53 @@ if pattern_metadata_enabled:
     store_pattern_rates(pattern_metadata, clean_channel_patterns, "clean_channel_pattern", working_df)
 
 # Always compute clean-stage channel contagion metrics for metadata.
-clean_channel_matrix_data = _compute_channel_conditional_matrix(working_df)
-_store_channel_contagion_metrics_variant(
-    "global_clean",
-    clean_channel_matrix_data,
-)
-_store_channel_contagion_metrics_variant(
-    "by_tt_clean",
-    _compute_channel_conditional_matrix_for_tt(working_df, "tt_task1_clean", 1234),
-)
-clean_channel_inputs = _compute_channel_contagion_inputs(working_df)
-if clean_channel_matrix_data is not None and clean_channel_inputs is not None:
-    clean_channel_labels, clean_channel_active = clean_channel_inputs
-    _, clean_channel_matrix = clean_channel_matrix_data
-    clean_channel_given_counts = {
-        label: int(clean_channel_active[:, idx].sum())
-        for idx, label in enumerate(clean_channel_labels)
-    }
-    store_activation_matrix_metadata(
-        activation_metadata,
-        "activation_channel_signal_to_signal_filtered",
-        clean_channel_labels,
-        clean_channel_matrix,
-        clean_channel_given_counts,
-        group_ids=[idx // 8 for idx in range(len(clean_channel_labels))],
+if legacy_channel_activation_metadata_enabled:
+    clean_channel_matrix_data = _compute_channel_conditional_matrix(working_df)
+    _store_channel_contagion_metrics_variant(
+        "global_clean",
+        clean_channel_matrix_data,
     )
-    clean_selected_tts, tt_task1_clean_matrices, tt_task1_clean_given_counts, tt_task1_clean_event_counts = (
-        compute_conditional_matrices_by_tt(
-            pd.to_numeric(working_df["tt_task1_clean"], errors="coerce").fillna(0).astype(int),
+    _store_channel_contagion_metrics_variant(
+        "by_tt_clean",
+        _compute_channel_conditional_matrix_for_tt(working_df, "tt_task1_clean", 1234),
+    )
+    clean_channel_inputs = _compute_channel_contagion_inputs(working_df)
+    if clean_channel_matrix_data is not None and clean_channel_inputs is not None:
+        clean_channel_labels, clean_channel_active = clean_channel_inputs
+        _, clean_channel_matrix = clean_channel_matrix_data
+        clean_channel_given_counts = {
+            label: int(clean_channel_active[:, idx].sum())
+            for idx, label in enumerate(clean_channel_labels)
+        }
+        store_activation_matrix_metadata(
+            activation_metadata,
+            "activation_channel_signal_to_signal_filtered",
             clean_channel_labels,
-            [clean_channel_active[:, idx] for idx in range(clean_channel_active.shape[1])],
+            clean_channel_matrix,
+            clean_channel_given_counts,
+            group_ids=[idx // 8 for idx in range(len(clean_channel_labels))],
         )
-    )
-    store_activation_matrices_by_tt_metadata(
-        activation_metadata,
-        "activation_channel_signal_to_signal_filtered_by_tt",
-        clean_channel_labels,
-        clean_channel_labels,
-        clean_selected_tts,
-        tt_task1_clean_matrices,
-        tt_task1_clean_given_counts,
-        tt_task1_clean_event_counts,
-    )
-    del clean_channel_active
-    del clean_channel_matrix
-    del clean_selected_tts, tt_task1_clean_matrices, tt_task1_clean_given_counts, tt_task1_clean_event_counts
-    gc.collect()
+        clean_selected_tts, tt_task1_clean_matrices, tt_task1_clean_given_counts, tt_task1_clean_event_counts = (
+            compute_conditional_matrices_by_tt(
+                pd.to_numeric(working_df["tt_task1_clean"], errors="coerce").fillna(0).astype(int),
+                clean_channel_labels,
+                [clean_channel_active[:, idx] for idx in range(clean_channel_active.shape[1])],
+            )
+        )
+        store_activation_matrices_by_tt_metadata(
+            activation_metadata,
+            "activation_channel_signal_to_signal_filtered_by_tt",
+            clean_channel_labels,
+            clean_channel_labels,
+            clean_selected_tts,
+            tt_task1_clean_matrices,
+            tt_task1_clean_given_counts,
+            tt_task1_clean_event_counts,
+        )
+        del clean_channel_active
+        del clean_channel_matrix
+        del clean_selected_tts, tt_task1_clean_matrices, tt_task1_clean_given_counts, tt_task1_clean_event_counts
+        gc.collect()
 
 # --- Post-filter (clean) channel contamination matrices ---
 if task1_plot_enabled("channel_contamination_matrix_32"):
@@ -5681,8 +5686,9 @@ print(f"Execution timestamp: {execution_timestamp}")
 print(f"Data purity percentage: {data_purity_percentage:.2f}%")
 print(f"Total execution time: {total_execution_time_minutes:.2f} minutes")
 
-for _metric_name, _metric_value in channel_contagion_metrics.items():
-    global_variables[_metric_name] = _metric_value
+if legacy_channel_activation_metadata_enabled:
+    for _metric_name, _metric_value in channel_contagion_metrics.items():
+        global_variables[_metric_name] = _metric_value
 
 execution_metadata_row = {
     "filename_base": filename_base,
@@ -5691,7 +5697,7 @@ execution_metadata_row = {
     "data_purity_percentage": round(float(data_purity_percentage), 4),
     "total_execution_time_minutes": round(float(total_execution_time_minutes), 4),
     "joined_analysis_files_used": int(len(joined_input_records)),
-    **channel_contagion_metrics,
+    **(channel_contagion_metrics if legacy_channel_activation_metadata_enabled else {}),
 }
 apply_qa_reprocessing_context(execution_metadata_row, qa_reprocessing_context)
 
@@ -5711,11 +5717,12 @@ metadata_execution_csv_path = save_metadata(
 )
 print(f"Metadata (execution) CSV updated at: {metadata_execution_csv_path}")
 
-activation_metadata["filename_base"] = filename_base
-activation_metadata["execution_timestamp"] = execution_timestamp
-activation_metadata["param_hash"] = param_hash_value
-metadata_activation_csv_path = save_metadata(csv_path_activation, activation_metadata)
-print(f"Metadata (activation) CSV updated at: {metadata_activation_csv_path}")
+if legacy_channel_activation_metadata_enabled:
+    activation_metadata["filename_base"] = filename_base
+    activation_metadata["execution_timestamp"] = execution_timestamp
+    activation_metadata["param_hash"] = param_hash_value
+    metadata_activation_csv_path = save_metadata(csv_path_activation, activation_metadata)
+    print(f"Metadata (activation) CSV updated at: {metadata_activation_csv_path}")
 
 pattern_metadata["filename_base"] = filename_base
 pattern_metadata["execution_timestamp"] = execution_timestamp

@@ -4649,7 +4649,9 @@ print(
 # Efficiency inputs come from the post-TimTrack, post-final-filter data frame.
 # The track-efficiency fiducial cuts are only applied inside the telescope
 # efficiency builder, not as additional event-level filters on working_df.
-df_efficiency_source = working_df.copy()
+legacy_efficiency_metadata_enabled = _coerce_config_bool(
+    config.get("legacy_efficiency_metadata_enabled", True), True,
+)
 
 # -----------------------------------------------------------------------------------------------------------------------------
 
@@ -4687,14 +4689,16 @@ task4_efficiency_context = efficiency_context(
 )
 # Transitional compatibility: retain the existing CSV producer until the
 # independent lake-based result has been compared and consumers migrated.
-efficiency_metadata_payload = efficiency_payload(df_efficiency_source, task4_efficiency_context)
-if {"tt_task4_fit", "tt_task3_list"}.issubset(df_efficiency_source.columns):
-    for column in ("tt_task4_fit", "tt_task3_list"):
-        global_variables[f"efficiency_source_{column}_1234_count"] = int(
-            pd.to_numeric(df_efficiency_source[column], errors="coerce").eq(1234).sum()
-        )
-if not bool(efficiency_metadata_payload.get("available", False)):
-    print(f"[track_based_efficiency] metadata unavailable: {efficiency_metadata_payload.get('reason', 'unknown')}")
+if legacy_efficiency_metadata_enabled:
+    efficiency_metadata_payload = efficiency_payload(working_df, task4_efficiency_context)
+    if {"tt_task4_fit", "tt_task3_list"}.issubset(working_df.columns):
+        for column in ("tt_task4_fit", "tt_task3_list"):
+            global_variables[f"efficiency_source_{column}_1234_count"] = int(
+                pd.to_numeric(working_df[column], errors="coerce").eq(1234).sum()
+            )
+    if not bool(efficiency_metadata_payload.get("available", False)):
+        print(f"[track_based_efficiency] metadata unavailable: {efficiency_metadata_payload.get('reason', 'unknown')}")
+
 projection_ellipse_cfg = _resolve_projection_ellipse_diagnostic_cfg(config, proj_filter)
 projection_ellipse_payload = projection_ellipse_diagnostic(
     df_plot_ancillary,
@@ -5505,17 +5509,18 @@ metadata_rate_histogram_csv_path = save_metadata(
 )
 print(f"Metadata (rate_histogram) CSV updated at: {metadata_rate_histogram_csv_path}")
 
-efficiency_metadata_row = _flatten_track_based_efficiency_metadata(
-    efficiency_metadata_payload,
-    filename_base=filename_base,
-    execution_timestamp=execution_timestamp,
-    param_hash=param_hash_value,
-)
-metadata_efficiency_csv_path = save_metadata(
-    csv_path_efficiency,
-    efficiency_metadata_row,
-)
-print(f"Metadata (efficiency) CSV updated at: {metadata_efficiency_csv_path}")
+if legacy_efficiency_metadata_enabled:
+    efficiency_metadata_row = _flatten_track_based_efficiency_metadata(
+        efficiency_metadata_payload,
+        filename_base=filename_base,
+        execution_timestamp=execution_timestamp,
+        param_hash=param_hash_value,
+    )
+    metadata_efficiency_csv_path = save_metadata(
+        csv_path_efficiency,
+        efficiency_metadata_row,
+    )
+    print(f"Metadata (efficiency) CSV updated at: {metadata_efficiency_csv_path}")
 
 # Keep denominator available for both trigger_type and specific metadata outputs.
 global_variables["count_rate_denominator_seconds"] = rate_histogram_variables.get(
@@ -5596,101 +5601,103 @@ metadata_specific_csv_path = save_metadata(
 )
 print(f"Metadata (specific) CSV updated at: {metadata_specific_csv_path}")
 
-robust_efficiency_row = _build_robust_efficiency_row(
-    efficiency_metadata_payload,
-    df_events=working_df,
-    denominator_seconds=float(global_variables.get("count_rate_denominator_seconds", 0) or 0),
-    filename_base=filename_base,
-    execution_timestamp=execution_timestamp,
-    param_hash=param_hash_value,
-)
-print(_format_robust_efficiency_trace_line(robust_efficiency_row), force=True)
-metadata_robust_efficiency_csv_path = save_metadata(
-    csv_path_robust_efficiency,
-    robust_efficiency_row,
-    preferred_fieldnames=(
-        "filename_base",
-        "execution_timestamp",
-        "param_hash",
-        "robust_efficiency_trigger_source",
-        "count_rate_denominator_seconds",
-        "eff1",
-        "eff1_robust",
-        "eff1_robust_method",
-        "eff1_robust_xyphi",
-        "eff1_robust_xyphi_n_num",
-        "eff1_robust_xyphi_n_denom",
-        "eff1_plateau",
-        "eff1_overall",
-        "eff1_median_x",
-        "eff1_robust_n_num",
-        "eff1_robust_n_denom",
-        "eff1_plateau_n_num",
-        "eff1_plateau_n_denom",
-        "eff1_n_valid_bins",
-        "eff1_n_plateau_bins",
-        "eff2",
-        "eff2_robust",
-        "eff2_robust_method",
-        "eff2_robust_xyphi",
-        "eff2_robust_xyphi_n_num",
-        "eff2_robust_xyphi_n_denom",
-        "eff2_plateau",
-        "eff2_overall",
-        "eff2_median_x",
-        "eff2_robust_n_num",
-        "eff2_robust_n_denom",
-        "eff2_plateau_n_num",
-        "eff2_plateau_n_denom",
-        "eff2_n_valid_bins",
-        "eff2_n_plateau_bins",
-        "eff3",
-        "eff3_robust",
-        "eff3_robust_method",
-        "eff3_robust_xyphi",
-        "eff3_robust_xyphi_n_num",
-        "eff3_robust_xyphi_n_denom",
-        "eff3_plateau",
-        "eff3_overall",
-        "eff3_median_x",
-        "eff3_robust_n_num",
-        "eff3_robust_n_denom",
-        "eff3_plateau_n_num",
-        "eff3_plateau_n_denom",
-        "eff3_n_valid_bins",
-        "eff3_n_plateau_bins",
-        "eff4",
-        "eff4_robust",
-        "eff4_robust_method",
-        "eff4_robust_xyphi",
-        "eff4_robust_xyphi_n_num",
-        "eff4_robust_xyphi_n_denom",
-        "eff4_plateau",
-        "eff4_overall",
-        "eff4_median_x",
-        "eff4_robust_n_num",
-        "eff4_robust_n_denom",
-        "eff4_plateau_n_num",
-        "eff4_plateau_n_denom",
-        "eff4_n_valid_bins",
-        "eff4_n_plateau_bins",
-        "four_plane_count",
-        "four_plane_robust_count",
-        "four_plane_robust_count_union",
-        "four_plane_robust_count_intersection",
-        "total_count",
-        "rate_1234_hz",
-        "four_plane_robust_hz",
-        "four_plane_robust_hz_union",
-        "four_plane_robust_hz_intersection",
-        "four_plane_robust_efficiency",
-        "four_plane_robust_efficiency_union",
-        "four_plane_robust_efficiency_intersection",
-        "rate_total_hz",
-    ),
-    replace_existing_basename=True,
-)
-print(f"Metadata (robust_efficiency) CSV updated at: {metadata_robust_efficiency_csv_path}")
+if legacy_efficiency_metadata_enabled:
+    robust_efficiency_row = _build_robust_efficiency_row(
+        efficiency_metadata_payload,
+        df_events=working_df,
+        denominator_seconds=float(global_variables.get("count_rate_denominator_seconds", 0) or 0),
+        filename_base=filename_base,
+        execution_timestamp=execution_timestamp,
+        param_hash=param_hash_value,
+    )
+    print(_format_robust_efficiency_trace_line(robust_efficiency_row), force=True)
+    metadata_robust_efficiency_csv_path = save_metadata(
+        csv_path_robust_efficiency,
+        robust_efficiency_row,
+        preferred_fieldnames=(
+            "filename_base",
+            "execution_timestamp",
+            "param_hash",
+            "robust_efficiency_trigger_source",
+            "count_rate_denominator_seconds",
+            "eff1",
+            "eff1_robust",
+            "eff1_robust_method",
+            "eff1_robust_xyphi",
+            "eff1_robust_xyphi_n_num",
+            "eff1_robust_xyphi_n_denom",
+            "eff1_plateau",
+            "eff1_overall",
+            "eff1_median_x",
+            "eff1_robust_n_num",
+            "eff1_robust_n_denom",
+            "eff1_plateau_n_num",
+            "eff1_plateau_n_denom",
+            "eff1_n_valid_bins",
+            "eff1_n_plateau_bins",
+            "eff2",
+            "eff2_robust",
+            "eff2_robust_method",
+            "eff2_robust_xyphi",
+            "eff2_robust_xyphi_n_num",
+            "eff2_robust_xyphi_n_denom",
+            "eff2_plateau",
+            "eff2_overall",
+            "eff2_median_x",
+            "eff2_robust_n_num",
+            "eff2_robust_n_denom",
+            "eff2_plateau_n_num",
+            "eff2_plateau_n_denom",
+            "eff2_n_valid_bins",
+            "eff2_n_plateau_bins",
+            "eff3",
+            "eff3_robust",
+            "eff3_robust_method",
+            "eff3_robust_xyphi",
+            "eff3_robust_xyphi_n_num",
+            "eff3_robust_xyphi_n_denom",
+            "eff3_plateau",
+            "eff3_overall",
+            "eff3_median_x",
+            "eff3_robust_n_num",
+            "eff3_robust_n_denom",
+            "eff3_plateau_n_num",
+            "eff3_plateau_n_denom",
+            "eff3_n_valid_bins",
+            "eff3_n_plateau_bins",
+            "eff4",
+            "eff4_robust",
+            "eff4_robust_method",
+            "eff4_robust_xyphi",
+            "eff4_robust_xyphi_n_num",
+            "eff4_robust_xyphi_n_denom",
+            "eff4_plateau",
+            "eff4_overall",
+            "eff4_median_x",
+            "eff4_robust_n_num",
+            "eff4_robust_n_denom",
+            "eff4_plateau_n_num",
+            "eff4_plateau_n_denom",
+            "eff4_n_valid_bins",
+            "eff4_n_plateau_bins",
+            "four_plane_count",
+            "four_plane_robust_count",
+            "four_plane_robust_count_union",
+            "four_plane_robust_count_intersection",
+            "total_count",
+            "rate_1234_hz",
+            "four_plane_robust_hz",
+            "four_plane_robust_hz_union",
+            "four_plane_robust_hz_intersection",
+            "four_plane_robust_efficiency",
+            "four_plane_robust_efficiency_union",
+            "four_plane_robust_efficiency_intersection",
+            "rate_total_hz",
+        ),
+        replace_existing_basename=True,
+    )
+    print(f"Metadata (robust_efficiency) CSV updated at: {metadata_robust_efficiency_csv_path}")
+
 _prof["s_metadata_write_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
 

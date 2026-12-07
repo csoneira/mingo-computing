@@ -22,6 +22,8 @@ number_of_tt_executions: 1
 fit_method: both
 fixed_speed: false
 res_ana_removing_planes: true
+# Transitional compatibility: disable only after lake-based QA/plot readers are validated.
+legacy_efficiency_metadata_enabled: true
 efficiency_metadata:
   x_bin_count: 15
   y_bin_count: 20
