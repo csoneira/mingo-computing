@@ -1,0 +1,142 @@
+{
+  "activity_invariants": {
+    "accepted_component_copy_mismatches": 0,
+    "accepted_component_values_checked": 100228,
+    "accepted_nonzero_qsum": 25057,
+    "post_strip_active_bits": 25057,
+    "pre_strip_active_bits": 40451,
+    "rejected_final_nonzero_components": 0
+  },
+  "application_support": {
+    "calibration_sample": {
+      "coverage_complete": true,
+      "eligible_strip_hits": 20262,
+      "hits_corrected": 20262,
+      "missing_component_strips": [],
+      "outside_domain_clipped_hits": 75,
+      "outside_domain_mode": "clip",
+      "outside_domain_skipped_hits": 0,
+      "skipped_invalid_charge_hits": 0,
+      "skipped_missing_curve_hits": 0
+    },
+    "working_sample": {
+      "coverage_complete": true,
+      "eligible_strip_hits": 40451,
+      "hits_corrected": 40451,
+      "missing_component_strips": [],
+      "outside_domain_clipped_hits": 272,
+      "outside_domain_mode": "clip",
+      "outside_domain_skipped_hits": 0,
+      "skipped_invalid_charge_hits": 0,
+      "skipped_missing_curve_hits": 0
+    }
+  },
+  "audit_start_revision": "73d569bfe46bb769b2da493525c16ef6db8f0e88",
+  "calibration_tsum_fit": {
+    "connected_components": 1,
+    "status": "connected_fit",
+    "supported_edges": 73
+  },
+  "candidate_output": "/home/mingo/c023-task2-strip-local-20261207T154112Z/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/OUTPUT_FILES/calibrated_mi0126317171353.parquet",
+  "candidate_output_sha256": "95a46ac4f9a20275e58dc0b4c4a327c748f1d70e33b87c550994e17966137f68",
+  "ci": {
+    "47854491306": "success",
+    "47856239963": "success"
+  },
+  "code_checkpoint": "962e5f7b1dae54aac99ff26f9d87f5f2cfbb6a0a",
+  "commands": [
+    "git fetch origin && git merge --ff-only origin/fix/task2-calibration-contract",
+    "/home/mingo/mingo-computing/.venv/bin/python -m py_compile <Task 2 script> task2_slewing.py task2_strip_filtering.py",
+    "/home/mingo/mingo-computing/.venv/bin/python -m pytest -q test_task2_slewing.py test_task2_tsum.py test_task2_strip_sequence.py test_reconstruction_activity.py test_task2_plot_catalog.py test_calibration_flow.py",
+    "/home/mingo/mingo-computing/.venv/bin/python -u <Task 2 script> 1 --input-file <C-013 cleaned parquet> --verbose (fresh detached worktree, DATAFLOW_PATHS_CONFIG, one thread, Agg; once)",
+    "pandas read_parquet + pd.testing.assert_frame_equal(check_exact=True); compare metadata within 1e-12; assert final activity and accepted-copy/rejected-zero invariants"
+  ],
+  "compile_exit": 0,
+  "effective_mode": {
+    "apply_slewing_correction_from_pair_fit": true,
+    "create_plots": false,
+    "outside_domain": "clip",
+    "slewing_application_mode": "per_channel_polynomial",
+    "slewing_correction": true
+  },
+  "exit_marker": "/home/mingo/c023-task2-strip-local-20261207T154112Z/task2.exit",
+  "focused_test_exit": 0,
+  "input_path": "/home/mingo/c023-task2-strip-local-20261207T154112Z/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/INPUT_FILES/COMPLETED_DIRECTORY/cleaned_mi0126317171353.parquet",
+  "input_sha256": "5ea6c8530b3a2b96710211f1f019452c1573d3c79e52e656970e8f3bf72408da",
+  "limitations": [
+    "one Station 1 acquisition/configuration",
+    "out-of-domain clipping validity is not established by this comparison",
+    "no downstream Task 3/4 replay"
+  ],
+  "log": "/home/mingo/c023-task2-strip-local-20261207T154112Z/task2-verbose.log",
+  "log_observation": "Early residual-preparation stage says active slewing correction disabled; subsequent canonical calibration and working-sample stages log polynomial correction and complete support.",
+  "metadata": {
+    "calibration_difference_tolerance": 1e-12,
+    "calibration_max_numeric_abs_difference_excluding_run_identity": 1.27675647831893e-15,
+    "calibration_nonzero_numeric_cells": 17,
+    "calibration_shape": [
+      1,
+      1125
+    ],
+    "specific_metadata_equal_excluding_timestamp_and_scratch_config_path": true,
+    "specific_shape": [
+      1,
+      173
+    ]
+  },
+  "next_actor": "CHATGPT",
+  "output_comparison": {
+    "activity_masks_equal": true,
+    "dtypes_equal": true,
+    "event_id_max": 66484,
+    "event_id_min": 1,
+    "event_id_unique": 12137,
+    "event_ids_equal": true,
+    "exact_equal": true,
+    "index_equal": true,
+    "ordered_columns_equal": true,
+    "shape": [
+      12137,
+      438
+    ]
+  },
+  "packet": "C-023",
+  "paths_config": "/home/mingo/c023-task2-strip-local-20261207T154112Z/paths.yaml",
+  "plot_allowlist_empty": true,
+  "plot_config": "/home/mingo/c023-task2-strip-local-20261207T154112Z/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_plots_task_2.yaml",
+  "reference_output": "/home/mingo/c013-task2-20261207T120344Z/normal/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/OUTPUT_FILES/calibrated_mi0126317171353.parquet",
+  "removed_scratch_plot_aliases": [
+    "slewing_delta_t_vs_qsum2_by_qsum1_bins_fit",
+    "slewing_per_strip_from_pair_fit"
+  ],
+  "replay_exit": 0,
+  "retired_mode_audit": {
+    "active_matches": [
+      "task2_slewing.py explicit retired-mode rejection",
+      "test_task2_slewing.py rejection test"
+    ],
+    "search_terms": [
+      "pair_event_solution",
+      "apply_pair_slewing_solutions",
+      "task2_slewing_pairs",
+      "_build_pair_fit_slewing_event_solutions"
+    ],
+    "unexpected_active_consumers": []
+  },
+  "scratch_root": "/home/mingo/c023-task2-strip-local-20261207T154112Z",
+  "slewing_fit": {
+    "charge_coordinate": "signed_log1p(Q_sum)",
+    "degree": 1,
+    "fitted_channels": 16,
+    "rank": 16,
+    "residual_norm": 91.1742,
+    "rows_considered": 22766,
+    "rows_used": 22766,
+    "unknowns": 16
+  },
+  "status": "EXECUTED",
+  "task2_config": "/home/mingo/c023-task2-strip-local-20261207T154112Z/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_task_2.yaml",
+  "tests": "93 passed in 5.86 s",
+  "worktree": "/home/mingo/c023-task2-strip-local-20261207T154112Z/run",
+  "worktree_revision": "962e5f7b1dae54aac99ff26f9d87f5f2cfbb6a0a"
+}
