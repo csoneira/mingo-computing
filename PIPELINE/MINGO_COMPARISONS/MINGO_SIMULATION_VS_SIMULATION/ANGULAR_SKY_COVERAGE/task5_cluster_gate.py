@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import csv
-import subprocess
+import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +11,13 @@ import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 ROOT = next(p for p in HERE.parents if (p / "CONTEXTUAL/CONFIG/config_paths.yaml").is_file())
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_metadata import (
+    GENERATION_FIELD, POLICY_FIELD, WRITE_IF_ENABLED, NO_ACCEPTED_CHANNELS,
+    EMPTY_POPULATION, CONFIGURED_SELFTRIGGER, select_generation_calibration_row,
+)
 
 
 def task2_metadata_path(station: str) -> Path:
@@ -20,81 +27,101 @@ def task2_metadata_path(station: str) -> Path:
     )
 
 
-def load_file_crosstalk_thresholds(
-    station: str, basenames: list[str],
-) -> dict[str, tuple[np.ndarray, int]]:
-    """Load per-strip qsum thresholds from Task-2 calibration metadata.
+def _comparison_width_fields():
+    return {
+        f"P{plane}_s{strip}_{kind}_{side}"
+        for plane in range(1, 5)
+        for strip in range(1, 5)
+        for side in ("front", "back")
+        for kind in ("Q_width_crosstalk_sigmoid_3strip_10_90", "Q_crosstalk_width_10_90")
+    }
 
-    For each strip, the threshold is half the mean front/back width of the
-    three-strip crosstalk sigmoid (its calibrated right-hand 90% edge), as in
-    the Task-3 topology helper. Older generic width columns are a fallback.
-    The returned integer is the number of strips with usable thresholds.
+
+def _comparison_thresholds(widths, *, basename):
+    """Preserve the historical comparison formula and side-width precedence."""
+    thresholds = np.full((4, 4), np.nan, dtype=float)
+    missing = []
+    for plane in range(1, 5):
+        for strip in range(1, 5):
+            side_widths = []
+            for side in ("front", "back"):
+                for name in (
+                    f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_{side}",
+                    f"P{plane}_s{strip}_Q_crosstalk_width_10_90_{side}",
+                ):
+                    try:
+                        value = float(widths.get(name))
+                    except (TypeError, ValueError):
+                        continue
+                    if np.isfinite(value) and value > 0:
+                        side_widths.append(value)
+                        break
+            if side_widths:
+                thresholds[plane - 1, strip - 1] = float(np.mean(side_widths) / 2.0)
+            else:
+                missing.append(f"P{plane}s{strip}")
+    if missing:
+        raise ValueError(f"{basename}: crosstalk thresholds incomplete: {', '.join(missing)}")
+    if not np.isfinite(thresholds).all() or np.any(thresholds <= 0):
+        raise ValueError(f"{basename}: invalid derived crosstalk threshold")
+    return thresholds, 16
+
+
+def load_artifact_crosstalk_thresholds(
+    station: str, basename: str, frame: pd.DataFrame,
+) -> tuple[np.ndarray, int]:
+    """Resolve comparison widths for the exact artifact supplying the charges.
+
+    Embedded Task 2 widths take precedence, including an explicitly empty
+    mapping (unavailable, not permission to borrow historical values).
+    Otherwise require a unique generation-bound calibration CSV row. This is
+    the historical numerical comparison gate, not production Task 5 activity.
     """
+    attrs = frame.attrs
+    envelope = attrs.get("acquisition_envelope")
+    if envelope is not None and (
+        not isinstance(envelope, Mapping) or envelope.get("acquisition") != basename
+        or envelope.get("trigger_population") != "coincidence"
+    ):
+        raise ValueError(f"{basename}: incompatible acquisition envelope for comparison thresholds")
+    stage = attrs.get("reconstruction_provenance", {}).get("2", {})
+    generation = stage.get("generation_id")
+    if not isinstance(generation, str) or not generation.strip():
+        raise ValueError(f"{basename}: Task 2 generation unavailable; rebuild the comparison artifact")
+    if attrs.get(POLICY_FIELD) in {NO_ACCEPTED_CHANNELS, EMPTY_POPULATION, CONFIGURED_SELFTRIGGER}:
+        raise ValueError(f"{basename}: no coincidence crosstalk calibration for this artifact")
+    if "task2_crosstalk_widths" in attrs:
+        widths = attrs["task2_crosstalk_widths"]
+        if not isinstance(widths, Mapping):
+            raise ValueError(f"{basename}: invalid embedded crosstalk width metadata")
+        return _comparison_thresholds(widths, basename=basename)
+
+    if attrs.get(POLICY_FIELD) != WRITE_IF_ENABLED:
+        raise ValueError(f"{basename}: no generation-bound crosstalk calibration available")
     path = task2_metadata_path(station)
     if not path.is_file():
-        raise FileNotFoundError(f"Task-2 crosstalk metadata is missing: {path}")
-    with path.open(encoding="utf-8", newline="") as stream:
-        header = next(csv.reader(stream))
-    column_index = {name: i for i, name in enumerate(header)}
-    if "filename_base" not in column_index or "execution_timestamp" not in column_index:
-        raise ValueError(f"Task-2 metadata lacks file/timestamp fields: {path}")
-
-    patterns = [f"^{name}," for name in sorted(set(basenames))]
-    command = ["rg", "--no-line-number", "--no-heading", "--color", "never"]
-    for pattern in patterns:
-        command.extend(("-e", pattern))
-    command.append(str(path))
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
-    if result.returncode not in (0, 1):
-        raise RuntimeError(f"Could not search Task-2 metadata ({result.returncode}): {result.stderr.strip()}")
-
-    matching: dict[str, list[list[str]]] = {str(name): [] for name in set(basenames)}
-    for row in csv.reader(result.stdout.splitlines()):
-        if row and row[0] in matching:
-            matching[row[0]].append(row)
-
-    output: dict[str, tuple[np.ndarray, int]] = {}
-    missing: dict[str, list[str]] = {}
-    timestamp_index = column_index["execution_timestamp"]
-    for basename, rows in matching.items():
-        if not rows:
-            missing[basename] = ["metadata row"]
-            continue
-        row = max(rows, key=lambda item: item[timestamp_index] if len(item) > timestamp_index else "")
-        thresholds = np.full((4, 4), np.nan, dtype=float)
-        missing_strips = []
-        for plane in range(1, 5):
-            for strip in range(1, 5):
-                side_widths = []
-                for side in ("front", "back"):
-                    candidates = (
-                        f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_{side}",
-                        f"P{plane}_s{strip}_Q_crosstalk_width_10_90_{side}",
-                    )
-                    for name in candidates:
-                        index = column_index.get(name)
-                        if index is None or index >= len(row):
-                            continue
-                        try:
-                            value = float(row[index])
-                        except (TypeError, ValueError):
-                            continue
-                        if np.isfinite(value) and value > 0:
-                            side_widths.append(value)
-                            break
-                if side_widths:
-                    thresholds[plane - 1, strip - 1] = float(np.mean(side_widths) / 2.0)
-                else:
-                    missing_strips.append(f"P{plane}s{strip}")
-        if missing_strips:
-            missing[basename] = missing_strips
-        else:
-            output[basename] = (thresholds, 16)
-
-    if missing:
-        details = "; ".join(f"{name}: {', '.join(items)}" for name, items in missing.items())
-        raise ValueError(f"Crosstalk thresholds are incomplete in Task-2 metadata: {details}")
-    return output
+        raise FileNotFoundError(f"{basename}: Task 2 calibration metadata is missing: {path}")
+    required = {"filename_base", GENERATION_FIELD, POLICY_FIELD}
+    columns = required | _comparison_width_fields()
+    # Read only relevant fields and retain only the matching generation.
+    # Do not silently select the latest row, even for an old artifact.
+    matches = []
+    for chunk in pd.read_csv(path, usecols=lambda name: name in columns,
+                             dtype={name: "string" for name in required},
+                             chunksize=4096):
+        if not required.issubset(chunk.columns):
+            raise ValueError(f"{basename}: calibration CSV lacks generation identity")
+        selected = chunk.loc[
+            chunk["filename_base"].eq(basename).fillna(False)
+            & chunk[GENERATION_FIELD].eq(generation).fillna(False)
+        ]
+        if not selected.empty:
+            matches.append(selected)
+    metadata = pd.concat(matches, ignore_index=True) if matches else pd.DataFrame(columns=list(required))
+    row = select_generation_calibration_row(metadata, basename=basename, artifact_attrs=attrs)
+    if row is None:
+        raise ValueError(f"{basename}: no exact-generation crosstalk calibration row")
+    return _comparison_thresholds(row, basename=basename)
 
 
 def task5_cluster_1_or_2_mask(
