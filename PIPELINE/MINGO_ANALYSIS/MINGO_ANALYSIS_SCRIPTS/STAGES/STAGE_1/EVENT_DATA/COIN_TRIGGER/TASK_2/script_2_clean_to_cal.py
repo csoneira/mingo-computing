@@ -151,6 +151,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
     load_qa_reprocessing_context_for_file,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import resolve_simulated_z_positions
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_charge_polynomial import (
+    polynomial, fit_charge_polynomial,
+    apply_task2_qfb_correction, apply_task2_qtdif_correction,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_application import (
     apply_task2_tdiff_offsets_to_components, apply_task2_tsum_offsets_to_components,
     materialize_timing_columns, materialize_charge_columns,
@@ -935,67 +939,6 @@ def _format_task2_plane_topologies(
 ) -> str:
     return ",".join("".join(str(plane) for plane in topology) for topology in topologies)
 
-
-def apply_task2_qfb_correction(
-    df: pd.DataFrame,
-    coefficients: dict[tuple[int, int], np.ndarray],
-    application_config: dict[str, object],
-    *,
-    calibrated_columns: bool,
-) -> None:
-    """Apply fitted Q_dif(Q_sum) coefficients to every active target strip."""
-    suffix = "_cal" if calibrated_columns else ""
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            coeffs = coefficients.get((plane, strip))
-            if coeffs is None:
-                continue
-            qsum_col = f"p{plane}_s{strip}_qsum{suffix}"
-            qdif_col = f"p{plane}_s{strip}_qdif{suffix}"
-            if qsum_col not in df.columns or qdif_col not in df.columns:
-                continue
-            application_mask = build_task2_application_mask(
-                df, application_config, plane, strip, qsum_column=qsum_col
-            )
-            qsum = pd.to_numeric(df[qsum_col], errors="coerce").to_numpy(dtype=float)
-            qdif = pd.to_numeric(df[qdif_col], errors="coerce").to_numpy(dtype=float)
-            corrected = qdif.copy()
-            corrected[application_mask] -= polynomial(qsum[application_mask], *np.asarray(coeffs, dtype=float))
-            # Keep the calculation in float64.  The fitted correction can
-            # exceed float32's range for outlier events; narrowing here turns
-            # those values into infinities before the configured filters run.
-            df[qdif_col] = corrected
-
-def apply_task2_qtdif_correction(
-    df: pd.DataFrame,
-    coefficients: dict[tuple[int, int], np.ndarray],
-    application_config: dict[str, object],
-    *,
-    calibrated_columns: bool,
-) -> None:
-    """Apply fitted Q_dif(T_dif) coefficients to every active target strip."""
-    suffix = "_cal" if calibrated_columns else ""
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            coeffs = coefficients.get((plane, strip))
-            if coeffs is None:
-                continue
-            qsum_col = f"p{plane}_s{strip}_qsum{suffix}"
-            qdif_col = f"p{plane}_s{strip}_qdif{suffix}"
-            tdif_col = f"p{plane}_s{strip}_tdif{suffix}"
-            if any(column not in df.columns for column in (qsum_col, qdif_col, tdif_col)):
-                continue
-            application_mask = build_task2_application_mask(
-                df, application_config, plane, strip, qsum_column=qsum_col
-            )
-            tdif = pd.to_numeric(df[tdif_col], errors="coerce").to_numpy(dtype=float)
-            qdif = pd.to_numeric(df[qdif_col], errors="coerce").to_numpy(dtype=float)
-            corrected = qdif.copy()
-            corrected[application_mask] -= polynomial(tdif[application_mask], *np.asarray(coeffs, dtype=float))
-            # Keep the calculation in float64.  The fitted correction can
-            # exceed float32's range for outlier events; narrowing here turns
-            # those values into infinities before the configured filters run.
-            df[qdif_col] = corrected
 
 def snapshot_nonzero_mask(df: pd.DataFrame, columns: Iterable[str]) -> tuple[list[str], np.ndarray]:
     """Capture a boolean mask of non-zero values before a zeroing operation."""
@@ -4431,9 +4374,6 @@ def _save_charge_pedestal_crosstalk_center_example() -> None:
         plt.show()
     plt.close(fig)
 
-def polynomial(x, *coeffs):
-    return sum(c * x**i for i, c in enumerate(coeffs))
-
 def scatter_2d_and_fit_new(xdat, ydat, title, x_label, y_label, name_of_file):
     global fig_idx
 
@@ -4680,63 +4620,24 @@ def _task2_histogram_in_range(
 
 
 def _fit_qfb_coeffs(xdat, ydat):
-    """Pure-compute Q front-back polynomial fit (thread-safe, no matplotlib).
-
-    Replicates the two-pass curve_fit logic of scatter_2d_and_fit_new without
-    any plotting side-effects, so it can safely run in a ThreadPoolExecutor worker.
-    Returns the fitted coefficient array, or None if fitting fails / insufficient data.
-    """
-    mask1 = (
-        (xdat < distance_sum_charges_right_fit) &
-        (xdat > distance_sum_charges_left_fit) &
-        (ydat < distance_dif_charges_up_fit) &
-        (ydat > distance_dif_charges_low_fit)
+    return fit_charge_polynomial(
+        xdat, ydat, degree=degree_of_polynomial,
+        x_left=distance_sum_charges_left_fit, x_right=distance_sum_charges_right_fit,
+        y_low=distance_dif_charges_low_fit, y_high=distance_dif_charges_up_fit,
+        residual_abs_max=front_back_fit_threshold,
     )
-    xdat_pre_fit = xdat[mask1]
-    ydat_pre_fit = ydat[mask1]
-    if len(xdat_pre_fit) < degree_of_polynomial + 2:
-        return None
-    initial_guess = [1] * (degree_of_polynomial + 1)
-    try:
-        coeffs, _ = curve_fit(polynomial, xdat_pre_fit, ydat_pre_fit, p0=initial_guess)
-        residues   = np.abs(ydat_pre_fit - polynomial(xdat_pre_fit, *coeffs))
-        xdat_fit   = xdat_pre_fit[residues < front_back_fit_threshold]
-        ydat_fit   = ydat_pre_fit[residues < front_back_fit_threshold]
-        if len(xdat_fit) < degree_of_polynomial + 2:
-            return None
-        coeffs, _ = curve_fit(polynomial, xdat_fit, ydat_fit, p0=initial_guess)
-        return coeffs
-    except (RuntimeError, ValueError):
-        return None
+
 
 def _fit_qtdif_coeffs(tdif_values, qdif_values):
-    """Pure-compute Q_dif vs T_dif polynomial fit."""
-    degree = q_dif_t_dif_degree
-    tdif = np.asarray(tdif_values, dtype=float).ravel()
-    qdif = np.asarray(qdif_values, dtype=float).ravel()
-    range_mask = (
-        (tdif > q_dif_t_dif_fit_tdif_left)
-        & (tdif < q_dif_t_dif_fit_tdif_right)
-        & (np.abs(qdif) < q_dif_t_dif_fit_qdif_abs)
+    return fit_charge_polynomial(
+        np.asarray(tdif_values, dtype=float).ravel(),
+        np.asarray(qdif_values, dtype=float).ravel(),
+        degree=q_dif_t_dif_degree,
+        x_left=q_dif_t_dif_fit_tdif_left, x_right=q_dif_t_dif_fit_tdif_right,
+        y_low=-q_dif_t_dif_fit_qdif_abs, y_high=q_dif_t_dif_fit_qdif_abs,
+        residual_abs_max=q_dif_t_dif_fit_residual_abs,
     )
-    tdif_pre_fit = tdif[range_mask]
-    qdif_pre_fit = qdif[range_mask]
-    if len(tdif_pre_fit) < degree + 2:
-        return None
 
-    initial_guess = [1] * (degree + 1)
-    try:
-        coeffs, _ = curve_fit(polynomial, tdif_pre_fit, qdif_pre_fit, p0=initial_guess)
-        residuals = np.abs(qdif_pre_fit - polynomial(tdif_pre_fit, *coeffs))
-        fit_mask = residuals < q_dif_t_dif_fit_residual_abs
-        tdif_fit = tdif_pre_fit[fit_mask]
-        qdif_fit = qdif_pre_fit[fit_mask]
-        if len(tdif_fit) < degree + 2:
-            return None
-        coeffs, _ = curve_fit(polynomial, tdif_fit, qdif_fit, p0=initial_guess)
-        return coeffs
-    except (RuntimeError, ValueError):
-        return None
 
 def scatter_2d_and_fit_qdif_vs_tdif(tdif, qdif, coeffs, title, name_of_file):
     global fig_idx

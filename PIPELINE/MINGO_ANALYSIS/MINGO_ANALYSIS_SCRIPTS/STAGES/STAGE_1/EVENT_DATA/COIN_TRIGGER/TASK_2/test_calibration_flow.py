@@ -103,8 +103,8 @@ def test_obsolete_qfb_and_one_strip_controls_are_removed() -> None:
 
 def test_qfb_and_qtdif_share_broad_application_functions() -> None:
     source = _source()
-    assert source.count("apply_task2_qfb_correction(") == 3  # definition + calibration + working
-    assert source.count("apply_task2_qtdif_correction(") == 3
+    assert source.count("apply_task2_qfb_correction(") == 2  # calibration + working
+    assert source.count("apply_task2_qtdif_correction(") == 2
     assert 'qfb_river_config["application_mask"]' in source
     assert 'qtdif_river_config["application_mask"]' in source
     assert "calibration_df.loc[cond, qdif_col]" not in source
