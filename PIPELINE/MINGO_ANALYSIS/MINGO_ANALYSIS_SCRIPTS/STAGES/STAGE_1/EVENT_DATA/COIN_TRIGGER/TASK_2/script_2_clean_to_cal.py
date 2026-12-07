@@ -152,7 +152,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import resolve_simulated_z_positions
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_charge_polynomial import (
-    polynomial, fit_charge_polynomial,
+    polynomial, fit_charge_polynomial, read_charge_polynomial,
     apply_task2_qfb_correction, apply_task2_qtdif_correction,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_application import (
@@ -9742,26 +9742,28 @@ if apply_T_sum_calibration and time_calibration_mode == "file":
     ]
 
 if apply_Q_FB_calibration and charge_front_back_mode == "file":
-    import json as _json
+    if _cal_csv_data.empty:
+        raise ValueError("Q_FB calibration table is empty.")
     for _M in range(1, 5):
         for _s in range(1, 5):
-            _raw = get_reprocessing_value(_cal_csv_data, f"P{_M}_s{_s}_Q_FB_coeffs")
-            _coeffs = (_qdif_file_sign * np.asarray(
-                _json.loads(_raw) if isinstance(_raw, str) else list(_raw), dtype=float
-            )).tolist()
-            global_variables[f"P{_M}_s{_s}_Q_FB_coeffs"] = _coeffs
-            qfb_coefficients[(_M, _s)] = np.asarray(_coeffs, dtype=float)
+            _coeffs = read_charge_polynomial(
+                _cal_csv_data.iloc[0], f"P{_M}_s{_s}_Q_FB_coeffs",
+                sign=_qdif_file_sign,
+            )
+            global_variables[f"P{_M}_s{_s}_Q_FB_coeffs"] = _coeffs.tolist()
+            qfb_coefficients[(_M, _s)] = _coeffs
 
 if apply_Q_TDIF_calibration and q_dif_t_dif_correction_mode == "file":
-    import json as _json
+    if _cal_csv_data.empty:
+        raise ValueError("Q_TDIF calibration table is empty.")
     for _M in range(1, 5):
         for _s in range(1, 5):
-            _raw = get_reprocessing_value(_cal_csv_data, f"P{_M}_s{_s}_Q_TDIF_coeffs")
-            _coeffs = (_qdif_file_sign * np.asarray(
-                _json.loads(_raw) if isinstance(_raw, str) else list(_raw), dtype=float
-            )).tolist()
-            global_variables[f"P{_M}_s{_s}_Q_TDIF_coeffs"] = _coeffs
-            qtdif_coefficients[(_M, _s)] = np.asarray(_coeffs, dtype=float)
+            _coeffs = read_charge_polynomial(
+                _cal_csv_data.iloc[0], f"P{_M}_s{_s}_Q_TDIF_coeffs",
+                sign=_qdif_file_sign,
+            )
+            global_variables[f"P{_M}_s{_s}_Q_TDIF_coeffs"] = _coeffs.tolist()
+            qtdif_coefficients[(_M, _s)] = _coeffs
 
 # print(Q_sum_calibration)
 
@@ -13072,7 +13074,7 @@ if defer_charge_calibration_until_post_time:
                 for fut in as_completed(_qfb_futures):
                     _key, _i = _qfb_futures[fut]
                     _qfb_coeffs_map[(_key, _i)] = fut.result()
-                for (_key, _i), _coeffs in _qfb_coeffs_map.items():
+                for (_key, _i), _coeffs in sorted(_qfb_coeffs_map.items()):
                     if _coeffs is None:
                         continue
                     _coeff_array = np.asarray(_coeffs, dtype=float)
@@ -13095,6 +13097,12 @@ if defer_charge_calibration_until_post_time:
                 name_of_file = f"Q{key}_{i+1}_charge_analysis_scatter_dif_vs_sum"
                 scatter_2d_and_fit_new(Q_sum_fit, Q_dif_fit, title, x_label, y_label, name_of_file)
 
+        _missing_coefficients = [
+            f"P{p}s{s}" for p in range(1, 5) for s in range(1, 5)
+            if (p, s) not in qfb_coefficients
+        ]
+        print(f"[Q_FB] available coefficients={len(qfb_coefficients)}/16; "
+              f"unavailable (no correction)={','.join(_missing_coefficients) or 'none'}")
         apply_task2_qfb_correction(
             calibration_df,
             qfb_coefficients,
@@ -13148,7 +13156,7 @@ if defer_charge_calibration_until_post_time:
                 for fut in as_completed(_qtdif_futures):
                     _key, _i = _qtdif_futures[fut]
                     _qtdif_coeffs_map[(_key, _i)] = fut.result()
-                for (_key, _i), _coeffs in _qtdif_coeffs_map.items():
+                for (_key, _i), _coeffs in sorted(_qtdif_coeffs_map.items()):
                     if _coeffs is None:
                         print(f"Warning: Q_dif vs T_dif fit failed for P{_key}s{_i+1}; skipping this strip.")
                         continue
@@ -13175,6 +13183,12 @@ if defer_charge_calibration_until_post_time:
                 name_of_file = f"P{key}_s{i+1}_charge_dif_vs_time_dif_cal"
                 scatter_2d_and_fit_qdif_vs_tdif(T_dif_fit, Q_dif_fit, coeffs, title, name_of_file)
 
+        _missing_coefficients = [
+            f"P{p}s{s}" for p in range(1, 5) for s in range(1, 5)
+            if (p, s) not in qtdif_coefficients
+        ]
+        print(f"[Q_TDIF] available coefficients={len(qtdif_coefficients)}/16; "
+              f"unavailable (no correction)={','.join(_missing_coefficients) or 'none'}")
         apply_task2_qtdif_correction(
             calibration_df,
             qtdif_coefficients,
