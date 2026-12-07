@@ -118,7 +118,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_ac
     store_activation_matrix_metadata,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import acquisition_event_uniform
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_plane_observables import aggregate_plane_observables
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_plane_observables import aggregate_plane_observables, reconstruct_plane_y
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task3_plane_filtering import (
     TASK3_PLANE_KEYS, TASK3_SELECTED_OFFENDER_CARDINALITY_VALUES,
     TASK3_PLANE_COMBINATION_LIMIT_LABELS, TASK3_PLANE_SELF_LIMIT_LABELS,
@@ -5817,98 +5817,27 @@ print("Total width:", total_width)
 strip_boundaries_1_3 = np.cumsum(np.insert(y_widths[0], 0, 0)) - total_width / 2
 strip_boundaries_2_4 = np.cumsum(np.insert(y_widths[1], 0, 0)) - total_width / 2
 
-if y_new_method:
-    y_columns = {}
-
-    for plane_id in range(1, 5):
-        # Decode binary strip activity per plane into shape (N_events, 4)
-        topo_binary = active_strip_masks[plane_id]
-
-        q_plane_cols = [
-            _task3_prefer_calibrated_strip_column(f'p{plane_id}_s{i}_qsum')
-            for i in range(1, 5)
-        ]
-        q_plane = (
-            working_df[q_plane_cols]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0)
-            .to_numpy(dtype=float)
-        )  # shape (N, 4)
-
-        # Take only active strips' charges
-        q_active = np.where(topo_binary, q_plane, 0.0)
-
-        # y-position vector by plane ID
-        y_vec = y_pos_P1_and_P3 if plane_id in [1, 3] else y_pos_P2_and_P4
-
-        # Initial weighted y estimate (default for multi-strip)
-        weighted_y = q_active * y_vec
-        active_counts = topo_binary.sum(axis=1)
-        total_charge = q_active.sum(axis=1)
-        total_charge_safe = np.where(total_charge == 0, 1, total_charge)
-
-        y_position = weighted_y.sum(axis=1) / total_charge_safe
-        y_position[active_counts == 0] = 0  # zero when no strips active
-
-        # Apply uniform blur only to single-strip cases (vectorized)
-        one_strip_mask = active_counts == 1
-
-        if np.any(one_strip_mask):
-            # Which row indices are single-strip?
-            rows = np.where(one_strip_mask)[0]
-            # For those rows, which strip is active? (use topo_binary or q_active)
-            cols = topo_binary[one_strip_mask].argmax(axis=1)  # shape (n_single,)
-
-            # Centers and widths for the selected strips
-            y_vec = y_pos_P1_and_P3 if plane_id in [1, 3] else y_pos_P2_and_P4
-            widths_vec = y_width_P1_and_P3 if plane_id in [1, 3] else y_width_P2_and_P4
-
-            centers = y_vec[cols]
-            widths  = widths_vec[cols]
-
-            # Random uniform within the active strip
-            y_position[rows] = centers + widths * (working_df[f"__strip_uniform_{plane_id}"].to_numpy()[rows] - .5)
-
-        # Store result
-        y_columns[f'p{plane_id}_ypos'] = y_position
-
-    # Insert all new Y_ columns at once
-    working_df = pd.concat([working_df, pd.DataFrame(y_columns, index=working_df.index)], axis=1)
-    _prof["s_y_position_core_s"] = round(time.perf_counter() - _t_y_position_core, 2)
-else:
-    y_columns = {}
-
-    for plane_id in range(1, 5):
-        q_plane_cols = [
-            _task3_prefer_calibrated_strip_column(f'p{plane_id}_s{i}_qsum')
-            for i in range(1, 5)
-        ]
-        q_plane = (
-            working_df[q_plane_cols]
-            .apply(pd.to_numeric, errors="coerce")
-            .fillna(0)
-            .to_numpy(dtype=float)
-        )
-        y_vec = y_pos_P1_and_P3 if plane_id in [1, 3] else y_pos_P2_and_P4
-        widths_vec = y_width_P1_and_P3 if plane_id in [1, 3] else y_width_P2_and_P4
-
-        positive_q_plane = np.where(active_strip_masks[plane_id], q_plane, 0.0)
-        total_charge = positive_q_plane.sum(axis=1)
-        max_strip_idx = positive_q_plane.argmax(axis=1)
-        y_position = np.zeros(len(working_df), dtype=float)
-
-        nonzero_mask = total_charge > 0
-        if np.any(nonzero_mask):
-            rows = np.where(nonzero_mask)[0]
-            cols = max_strip_idx[nonzero_mask]
-            centers = y_vec[cols]
-            widths = widths_vec[cols]
-            y_position[rows] = centers + widths * (working_df[f"__strip_uniform_{plane_id}"].to_numpy()[rows] - .5)
-
-        y_columns[f'p{plane_id}_ypos'] = y_position
-
-    working_df = pd.concat([working_df, pd.DataFrame(y_columns, index=working_df.index)], axis=1)
-    _prof["s_y_position_core_s"] = round(time.perf_counter() - _t_y_position_core, 2)
+y_columns = {}
+for plane_id in range(1, 5):
+    q_plane_cols = [
+        _task3_prefer_calibrated_strip_column(f'p{plane_id}_s{i}_qsum')
+        for i in range(1, 5)
+    ]
+    q_plane = (
+        working_df[q_plane_cols]
+        .apply(pd.to_numeric, errors="coerce")
+        .fillna(0)
+        .to_numpy(dtype=float)
+    )
+    centers = y_pos_P1_and_P3 if plane_id in (1, 3) else y_pos_P2_and_P4
+    widths = y_width_P1_and_P3 if plane_id in (1, 3) else y_width_P2_and_P4
+    y_columns[f'p{plane_id}_ypos'] = reconstruct_plane_y(
+        q_plane, active_strip_masks[plane_id], centers, widths,
+        working_df[f"__strip_uniform_{plane_id}"].to_numpy(),
+        charge_weighted=y_new_method,
+    )
+working_df = pd.concat([working_df, pd.DataFrame(y_columns, index=working_df.index)], axis=1)
+_prof["s_y_position_core_s"] = round(time.perf_counter() - _t_y_position_core, 2)
 
 for plane_id in range(1, 5):
     q_col = f"p{plane_id}_qsum"
