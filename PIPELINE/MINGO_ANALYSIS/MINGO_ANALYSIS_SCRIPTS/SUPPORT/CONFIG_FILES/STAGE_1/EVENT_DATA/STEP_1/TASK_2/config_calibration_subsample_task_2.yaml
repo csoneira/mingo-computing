@@ -319,8 +319,8 @@ calibration_flow:
       tsum_right: [-50, -70, -70, -50, -70]
 
   # 6. Fit and optionally apply slewing after all preceding charge/time stages.
-  # The algorithm/mode remains selected in config_task_2.yaml; this file owns
-  # the branch/application masks and the calibration-river filter.
+  # Strip-local polynomial application is the sole reconstruction method.
+  # This file owns the fit/application masks and calibration-river filter.
   slewing:
     enabled: true
     fit_mask:
