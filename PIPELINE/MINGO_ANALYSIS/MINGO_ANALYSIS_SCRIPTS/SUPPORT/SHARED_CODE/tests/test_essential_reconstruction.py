@@ -124,3 +124,30 @@ def test_essential_task0_cli(tmp_path, include_self):
     retry = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
     assert retry.returncode != 0  # refuses to overwrite an existing output
     assert source.read_bytes() == original
+
+    task1 = scripts / "STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_1/script_1_raw_to_clean.py"
+    cleaned = tmp_path / "cleaned"
+    task1_command = [sys.executable, str(task1), "1", "--input-file",
+                     str(output / f"raw_{source.stem}.parquet"), "--output-dir", str(cleaned)]
+    result = subprocess.run(task1_command, env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    product = pd.read_parquet(cleaned / f"cleaned_{source.stem}.parquet")
+    assert product.shape == (1, 77)
+    pd.testing.assert_frame_equal(product.loc[:, frames["coincidence"].columns], frames["coincidence"])
+    assert product["pre_channel_activity"].tolist() == [2]
+    assert product["pos_channel_activity"].tolist() == [2]
+    assert product["passes_task_1"].dtype == np.uint32
+    assert product.attrs["reconstruction_provenance"]["0"] == frames["coincidence"].attrs["reconstruction_provenance"]["0"]
+    task1_manifest = json.loads((cleaned / "complete.json").read_text())
+    assert task1_manifest["upstream_generation_id"] == manifest["generation_id"]
+    assert task1_manifest["generation_id"] == product.attrs["reconstruction_provenance"]["1"]["generation_id"]
+
+    # A stale/mismatched completion manifest must fail before publication.
+    manifest["generation_id"] = "wrong"
+    (output / "complete.json").write_text(json.dumps(manifest), encoding="utf-8")
+    invalid_output = tmp_path / "invalid"
+    result = subprocess.run(task1_command[:-1] + [str(invalid_output)], env=env,
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode != 0
+    assert "generation mismatch" in result.stderr
+    assert not (invalid_output / "complete.json").exists()

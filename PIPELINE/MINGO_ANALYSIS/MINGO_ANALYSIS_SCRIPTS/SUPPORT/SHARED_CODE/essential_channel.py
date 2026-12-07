@@ -66,7 +66,7 @@ def channel_filter_mask(values, active, limits):
             pair_a, pair_b = values[rows, a], values[rows, b]
             sums = 0.5 * (pair_a + pair_b)
             difs = 0.5 * (pair_a - pair_b)
-            severity = np.zeros(len(rows), dtype=float)
+            excess_terms = []
             failed = np.zeros(len(rows), dtype=bool)
             for i, quantity in enumerate(("q", "t")):
                 low, high = bounds[f"{quantity}_sum_left"], bounds[f"{quantity}_sum_right"]
@@ -74,7 +74,8 @@ def channel_filter_mask(values, active, limits):
                 sum_excess = np.maximum.reduce([np.zeros(len(rows)), low - sums[:, i], sums[:, i] - high])
                 dif_excess = np.maximum(np.abs(difs[:, i]) - delta, 0)
                 failed |= (sum_excess > 0) | (dif_excess > 0)
-                severity += sum_excess / max(high - low, 1e-9) + dif_excess / max(delta, 1e-9)
+                excess_terms.extend((sum_excess / max(high - low, 1e-9), dif_excess / max(delta, 1e-9)))
+            severity = excess_terms[0] + excess_terms[1] + excess_terms[2] + excess_terms[3]
             # A calculated zero is a value: apply its configured range normally.
             for j in np.flatnonzero(failed):
                 row = int(rows[j])
