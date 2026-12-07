@@ -341,9 +341,6 @@ def task3_any_plot_enabled(*aliases: str) -> bool:
     return any(task3_plot_enabled(alias) for alias in aliases)
 
 
-
-
-
 def plot_task3_filter_input_output_histograms(df: pd.DataFrame) -> None:
     global fig_idx
     plane_cut_bounds = {
@@ -425,9 +422,6 @@ def save_plot_figure(save_path: str, fig: mpl.figure.Figure | None = None, **sav
     target_fig = fig if fig is not None else plt.gcf()
     os.makedirs(os.path.dirname(save_path), exist_ok=True)
     target_fig.savefig(save_path, **savefig_kwargs)
-
-
-
 
 
 def _exit_without_status_row(message: str) -> None:
@@ -805,123 +799,6 @@ def plot_task3_plane_activation_before_after(
         plt.close(fig)
     return fig_idx_value
 
-def compute_qsum_threshold_tt(df: pd.DataFrame, threshold: float) -> pd.Series:
-    """Return TT labels using only planes with P*_Q_sum_final > threshold."""
-    tt_str = pd.Series("", index=df.index, dtype="object")
-    for plane in range(1, 5):
-        col_name = f"p{plane}_qsum"
-        if col_name not in df.columns:
-            continue
-        charge_vals = pd.to_numeric(df[col_name], errors="coerce")
-        plane_active = charge_vals.gt(float(threshold))
-        tt_str = tt_str.where(~plane_active, tt_str + str(plane))
-    return tt_str.replace("", "0").astype(int)
-
-def compute_qsum_threshold_full_strip_patterns(df: pd.DataFrame, threshold: float) -> pd.Series:
-    """Return full 16-bit strip topology after applying per-plane Q_sum threshold."""
-    plane_arrays: list[np.ndarray] = []
-    for plane in range(1, 5):
-        strip_col = f"active_strips_P{plane}"
-        qsum_col = f"p{plane}_qsum"
-
-        if strip_col in df.columns:
-            strip_vals = df[strip_col].fillna("0000").astype(str)
-            strip_vals = strip_vals.where(strip_vals.str.len() == 4, "0000")
-        else:
-            strip_vals = pd.Series("0000", index=df.index, dtype="object")
-
-        if qsum_col in df.columns:
-            qsum_vals = pd.to_numeric(df[qsum_col], errors="coerce")
-            keep_plane = qsum_vals.gt(float(threshold)).to_numpy(dtype=bool)
-        else:
-            keep_plane = np.zeros(len(df), dtype=bool)
-
-        filtered = np.where(keep_plane, strip_vals.to_numpy(dtype=object), "0000").astype(str)
-        plane_arrays.append(filtered)
-
-    if not plane_arrays:
-        return pd.Series(dtype="object", index=df.index)
-
-    full_pattern = plane_arrays[0]
-    for values in plane_arrays[1:]:
-        full_pattern = np.char.add(full_pattern, values)
-    return pd.Series(full_pattern, index=df.index, dtype="object")
-
-def compute_qsum_threshold_tsum_window(df: pd.DataFrame, threshold: float) -> tuple[pd.Series, pd.Series]:
-    """Compute T_sum coincidence window=max-min across planes with Q_sum > threshold."""
-    t_cols = [f"p{plane}_tsum" for plane in range(1, 5)]
-    q_cols = [f"p{plane}_qsum" for plane in range(1, 5)]
-
-    t_vals = np.full((len(df), 4), np.nan, dtype=float)
-    q_vals = np.full((len(df), 4), np.nan, dtype=float)
-    for idx, (t_col, q_col) in enumerate(zip(t_cols, q_cols)):
-        if t_col in df.columns:
-            t_vals[:, idx] = pd.to_numeric(df[t_col], errors="coerce").to_numpy(dtype=float)
-        if q_col in df.columns:
-            q_vals[:, idx] = pd.to_numeric(df[q_col], errors="coerce").to_numpy(dtype=float)
-
-    active = np.isfinite(q_vals) & np.isfinite(t_vals) & (q_vals > float(threshold))
-    active_counts = active.sum(axis=1)
-    masked_t = np.where(active, t_vals, np.nan)
-
-    with np.errstate(all="ignore"):
-        t_max = np.nanmax(masked_t, axis=1)
-        t_min = np.nanmin(masked_t, axis=1)
-    window = t_max - t_min
-    window = np.where(active_counts >= 2, window, np.nan)
-
-    return (
-        pd.Series(window, index=df.index, dtype=float),
-        pd.Series(active_counts, index=df.index, dtype=int),
-    )
-
-def classify_full_strip_topology(full_pattern: str) -> tuple[str, str, str]:
-    """Classify full strip topology into active-mask and coarse topology class."""
-    if not isinstance(full_pattern, str) or len(full_pattern) != 16:
-        return "0000", "invalid", ""
-
-    plane_patterns = [full_pattern[idx : idx + 4] for idx in range(0, 16, 4)]
-    active_planes: list[int] = []
-    strip_path: list[int] = []
-    has_multi_strip = False
-
-    for plane_idx, pattern in enumerate(plane_patterns, start=1):
-        if pattern == "0000":
-            continue
-        active_planes.append(plane_idx)
-        if pattern.count("1") == 1:
-            strip_path.append(pattern.index("1") + 1)
-        else:
-            has_multi_strip = True
-
-    active_mask = "".join("1" if plane in active_planes else "0" for plane in range(1, 5))
-    if not active_planes:
-        return active_mask, "empty", ""
-    if has_multi_strip:
-        return active_mask, "multi_strip", ""
-
-    path_label = "-".join(str(val) for val in strip_path)
-    jumps = [abs(strip_path[idx + 1] - strip_path[idx]) for idx in range(len(strip_path) - 1)]
-    max_jump = max(jumps) if jumps else 0
-    turns = _count_turns(strip_path)
-    if turns >= 1:
-        return active_mask, "single_strip_zigzag", path_label
-    if max_jump >= 2:
-        return active_mask, "single_strip_rough", path_label
-    return active_mask, "single_strip_smooth", path_label
-
-def compute_source_tt_min_charge(df: pd.DataFrame, source_tt: object) -> pd.Series:
-    planes = tt_value_to_planes(source_tt)
-    if not planes:
-        return pd.Series(np.nan, index=df.index, dtype=float)
-
-    cols = [f"p{plane}_qsum" for plane in planes]
-    if not all(column in df.columns for column in cols):
-        return pd.Series(np.nan, index=df.index, dtype=float)
-
-    charge_df = df.loc[:, cols].apply(pd.to_numeric, errors="coerce")
-    return charge_df.where(np.isfinite(charge_df)).min(axis=1, skipna=False)
-
 
 def select_task3_streamer_threshold(
     df: pd.DataFrame,
@@ -965,101 +842,6 @@ def compute_task3_charge_topology_codes(
         topology_code = np.char.add(topology_code, next_digits)
     return pd.Series(topology_code, index=df.index, dtype="object"), topology_digits_by_plane
 
-def load_task3_crosstalk_thresholds(
-    task2_metadata_path: Path,
-    filename_base: str,
-    *,
-    artifact_widths: dict | None = None,
-    execution_timestamp: str | None = None,
-) -> tuple[dict[tuple[int, int], float], list[tuple[int, int]]]:
-    """Load per-strip 3-strip crosstalk widths for one Task-2 input file.
-
-    Task-2 qsum is the mean of the calibrated front/back charges. Since the
-    calibrated crosstalk peak is centered at zero and the stored logistic
-    width is x90 - x10, its right-hand x90 edge is half the mean side width.
-    Older metadata can fall back to equivalent generic width columns. If both
-    side-specific fits are unavailable, use Task 2's pooled-end fit for that
-    strip when present.
-    """
-    widths = {(plane, strip): 0.0 for plane in range(1, 5) for strip in range(1, 5)}
-    missing: list[tuple[int, int]] = []
-    if artifact_widths is not None:
-        row = pd.Series(artifact_widths, dtype=object)
-    else:
-        if not task2_metadata_path.is_file():
-            return widths, list(widths)
-
-        requested_columns = {"filename_base", "execution_timestamp"}
-        for plane in range(1, 5):
-            for strip in range(1, 5):
-                for side in ("front", "back"):
-                    requested_columns.add(
-                        f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_{side}"
-                    )
-                    requested_columns.add(f"P{plane}_s{strip}_Q_crosstalk_width_10_90_{side}")
-                requested_columns.add(
-                    f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_pooled"
-                )
-
-        try:
-            metadata = pd.read_csv(
-                task2_metadata_path,
-                usecols=lambda column: column in requested_columns,
-                low_memory=False,
-            )
-        except (OSError, pd.errors.ParserError, ValueError) as exc:
-            print(f"Warning: cannot read Task-2 crosstalk widths from {task2_metadata_path}: {exc}")
-            return widths, list(widths)
-
-        if "filename_base" not in metadata.columns:
-            return widths, list(widths)
-        matching = metadata.loc[metadata["filename_base"].astype(str).eq(str(filename_base))].copy()
-        if matching.empty:
-            return widths, list(widths)
-        if execution_timestamp is not None:
-            if "execution_timestamp" not in matching.columns:
-                return widths, list(widths)
-            matching = matching.loc[matching["execution_timestamp"].astype(str).eq(execution_timestamp)]
-            if len(matching) != 1:
-                return widths, list(widths)
-        elif "execution_timestamp" in matching.columns:
-            matching = matching.sort_values("execution_timestamp", kind="stable")
-        row = matching.iloc[-1]
-
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            side_widths: list[float] = []
-            for side in ("front", "back"):
-                candidates = (
-                    f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_{side}",
-                    f"P{plane}_s{strip}_Q_crosstalk_width_10_90_{side}",
-                )
-                for column in candidates:
-                    if column not in row.index:
-                        continue
-                    try:
-                        value = float(row[column])
-                    except (TypeError, ValueError):
-                        continue
-                    if np.isfinite(value) and value > 0:
-                        side_widths.append(value)
-                        break
-            if side_widths:
-                widths[(plane, strip)] = float(np.mean(side_widths) / 2.0)
-            else:
-                pooled_column = (
-                    f"P{plane}_s{strip}_Q_width_crosstalk_sigmoid_3strip_10_90_pooled"
-                )
-                try:
-                    pooled_width = float(row.get(pooled_column))
-                except (TypeError, ValueError):
-                    pooled_width = float("nan")
-                if np.isfinite(pooled_width) and pooled_width > 0:
-                    widths[(plane, strip)] = pooled_width / 2.0
-                else:
-                    missing.append((plane, strip))
-
-    return widths, missing
 
 def compute_task3_tt_from_topology_codes(
     topology_digits_by_plane: dict[int, np.ndarray],
@@ -1309,34 +1091,6 @@ def _task3_tt_charge_columns(columns: list[str]) -> list[str]:
     ]
 
 
-def compute_tt(df: pd.DataFrame, column_name: str, columns_map: dict[int, list[str]] | None = None) -> pd.DataFrame:
-    """Compute trigger type based on planes with positive charge."""
-    tt_str = pd.Series("", index=df.index, dtype="object")
-    for plane in range(1, 5):
-        if columns_map:
-            charge_columns = [col for col in columns_map.get(plane, []) if col in df.columns]
-        else:
-            charge_columns = [
-                col
-                for col in [
-                    f"Q{plane}_F_1",
-                    f"Q{plane}_F_2",
-                    f"Q{plane}_F_3",
-                    f"Q{plane}_F_4",
-                    f"Q{plane}_B_1",
-                    f"Q{plane}_B_2",
-                    f"Q{plane}_B_3",
-                    f"Q{plane}_B_4",
-                ]
-                if col in df.columns
-            ]
-        charge_columns = _task3_tt_charge_columns(charge_columns)
-        if charge_columns:
-            charge_values = df.loc[:, charge_columns].apply(pd.to_numeric, errors="coerce").fillna(0.0)
-            has_charge = charge_values.gt(0.0).any(axis=1)
-            tt_str = tt_str.where(~has_charge, tt_str + str(plane))
-    df.loc[:, column_name] = tt_str.replace("", "0").astype(int)
-    return df
 
 def snapshot_original_columns_once(
     frame: pd.DataFrame,
@@ -1374,11 +1128,6 @@ def _task3_noise_control_efficiency_metric_names(
     )
 
 
-def _task3_filter_tt_series(df: pd.DataFrame) -> pd.Series:
-    for candidate in ("tt_task3_list", "tt_task2_cal", "tt_task1_clean", "tt_task0_raw"):
-        if candidate in df.columns:
-            return df[candidate].apply(normalize_tt_label).astype(str)
-    return pd.Series(["0"] * len(df), index=df.index, dtype=str)
 
 def collect_task3_plane_combination_histogram_payload(
     df_input: pd.DataFrame,
@@ -5932,9 +5681,6 @@ working_df.loc[:, tsum_cols] = reference_plane_times(tsum_values, qsum_values)
 _prof["s_rpc_vars_core_s"] = round(time.perf_counter() - _t_rpc_vars_core, 2)
 
 
-
-
-
 _prof["s_rpc_vars_s"] = round(time.perf_counter() - _t_sec, 2)
 _t_sec = time.perf_counter()
 print("----------------------------------------------------------------------")
@@ -6579,8 +6325,6 @@ if stratos_save:
 # ----------------------------------------------------------------------------------------------------------------
 
 # Same for hexbin
-
-
 
 
 # Path to save the cleaned dataframe
