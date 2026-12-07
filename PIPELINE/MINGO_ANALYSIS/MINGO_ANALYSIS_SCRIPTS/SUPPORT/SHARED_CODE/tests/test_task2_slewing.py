@@ -154,6 +154,9 @@ def test_all_sixteen_isolated_strips_receive_their_own_slewing_correction():
         outside_domain_mode="clip", snapshot_changes=lambda *args: None,
     )
     assert diagnostics["working_df_hits_corrected"] == 16
+    assert diagnostics["eligible_strip_hits"] == 16
+    assert diagnostics["per_strip_eligible_counts"] == dict.fromkeys(labels, 1)
+    assert diagnostics["coverage_complete"] is True
     assert diagnostics["outside_domain_clipped_hits"] == 8
     assert diagnostics["per_channel_counts"] == dict.fromkeys(labels, 1)
     for i, label in enumerate(labels):
