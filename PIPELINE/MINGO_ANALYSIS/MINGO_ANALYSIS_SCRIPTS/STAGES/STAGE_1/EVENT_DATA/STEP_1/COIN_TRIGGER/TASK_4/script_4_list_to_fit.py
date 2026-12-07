@@ -300,20 +300,6 @@ def save_plot_figure(
     target_fig.savefig(save_path, **savefig_kwargs)
 
 
-
-def _resolve_task4_total_event_charge_series(
-    df: pd.DataFrame,
-) -> tuple[pd.Series | None, str | None]:
-    return resolve_complete_event_charge(
-        df,
-        total_columns=("event_charge", "tim_event_charge"),
-        component_groups=(
-            tuple(f"p{p}_qsum" for p in range(1, 5)),
-            tuple(f"p{p}_s{s}_qsum" for p in range(1, 5) for s in range(1, 5)),
-        ),
-    )
-
-
 def _coerce_config_bool(value: object, default: bool = False) -> bool:
     if value is None:
         return default
@@ -498,50 +484,6 @@ def plot_scatter_simple(df, x_col, y_col, title, max_points=200000):
         plt.show()
     plt.close()
 
-def plot_reject_diagnostics(
-    df,
-    label,
-    basename,
-    hist_bins=60,
-    cols_per_fig=16,
-    scatter_max=200000,
-):
-    """Create histogram grids and key scatter plots for rejected events."""
-    if df.empty:
-        return
-    numeric_cols = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
-    if numeric_cols:
-        plot_histograms_grid(
-            df,
-            numeric_cols,
-            f"{label}_{basename}",
-            max_bins=hist_bins,
-            cols_per_fig=cols_per_fig,
-        )
-    if "theta" in df.columns and "phi" in df.columns:
-        plot_scatter_simple(
-            df,
-            "theta",
-            "phi",
-            f"{label}_theta_phi_{basename}",
-            max_points=scatter_max,
-        )
-    if "x" in df.columns and "y" in df.columns:
-        plot_scatter_simple(
-            df,
-            "x",
-            "y",
-            f"{label}_x_y_{basename}",
-            max_points=scatter_max,
-        )
-    elif "det_x" in df.columns and "det_y" in df.columns:
-        plot_scatter_simple(
-            df,
-            "det_x",
-            "det_y",
-            f"{label}_det_x_det_y_{basename}",
-            max_points=scatter_max,
-        )
 
 #%%
 
@@ -708,32 +650,6 @@ def get_task4_tt_series(df_input: pd.DataFrame, preferred: str | None = None) ->
         return pd.Series(0, index=df_input.index, dtype=int)
     return pd.to_numeric(df_input[tt_col], errors="coerce").fillna(0).astype(int)
 
-def refresh_task4_trigger_columns(
-    df_input: pd.DataFrame,
-) -> pd.DataFrame:
-    df_output = df_input.copy()
-    if "tt_task3_list" not in df_output.columns:
-        df_output = compute_tt(df_output, "tt_task3_list", TASK4_EXTENSION_TT_COLUMNS)
-    else:
-        target_dtype = df_output["tt_task3_list"].dtype
-        tt_task3_values = (
-            pd.to_numeric(df_output["tt_task3_list"], errors="coerce")
-            .fillna(0)
-            .astype(np.int32)
-        )
-        if pd.api.types.is_integer_dtype(target_dtype):
-            tt_task3_values = np.asarray(tt_task3_values, dtype=target_dtype)
-        df_output.loc[:, "tt_task3_list"] = (
-            tt_task3_values
-        )
-    if "pos_plane_activity" in df_output:
-        tt_task4_fit_series = plane_topology(df_output["pos_plane_activity"].to_numpy(), 1)
-    else:
-        tt_task4_fit_series = compute_tt_task4_fit_from_charge(df_output)
-    if TASK4_PRIMARY_TT_COLUMN in df_output.columns and pd.api.types.is_integer_dtype(df_output[TASK4_PRIMARY_TT_COLUMN].dtype):
-        tt_task4_fit_series = np.asarray(tt_task4_fit_series, dtype=df_output[TASK4_PRIMARY_TT_COLUMN].dtype)
-    df_output.loc[:, TASK4_PRIMARY_TT_COLUMN] = tt_task4_fit_series
-    return df_output
 
 def normalize_task4_event_component_blocks(
     df_input: pd.DataFrame,
@@ -1879,11 +1795,6 @@ def _summarize_projection_scaling(payload: dict[str, object]) -> dict[str, objec
     }
 
 
-def _build_offender_tt_labels(values: pd.Series) -> np.ndarray:
-    return np.asarray(
-        [normalize_tt_label(value, default="0") for value in values],
-        dtype=object,
-    )
 
 def _resolve_offender_focus_tts(tt_labels: np.ndarray) -> tuple[str, ...]:
     available = [tt_label for tt_label in OFFENDER_FOCUS_TTS_CFG if np.any(tt_labels == tt_label)]
@@ -1898,178 +1809,6 @@ def _resolve_offender_focus_tts(tt_labels: np.ndarray) -> tuple[str, ...]:
         key=lambda tt_label: (len(tt_label), tt_label),
     )
     return tuple(fallback[: min(5, len(fallback))])
-
-def _make_offender_hist_bins(
-    values: np.ndarray,
-    fallback: tuple[float, float],
-    *,
-    nbins: int = 55,
-    clip_percentiles: tuple[float, float] = (0.5, 99.5),
-    force_zero_left: bool = False,
-) -> np.ndarray:
-    arr = np.asarray(values, dtype=float)
-    arr = arr[np.isfinite(arr)]
-    if arr.size == 0:
-        left, right = fallback
-    else:
-        left = float(np.nanpercentile(arr, clip_percentiles[0]))
-        right = float(np.nanpercentile(arr, clip_percentiles[1]))
-        if force_zero_left:
-            left = 0.0
-        if not np.isfinite(left) or not np.isfinite(right):
-            left, right = fallback
-    if not np.isfinite(left) or not np.isfinite(right):
-        left, right = fallback
-    if right <= left:
-        span = float(abs(fallback[1] - fallback[0])) if np.isfinite(fallback[1] - fallback[0]) else 1.0
-        if span <= 0:
-            span = 1.0
-        right = left + span
-    return np.linspace(left, right, nbins)
-
-def _resolve_total_offender_counts(df_input: pd.DataFrame) -> tuple[np.ndarray | None, str]:
-    if "filter_total_problematic_offender_count" in df_input.columns:
-        counts = pd.to_numeric(
-            df_input["filter_total_problematic_offender_count"],
-            errors="coerce",
-        ).to_numpy(dtype=float)
-        counts = np.clip(counts, 0.0, None)
-        return counts, "filter_total_problematic_offender_count"
-
-    component_columns = [
-        column_name
-        for column_name in (
-            "filter_task1_problematic_channel_count",
-            "filter_task2_problematic_strip_count",
-            "filter_task3_problematic_plane_count",
-        )
-        if column_name in df_input.columns
-    ]
-    if not component_columns:
-        return None, ""
-
-    total_counts = np.zeros(len(df_input), dtype=float)
-    finite_any = np.zeros(len(df_input), dtype=bool)
-    for column_name in component_columns:
-        raw_values = pd.to_numeric(df_input[column_name], errors="coerce").to_numpy(dtype=float)
-        finite = np.isfinite(raw_values)
-        finite_any |= finite
-        safe_values = np.where(finite, raw_values, 0.0)
-        total_counts += np.clip(safe_values, 0.0, None)
-
-    total_counts[~finite_any] = np.nan
-    source = " + ".join(component_columns)
-    return total_counts, source
-
-
-
-def _build_offender_zigzag_payload(
-    df_input: pd.DataFrame,
-    tt_labels: np.ndarray,
-) -> dict[str, dict[str, np.ndarray]]:
-    required = (
-        "x",
-        "y",
-        "theta",
-        "phi",
-        "p1_tdif",
-        "p2_tdif",
-        "p3_tdif",
-        "p4_tdif",
-        "p1_ypos",
-        "p2_ypos",
-        "p3_ypos",
-        "p4_ypos",
-    )
-    if not all(column_name in df_input.columns for column_name in required):
-        return {}
-
-    path_x_all = np.column_stack(
-        [
-            pd.to_numeric(df_input[f"p{plane}_tdif"], errors="coerce").to_numpy(dtype=float)
-            for plane in range(1, 5)
-        ]
-    ) * float(tdiff_to_x)
-    path_y_all = np.column_stack(
-        [
-            pd.to_numeric(df_input[f"p{plane}_ypos"], errors="coerce").to_numpy(dtype=float)
-            for plane in range(1, 5)
-        ]
-    )
-    x0_all = pd.to_numeric(df_input["x"], errors="coerce").to_numpy(dtype=float)
-    y0_all = pd.to_numeric(df_input["y"], errors="coerce").to_numpy(dtype=float)
-    theta_all = pd.to_numeric(df_input["theta"], errors="coerce").to_numpy(dtype=float)
-    phi_all = pd.to_numeric(df_input["phi"], errors="coerce").to_numpy(dtype=float)
-    tan_theta_all = np.tan(theta_all)
-    xp_all = tan_theta_all * np.cos(phi_all)
-    yp_all = tan_theta_all * np.sin(phi_all)
-    z_all = np.asarray(z_positions, dtype=float)
-
-    payload: dict[str, dict[str, np.ndarray]] = {}
-    for tt_label in _resolve_offender_focus_tts(tt_labels):
-        active_planes = [int(char) for char in str(tt_label) if char in "1234"]
-        if len(active_planes) < 3:
-            continue
-        active_idx = np.asarray([plane - 1 for plane in active_planes], dtype=int)
-        active_z = z_all[active_idx]
-        z_order = np.argsort(active_z)
-        active_idx = active_idx[z_order]
-        active_z = active_z[z_order]
-
-        path_x = path_x_all[:, active_idx]
-        path_y = path_y_all[:, active_idx]
-        path_dx = np.diff(path_x, axis=1)
-        path_dy = np.diff(path_y, axis=1)
-        path_dz = np.diff(active_z).astype(float)
-        measured_path_all = np.sum(
-            np.sqrt(path_dx ** 2 + path_dy ** 2 + path_dz[None, :] ** 2),
-            axis=1,
-        )
-
-        z_first = float(active_z[0])
-        z_last = float(active_z[-1])
-        fit_x_first_all = x0_all + xp_all * z_first
-        fit_y_first_all = y0_all + yp_all * z_first
-        fit_x_last_all = x0_all + xp_all * z_last
-        fit_y_last_all = y0_all + yp_all * z_last
-        fit_length_all = np.sqrt(
-            (fit_x_last_all - fit_x_first_all) ** 2
-            + (fit_y_last_all - fit_y_first_all) ** 2
-            + (z_last - z_first) ** 2
-        )
-
-        valid_mask = (
-            (tt_labels == tt_label)
-            & np.isfinite(path_x).all(axis=1)
-            & np.isfinite(path_y).all(axis=1)
-            & np.isfinite(x0_all)
-            & np.isfinite(y0_all)
-            & np.isfinite(theta_all)
-            & np.isfinite(phi_all)
-            & np.isfinite(xp_all)
-            & np.isfinite(yp_all)
-            & np.isfinite(measured_path_all)
-            & np.isfinite(fit_length_all)
-            & (measured_path_all > 0)
-        )
-        if int(np.count_nonzero(valid_mask)) < 5:
-            continue
-
-        theta_selected = theta_all[valid_mask]
-        measured_path = measured_path_all[valid_mask]
-        fit_length = fit_length_all[valid_mask]
-        zigzag_ratio = fit_length / (measured_path + 1e-9)
-        zigzag_excess = np.clip(measured_path - fit_length, 0.0, None)
-        projected_excess = zigzag_excess * np.clip(np.cos(theta_selected), 1e-6, None)
-        payload[tt_label] = {
-            "row_mask": valid_mask,
-            "theta_deg": np.degrees(theta_selected),
-            "zigzag_ratio": zigzag_ratio,
-            "projected_excess": projected_excess,
-            "measured_path": measured_path,
-            "fit_length": fit_length,
-        }
-    return payload
 
 
 # Simulated-data truth comparison in slowness basis.
@@ -2089,16 +1828,6 @@ def _store_slowness_relerr_to_sc(metadata_key: str, slowness_col: str) -> None:
     relerr_arr = (valid_slowness - sc) / sc
     relerr_arr = relerr_arr[np.isfinite(relerr_arr)]
     global_variables[metadata_key] = float(np.median(relerr_arr)) if relerr_arr.size > 0 else np.nan
-
-
-def round_array_to_significant_digits(values: np.ndarray, significant_digits: int = 4) -> np.ndarray:
-    rounded = values.astype(float, copy=True)
-    finite_nonzero = np.isfinite(rounded) & (rounded != 0)
-    if np.any(finite_nonzero):
-        magnitudes = np.floor(np.log10(np.abs(rounded[finite_nonzero]))).astype(int)
-        scales = np.power(10.0, significant_digits - 1 - magnitudes)
-        rounded[finite_nonzero] = np.round(rounded[finite_nonzero] * scales) / scales
-    return rounded
 
 
 def _preferred_parquet_compression() -> str:
