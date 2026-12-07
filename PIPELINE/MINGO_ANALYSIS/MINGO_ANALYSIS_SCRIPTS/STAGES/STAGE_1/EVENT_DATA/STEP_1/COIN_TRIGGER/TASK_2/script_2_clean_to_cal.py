@@ -1528,16 +1528,6 @@ def snapshot_original_columns_once(
         if col in frame.columns and col not in original_columns_store:
             original_columns_store[col] = frame[col].copy()
 
-def _restore_original_values(rows: pd.DataFrame) -> pd.DataFrame:
-    if not track_removed_rows_task2 or rows.empty:
-        return rows
-    restored_rows = rows.copy()
-    for col, original_series in original_columns_store.items():
-        if col in restored_rows.columns:
-            restored_rows.loc[:, col] = original_series.reindex(restored_rows.index)
-    return restored_rows
-
-
 
 def build_original_columns_frame() -> pd.DataFrame:
     if not track_removed_rows_task2 or not original_columns_store:
