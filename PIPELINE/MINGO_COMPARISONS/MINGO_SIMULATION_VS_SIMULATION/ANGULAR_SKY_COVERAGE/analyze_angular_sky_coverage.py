@@ -153,6 +153,8 @@ def load_and_join(basename: str, *, extra_fit_columns: list[str] | None = None) 
         "fitted_rows": len(fit),
         "joined_rows": len(merged),
     }
+    # Preserve the provenance of the fitted measurements, not the truth sidecar.
+    merged.attrs = dict(fit.attrs)
     return merged, metadata
 
 
