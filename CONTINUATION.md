@@ -2,6 +2,19 @@
 
 **Read this file after synchronizing the active development branch.** This is the single current handover between local Codex and GitHub-connected ChatGPT. See [AGENTS.md](AGENTS.md) for the operating protocol. The latest remote branch HEAD is authoritative.
 
+## Isolated staging branch notice — 2026-12-07
+
+**This is NOT the active Codex execution branch.** Active PR #5 remains on `fix/task2-calibration-contract`; C-008 remains READY until its actual local handover appears. Do not execute C-008 from this branch or merge this staging branch into main.
+
+ChatGPT started from `e036365b5642bb226180415080414be216962c20` while C-008 was still READY. To avoid a concurrent change to its code checkpoint, staged the next independent Task 2 change in `audit/task2-slewing-next`. No source changes have been applied to the active PR. Once C-008 is EXECUTED, ChatGPT should review its actual evidence, inspect the staged diff and safely integrate the Task 2 changes into the active development branch (preserving the C-008 handover; do not merge this copy of CONTINUATION.md over it). No Codex source edits authorized.
+
+- Candidate code/test checkpoint `6ca2d4a6e774696123884bcd0444d0f67e29346d`; extraction `0d9ba37`, `0a8402f`; existing rank test migrated to direct module import `6bcaeb1`; model-coordinate correction `0b23b0c`, `5a01aa7`; six new analytical cases `6ca2d4a`. Activity contract documentation `651b23c`.
+- Task 2 entry point 16,674 -> 16,224 physical lines (450 fewer). New `task2_slewing.py` has explicit estimator inputs and masked application/snapshot callback. Existing fit degree, centered basis, rank rejection, residual orientation, partial-residual diagnostics, charge selection, application order, domain policy and target dtype retained. The model's recorded charge coordinate now controls evaluation and inverse plot coordinates, not global config. Unknown/missing model coordinates fail as unavailable curves. Existing generated models already contain the coordinate. Corrected explanation of mean centering for degree >1. No physical constants, thresholds, production config/data, Tdif sanitizer, or legacy Tsum==0 selection changed.
+- Tests: four analytical coefficient recoveries (linear/signed log; degree 1/2), model coordinate/domain policies, calibrated-column masked application and dtype/index/sign; existing rank-deficiency assertion retained. **Not run on staging branch.** The current workflow triggers only on main pushes and PRs targeting main, and staging has no such PR. Container cannot resolve GitHub for a local clone. No claim of compilation or CI success for the candidate. Active PR's existing CI remains successful. Review syntax and run CI on the integrated checkpoint before local replay.
+- Next bounded validation after C-008 and integration: compile changed files, run the focused six slewing tests plus existing rank test, compare one ordinary Station 1 Task 2 coincidence replay to saved C-006 normal control with identical configuration and input; require exact table values/schema/masks, compare numerical calibration metadata by field within 1e-12 absolute/relative, preserve actual generation binding and counts. Check slewing model rank/degree/coordinate and application counts in the existing logs. No new null-mode runs or broad parameter scans. Only prepare the actual C-009 READY packet after integration and CI verification.
+
+The following content is the historical handover at the staging base, not an instruction to switch away from the active branch.
+
 ## Current checkpoint — 2026-12-07
 
 - Repository: `csoneira/mingo-computing`; branch `fix/task2-calibration-contract`; [PR #5](https://github.com/csoneira/mingo-computing/pull/5), open, not merged. Base main `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4`.
