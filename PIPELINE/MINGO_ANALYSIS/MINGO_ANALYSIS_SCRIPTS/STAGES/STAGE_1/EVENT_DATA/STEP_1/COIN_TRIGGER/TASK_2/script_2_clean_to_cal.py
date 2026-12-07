@@ -886,12 +886,6 @@ TASK2_TASK1_CHANNEL_BIT_MAPPING_LABEL = ", ".join(
     for bit_index, (plane, side, strip) in enumerate(TASK2_TASK1_CHANNEL_KEYS)
 )
 
-def pass_bit_series(mask_series: pd.Series, bit_index: int) -> pd.Series:
-    values = pd.to_numeric(mask_series, errors="coerce").fillna(0).astype("uint64")
-    return pd.Series(
-        ((values.to_numpy(dtype=np.uint64) >> np.uint64(bit_index)) & np.uint64(1)).astype(bool),
-        index=mask_series.index,
-    )
 
 
 def _format_task2_plane_topologies(
@@ -1356,27 +1350,6 @@ def _task2_normalize_relation_type(relation_type: str) -> str:
     return normalized_relation
 
 
-
-def _task2_strip_column_name(plane: int, strip: int, variable_name: str) -> str:
-    prefix = "Q" if variable_name.startswith("Q") else "T"
-    return f"{prefix}{plane}_{variable_name}_{strip}"
-
-
-def _task2_series_to_numpy(df: pd.DataFrame, column_name: str) -> np.ndarray:
-    if column_name not in df.columns:
-        return np.zeros(len(df), dtype=float)
-    return pd.to_numeric(df[column_name], errors="coerce").fillna(0).to_numpy(dtype=float)
-
-def _task2_original_series(df: pd.DataFrame, column_name: str) -> pd.Series:
-    if column_name not in df.columns:
-        return pd.Series(0.0, index=df.index, dtype=float)
-    if track_removed_rows_task2 and column_name in original_columns_store:
-        return pd.to_numeric(
-            original_columns_store[column_name].reindex(df.index),
-            errors="coerce",
-        ).fillna(0.0)
-    return pd.to_numeric(df[column_name], errors="coerce").fillna(0.0)
-
 def collect_task2_strip_combination_histogram_payload(
     df_input: pd.DataFrame,
     tt_series: pd.Series,
@@ -1564,17 +1537,6 @@ def _restore_original_values(rows: pd.DataFrame) -> pd.DataFrame:
             restored_rows.loc[:, col] = original_series.reindex(restored_rows.index)
     return restored_rows
 
-def append_removed_rows(rows: pd.DataFrame) -> None:
-    """Append fully removed rows with original index and pre-modification values preserved."""
-    global diagnostic_removed_rows_df
-    if not track_removed_rows_task2 or rows.empty:
-        return
-    rows_to_add = _restore_original_values(rows)
-    if not diagnostic_removed_rows_df.empty:
-        rows_to_add = rows_to_add.loc[~rows_to_add.index.isin(diagnostic_removed_rows_df.index)]
-        if rows_to_add.empty:
-            return
-    diagnostic_removed_rows_df = pd.concat([diagnostic_removed_rows_df, rows_to_add], ignore_index=False, sort=False)
 
 
 def build_original_columns_frame() -> pd.DataFrame:
