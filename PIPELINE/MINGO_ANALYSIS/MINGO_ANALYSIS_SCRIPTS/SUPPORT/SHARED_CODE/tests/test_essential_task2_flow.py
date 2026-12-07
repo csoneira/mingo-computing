@@ -1,6 +1,6 @@
 """Verify the calibration sequence and the immutable working population."""
 import numpy as np
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import essential_task2_flow as flow
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.STEP_1.COIN_TRIGGER.TASK_2 import script_2_clean_to_cal as flow
 
 
 def test_fit_support_is_private_and_sequence(monkeypatch):
@@ -39,11 +39,21 @@ def test_fit_support_is_private_and_sequence(monkeypatch):
     monkeypatch.setattr(flow,"estimate_tsum_offsets",tsum)
     monkeypatch.setattr(flow,"estimate_slewing",slewing)
     monkeypatch.setattr(flow,"main_calibration_support",lambda *a,**k: np.array([1,0],dtype=np.uint16))
+    def filter_once(values, working_pre, **kwargs):
+        trace.append("filter")
+        np.testing.assert_array_equal(working_pre, pre)
+        np.testing.assert_array_equal(values[:,0], [[20,-4,-108,-1],[20,-4,-108,-1]])
+        # Deliberately reject the first event, while leaving its computed values.
+        return np.array([0xFFFE,0xFFFF],dtype=np.uint16)
+    monkeypatch.setattr(flow,"strip_filter_mask",filter_once)
     config={k:None for k in ("charge_bounds","topology","raw_tsum_bounds","post_pedestal","post_tdif","post_qtdif","post_tsum")}
     config.update(pedestal={},tdif={},qfb={"predictor":"qsum"},qtdif={"predictor":"tdif"},
-                  tsum_topology={},tsum={},slewing_topology={},slewing={},outside_domain_mode="clip")
-    values,prov=flow.calibrate_strips(raw,ends,pre,config,{})
-    assert trace==["pedestal","tdif","qsum","tdif","tsum","slewing"]
+                  tsum_topology={},tsum={},slewing_topology={},slewing={},outside_domain_mode="clip",
+                  gate_limits=None,relation_limits={})
+    values,prov,conditions,pos=flow.reconstruct_strips(raw,ends,pre,config,{})
+    assert trace==["pedestal","tdif","qsum","tdif","tsum","slewing","filter"]
+    np.testing.assert_array_equal(conditions,[0xFFFE,0xFFFF])
+    np.testing.assert_array_equal(pos,[0,1])
     np.testing.assert_array_equal(values[:,0],[[20,-4,-108,-1],[20,-4,-108,-1]])
     assert pre.tolist()==[1,1]
     assert raw[0,0,0]==100
@@ -87,7 +97,12 @@ def test_full_numeric_chain_with_known_offsets_and_slewing():
                 slewing_topology=topology,slewing={"degree":1,"use_log_qsum":False},
                 outside_domain_mode="clip",post_pedestal=[0,50],post_tdif=[-1,1],
                 post_qtdif=[-1,1],post_tsum=[-150,-100])
-    values,prov=flow.calibrate_strips(raw,ends,pre,config,
+    bounds={r:dict(q_sum_sum_left=0.,q_sum_sum_right=100.,q_sum_dif_threshold=100.,
+                   q_dif_sum_threshold=10.,q_dif_dif_threshold=10.,t_sum_sum_left=-150.,
+                   t_sum_sum_right=-100.,t_sum_dif_threshold=3.,t_dif_sum_threshold=1.,
+                   t_dif_dif_threshold=1.) for r in ("same_strip","same_plane","any")}
+    config.update(gate_limits=None, relation_limits=bounds)
+    values,prov,conditions,pos=flow.reconstruct_strips(raw,ends,pre,config,
                     {"y_mm":np.zeros((4,4)),"z_mm":z,"tdiff_to_x":100.,"c_mm_ns":300.})
     np.testing.assert_allclose(np.array(prov["tsum_offset_ns"]).ravel(),truth,atol=1e-10)
     assert prov["slewing_fit"]["status"]=="fit_succeeded"
@@ -100,9 +115,6 @@ def test_full_numeric_chain_with_known_offsets_and_slewing():
     np.testing.assert_allclose(values[:,:,2][active],np.broadcast_to(-120+np.repeat(z/300,4),(n,16))[active],atol=1e-9)
     assert np.isnan(values[~active]).all()
     # Valid zero timing/charge differences are not grounds for rejection.
-    bounds={r:dict(q_sum_sum_left=0.,q_sum_sum_right=100.,q_sum_dif_threshold=100.,
-                   q_dif_sum_threshold=10.,q_dif_dif_threshold=10.,t_sum_sum_left=-150.,
-                   t_sum_sum_right=-100.,t_sum_dif_threshold=3.,t_dif_sum_threshold=1.,
-                   t_dif_dif_threshold=1.) for r in ("same_strip","same_plane","any")}
-    conditions=strip_filter_mask(values,pre,gate_limits=None,relation_limits=bounds)
-    np.testing.assert_array_equal(pre&conditions,pre)
+    np.testing.assert_array_equal(pos,pre)
+    np.testing.assert_array_equal(pos,pre&conditions)
+    np.testing.assert_array_equal(conditions,strip_filter_mask(values,pre,gate_limits=None,relation_limits=bounds))
