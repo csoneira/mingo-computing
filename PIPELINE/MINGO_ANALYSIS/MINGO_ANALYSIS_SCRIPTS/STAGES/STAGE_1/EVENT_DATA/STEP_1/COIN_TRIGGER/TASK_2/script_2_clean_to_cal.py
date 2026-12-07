@@ -5557,6 +5557,7 @@ def _build_pair_fit_slewing_event_solutions(
     calibration_slewing_fit_df: pd.DataFrame,
     *,
     context_label: str,
+    component_source: str = "components",
 ) -> tuple[dict[object, dict[str, float]], dict[str, object], pd.DataFrame]:
     diagnostics: dict[str, object] = {
         "context": context_label,
@@ -5579,6 +5580,7 @@ def _build_pair_fit_slewing_event_solutions(
         z_positions=z_positions,
         tdiff_to_x=tdiff_to_x,
         c_mm_ns=c_mm_ns,
+        component_source=component_source,
     )
     pair_residuals_df = _apply_slewing_qsum_coordinate_transform(pair_residuals_df)
     required_columns = {
@@ -13484,6 +13486,7 @@ if task2_slewing_enabled and apply_slewing_correction_from_pair_fit:
             working_df,
             calibration_slewing_fit_df,
             context_label="working_df_after_deferred_charge_calibrations",
+            component_source="calibrated",
         )
         if working_slewing_event_solutions:
             working_apply_diagnostics = _apply_slewing_solutions_to_dataframe(
