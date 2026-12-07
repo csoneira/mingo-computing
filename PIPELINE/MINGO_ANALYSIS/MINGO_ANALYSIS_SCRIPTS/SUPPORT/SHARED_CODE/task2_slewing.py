@@ -434,6 +434,10 @@ def apply_per_channel_polynomial_slewing_to_dataframe(
     diagnostics: dict[str, object] = {
         "context": context_label,
         "working_df_hits_corrected": 0,
+        "eligible_strip_hits": 0,
+        "per_strip_eligible_counts": {},
+        "missing_component_strips": [],
+        "coverage_complete": False,
         "skipped_invalid_charge_hits": 0,
         "skipped_missing_curve_hits": 0,
         "outside_domain_clipped_hits": 0,
@@ -457,6 +461,7 @@ def apply_per_channel_polynomial_slewing_to_dataframe(
             if t_cal_column in target_df.columns:
                 t_column = t_cal_column
             if q_column not in target_df.columns or t_column not in target_df.columns:
+                diagnostics["missing_component_strips"].append(label)
                 diagnostics["skipped_missing_curve_hits"] = (
                     int(diagnostics["skipped_missing_curve_hits"]) + len(target_df.index)
                 )
@@ -466,6 +471,10 @@ def apply_per_channel_polynomial_slewing_to_dataframe(
             candidate_mask = build_task2_application_mask(
                 target_df, application_config, plane, strip, qsum_column=q_column
             ) & np.isfinite(t_values)
+            eligible = candidate_mask & np.isfinite(q_values) & (q_values != 0) & (t_values != 0)
+            eligible_count = int(np.count_nonzero(eligible))
+            diagnostics["per_strip_eligible_counts"][label] = eligible_count
+            diagnostics["eligible_strip_hits"] += eligible_count
             if not bool(candidate_mask.any()):
                 continue
 
@@ -514,9 +523,16 @@ def apply_per_channel_polynomial_slewing_to_dataframe(
             diagnostics["working_df_hits_corrected"] = int(diagnostics["working_df_hits_corrected"]) + len(valid_indices)
 
     diagnostics["per_channel_counts"] = corrected_by_label
+    diagnostics["coverage_complete"] = (
+        not diagnostics["missing_component_strips"]
+        and diagnostics["working_df_hits_corrected"] == diagnostics["eligible_strip_hits"]
+    )
     print(
         f"{context_label}: per-channel polynomial slewing application "
         f"hits_corrected={diagnostics['working_df_hits_corrected']} "
+        f"eligible_strip_hits={diagnostics['eligible_strip_hits']} "
+        f"coverage_complete={diagnostics['coverage_complete']} "
+        f"missing_component_strips={diagnostics['missing_component_strips']} "
         f"skipped_invalid_charge_hits={diagnostics['skipped_invalid_charge_hits']} "
         f"skipped_missing_curve_hits={diagnostics['skipped_missing_curve_hits']} "
         f"outside_domain_clipped_hits={diagnostics['outside_domain_clipped_hits']} "
