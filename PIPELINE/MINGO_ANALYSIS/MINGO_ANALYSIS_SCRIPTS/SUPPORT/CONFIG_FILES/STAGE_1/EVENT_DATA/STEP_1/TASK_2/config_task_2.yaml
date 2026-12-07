@@ -62,7 +62,6 @@ joined_analysis_time_tolerance_hours: 24
 time_window_filtering: false
 # All hard filters defining and evolving calibration_df live only in:
 # config_calibration_subsample_task_2.yaml
-old_timing_method: true
 # Calibration behaviour flags (moved here from config_parameters_task_2.csv)
 validate_pos_cal: true
 interpolate_fast_charge_log_scale: true
