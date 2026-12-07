@@ -57,7 +57,11 @@ def test_hidden_plane_prediction_uses_shifted_origin_and_no_hidden_measurement(f
     tsum[hidden] += .4
     result = fitter.leave_one_out(planes, hidden, x, y, tsum, truth,
                                   mode=mode, d0=100., cut=1e-8, iter_max=30)
-    assert result.converged
+    assert result.usable
+    if mode == "single_step":
+        assert result.converged is None
+    else:
+        assert result.converged
     assert result.iterations >= 1
     np.testing.assert_allclose(
         fitter.hidden_residuals(hidden, x, y, tsum, result.parameters),
