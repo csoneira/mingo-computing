@@ -5,9 +5,12 @@ pair orientation, interval closure, polynomial order and gauge are preserved.
 """
 from collections import defaultdict
 from typing import Mapping
+import re
 
 import numpy as np
 import pandas as pd
+
+from .task2_pedestal_application import build_task2_application_mask
 
 
 def _slewing_fit_coefficients_from_row(
@@ -243,4 +246,113 @@ def solve_pair_slewing_events(
     diagnostics["per_strip_median"] = per_strip_median
     diagnostics["per_strip_std"] = per_strip_std
     return event_solutions, diagnostics, pair_residuals_df
+
+
+
+def _task2_parse_strip_label(label: str) -> tuple[int, int] | None:
+    match = re.fullmatch(r"P([1-4])s([1-4])", str(label))
+    if not match:
+        return None
+    return int(match.group(1)), int(match.group(2))
+
+def apply_pair_slewing_solutions(
+    target_df: pd.DataFrame,
+    event_solutions: dict[object, dict[str, float]],
+    application_config: dict[str, object],
+    *,
+    application_sign: float,
+    snapshot_changes=None,
+) -> dict[str, object]:
+    application_masks: dict[tuple[int, int], pd.Series] = {}
+    for plane in range(1, 5):
+        for strip in range(1, 5):
+            qsum_column = f"p{plane}_s{strip}_qsum"
+            if f"{qsum_column}_cal" in target_df.columns:
+                qsum_column = f"{qsum_column}_cal"
+            application_masks[(plane, strip)] = pd.Series(
+                build_task2_application_mask(
+                    target_df, application_config, plane, strip, qsum_column=qsum_column
+                ),
+                index=target_df.index,
+            )
+    updates_by_column: dict[str, list[tuple[object, float]]] = defaultdict(list)
+    applied_values_by_strip: dict[str, list[float]] = defaultdict(list)
+    for row_index, values_by_label in event_solutions.items():
+        if row_index not in target_df.index:
+            continue
+        for label, slewing_value in values_by_label.items():
+            parsed = _task2_parse_strip_label(label)
+            if parsed is None or not np.isfinite(slewing_value):
+                continue
+            plane, strip = parsed
+            if not bool(application_masks[(plane, strip)].get(row_index, False)):
+                continue
+            column_name = f"p{plane}_s{strip}_tsum"
+            cal_column_name = f"{column_name}_cal"
+            if cal_column_name in target_df.columns:
+                column_name = cal_column_name
+            elif column_name not in target_df.columns:
+                continue
+            updates_by_column[column_name].append((row_index, float(slewing_value)))
+
+    corrected_count = 0
+    for column_name, updates in updates_by_column.items():
+        valid_indices: list[object] = []
+        valid_deltas: list[float] = []
+        for row_index, slewing_value in updates:
+            try:
+                current_value = target_df.at[row_index, column_name]
+            except (KeyError, ValueError):
+                continue
+            if isinstance(current_value, pd.Series):
+                continue
+            try:
+                current_float = float(current_value)
+            except (TypeError, ValueError):
+                continue
+            if not np.isfinite(current_float) or current_float == 0:
+                continue
+            delta = float(application_sign) * float(slewing_value)
+            if not np.isfinite(delta):
+                continue
+            valid_indices.append(row_index)
+            valid_deltas.append(delta)
+
+        if not valid_indices:
+            continue
+        change_mask = pd.Series(False, index=target_df.index)
+        change_mask.loc[valid_indices] = True
+        if snapshot_changes:
+            snapshot_changes(target_df, column_name, change_mask)
+        current_values = pd.to_numeric(
+            target_df.loc[valid_indices, column_name],
+            errors="coerce",
+        ).to_numpy(dtype=float)
+        delta_values = np.asarray(valid_deltas, dtype=float)
+        new_values = current_values + delta_values
+        target_dtype = target_df[column_name].dtype
+        if pd.api.types.is_float_dtype(target_dtype):
+            new_values = np.asarray(new_values, dtype=target_dtype)
+        target_df.loc[valid_indices, column_name] = new_values
+        corrected_count += len(valid_indices)
+        strip_label = column_name.removesuffix("_cal").replace("p", "P", 1).replace("_s", "s").replace("_tsum", "")
+        applied_values_by_strip[strip_label].extend(delta_values.tolist())
+
+    return {
+        "corrected_strip_tsum_values": corrected_count,
+        "per_strip_counts": {
+            label: len(values)
+            for label, values in applied_values_by_strip.items()
+        },
+        "per_strip_median": {
+            label: float(np.median(values))
+            for label, values in applied_values_by_strip.items()
+            if values
+        },
+        "per_strip_std": {
+            label: float(np.std(values, ddof=0))
+            for label, values in applied_values_by_strip.items()
+            if values
+        },
+    }
 
