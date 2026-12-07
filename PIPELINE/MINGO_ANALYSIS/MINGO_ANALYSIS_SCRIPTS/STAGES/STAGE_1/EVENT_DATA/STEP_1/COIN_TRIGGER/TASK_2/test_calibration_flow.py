@@ -29,7 +29,7 @@ import yaml
 
 SCRIPT_PATH = Path(__file__).with_name("script_2_clean_to_cal.py")
 CALIBRATION_CONFIG_PATH = (
-    Path(__file__).parents[5]
+    next(p for p in Path(__file__).resolve().parents if p.name == "MINGO_ANALYSIS_SCRIPTS")
     / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_calibration_subsample_task_2.yaml"
 )
 

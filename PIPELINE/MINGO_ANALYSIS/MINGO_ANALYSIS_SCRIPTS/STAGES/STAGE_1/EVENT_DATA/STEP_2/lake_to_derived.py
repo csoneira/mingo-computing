@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 2 Step 0: derive independent acquisition statistics from the Parquet lake."""
+"""Stage 1 Step 2: derive independent acquisition statistics from the Parquet lake."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_derived import (
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_derived import (
     analysis_revision, is_current, process_acquisition,
 )
 
@@ -65,7 +65,7 @@ def main():
     failures = 0
     for station in roots:
         lake = station / "STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE"
-        output = station / "STAGE_2/EVENT_DATA/STEP_0_DERIVED/ACQUISITIONS"
+        output = station / "STAGE_1/EVENT_DATA/STEP_2/ACQUISITIONS"
         failures += process_lake(lake, output, args.max_files, revision)
     return int(failures != 0)
 

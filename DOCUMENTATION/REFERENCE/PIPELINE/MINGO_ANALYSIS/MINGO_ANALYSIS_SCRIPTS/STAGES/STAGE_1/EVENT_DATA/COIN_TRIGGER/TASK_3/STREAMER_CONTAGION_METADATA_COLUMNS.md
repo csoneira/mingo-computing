@@ -2,7 +2,7 @@
 
 This document defines the streamer-related columns added to
 `task_3_metadata_specific.csv` by
-`PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py`.
+`PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py`.
 
 ## Hypothesis Being Tested
 

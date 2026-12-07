@@ -25,7 +25,7 @@ SCRIPT_PATH = (
     / "STAGES"
     / "STAGE_1"
     / "EVENT_DATA"
-    / "COIN_TRIGGER"
+    / "STEP_1" / "COIN_TRIGGER"
     / "TASK_2"
     / "script_2_clean_to_cal.py"
 )

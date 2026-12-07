@@ -61,7 +61,7 @@ def test_recover_pruned_simulation_geometry_only_for_exact_acquisition(tmp_path)
 
 def load_function(task, name, **scope):
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
-    path, = scripts.glob(f"STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+    path, = scripts.glob(f"STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
     function = next(x for x in ast.parse(path.read_text()).body
                     if isinstance(x, ast.FunctionDef) and x.name == name)
     namespace = {"np": np, "pd": pd, "re": re, "defaultdict": defaultdict, **scope}
@@ -153,7 +153,7 @@ def test_r36_truth_comparison_preserves_pure_longitudinal_error():
 
 
 def test_r26_angular_efficiency_bin_centers_are_labelled_in_degrees():
-    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_efficiency import _efficiency_center_field as field
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_efficiency import _efficiency_center_field as field
     assert [field(axis) for axis in ("x", "y", "theta", "phi")] == [
         "center_mm", "center_mm", "center_deg", "center_deg",
     ]
@@ -216,7 +216,7 @@ def test_source_tt_min_charge_requires_every_trigger_plane():
 def test_coincidence_input_boundaries_require_original_event_ids():
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
     for task in range(1, 6):
-        path, = scripts.glob(f"STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+        path, = scripts.glob(f"STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
         source = path.read_text()
         assert "capture_event_population(joined_frame, source=joined_path)" in source
         assert "validate_joined_event_populations(" in source
@@ -324,7 +324,7 @@ def test_wilson_efficiency_bounds_include_boundary_uncertainty():
 
 
 def test_efficiency_curve_excludes_unknown_trials_and_has_finite_boundary_interval():
-    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_efficiency import _make_efficiency_curve as curve
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_efficiency import _make_efficiency_curve as curve
     payload = curve([0.1, 0.2, 0.3, 0.4, 1.2], [1, 1, np.nan, 2, 0], np.array([0., 1., 2., 3.]))
     np.testing.assert_allclose(payload["den"], [2., 1., 0.])
     np.testing.assert_allclose(payload["eff"], [1., 0., np.nan], equal_nan=True)
@@ -336,7 +336,7 @@ def test_efficiency_curve_excludes_unknown_trials_and_has_finite_boundary_interv
 @pytest.mark.parametrize("task, name", [(1, "raw_to_diagnostic"), (2, "clean_to_cal")])
 def test_selftrigger_completion_follows_all_metadata_writes(task, name):
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
-    path = scripts / f"STAGE_1/EVENT_DATA/SELF_TRIGGER/TASK_{task}_SELFTRIGGER/script_{task}_selftrigger_{name}.py"
+    path = scripts / f"STAGE_1/EVENT_DATA/STEP_1/SELF_TRIGGER/TASK_{task}_SELFTRIGGER/script_{task}_selftrigger_{name}.py"
     tree = ast.parse(path.read_text())
     metadata_writes = [node.lineno for node in ast.walk(tree)
                        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
@@ -436,7 +436,7 @@ def test_selftrigger_derived_observables_follow_upstream_activity():
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
         MEASUREMENT_COLUMNS, accepted_measurements,
     )
-    path = Path(__file__).resolve().parents[3] / "STAGES/STAGE_1/EVENT_DATA/SELF_TRIGGER/TASK_2_SELFTRIGGER/script_2_selftrigger_clean_to_cal.py"
+    path = Path(__file__).resolve().parents[3] / "STAGES/STAGE_1/EVENT_DATA/STEP_1/SELF_TRIGGER/TASK_2_SELFTRIGGER/script_2_selftrigger_clean_to_cal.py"
     node = next(n for n in ast.parse(path.read_text()).body
                 if isinstance(n, ast.FunctionDef) and n.name == "_build_and_calibrate_components")
     namespace = {"np": np, "pd": pd, "MEASUREMENT_COLUMNS": MEASUREMENT_COLUMNS,
@@ -527,7 +527,7 @@ def test_source_tt_min_charge_requires_finite_measurements():
 
 
 def test_efficiency_fiducial_bounds_use_independent_axis_dimensions():
-    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_efficiency import _resolve_track_efficiency_plane_bounds as bounds
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_efficiency import _resolve_track_efficiency_plane_bounds as bounds
     assert bounds({}, 1, 150., 100.) == (-150., 150., -100., 100.)
     cfg = {"x_by_plane": {1: {"left": -130., "right": 140.}}, "y_by_plane": {1: {"left": -120., "right": 80.}}}
     assert bounds(cfg, 1, 150., 100.) == (-130., 140., -100., 80.)
@@ -535,7 +535,7 @@ def test_efficiency_fiducial_bounds_use_independent_axis_dimensions():
 
 def test_task4_publication_does_not_quantize_scientific_observables():
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
-    path, = scripts.glob("STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_4/script_4_*.py")
+    path, = scripts.glob("STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_*.py")
     tree = ast.parse(path.read_text())
     # No production invocation of the legacy rounding helper.
     assert not any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
@@ -566,7 +566,7 @@ def test_task2_candidate_gate_only_flags_before_final_activity():
 
 def test_task5_labels_are_projection_of_overlapping_gate_bits():
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
-    path, = scripts.glob("STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_5/script_5_*.py")
+    path, = scripts.glob("STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_5/script_5_*.py")
     node = next(n for n in ast.parse(path.read_text()).body
                 if isinstance(n, ast.FunctionDef) and n.name == "apply_task5_gates")
     namespace = {"np": np, "pd": pd,
@@ -588,7 +588,7 @@ def test_local_acceptance_blocks_precede_monitoring():
         (4, "# LOCAL EVENT ACCEPTANCE:", 'working_df["track_fit_accepted"] = (', "# Monitoring below observes the completed event"),
     ]
     for task, start, finish, monitoring in pairs:
-        path, = scripts.glob(f"STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+        path, = scripts.glob(f"STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
         source = path.read_text()
         start_at = source.index(start)
         finish_at = source.index(finish, start_at)

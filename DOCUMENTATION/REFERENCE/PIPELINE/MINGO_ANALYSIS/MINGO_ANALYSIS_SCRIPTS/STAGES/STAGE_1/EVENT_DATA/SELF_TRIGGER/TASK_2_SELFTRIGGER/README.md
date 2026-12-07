@@ -10,7 +10,7 @@ directory.
 The task can be run once directly for MINGO01 with:
 
 ```bash
-python3 PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/SELF_TRIGGER/TASK_2_SELFTRIGGER/script_2_selftrigger_clean_to_cal.py 1
+python3 PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/SELF_TRIGGER/TASK_2_SELFTRIGGER/script_2_selftrigger_clean_to_cal.py 1
 ```
 
 The regular guide remains active and repeatedly handles enabled tasks. Task 2
@@ -47,7 +47,7 @@ debug plotting utility writes PNGs only.
 After Task 2 has written a calibrated parquet, generate the report with:
 
 ```bash
-python3 PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/SELF_TRIGGER/TASK_2_SELFTRIGGER/final_plots_task_2_selftrigger.py \
+python3 PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/SELF_TRIGGER/TASK_2_SELFTRIGGER/final_plots_task_2_selftrigger.py \
   PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2_SELFTRIGGER/OUTPUT_FILES/selftrigger_calibrated_<run>.parquet
 ```
 

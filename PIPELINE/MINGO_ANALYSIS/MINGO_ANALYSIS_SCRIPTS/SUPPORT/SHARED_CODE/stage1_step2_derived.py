@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from . import stage2_efficiency, stage2_topology, stage2_activation
+from . import stage1_step2_efficiency, stage1_step2_topology, stage1_step2_activation
 from .step1_shared import acquisition_exposure_intervals
 
 SCHEMA_VERSION = 1
@@ -21,7 +21,7 @@ READ_COLUMNS = {
     "event_id", "param_hash", "acquisition_start_utc", "acquisition_end_utc",
     "acquisition_exposure_basis", "tt_task5_post", "gate_mask",
     "pos_event_activity", "pos_strip_activity_in_accepted_planes",
-    *FIT_FLAGS, *HIT_COLUMNS, *stage2_topology.STAGE_LABELS,
+    *FIT_FLAGS, *HIT_COLUMNS, *stage1_step2_topology.STAGE_LABELS,
     *(f"{prefix}_{level}_activity" for prefix in ("pre", "pos")
       for level in ("column", "channel", "strip", "plane")),
 }
@@ -44,7 +44,7 @@ def _json_value(value):
 
 def summarize_acquisition(frame, filename_base):
     """Produce secondary metadata without changing any input row or value."""
-    labels = stage2_topology.derive_plane_topologies(frame)
+    labels = stage1_step2_topology.derive_plane_topologies(frame)
     intervals = acquisition_exposure_intervals(frame)
     seconds = (sum(int((end - start).total_seconds()) + 1
                    for start, end in intervals) if intervals else None)
@@ -56,8 +56,8 @@ def summarize_acquisition(frame, filename_base):
         "exposure_is_measured_live_time": bool(
             frame.attrs.get("acquisition_exposure_is_measured_live_time", False)),
         "reconstruction_provenance": stages,
-        "topology": stage2_topology.summarize_topology(frame, labels),
-        "channel_activation": stage2_activation.summarize_channel_activation(frame, labels),
+        "topology": stage1_step2_topology.summarize_topology(frame, labels),
+        "channel_activation": stage1_step2_activation.summarize_channel_activation(frame, labels),
         "fit_counts": {name: int(frame[name].eq(True).sum())
                        for name in FIT_FLAGS if name in frame},
     }
@@ -80,7 +80,7 @@ def summarize_acquisition(frame, filename_base):
     measured = frame.assign(tt_task4_fit=labels["tt_task4_fit"])
     if not measured.index.is_unique:
         raise ValueError("Efficiency requires unique acquisition-local row indices")
-    payload = stage2_efficiency.efficiency_payload(measured, context)
+    payload = stage1_step2_efficiency.efficiency_payload(measured, context)
     identity = {
         "filename_base": filename_base,
         "execution_timestamp": task4.get("execution_timestamp", ""),
@@ -90,10 +90,10 @@ def summarize_acquisition(frame, filename_base):
         "available": bool(payload.get("available", False)),
         "reason": payload.get("reason", ""),
     }
-    result["efficiency"] = stage2_efficiency._flatten_track_based_efficiency_metadata(
+    result["efficiency"] = stage1_step2_efficiency._flatten_track_based_efficiency_metadata(
         payload, **identity,
     )
-    result["robust_efficiency"] = stage2_efficiency._build_robust_efficiency_row(
+    result["robust_efficiency"] = stage1_step2_efficiency._build_robust_efficiency_row(
         payload, df_events=measured,
         denominator_seconds=float(seconds) if seconds is not None else np.nan,
         **identity,
@@ -108,8 +108,8 @@ def source_signature(path):
 
 def analysis_revision():
     digest = hashlib.sha256()
-    for path in (Path(__file__), Path(stage2_topology.__file__), Path(stage2_efficiency.__file__),
-                 Path(stage2_activation.__file__)):
+    for path in (Path(__file__), Path(stage1_step2_topology.__file__), Path(stage1_step2_efficiency.__file__),
+                 Path(stage1_step2_activation.__file__)):
         digest.update(path.read_bytes())
     return digest.hexdigest()
 

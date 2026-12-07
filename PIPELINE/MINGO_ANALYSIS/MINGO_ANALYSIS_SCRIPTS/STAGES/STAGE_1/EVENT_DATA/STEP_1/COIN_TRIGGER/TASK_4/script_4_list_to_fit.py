@@ -177,7 +177,7 @@ from analysis_functions import (
 )
 from plotting_functions import _safe_hist_params
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import task4_diagnostic_plots as _diagnostic_plots
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_efficiency import (
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_efficiency import (
     efficiency_context, efficiency_payload, _flatten_track_based_efficiency_metadata,
     _build_robust_efficiency_row, _format_robust_efficiency_trace_line,
 )
@@ -4673,7 +4673,7 @@ legacy_efficiency_metadata_enabled = _coerce_config_bool(
 # Strip hit occupancy: 2D hit map per plane (X from T_dif, Y from Y_final)
 # ---------------------------------------------------------------------------
 
-# Preserve the exact analysis settings for the independent Stage 2 Step 0 job.
+# Preserve the exact analysis settings for the independent Stage 1 Step 2 job.
 task4_efficiency_context = efficiency_context(
     config,
     z_positions=z_positions,

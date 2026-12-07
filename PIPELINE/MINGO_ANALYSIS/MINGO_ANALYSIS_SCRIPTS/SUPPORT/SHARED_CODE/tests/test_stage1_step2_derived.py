@@ -1,17 +1,17 @@
-"""Stage 2 Step 0: mask-derived statistics and independent lake processing."""
+"""Stage 1 Step 2: mask-derived statistics and independent lake processing."""
 import json
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_topology import (
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_topology import (
     PLANE_LABELS, derive_plane_topologies, summarize_topology,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_derived import (
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_derived import (
     summarize_acquisition, process_acquisition, is_current,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_efficiency import (
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_efficiency import (
     efficiency_context,
 )
 
@@ -116,7 +116,7 @@ def test_lake_result_atomic_and_incremental(tmp_path):
 
 
 def test_channel_activation_counts_and_orientation():
-    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_activation import (
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_activation import (
         CHANNEL_LABELS, channel_cooccurrence, conditional_from_counts,
     )
     # Bit 0 = P1S1F, bit 4 = P1S1B. Their labels are adjacent in
@@ -131,6 +131,6 @@ def test_channel_activation_counts_and_orientation():
     assert conditional[1, 0] == 1.
     assert np.isnan(conditional[2]).all()
     # Independent row-by-row reference, including all 32 channels.
-    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_activation import BIT_INDICES
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_activation import BIT_INDICES
     active = ((activity[:, None] >> BIT_INDICES) & 1).astype(np.int64)
     np.testing.assert_array_equal(counts, active.T @ active)

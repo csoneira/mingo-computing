@@ -15,7 +15,7 @@ scatter plots for each plane/strip.
 Run the next configured input for a station with:
 
 ```bash
-bash PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/guide_raw_to_corrected.sh --station 1 --self-trigger --task 1
+bash PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_raw_to_corrected.sh --station 1 --self-trigger --task 1
 ```
 
 The self-trigger task has its own task-number namespace and does not change the
@@ -35,7 +35,7 @@ Standalone FINAL charge and time spectra comparisons can be generated from a
 completed Task 1 self-trigger parquet with:
 
 ```bash
-python PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/SELF_TRIGGER/TASK_1_SELFTRIGGER/final_plots_task_1_selftrigger.py \
+python PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/SELF_TRIGGER/TASK_1_SELFTRIGGER/final_plots_task_1_selftrigger.py \
   /path/to/selftrigger_cleaned_*.parquet
 ```
 

@@ -410,7 +410,7 @@ def main():
     manifest_path = REPO / current["manifest_path"]
     manifest = json.loads(manifest_path.read_text())
     task4 = next((REPO / "PIPELINE/MINGO_ANALYSIS").glob(
-        "MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py"))
+        "MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py"))
     head = git("rev-parse", "HEAD").decode().strip()
     source_digest = hashlib.sha256(task4.read_bytes()).hexdigest()
     git_digest = hashlib.sha256(git("show", f"{head}:{task4.relative_to(REPO)}")).hexdigest()
