@@ -54,6 +54,17 @@ def _resolve_reference_path(base_csv_path: Path, source_task: str) -> Optional[P
         if not ref_path.is_absolute():
             ref_path = base_csv_path.parent / ref_path
         return ref_path
+    # Numbered references identify the owning reconstruction task, not a
+    # duplicate parameter file in the consuming step.
+    step_dir = base_csv_path.parent
+    if step_dir.name.startswith("TASK_"):
+        step_dir = step_dir.parent
+    if step_dir.name == "STEP_2":
+        numbered = re.fullmatch(r"(?:task_)?([0-4])(?:_filter)?", source_task)
+        if numbered:
+            task_number = numbered.group(1)
+            prefix = "config_filter_parameters" if source_task.endswith("_filter") else "config_parameters"
+            return step_dir.parent / "STEP_1" / f"TASK_{task_number}" / f"{prefix}_task_{task_number}.csv"
     task_filter_match = re.fullmatch(r"task_(\d+)_filter", source_task)
     if task_filter_match:
         task_number = task_filter_match.group(1)
