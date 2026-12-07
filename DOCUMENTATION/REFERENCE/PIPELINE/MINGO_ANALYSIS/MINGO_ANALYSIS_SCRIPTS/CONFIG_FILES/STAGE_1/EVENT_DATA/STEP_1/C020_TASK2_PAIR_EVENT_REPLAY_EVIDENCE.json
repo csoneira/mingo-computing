@@ -1,0 +1,104 @@
+{
+  "baseline_replay_exit": 0,
+  "baseline_revision": "2e47f3897ecb939dc4c5151aa58ea9c63447784a",
+  "calibration_metadata": {
+    "all_other_fields_equal": true,
+    "different_fields": [
+      "execution_timestamp",
+      "task2_generation_id"
+    ],
+    "max_numeric_abs_difference": 0.0,
+    "shape": [
+      1,
+      1109
+    ]
+  },
+  "candidate_checkpoint": "9d19fbddfd04468deac39596a6110f48d7c7bb90",
+  "candidate_replay_exit": 0,
+  "ci": {
+    "47848217740": "success",
+    "47848582943": "success"
+  },
+  "commands": [
+    "git fetch origin && git merge --ff-only origin/fix/task2-calibration-contract",
+    "/home/mingo/mingo-computing/.venv/bin/python -m py_compile <Task 2 script> <SUPPORT/SHARED_CODE/task2_slewing_pairs.py>",
+    "/home/mingo/mingo-computing/.venv/bin/python -m pytest -q .../SUPPORT/SHARED_CODE/tests/test_task2_slewing_pairs.py .../SUPPORT/SHARED_CODE/tests/test_task2_slewing.py",
+    "/home/mingo/mingo-computing/.venv/bin/python STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py 1 --input-file <scratch cleaned parquet> (once per isolated worktree; separate DATAFLOW_PATHS_CONFIG; one BLAS/OMP/MKL thread; MPLBACKEND=Agg; plots disabled)",
+    "pandas read_parquet + pd.testing.assert_frame_equal(check_exact=True); compare calibration metadata after excluding run-specific identity with numeric tolerance 1e-12"
+  ],
+  "compile_exit": 0,
+  "decoded_output_comparison": {
+    "baseline_sha256": "17df0416c5538ae666c8e211110d66f58b96241e2ba7eec0e917382bfe96026a",
+    "candidate_sha256": "cb14cce0eff5c35cb7c921b28a324d646331017310ae8bae8eeee81c44e08dc1",
+    "dtypes_equal": true,
+    "exact_equal": true,
+    "ordered_columns_equal": true,
+    "shape": [
+      12137,
+      438
+    ]
+  },
+  "focused_test_exit": 0,
+  "focused_tests": "11 passed in 0.43 s",
+  "initial_mistyped_test_path_exit": 4,
+  "initial_mistyped_test_path_result": "file not found; no tests ran; rerun against actual SUPPORT/SHARED_CODE/tests path passed",
+  "input_sha256": "5ea6c8530b3a2b96710211f1f019452c1573d3c79e52e656970e8f3bf72408da",
+  "limitations": [
+    "one station/acquisition",
+    "baseline event-level pair support counters not persisted/captured",
+    "Parquet byte hashes differ although decoded tables are exactly equal"
+  ],
+  "logs": {
+    "baseline": "/home/mingo/c020-task2-pair-event-20261207T150402Z/baseline-task2.log",
+    "baseline_exit": "/home/mingo/c020-task2-pair-event-20261207T150402Z/baseline-task2.exit",
+    "candidate": "/home/mingo/c020-task2-pair-event-20261207T150402Z/candidate-task2.log",
+    "candidate_exit": "/home/mingo/c020-task2-pair-event-20261207T150402Z/candidate-task2.exit"
+  },
+  "next_actor": "CHATGPT",
+  "output_paths": {
+    "baseline": "/home/mingo/c020-task2-pair-event-20261207T150402Z/baseline/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/OUTPUT_FILES/calibrated_mi0126317171353.parquet",
+    "candidate": "/home/mingo/c020-task2-pair-event-20261207T150402Z/candidate/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/OUTPUT_FILES/calibrated_mi0126317171353.parquet"
+  },
+  "packet": "C-020",
+  "pair_mode_config": {
+    "apply_slewing_correction_from_pair_fit": true,
+    "slewing_application_mode": "pair_event_solution",
+    "slewing_correction": true
+  },
+  "repository_start_revision": "a3b8ed87a16f4f3cbe31e12d2910fe27e1486966",
+  "scientific_discrepancies": [],
+  "scratch_root": "/home/mingo/c020-task2-pair-event-20261207T150402Z",
+  "source_input": "/home/mingo/c013-task2-20261207T120344Z/normal/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/INPUT_FILES/COMPLETED_DIRECTORY/cleaned_mi0126317171353.parquet",
+  "specific_metadata": {
+    "all_other_fields_equal": true,
+    "different_fields": [
+      "execution_timestamp",
+      "task2_calibration_filter_config"
+    ],
+    "max_numeric_abs_difference": 0.0,
+    "shape": [
+      1,
+      173
+    ]
+  },
+  "status": "EXECUTED",
+  "support": {
+    "baseline_verbose_diagnostics_available": false,
+    "calibration_subsample": {
+      "corrected_strip_tsum_values": 823,
+      "events_considered": 4968,
+      "events_with_successful_mean_zero_solution": 264,
+      "events_with_valid_pair_correction": 1932,
+      "skipped_pairs_missing_fit": 27323,
+      "skipped_pairs_zero_charge": 0
+    },
+    "full_working_sample": {
+      "corrected_strip_tsum_values": 0,
+      "events_considered": 12137,
+      "events_with_successful_mean_zero_solution": 0,
+      "events_with_valid_pair_correction": 0,
+      "skipped_pairs_missing_fit": 47898,
+      "skipped_pairs_zero_charge": 0
+    }
+  }
+}
