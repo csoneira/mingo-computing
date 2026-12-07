@@ -88,3 +88,38 @@ def test_invalid_charge_does_not_bias_uncut_centroid_or_crt(use_charge_cut):
     assert metadata["CRT_valid_pair_count"] == 1
     assert metadata["CRT_avg"] == pytest.approx(100. / np.sqrt(2.))
     pd.testing.assert_frame_equal(frame, original)
+
+
+def test_deferred_pair_residuals_use_only_calibrated_components():
+    columns = [f"p{p}_s{s}_{family}" for p in range(1, 5)
+               for s in range(1, 5) for family in ("qsum", "tsum", "tdif")]
+    frame = pd.DataFrame({name: [0., 0.] for name in columns}, index=[42, 17])
+    for name in columns:
+        frame[name + "_cal"] = 0.
+    for prefix, q, t, td in [("p1_s1", 10., 5., 1.), ("p2_s2", 20., 6., 2.)]:
+        frame[prefix + "_qsum"] = [q + 100., q + 100.]
+        frame[prefix + "_tsum"] = [t + 20., t + 20.]
+        frame[prefix + "_tdif"] = [td + 3., td + 3.]
+        frame[prefix + "_qsum_cal"] = [q, q]
+        frame[prefix + "_tsum_cal"] = [t, t]
+        frame[prefix + "_tdif_cal"] = [td, td]
+    frame.loc[17, "p1_s1_qsum_cal"] = np.nan
+    geometry = dict(y_lookup={1: [0.] * 4, 2: [40.] * 4, 3: [0.] * 4, 4: [0.] * 4},
+                    z_positions=np.array([0., 120., 240., 360.]),
+                    tdiff_to_x=30., c_mm_ns=260.)
+    original = frame.copy(deep=True)
+    raw = build_tsum_pair_residuals(frame, **geometry)
+    calibrated = build_tsum_pair_residuals(frame, component_source="calibrated", **geometry)
+    assert raw["row_index"].tolist() == [42, 17]
+    assert raw["Q_sum_1"].tolist() == [110., 110.]
+    assert calibrated["row_index"].tolist() == [42]
+    assert calibrated["Q_sum_1"].tolist() == [10.]
+    assert calibrated["Q_sum_2"].tolist() == [20.]
+    np.testing.assert_allclose(calibrated["travel_time"], [.5])
+    np.testing.assert_allclose(calibrated["delta_t_corrected"], [.5])
+    pd.testing.assert_frame_equal(frame, original, check_exact=True)
+    with pytest.raises(ValueError, match="p1_s1_qsum_cal"):
+        build_tsum_pair_residuals(frame.drop(columns="p1_s1_qsum_cal"),
+                                  component_source="calibrated", **geometry)
+    with pytest.raises(ValueError, match="Unknown pair component source"):
+        build_tsum_pair_residuals(frame, component_source="auto", **geometry)
