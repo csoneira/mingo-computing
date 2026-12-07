@@ -2,7 +2,31 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
-## Current checkpoint — 2026-12-07 (Local Codex, C-024-R1 executed)
+## Current checkpoint — 2026-12-07 (ChatGPT, C-025 hierarchical activity)
+
+Starting remote HEAD `4845144c963f8170fc7c35ea3e86415b7ace65a1`, PR #5 open. Independently fetched C-024-R1 report and handover: 176 focused tests passed, three 12,137-row Task 2/3/4 replays exactly equal, widths 438/490/745, corrected-head CI 47861361222 successful. User approved the authoritative triangular activity matrix and requested aggressive scientifically justified column simplification.
+
+Code checkpoint `65e266668a9501d5809d8b0cf9de6cb3c2be9e13`: shared project_activity implements pure OR across all five levels; validator uses it for all four transitions and requires both accepted endpoints for Task 2 accepted strips. Coincidence and dedicated self-trigger Task 2 now define pre-strip occupancy as endpoint OR; preserve double-ended reconstruction input and numeric gates, explicitly clear partial strips via local pass bits. Calibrated pre-filter diagnostics retain paired support rather than interpreting partial strip placeholders as measured quantities; no new columns. Added tests for all 64 one-hot measurement bits, example, composition, monotonicity, invalid masks and partial strip rejection. Code CI run 47864855571 pending at initial inspection; no local execution claimed. This is a scientific pre-mask/condition change, not a schema deletion. Potential diagnostic differences where pass flags intentionally differ are to be identified. Legacy standalone diagnostics without channel masks retain the old paired pre-mask assumption.
+
+Integrated user-approved [hierarchical matrix](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/HIERARCHICAL_ACTIVITY_CONTRACT.md) and [minimal publication schema policy](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/MINIMAL_EVENT_SCHEMA_POLICY.md); updated AGENTS and activity contract. Full-width outputs are not endorsed as durable minimum. Current effective configs and all column consumers have not yet been independently verified. No production, main or Step 2 changes.
+
+## Active Codex execution packet — C-025
+
+**Status: READY. Next actor: LOCAL CODEX.** Applicable to code checkpoint 65e266668a9501d5809d8b0cf9de6cb3c2be9e13 and documentation-only descendants. Validation and read-only inventory only. No source/test/config changes. Safe sync per AGENTS. If actual CI failure occurs, record exact failure and return; do not repair. If pending, compile changed Python modules and both Task 2 entry points; run shared test_hierarchical_activity.py, test_reconstruction_activity.py, test_task2_strip_sequence.py, test_reconstruction_audit.py and coincidence Task 2 test_calibration_flow.py with the existing shared venv. Record actual status.
+
+1. Run Task 2 once in fresh isolated worktree on the exact C-024-R1 coincidence cleaned input, configuration and prerequisite metadata, using same thread and plot settings. Reuse its calibrated reference; no previous-task or downstream replay. Compare full table after separating expected pre_strip_activity and passes_task_2 changes. Compute independent OR and paired masks from accepted upstream channels (physical F1–F4 then B1–B4 per plane). Require new pre == OR, old pre == paired, new accepted mask == old accepted mask, new local passes explain acceptance, every partial strip explicitly fails, accepted numerical quantities, identities, order, dtypes and accepted topology unchanged. Compare calibration coefficients/support and diagnose other metadata or diagnostics changes; do not demand bitwise equality of run IDs or newly changed pre-mask/flags. If actual other differences occur, capture precisely. Use saved self-trigger cleaned input and matching baseline/config from C-002 or C-007 reports to run dedicated Task 2 once as independent second population; same checks. If unavailable, report explicit blocker for that population; do not invent or substitute input. No production changes.
+2. Independently use already saved C-024-R1 reference artifacts and Task 1 input to inventory columns per [minimal schema policy](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/MINIMAL_EVENT_SCHEMA_POLICY.md). Record actual schema/dtype/family counts, compressed storage if readily obtainable, exact duplicate/constant candidates and effective full/compact config; inspect current tracked consumer references including generated families, and report unknowns. Read-only; no schema deletion or new downstream replay. Prioritize fitted lake redundancy (mask-derived labels, input snapshots and repeated raw/cal/accepted aliases). Do not spend time on unnecessary exhaustive hashes; produce a concise machine-readable ordered schema and summary. If known CI failure blocks replay, independent read-only inventory may still be completed.
+3. Commit report/evidence and CONTINUATION.md only, with actual paths, counts, exit statuses, differences, blockers, and next actor ChatGPT. Mark C-025 EXECUTED when complete or BLOCKED for real obstacle. No source changes by Codex.
+
+## ChatGPT reasoning queue — current
+
+1. Review C-025 tests and real replay, address any discrepancy. Audit remaining production pre-mask constructors/legacy paths and retain five authoritative masks in every fitted publication.
+2. Use actual column inventory and downstream consumers to design lean canonical Task 0–4 contracts; eliminate redundant derived projections/strings and duplicated numerical aliases, preserve irrecoverable observables and acquisition provenance. Separate each schema migration from scientific acceptance. Explicit compact allowlist and compatible readers; validate exact retained values and recovered quantities, actual column counts and file sizes. No independent Step 2 expansion before Step 1 is coherent.
+3. Continue simplification-first cleanup and migration of scientifically recoverable studies as appropriate; no main merge or deployment.
+
+## Previous checkpoint (preserved C-024-R1 evidence)
+
+### 2026-12-07 (Local Codex, C-024-R1 executed)
 
 Started from synchronized revision `3b74f07ab48e974034789c260596df39390bc12d`; code checkpoint tested and replayed was `a897467f5a656411edf06cb29d79520dac2da372`. PR #5 remains OPEN. Corrected-head CI 47861361222 succeeded (779 passed, 13 skipped, 441 warnings). Task 2–4 compilation exited 0 and nine focused suites passed (176 passed in 7.46 s). Cross-module source/config/test inventory found no active consumers of the retired definitions and no active `old_timing_method` consumer; remaining same-name hits were classified as independent Task 1/5/simulation/fiducial-area code or a negative AST assertion.
 
@@ -10,12 +34,12 @@ All three independent Station 1 coincidence replays exited 0 and matched the sav
 
 No source/test/config/production files changed; only validation documentation was added. `main`, production checkout, existing stash and independent worktrees remain untouched. The documentation handover was pushed; local `HEAD` and `origin/fix/task2-calibration-contract` agreed at verification, and PR #5 remains OPEN. CI for the docs-only handover (run 47864042625) is IN_PROGRESS; the code checkpoint CI above succeeded. The final handover revision is the current development branch/PR HEAD (the handover commit does not embed its own hash).
 
-## Active Codex execution packet — C-024-R1
+## Archived Codex execution packet — C-024-R1
 
 **Status: EXECUTED. Next actor: CHATGPT.** Applied to code checkpoint `a897467f5a656411edf06cb29d79520dac2da372`. The corrected CI passed; all three prescribed task replays were executed in isolated worktrees with exact task-specific configurations and input provenance. Task 2–4 outputs were exactly equal to saved references, Task 2 mask/support invariants passed, and Task 4 remained ungated. No actual blocker or scientific discrepancy occurred. No source/test edits. See the linked report and machine evidence above. ChatGPT should review the evidence and prepare the next packet.
 
 
-## ChatGPT reasoning queue — current
+## Archived ChatGPT reasoning queue — after C-024-R1
 
 1. Review C-024-R1 and the actual CI/replay evidence; resolve remaining active dependency or scientific discrepancy only if demonstrated. Do not restore retired helpers merely for historical availability.
 2. Prioritize substantial scientifically justified elimination before modularizing. Examine current calibration and diagnostic necessity and exact population recoverability; preserve active estimators, masks, calibration provenance and fitted interface. Continue five-level reconstruction simplification.
