@@ -152,7 +152,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import resolve_simulated_z_positions
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_tdif import (
-    estimate_tdif_offset, measure_tdif_fwhm,
+    estimate_tdif_offset, measure_tdif_fwhm, validate_tdif_offset_matrix,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_tsum import (
     timing_centroid as summary,
@@ -2125,28 +2125,6 @@ def _save_tdiff_calibration_diagnostics(samples, details, *, sample_label: str, 
         save_path = os.path.join(base_directories["figure_directory"], filename)
         save_plot_figure(save_path, fig=fig, alias=alias, format="png", dpi=150)
         plt.close(fig)
-
-def sanitize_tdiff_offsets_matrix(offset_matrix: np.ndarray, *, label: str) -> np.ndarray:
-    """Replace non-finite T_dif offsets with zero and report affected strips."""
-    matrix = np.asarray(offset_matrix, dtype=float)
-    invalid_mask = ~np.isfinite(matrix)
-    if not np.any(invalid_mask):
-        return matrix
-
-    invalid_labels: list[str] = []
-    for i in range(matrix.shape[0]):
-        for j in range(matrix.shape[1]):
-            if invalid_mask[i, j]:
-                invalid_labels.append(f"P{i+1}s{j+1}")
-
-    matrix = matrix.copy()
-    matrix[invalid_mask] = 0.0
-    print(
-        f"Warning: {label} T_dif offsets had non-finite entries for "
-        f"{', '.join(invalid_labels)}; using 0.0 offset fallback for those strips."
-    )
-    return matrix
-
 
 def _compute_histogram_pedestal_offset(Q_values: np.ndarray) -> float:
     return compute_histogram_pedestal_offset(
@@ -11521,9 +11499,10 @@ if apply_T_dif_calibration:
             )
     # else: Tdiff_cal pre-populated from calibration CSV (file mode)
 
-    Tdiff_cal = sanitize_tdiff_offsets_matrix(
-        Tdiff_cal,
-        label="main",
+    # Only enabled make/file modes reach this boundary. A measured zero
+    # is valid; missing offsets cannot be substituted by identity calibration.
+    Tdiff_cal = validate_tdif_offset_matrix(
+        Tdiff_cal, mode=time_dif_calibration_mode,
     )
 
     # Track the calibrated Tdif peak width from the same per-strip fit mask

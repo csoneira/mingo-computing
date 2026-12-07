@@ -101,3 +101,26 @@ def measure_tdif_fwhm(values, bin_width_ns: float = 0.05) -> tuple[float, int, s
     return float(max(0.0, right_x - left_x)), n, "ok"
 
 
+def validate_tdif_offset_matrix(offsets, *, mode: str) -> np.ndarray:
+    """Require the full finite strip matrix for an enabled calibration.
+
+    A finite zero is a legitimate estimate or imported constant. Missing
+    support is not zero. Skip/disabled and observation-free paths belong to
+    the caller and must not invoke this enabled-calibration boundary.
+    """
+    if mode not in ("make", "file"):
+        raise ValueError(f"T_dif offset validation requires enabled make/file mode, got {mode!r}.")
+    try:
+        matrix = np.asarray(offsets, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"T_dif calibration (mode={mode}) requires a finite 4x4 strip-offset matrix.") from exc
+    if matrix.shape != (4, 4):
+        raise ValueError(f"T_dif calibration (mode={mode}) requires a finite 4x4 strip-offset matrix; got {matrix.shape}.")
+    invalid = ~np.isfinite(matrix)
+    if np.any(invalid):
+        labels = ", ".join(f"P{p+1}s{s+1}" for p, s in np.argwhere(invalid))
+        raise ValueError(
+            f"T_dif calibration (mode={mode}) has unavailable offsets for {labels}; "
+            "refusing to apply or publish unmeasured zero offsets."
+        )
+    return matrix
