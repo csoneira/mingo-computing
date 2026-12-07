@@ -150,8 +150,10 @@ def process_acquisition(source, destination, revision, *, family=None):
     # Read a canonical accepted plane source only when its requested working
     # alias is absent. Existing legacy products retain their original semantics.
     available = set(names)
-    dependencies = {f"{name}_task3" for name in HIT_COLUMNS if name not in available}
-    columns = [name for name in names if name in READ_COLUMNS or name in dependencies]
+    columns = [name for name in names if name in READ_COLUMNS]
+    if columns and set(fitted_alias_projection.MASK_NAMES) <= available:
+        dependencies = {f"{name}_task3" for name in HIT_COLUMNS if name not in available}
+        columns = [name for name in names if name in READ_COLUMNS or name in dependencies]
     if not columns:
         # Preserve the row population even for pre-contract legacy files.
         frame = pd.read_parquet(source)

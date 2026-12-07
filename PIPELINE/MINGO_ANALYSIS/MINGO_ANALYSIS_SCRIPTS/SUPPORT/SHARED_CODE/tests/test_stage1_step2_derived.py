@@ -179,3 +179,21 @@ def test_projected_fitted_file_preserves_topology_and_efficiency(tmp_path):
         actual = process_acquisition(source, tmp_path / f"{family}.json", "revision", family=family)
         expected = summarize_acquisition(frame, "fixture", family=family)
         assert {key: actual[key] for key in expected} == expected
+
+
+def test_precontract_file_with_only_accepted_suffix_keeps_full_read_fallback(tmp_path, monkeypatch):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import stage1_step2_derived
+    source = tmp_path / "postprocessed_legacy.parquet"
+    frame = pd.DataFrame({"p1_qsum_task3": [2.], "legacy_only": [7]})
+    frame.to_parquet(source, index=False)
+    seen = []
+    original = stage1_step2_derived.summarize_acquisition
+
+    def inspect_input(data, *args, **kwargs):
+        seen.extend(data.columns)
+        return original(data, *args, **kwargs)
+
+    monkeypatch.setattr(stage1_step2_derived, "summarize_acquisition", inspect_input)
+    result = process_acquisition(source, tmp_path / "legacy.json", "revision")
+    assert result["rows"] == 1
+    assert seen == list(frame.columns)
