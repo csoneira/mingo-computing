@@ -1,0 +1,1805 @@
+{
+  "artifacts": {
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv": {
+      "bytes": 1983,
+      "sha256": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23"
+    },
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_calibration_subsample_task_2.yaml": {
+      "bytes": 13947,
+      "sha256": "dc2d38141605fd5f7032974885172c7bcd802e517dfc47f702a59f7c27c784f6"
+    },
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_filter_parameters_task_2.csv": {
+      "bytes": 1235,
+      "sha256": "2ce961438b5b1e1c50ae5afafd76eecdbed8e173f0d73475ddb26f264fab85cd"
+    },
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_parameters_task_2.csv": {
+      "bytes": 2435,
+      "sha256": "b9c30666e86a438814e2b9b60bcd140c8ef173c8dd805172ae11e9a4f7a6778c"
+    },
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_task_2.yaml": {
+      "bytes": 3099,
+      "sha256": "a1808f49c35c5cbf0c28c7cfb59ad5dfaeddd43f456808278a5a9887cf78aa00"
+    },
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/OUTPUT_FILES/calibrated_mi0126317171353.parquet": {
+      "bytes": 6455040,
+      "sha256": "952a1439a6a5b2fec8bff3681ce913e3c42ab42967152470632fc1afd115cb7f"
+    },
+    "/home/mingo/e003-forward-activity-20261207/task1_output/cleaned_mi0126317171353.parquet": {
+      "bytes": 1426598,
+      "sha256": "0359875fd3a8e1de9ab3840d64946116e510bb79c52cf3b1fde4193b46b64d59"
+    },
+    "/home/mingo/e003-forward-activity-20261207/task1_output/complete.json": {
+      "bytes": 1411,
+      "sha256": "2b22dd23ef9ce894fe0dfbb5119f75489e80cd9f4865c0742d1b779688828673"
+    },
+    "/home/mingo/e004-task2-essential-20261207/output/calibrated_mi0126317171353.parquet": {
+      "bytes": 2911615,
+      "sha256": "ae1ef50669e52e7fb11dbc620756cf75457343275a7eed15b5e661797d4fe6b6"
+    },
+    "/home/mingo/e004-task2-essential-20261207/output/complete.json": {
+      "bytes": 43061,
+      "sha256": "7a95248afe9928fa525de83ca3296a8cf7c653755f0b2a2ee118f0aa5a173af3"
+    },
+    "/home/mingo/e004-task2-essential-20261207/task2.log": {
+      "bytes": 494,
+      "sha256": "27b4757c9ba3cb5d2245dcff8e9ad499341d2289380be0699006854b1441173f"
+    },
+    "/home/mingo/e005-task2-visible-calibration-20261207/analyze_discrepancies.py": {
+      "bytes": 9230,
+      "sha256": "34c39245982798691a956e404ea0f386bf137cc9a14906da993b9de764fd72df"
+    },
+    "/home/mingo/e005-task2-visible-calibration-20261207/compare_e005.py": {
+      "bytes": 3035,
+      "sha256": "fd6d3214d22e43defba0a14f185113f8b22081f1f3c342a287dd1f5b363651a2"
+    },
+    "/home/mingo/e005-task2-visible-calibration-20261207/discrepancy_analysis_enriched.json": {
+      "bytes": 34003,
+      "sha256": "98339ab82d2d641dc9150e5e9cf09baa8b16125b3dec433cf745de640cfaea4d"
+    },
+    "/home/mingo/e005-task2-visible-calibration-20261207/enrich_analysis.py": {
+      "bytes": 3682,
+      "sha256": "091b6bed8ccb5a1871121f18769b6fdbd05d04a5196209ad046d82dd4897b06c"
+    },
+    "/home/mingo/e005-task2-visible-calibration-20261207/output/calibrated_mi0126317171353.parquet": {
+      "bytes": 2911615,
+      "sha256": "fee2567f6c9f92cda3ff409abf8e3bec57e21af3486f8b998d95ea28170cff84"
+    },
+    "/home/mingo/e005-task2-visible-calibration-20261207/output/complete.json": {
+      "bytes": 43061,
+      "sha256": "9ba85f634cb04cb7404c9a87169367887b719fd2006463fa0c86e7e66b5af6fb"
+    },
+    "/home/mingo/e005-task2-visible-calibration-20261207/replay_comparison.json": {
+      "bytes": 3652,
+      "sha256": "082dc88b31774b13214fe407c716eb0aa4a0d6f3cd71fac718c41474279761f8"
+    },
+    "/home/mingo/e005-task2-visible-calibration-20261207/task2.log": {
+      "bytes": 1567,
+      "sha256": "42d31eaeba8e2151e0dbe10617002ea471de86b4412bb882a81ad923477cfdd6"
+    },
+    "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_calibration_subsample_task_2.yaml": {
+      "bytes": 13951,
+      "sha256": "a387f63bf82e437c22fe5821de31528ec65b7c94dbeb040891ad7736deaff276"
+    },
+    "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_filter_parameters_task_2.csv": {
+      "bytes": 1235,
+      "sha256": "2ce961438b5b1e1c50ae5afafd76eecdbed8e173f0d73475ddb26f264fab85cd"
+    },
+    "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_parameters_task_2.csv": {
+      "bytes": 2435,
+      "sha256": "b9c30666e86a438814e2b9b60bcd140c8ef173c8dd805172ae11e9a4f7a6778c"
+    },
+    "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_task_2.yaml": {
+      "bytes": 2900,
+      "sha256": "3d6d23abbf97c5b21d52142cb121401c61a6dcf1233f9aacd4bb9fed6bcf9249"
+    }
+  },
+  "bounded_discrepancy_analysis": {
+    "events": [
+      {
+        "candidate_actual_is_optimal_own_graph": true,
+        "candidate_actual_rank": [
+          2,
+          -4,
+          -1.4971468837967463,
+          [
+            3,
+            6
+          ]
+        ],
+        "candidate_actual_reject_bits": [
+          3,
+          6
+        ],
+        "candidate_graph": {
+          "active_bits": [
+            3,
+            6,
+            9,
+            12,
+            13
+          ],
+          "actual_minimum_cover_strips": [
+            "P1s4",
+            "P2s3"
+          ],
+          "all_minimum_covers_count": 2,
+          "edge_count": 4,
+          "failed_pair_edges": [
+            {
+              "a": 3,
+              "b": 12,
+              "strip_a": "P1s4",
+              "strip_b": "P4s1",
+              "weight": 0.13345248181479336
+            },
+            {
+              "a": 3,
+              "b": 13,
+              "strip_a": "P1s4",
+              "strip_b": "P4s2",
+              "weight": 0.3471669650009879
+            },
+            {
+              "a": 6,
+              "b": 12,
+              "strip_a": "P2s3",
+              "strip_b": "P4s1",
+              "weight": 0.4014064768973853
+            },
+            {
+              "a": 6,
+              "b": 13,
+              "strip_a": "P2s3",
+              "strip_b": "P4s2",
+              "weight": 0.6151209600835799
+            }
+          ],
+          "failed_self": [],
+          "forced_invalid": {},
+          "forced_reject_bits": [],
+          "forced_reject_strip_names": [],
+          "minimum_cover_choices": [
+            {
+              "bits_zero_based": [
+                3,
+                6
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -1.4971468837967463,
+                [
+                  3,
+                  6
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P1s4",
+                "P2s3"
+              ],
+              "summed_incident_severity": 1.4971468837967463
+            },
+            {
+              "bits_zero_based": [
+                12,
+                13
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -1.4971468837967463,
+                [
+                  12,
+                  13
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P4s1",
+                "P4s2"
+              ],
+              "summed_incident_severity": 1.4971468837967463
+            }
+          ],
+          "optimal_cover_bits": [
+            3,
+            6
+          ],
+          "optimal_rank": [
+            2,
+            -4,
+            -1.4971468837967463,
+            [
+              3,
+              6
+            ]
+          ],
+          "remaining_edges_after_forced": [
+            {
+              "a": 3,
+              "b": 12,
+              "strip_a": "P1s4",
+              "strip_b": "P4s1",
+              "weight": 0.13345248181479336
+            },
+            {
+              "a": 3,
+              "b": 13,
+              "strip_a": "P1s4",
+              "strip_b": "P4s2",
+              "weight": 0.3471669650009879
+            },
+            {
+              "a": 6,
+              "b": 12,
+              "strip_a": "P2s3",
+              "strip_b": "P4s1",
+              "weight": 0.4014064768973853
+            },
+            {
+              "a": 6,
+              "b": 13,
+              "strip_a": "P2s3",
+              "strip_b": "P4s2",
+              "weight": 0.6151209600835799
+            }
+          ],
+          "selected_cover_count_at_minimum": 2,
+          "severity_score_spread": 0.0
+        },
+        "candidate_mask_covers_reference_graph_on_common_support": true,
+        "candidate_pos_hex": "0x3200",
+        "candidate_pre_hex": "0x3248",
+        "complete_common_support_hex": "0x3248",
+        "event_id": 2415,
+        "graph_edges_added_candidate_vs_reference": [],
+        "graph_edges_added_reference_vs_candidate": [],
+        "reference_OR_only_PRE_bits_not_in_complete_strip_support": {
+          "all_stored_components_zero": true,
+          "count": 1,
+          "mask_hex": "0x80",
+          "strips": [
+            {
+              "all_components_zero": true,
+              "stored_values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "strip": "P2s4"
+            }
+          ]
+        },
+        "reference_actual_is_optimal_common_complete_graph": true,
+        "reference_actual_rank": [
+          2,
+          -4,
+          -1.4971468925476075,
+          [
+            12,
+            13
+          ]
+        ],
+        "reference_actual_reject_bits_on_common_support": [
+          12,
+          13
+        ],
+        "reference_graph_on_complete_common_support": {
+          "active_bits": [
+            3,
+            6,
+            9,
+            12,
+            13
+          ],
+          "actual_minimum_cover_strips": [
+            "P4s1",
+            "P4s2"
+          ],
+          "all_minimum_covers_count": 2,
+          "edge_count": 4,
+          "failed_pair_edges": [
+            {
+              "a": 3,
+              "b": 12,
+              "strip_a": "P1s4",
+              "strip_b": "P4s1",
+              "weight": 0.13345255851745605
+            },
+            {
+              "a": 3,
+              "b": 13,
+              "strip_a": "P1s4",
+              "strip_b": "P4s2",
+              "weight": 0.3471670150756836
+            },
+            {
+              "a": 6,
+              "b": 12,
+              "strip_a": "P2s3",
+              "strip_b": "P4s1",
+              "weight": 0.40140643119812014
+            },
+            {
+              "a": 6,
+              "b": 13,
+              "strip_a": "P2s3",
+              "strip_b": "P4s2",
+              "weight": 0.6151208877563477
+            }
+          ],
+          "failed_self": [],
+          "forced_invalid": {},
+          "forced_reject_bits": [],
+          "forced_reject_strip_names": [],
+          "minimum_cover_choices": [
+            {
+              "bits_zero_based": [
+                3,
+                6
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -1.4971468925476072,
+                [
+                  3,
+                  6
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P1s4",
+                "P2s3"
+              ],
+              "summed_incident_severity": 1.4971468925476072
+            },
+            {
+              "bits_zero_based": [
+                12,
+                13
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -1.4971468925476075,
+                [
+                  12,
+                  13
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P4s1",
+                "P4s2"
+              ],
+              "summed_incident_severity": 1.4971468925476075
+            }
+          ],
+          "optimal_cover_bits": [
+            12,
+            13
+          ],
+          "optimal_rank": [
+            2,
+            -4,
+            -1.4971468925476075,
+            [
+              12,
+              13
+            ]
+          ],
+          "remaining_edges_after_forced": [
+            {
+              "a": 3,
+              "b": 12,
+              "strip_a": "P1s4",
+              "strip_b": "P4s1",
+              "weight": 0.13345255851745605
+            },
+            {
+              "a": 3,
+              "b": 13,
+              "strip_a": "P1s4",
+              "strip_b": "P4s2",
+              "weight": 0.3471670150756836
+            },
+            {
+              "a": 6,
+              "b": 12,
+              "strip_a": "P2s3",
+              "strip_b": "P4s1",
+              "weight": 0.40140643119812014
+            },
+            {
+              "a": 6,
+              "b": 13,
+              "strip_a": "P2s3",
+              "strip_b": "P4s2",
+              "weight": 0.6151208877563477
+            }
+          ],
+          "selected_cover_count_at_minimum": 2,
+          "severity_score_spread": 2.220446049250313e-16
+        },
+        "reference_mask_covers_candidate_graph": true,
+        "reference_pos_hex": "0x248",
+        "reference_pre_hex": "0x32c8",
+        "same_failed_edge_graph": true
+      },
+      {
+        "candidate_actual_is_optimal_own_graph": true,
+        "candidate_actual_rank": [
+          2,
+          -4,
+          -2.769182537266451,
+          [
+            9,
+            13
+          ]
+        ],
+        "candidate_actual_reject_bits": [
+          8,
+          9,
+          10,
+          13,
+          14
+        ],
+        "candidate_graph": {
+          "active_bits": [
+            1,
+            5,
+            8,
+            9,
+            10,
+            13,
+            14
+          ],
+          "actual_minimum_cover_strips": [
+            "P3s2",
+            "P4s2"
+          ],
+          "all_minimum_covers_count": 2,
+          "edge_count": 4,
+          "failed_pair_edges": [
+            {
+              "a": 1,
+              "b": 9,
+              "strip_a": "P1s2",
+              "strip_b": "P3s2",
+              "weight": 0.2981123571102387
+            },
+            {
+              "a": 1,
+              "b": 13,
+              "strip_a": "P1s2",
+              "strip_b": "P4s2",
+              "weight": 0.2964769076586279
+            },
+            {
+              "a": 5,
+              "b": 9,
+              "strip_a": "P2s2",
+              "strip_b": "P3s2",
+              "weight": 1.0881143609745976
+            },
+            {
+              "a": 5,
+              "b": 13,
+              "strip_a": "P2s2",
+              "strip_b": "P4s2",
+              "weight": 1.086478911522987
+            }
+          ],
+          "failed_self": [],
+          "forced_invalid": {
+            "10": [
+              "qsum_nonpositive"
+            ],
+            "14": [
+              "qsum_nonpositive"
+            ],
+            "8": [
+              "qsum_nonpositive"
+            ]
+          },
+          "forced_reject_bits": [
+            8,
+            10,
+            14
+          ],
+          "forced_reject_strip_names": [
+            "P3s1",
+            "P3s3",
+            "P4s3"
+          ],
+          "minimum_cover_choices": [
+            {
+              "bits_zero_based": [
+                1,
+                5
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -2.7691825372664507,
+                [
+                  1,
+                  5
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P1s2",
+                "P2s2"
+              ],
+              "summed_incident_severity": 2.7691825372664507
+            },
+            {
+              "bits_zero_based": [
+                9,
+                13
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -2.769182537266451,
+                [
+                  9,
+                  13
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P3s2",
+                "P4s2"
+              ],
+              "summed_incident_severity": 2.769182537266451
+            }
+          ],
+          "optimal_cover_bits": [
+            8,
+            9,
+            10,
+            13,
+            14
+          ],
+          "optimal_rank": [
+            2,
+            -4,
+            -2.769182537266451,
+            [
+              9,
+              13
+            ]
+          ],
+          "remaining_edges_after_forced": [
+            {
+              "a": 1,
+              "b": 9,
+              "strip_a": "P1s2",
+              "strip_b": "P3s2",
+              "weight": 0.2981123571102387
+            },
+            {
+              "a": 1,
+              "b": 13,
+              "strip_a": "P1s2",
+              "strip_b": "P4s2",
+              "weight": 0.2964769076586279
+            },
+            {
+              "a": 5,
+              "b": 9,
+              "strip_a": "P2s2",
+              "strip_b": "P3s2",
+              "weight": 1.0881143609745976
+            },
+            {
+              "a": 5,
+              "b": 13,
+              "strip_a": "P2s2",
+              "strip_b": "P4s2",
+              "weight": 1.086478911522987
+            }
+          ],
+          "selected_cover_count_at_minimum": 2,
+          "severity_score_spread": 4.440892098500626e-16
+        },
+        "candidate_mask_covers_reference_graph_on_common_support": true,
+        "candidate_pos_hex": "0x22",
+        "candidate_pre_hex": "0x6722",
+        "complete_common_support_hex": "0x6722",
+        "event_id": 58235,
+        "graph_edges_added_candidate_vs_reference": [],
+        "graph_edges_added_reference_vs_candidate": [],
+        "reference_OR_only_PRE_bits_not_in_complete_strip_support": {
+          "all_stored_components_zero": true,
+          "count": 1,
+          "mask_hex": "0x1000",
+          "strips": [
+            {
+              "all_components_zero": true,
+              "stored_values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "strip": "P4s1"
+            }
+          ]
+        },
+        "reference_actual_is_optimal_common_complete_graph": true,
+        "reference_actual_rank": [
+          2,
+          -4,
+          -2.7691824436187744,
+          [
+            1,
+            5
+          ]
+        ],
+        "reference_actual_reject_bits_on_common_support": [
+          1,
+          5,
+          8,
+          10,
+          14
+        ],
+        "reference_graph_on_complete_common_support": {
+          "active_bits": [
+            1,
+            5,
+            8,
+            9,
+            10,
+            13,
+            14
+          ],
+          "actual_minimum_cover_strips": [
+            "P1s2",
+            "P2s2"
+          ],
+          "all_minimum_covers_count": 2,
+          "edge_count": 4,
+          "failed_pair_edges": [
+            {
+              "a": 1,
+              "b": 9,
+              "strip_a": "P1s2",
+              "strip_b": "P3s2",
+              "weight": 0.2981122970581055
+            },
+            {
+              "a": 1,
+              "b": 13,
+              "strip_a": "P1s2",
+              "strip_b": "P4s2",
+              "weight": 0.296476936340332
+            },
+            {
+              "a": 5,
+              "b": 9,
+              "strip_a": "P2s2",
+              "strip_b": "P3s2",
+              "weight": 1.088114285469055
+            },
+            {
+              "a": 5,
+              "b": 13,
+              "strip_a": "P2s2",
+              "strip_b": "P4s2",
+              "weight": 1.0864789247512818
+            }
+          ],
+          "failed_self": [],
+          "forced_invalid": {
+            "10": [
+              "qsum_nonpositive"
+            ],
+            "14": [
+              "qsum_nonpositive"
+            ],
+            "8": [
+              "qsum_nonpositive"
+            ]
+          },
+          "forced_reject_bits": [
+            8,
+            10,
+            14
+          ],
+          "forced_reject_strip_names": [
+            "P3s1",
+            "P3s3",
+            "P4s3"
+          ],
+          "minimum_cover_choices": [
+            {
+              "bits_zero_based": [
+                1,
+                5
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -2.7691824436187744,
+                [
+                  1,
+                  5
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P1s2",
+                "P2s2"
+              ],
+              "summed_incident_severity": 2.7691824436187744
+            },
+            {
+              "bits_zero_based": [
+                9,
+                13
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -2.7691824436187744,
+                [
+                  9,
+                  13
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P3s2",
+                "P4s2"
+              ],
+              "summed_incident_severity": 2.7691824436187744
+            }
+          ],
+          "optimal_cover_bits": [
+            1,
+            5,
+            8,
+            10,
+            14
+          ],
+          "optimal_rank": [
+            2,
+            -4,
+            -2.7691824436187744,
+            [
+              1,
+              5
+            ]
+          ],
+          "remaining_edges_after_forced": [
+            {
+              "a": 1,
+              "b": 9,
+              "strip_a": "P1s2",
+              "strip_b": "P3s2",
+              "weight": 0.2981122970581055
+            },
+            {
+              "a": 1,
+              "b": 13,
+              "strip_a": "P1s2",
+              "strip_b": "P4s2",
+              "weight": 0.296476936340332
+            },
+            {
+              "a": 5,
+              "b": 9,
+              "strip_a": "P2s2",
+              "strip_b": "P3s2",
+              "weight": 1.088114285469055
+            },
+            {
+              "a": 5,
+              "b": 13,
+              "strip_a": "P2s2",
+              "strip_b": "P4s2",
+              "weight": 1.0864789247512818
+            }
+          ],
+          "selected_cover_count_at_minimum": 2,
+          "severity_score_spread": 0.0
+        },
+        "reference_mask_covers_candidate_graph": true,
+        "reference_pos_hex": "0x2200",
+        "reference_pre_hex": "0x7722",
+        "same_failed_edge_graph": true
+      },
+      {
+        "candidate_actual_is_optimal_own_graph": true,
+        "candidate_actual_rank": [
+          2,
+          -4,
+          -3.7760901970574556,
+          [
+            3,
+            15
+          ]
+        ],
+        "candidate_actual_reject_bits": [
+          3,
+          15
+        ],
+        "candidate_graph": {
+          "active_bits": [
+            3,
+            7,
+            11,
+            15
+          ],
+          "actual_minimum_cover_strips": [
+            "P1s4",
+            "P4s4"
+          ],
+          "all_minimum_covers_count": 2,
+          "edge_count": 4,
+          "failed_pair_edges": [
+            {
+              "a": 3,
+              "b": 7,
+              "strip_a": "P1s4",
+              "strip_b": "P2s4",
+              "weight": 1.3686005331419744
+            },
+            {
+              "a": 3,
+              "b": 11,
+              "strip_a": "P1s4",
+              "strip_b": "P3s4",
+              "weight": 0.9802493180035434
+            },
+            {
+              "a": 7,
+              "b": 15,
+              "strip_a": "P2s4",
+              "strip_b": "P4s4",
+              "weight": 0.9077957805251842
+            },
+            {
+              "a": 11,
+              "b": 15,
+              "strip_a": "P3s4",
+              "strip_b": "P4s4",
+              "weight": 0.5194445653867532
+            }
+          ],
+          "failed_self": [],
+          "forced_invalid": {},
+          "forced_reject_bits": [],
+          "forced_reject_strip_names": [],
+          "minimum_cover_choices": [
+            {
+              "bits_zero_based": [
+                3,
+                15
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -3.7760901970574556,
+                [
+                  3,
+                  15
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P1s4",
+                "P4s4"
+              ],
+              "summed_incident_severity": 3.7760901970574556
+            },
+            {
+              "bits_zero_based": [
+                7,
+                11
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -3.776090197057455,
+                [
+                  7,
+                  11
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P2s4",
+                "P3s4"
+              ],
+              "summed_incident_severity": 3.776090197057455
+            }
+          ],
+          "optimal_cover_bits": [
+            3,
+            15
+          ],
+          "optimal_rank": [
+            2,
+            -4,
+            -3.7760901970574556,
+            [
+              3,
+              15
+            ]
+          ],
+          "remaining_edges_after_forced": [
+            {
+              "a": 3,
+              "b": 7,
+              "strip_a": "P1s4",
+              "strip_b": "P2s4",
+              "weight": 1.3686005331419744
+            },
+            {
+              "a": 3,
+              "b": 11,
+              "strip_a": "P1s4",
+              "strip_b": "P3s4",
+              "weight": 0.9802493180035434
+            },
+            {
+              "a": 7,
+              "b": 15,
+              "strip_a": "P2s4",
+              "strip_b": "P4s4",
+              "weight": 0.9077957805251842
+            },
+            {
+              "a": 11,
+              "b": 15,
+              "strip_a": "P3s4",
+              "strip_b": "P4s4",
+              "weight": 0.5194445653867532
+            }
+          ],
+          "selected_cover_count_at_minimum": 2,
+          "severity_score_spread": 4.440892098500626e-16
+        },
+        "candidate_mask_covers_reference_graph_on_common_support": true,
+        "candidate_pos_hex": "0x880",
+        "candidate_pre_hex": "0x8888",
+        "complete_common_support_hex": "0x8888",
+        "event_id": 60921,
+        "graph_edges_added_candidate_vs_reference": [],
+        "graph_edges_added_reference_vs_candidate": [],
+        "reference_OR_only_PRE_bits_not_in_complete_strip_support": {
+          "all_stored_components_zero": true,
+          "count": 3,
+          "mask_hex": "0x5400",
+          "strips": [
+            {
+              "all_components_zero": true,
+              "stored_values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "strip": "P3s3"
+            },
+            {
+              "all_components_zero": true,
+              "stored_values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "strip": "P4s1"
+            },
+            {
+              "all_components_zero": true,
+              "stored_values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "strip": "P4s3"
+            }
+          ]
+        },
+        "reference_actual_is_optimal_common_complete_graph": true,
+        "reference_actual_rank": [
+          2,
+          -4,
+          -3.7760900974273683,
+          [
+            7,
+            11
+          ]
+        ],
+        "reference_actual_reject_bits_on_common_support": [
+          7,
+          11
+        ],
+        "reference_graph_on_complete_common_support": {
+          "active_bits": [
+            3,
+            7,
+            11,
+            15
+          ],
+          "actual_minimum_cover_strips": [
+            "P2s4",
+            "P3s4"
+          ],
+          "all_minimum_covers_count": 2,
+          "edge_count": 4,
+          "failed_pair_edges": [
+            {
+              "a": 3,
+              "b": 7,
+              "strip_a": "P1s4",
+              "strip_b": "P2s4",
+              "weight": 1.3686005353927613
+            },
+            {
+              "a": 3,
+              "b": 11,
+              "strip_a": "P1s4",
+              "strip_b": "P3s4",
+              "weight": 0.980249285697937
+            },
+            {
+              "a": 7,
+              "b": 15,
+              "strip_a": "P2s4",
+              "strip_b": "P4s4",
+              "weight": 0.907795763015747
+            },
+            {
+              "a": 11,
+              "b": 15,
+              "strip_a": "P3s4",
+              "strip_b": "P4s4",
+              "weight": 0.5194445133209229
+            }
+          ],
+          "failed_self": [],
+          "forced_invalid": {},
+          "forced_reject_bits": [],
+          "forced_reject_strip_names": [],
+          "minimum_cover_choices": [
+            {
+              "bits_zero_based": [
+                3,
+                15
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -3.776090097427368,
+                [
+                  3,
+                  15
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P1s4",
+                "P4s4"
+              ],
+              "summed_incident_severity": 3.776090097427368
+            },
+            {
+              "bits_zero_based": [
+                7,
+                11
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -3.7760900974273683,
+                [
+                  7,
+                  11
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P2s4",
+                "P3s4"
+              ],
+              "summed_incident_severity": 3.7760900974273683
+            }
+          ],
+          "optimal_cover_bits": [
+            7,
+            11
+          ],
+          "optimal_rank": [
+            2,
+            -4,
+            -3.7760900974273683,
+            [
+              7,
+              11
+            ]
+          ],
+          "remaining_edges_after_forced": [
+            {
+              "a": 3,
+              "b": 7,
+              "strip_a": "P1s4",
+              "strip_b": "P2s4",
+              "weight": 1.3686005353927613
+            },
+            {
+              "a": 3,
+              "b": 11,
+              "strip_a": "P1s4",
+              "strip_b": "P3s4",
+              "weight": 0.980249285697937
+            },
+            {
+              "a": 7,
+              "b": 15,
+              "strip_a": "P2s4",
+              "strip_b": "P4s4",
+              "weight": 0.907795763015747
+            },
+            {
+              "a": 11,
+              "b": 15,
+              "strip_a": "P3s4",
+              "strip_b": "P4s4",
+              "weight": 0.5194445133209229
+            }
+          ],
+          "selected_cover_count_at_minimum": 2,
+          "severity_score_spread": 4.440892098500626e-16
+        },
+        "reference_mask_covers_candidate_graph": true,
+        "reference_pos_hex": "0x8008",
+        "reference_pre_hex": "0xdc88",
+        "same_failed_edge_graph": true
+      },
+      {
+        "candidate_actual_is_optimal_own_graph": true,
+        "candidate_actual_rank": [
+          2,
+          -4,
+          -0.7959749813618714,
+          [
+            1,
+            4
+          ]
+        ],
+        "candidate_actual_reject_bits": [
+          1,
+          4
+        ],
+        "candidate_graph": {
+          "active_bits": [
+            1,
+            4,
+            9,
+            12
+          ],
+          "actual_minimum_cover_strips": [
+            "P1s2",
+            "P2s1"
+          ],
+          "all_minimum_covers_count": 2,
+          "edge_count": 4,
+          "failed_pair_edges": [
+            {
+              "a": 1,
+              "b": 9,
+              "strip_a": "P1s2",
+              "strip_b": "P3s2",
+              "weight": 0.12344220831944881
+            },
+            {
+              "a": 1,
+              "b": 12,
+              "strip_a": "P1s2",
+              "strip_b": "P4s1",
+              "weight": 0.3006160279784197
+            },
+            {
+              "a": 4,
+              "b": 9,
+              "strip_a": "P2s1",
+              "strip_b": "P3s2",
+              "weight": 0.097371462702516
+            },
+            {
+              "a": 4,
+              "b": 12,
+              "strip_a": "P2s1",
+              "strip_b": "P4s1",
+              "weight": 0.2745452823614869
+            }
+          ],
+          "failed_self": [],
+          "forced_invalid": {},
+          "forced_reject_bits": [],
+          "forced_reject_strip_names": [],
+          "minimum_cover_choices": [
+            {
+              "bits_zero_based": [
+                1,
+                4
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -0.7959749813618714,
+                [
+                  1,
+                  4
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P1s2",
+                "P2s1"
+              ],
+              "summed_incident_severity": 0.7959749813618714
+            },
+            {
+              "bits_zero_based": [
+                9,
+                12
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -0.7959749813618714,
+                [
+                  9,
+                  12
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P3s2",
+                "P4s1"
+              ],
+              "summed_incident_severity": 0.7959749813618714
+            }
+          ],
+          "optimal_cover_bits": [
+            1,
+            4
+          ],
+          "optimal_rank": [
+            2,
+            -4,
+            -0.7959749813618714,
+            [
+              1,
+              4
+            ]
+          ],
+          "remaining_edges_after_forced": [
+            {
+              "a": 1,
+              "b": 9,
+              "strip_a": "P1s2",
+              "strip_b": "P3s2",
+              "weight": 0.12344220831944881
+            },
+            {
+              "a": 1,
+              "b": 12,
+              "strip_a": "P1s2",
+              "strip_b": "P4s1",
+              "weight": 0.3006160279784197
+            },
+            {
+              "a": 4,
+              "b": 9,
+              "strip_a": "P2s1",
+              "strip_b": "P3s2",
+              "weight": 0.097371462702516
+            },
+            {
+              "a": 4,
+              "b": 12,
+              "strip_a": "P2s1",
+              "strip_b": "P4s1",
+              "weight": 0.2745452823614869
+            }
+          ],
+          "selected_cover_count_at_minimum": 2,
+          "severity_score_spread": 0.0
+        },
+        "candidate_mask_covers_reference_graph_on_common_support": true,
+        "candidate_pos_hex": "0x1200",
+        "candidate_pre_hex": "0x1212",
+        "complete_common_support_hex": "0x1212",
+        "event_id": 65180,
+        "graph_edges_added_candidate_vs_reference": [],
+        "graph_edges_added_reference_vs_candidate": [],
+        "reference_OR_only_PRE_bits_not_in_complete_strip_support": {
+          "all_stored_components_zero": true,
+          "count": 1,
+          "mask_hex": "0x20",
+          "strips": [
+            {
+              "all_components_zero": true,
+              "stored_values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "strip": "P2s2"
+            }
+          ]
+        },
+        "reference_actual_is_optimal_common_complete_graph": true,
+        "reference_actual_rank": [
+          2,
+          -4,
+          -0.7959749221801758,
+          [
+            9,
+            12
+          ]
+        ],
+        "reference_actual_reject_bits_on_common_support": [
+          9,
+          12
+        ],
+        "reference_graph_on_complete_common_support": {
+          "active_bits": [
+            1,
+            4,
+            9,
+            12
+          ],
+          "actual_minimum_cover_strips": [
+            "P3s2",
+            "P4s1"
+          ],
+          "all_minimum_covers_count": 2,
+          "edge_count": 4,
+          "failed_pair_edges": [
+            {
+              "a": 1,
+              "b": 9,
+              "strip_a": "P1s2",
+              "strip_b": "P3s2",
+              "weight": 0.12344222068786621
+            },
+            {
+              "a": 1,
+              "b": 12,
+              "strip_a": "P1s2",
+              "strip_b": "P4s1",
+              "weight": 0.3006160259246826
+            },
+            {
+              "a": 4,
+              "b": 9,
+              "strip_a": "P2s1",
+              "strip_b": "P3s2",
+              "weight": 0.09737143516540528
+            },
+            {
+              "a": 4,
+              "b": 12,
+              "strip_a": "P2s1",
+              "strip_b": "P4s1",
+              "weight": 0.27454524040222167
+            }
+          ],
+          "failed_self": [],
+          "forced_invalid": {},
+          "forced_reject_bits": [],
+          "forced_reject_strip_names": [],
+          "minimum_cover_choices": [
+            {
+              "bits_zero_based": [
+                1,
+                4
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -0.7959749221801757,
+                [
+                  1,
+                  4
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P1s2",
+                "P2s1"
+              ],
+              "summed_incident_severity": 0.7959749221801757
+            },
+            {
+              "bits_zero_based": [
+                9,
+                12
+              ],
+              "objective_rank": [
+                2,
+                -4,
+                -0.7959749221801758,
+                [
+                  9,
+                  12
+                ]
+              ],
+              "selected_edge_incidence_count": 4,
+              "strips": [
+                "P3s2",
+                "P4s1"
+              ],
+              "summed_incident_severity": 0.7959749221801758
+            }
+          ],
+          "optimal_cover_bits": [
+            9,
+            12
+          ],
+          "optimal_rank": [
+            2,
+            -4,
+            -0.7959749221801758,
+            [
+              9,
+              12
+            ]
+          ],
+          "remaining_edges_after_forced": [
+            {
+              "a": 1,
+              "b": 9,
+              "strip_a": "P1s2",
+              "strip_b": "P3s2",
+              "weight": 0.12344222068786621
+            },
+            {
+              "a": 1,
+              "b": 12,
+              "strip_a": "P1s2",
+              "strip_b": "P4s1",
+              "weight": 0.3006160259246826
+            },
+            {
+              "a": 4,
+              "b": 9,
+              "strip_a": "P2s1",
+              "strip_b": "P3s2",
+              "weight": 0.09737143516540528
+            },
+            {
+              "a": 4,
+              "b": 12,
+              "strip_a": "P2s1",
+              "strip_b": "P4s1",
+              "weight": 0.27454524040222167
+            }
+          ],
+          "selected_cover_count_at_minimum": 2,
+          "severity_score_spread": 1.1102230246251565e-16
+        },
+        "reference_mask_covers_candidate_graph": true,
+        "reference_pos_hex": "0x12",
+        "reference_pre_hex": "0x1232",
+        "same_failed_edge_graph": true
+      }
+    ],
+    "source_gate_limits": {
+      "qdif": [
+        -1000.0,
+        1000.0
+      ],
+      "qsum": [
+        -1000.0,
+        100000.0
+      ],
+      "tdif": [
+        -100.0,
+        100.0
+      ],
+      "tsum": [
+        -1000.0,
+        1000.0
+      ]
+    },
+    "source_limits": {
+      "any": {
+        "q_dif_dif_threshold": 40.0,
+        "q_dif_sum_threshold": 40.0,
+        "q_sum_dif_threshold": 10.0,
+        "q_sum_sum_left": 10.0,
+        "q_sum_sum_right": 50.0,
+        "t_dif_dif_threshold": 2.0,
+        "t_dif_sum_threshold": 2.0,
+        "t_sum_dif_threshold": 5.0,
+        "t_sum_sum_left": -200.0,
+        "t_sum_sum_right": -90.0
+      },
+      "same_plane": {
+        "q_dif_dif_threshold": 40.0,
+        "q_dif_sum_threshold": 40.0,
+        "q_sum_dif_threshold": 10.0,
+        "q_sum_sum_left": 10.0,
+        "q_sum_sum_right": 50.0,
+        "t_dif_dif_threshold": 2.0,
+        "t_dif_sum_threshold": 2.0,
+        "t_sum_dif_threshold": 5.0,
+        "t_sum_sum_left": -200.0,
+        "t_sum_sum_right": -90.0
+      },
+      "same_strip": {
+        "q_dif_dif_threshold": 0.0,
+        "q_dif_sum_threshold": 10.0,
+        "q_sum_dif_threshold": 0.0,
+        "q_sum_sum_left": -20.0,
+        "q_sum_sum_right": 300.0,
+        "t_dif_dif_threshold": 0.0,
+        "t_dif_sum_threshold": 2.0,
+        "t_sum_dif_threshold": 0.0,
+        "t_sum_sum_left": -200.0,
+        "t_sum_sum_right": -90.0
+      }
+    }
+  },
+  "branch": "rewrite/step1-essential",
+  "code_checkpoint": "1344da52a0b913c1b84f947fb0aad460244abd3c",
+  "compilation": {
+    "exit_status": 0,
+    "modules": [
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_flow.py"
+    ]
+  },
+  "effective_limits_comparison": {
+    "config_file_comparison": {
+      "config_calibration_subsample_task_2.yaml": {
+        "byte_identical": false,
+        "c026_sha256": "dc2d38141605fd5f7032974885172c7bcd802e517dfc47f702a59f7c27c784f6",
+        "current_sha256": "a387f63bf82e437c22fe5821de31528ec65b7c94dbeb040891ad7736deaff276"
+      },
+      "config_filter_parameters_task_2.csv": {
+        "byte_identical": true,
+        "c026_sha256": "2ce961438b5b1e1c50ae5afafd76eecdbed8e173f0d73475ddb26f264fab85cd",
+        "current_sha256": "2ce961438b5b1e1c50ae5afafd76eecdbed8e173f0d73475ddb26f264fab85cd"
+      },
+      "config_parameters_task_2.csv": {
+        "byte_identical": true,
+        "c026_sha256": "b9c30666e86a438814e2b9b60bcd140c8ef173c8dd805172ae11e9a4f7a6778c",
+        "current_sha256": "b9c30666e86a438814e2b9b60bcd140c8ef173c8dd805172ae11e9a4f7a6778c"
+      },
+      "config_task_2.yaml": {
+        "byte_identical": false,
+        "c026_sha256": "a1808f49c35c5cbf0c28c7cfb59ad5dfaeddd43f456808278a5a9887cf78aa00",
+        "current_sha256": "3d6d23abbf97c5b21d52142cb121401c61a6dcf1233f9aacd4bb9fed6bcf9249"
+      }
+    },
+    "current_gate_limits": {
+      "qdif": [
+        -1000.0,
+        1000.0
+      ],
+      "qsum": [
+        -1000.0,
+        100000.0
+      ],
+      "tdif": [
+        -100.0,
+        100.0
+      ],
+      "tsum": [
+        -1000.0,
+        1000.0
+      ]
+    },
+    "current_relation_limits": {
+      "any": {
+        "q_dif_dif_threshold": 40.0,
+        "q_dif_sum_threshold": 40.0,
+        "q_sum_dif_threshold": 10.0,
+        "q_sum_sum_left": 10.0,
+        "q_sum_sum_right": 50.0,
+        "t_dif_dif_threshold": 2.0,
+        "t_dif_sum_threshold": 2.0,
+        "t_sum_dif_threshold": 5.0,
+        "t_sum_sum_left": -200.0,
+        "t_sum_sum_right": -90.0
+      },
+      "same_plane": {
+        "q_dif_dif_threshold": 40.0,
+        "q_dif_sum_threshold": 40.0,
+        "q_sum_dif_threshold": 10.0,
+        "q_sum_sum_left": 10.0,
+        "q_sum_sum_right": 50.0,
+        "t_dif_dif_threshold": 2.0,
+        "t_dif_sum_threshold": 2.0,
+        "t_sum_dif_threshold": 5.0,
+        "t_sum_sum_left": -200.0,
+        "t_sum_sum_right": -90.0
+      },
+      "same_strip": {
+        "q_dif_dif_threshold": 0.0,
+        "q_dif_sum_threshold": 10.0,
+        "q_sum_dif_threshold": 0.0,
+        "q_sum_sum_left": -20.0,
+        "q_sum_sum_right": 300.0,
+        "t_dif_dif_threshold": 0.0,
+        "t_dif_sum_threshold": 2.0,
+        "t_sum_dif_threshold": 0.0,
+        "t_sum_sum_left": -200.0,
+        "t_sum_sum_right": -90.0
+      }
+    },
+    "gate_limits_equal_current_to_c026": true,
+    "relation_limits_equal_current_to_c026_and_e004": true,
+    "shared_solver_source_blob_comparison": {
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/step1_shared.py": {
+        "c026_code_checkpoint_blob": "ecdfe8f6fe2b7815365f817c904026c39293510d",
+        "current_blob": "ecdfe8f6fe2b7815365f817c904026c39293510d",
+        "exact_match": true
+      },
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_strip_filtering.py": {
+        "c026_code_checkpoint_blob": "ce526f4fe3558cd8c1df0f814d1297d6221c7372",
+        "current_blob": "ce526f4fe3558cd8c1df0f814d1297d6221c7372",
+        "exact_match": true
+      }
+    }
+  },
+  "exact_replay_comparison": {
+    "artifacts": {
+      "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv": {
+        "bytes": 1983,
+        "sha256": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23"
+      },
+      "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_2/OUTPUT_FILES/calibrated_mi0126317171353.parquet": {
+        "bytes": 6455040,
+        "sha256": "952a1439a6a5b2fec8bff3681ce913e3c42ab42967152470632fc1afd115cb7f"
+      },
+      "/home/mingo/e003-forward-activity-20261207/task1_output/cleaned_mi0126317171353.parquet": {
+        "bytes": 1426598,
+        "sha256": "0359875fd3a8e1de9ab3840d64946116e510bb79c52cf3b1fde4193b46b64d59"
+      },
+      "/home/mingo/e003-forward-activity-20261207/task1_output/complete.json": {
+        "bytes": 1411,
+        "sha256": "2b22dd23ef9ce894fe0dfbb5119f75489e80cd9f4865c0742d1b779688828673"
+      },
+      "/home/mingo/e004-task2-essential-20261207/output/calibrated_mi0126317171353.parquet": {
+        "bytes": 2911615,
+        "sha256": "ae1ef50669e52e7fb11dbc620756cf75457343275a7eed15b5e661797d4fe6b6"
+      },
+      "/home/mingo/e004-task2-essential-20261207/output/complete.json": {
+        "bytes": 43061,
+        "sha256": "7a95248afe9928fa525de83ca3296a8cf7c653755f0b2a2ee118f0aa5a173af3"
+      },
+      "/home/mingo/e005-task2-visible-calibration-20261207/discrepancy_analysis_enriched.json": {
+        "bytes": 34003,
+        "sha256": "98339ab82d2d641dc9150e5e9cf09baa8b16125b3dec433cf745de640cfaea4d"
+      },
+      "/home/mingo/e005-task2-visible-calibration-20261207/output/calibrated_mi0126317171353.parquet": {
+        "bytes": 2911615,
+        "sha256": "fee2567f6c9f92cda3ff409abf8e3bec57e21af3486f8b998d95ea28170cff84"
+      },
+      "/home/mingo/e005-task2-visible-calibration-20261207/output/complete.json": {
+        "bytes": 43061,
+        "sha256": "9ba85f634cb04cb7404c9a87169367887b719fd2006463fa0c86e7e66b5af6fb"
+      },
+      "/home/mingo/e005-task2-visible-calibration-20261207/task2.log": {
+        "bytes": 1567,
+        "sha256": "42d31eaeba8e2151e0dbe10617002ea471de86b4412bb882a81ad923477cfdd6"
+      }
+    },
+    "calibration_exact": true,
+    "candidate_code_commit_id": "1344da52a0b913c1b84f947fb0aad460244abd3c",
+    "candidate_effective_config_sha256": "a86e94c836569d1e719bed77006311514ffe6837e561508b457eb6fd96ac274a",
+    "candidate_generation_id": "e15cce57c78e40789e2acbd88df812ed",
+    "candidate_script_sha256": "907a59210aed460908c6582b618620f99bc04f65a7a773936bb785ae911a23f4",
+    "config_and_relation_limits_exact": true,
+    "dtypes_exact": true,
+    "effective_config_hash_exact": "a86e94c836569d1e719bed77006311514ffe6837e561508b457eb6fd96ac274a",
+    "geometry_exact": true,
+    "index_exact": true,
+    "manifest_differences": {
+      "generation_id": {
+        "E004": "e34a8e90c4df420fa80176b905845eef",
+        "E005": "e15cce57c78e40789e2acbd88df812ed"
+      }
+    },
+    "ordered_columns": 160,
+    "provenance_differences": {
+      "code_commit_id": {
+        "E004": "54049da81f7c03cf6827526b210438f3cf3794a6",
+        "E005": "1344da52a0b913c1b84f947fb0aad460244abd3c"
+      },
+      "generation_id": {
+        "E004": "e34a8e90c4df420fa80176b905845eef",
+        "E005": "e15cce57c78e40789e2acbd88df812ed"
+      },
+      "script_sha256": {
+        "E004": "bbdc3aa8af2971663b6ded78dc4e991f304337dcf5b64acdb8a2c279696d176b",
+        "E005": "907a59210aed460908c6582b618620f99bc04f65a7a773936bb785ae911a23f4"
+      }
+    },
+    "shape": [
+      12137,
+      160
+    ],
+    "status": "exact decoded table equality",
+    "task2_geometry_attrs_exact": true,
+    "values_exact": true
+  },
+  "focused_tests": {
+    "duration_seconds": 6.43,
+    "exit_status": 0,
+    "modules": [
+      "test_essential_strip.py",
+      "test_essential_strip_calibration.py",
+      "test_essential_strip_timing.py",
+      "test_essential_task2_flow.py",
+      "test_essential_task2_boundary.py",
+      "test_task2_strip_sequence.py",
+      "test_reconstruction_audit.py",
+      "test_raw_activation.py",
+      "test_essential_reconstruction.py",
+      "test_step1_runtime_final_plot_split.py"
+    ],
+    "passed": 105,
+    "warnings": [
+      "2 SciPy OptimizeWarning covariance could not be estimated warnings in test_full_numeric_chain_with_known_offsets_and_slewing"
+    ]
+  },
+  "input_provenance": {
+    "input_manifest": "/home/mingo/e003-forward-activity-20261207/task1_output/complete.json",
+    "input_path": "/home/mingo/e003-forward-activity-20261207/task1_output/cleaned_mi0126317171353.parquet",
+    "run_dictionary": "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv",
+    "sha256_after": "0359875fd3a8e1de9ab3840d64946116e510bb79c52cf3b1fde4193b46b64d59",
+    "sha256_before": "0359875fd3a8e1de9ab3840d64946116e510bb79c52cf3b1fde4193b46b64d59",
+    "unchanged": true
+  },
+  "limitations": [
+    "Only one MINGO01 coincidence acquisition was replayed.",
+    "C026 OR-only PRE bits in the four changed rows have all four stored calibrated fields exactly zero; their lost pre-zero values cannot be recovered. The C026 code checkpoint 0cd3686 restricts the relation filter eligible_strips to candidate_strip_activity after the reconstructible-strips/local-gate mask, so comparison of the active failed-pair graph is limited to complete, reconstructible common support. No graph involving zeroed OR-only values is claimed.",
+    "No Task 3/4 replay or geometry authority investigation was performed by E-005."
+  ],
+  "next_responsible_agent": "CHATGPT",
+  "notes": [
+    "Decoded E005 output is exactly equal to E004 across all 160 ordered columns, dtypes, index and values.",
+    "Only manifest generation_id differs; only code_commit_id, generation_id and script_sha256 differ in Task 2 reconstruction provenance. Calibration, geometry, effective-config hash and all other manifest content match exactly.",
+    "The four POS discrepancies are alternate minimum-cardinality covers on unchanged four-edge K2,2 graphs. Both observed masks select an exact minimum cover under the historical shared solver and each covers the other graph. Severity objective spreads are 0 to 4.440892098500626e-16; weighted-score ties or near-ties cause the alternate selections."
+  ],
+  "packet": "E-005",
+  "replay": {
+    "command": "DATAFLOW_PATHS_CONFIG=/home/mingo/e004-task2-essential-20261207/DATAFLOW_PATHS_CONFIG.yaml OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py 1 --input-file /home/mingo/e003-forward-activity-20261207/task1_output/cleaned_mi0126317171353.parquet --output-dir /home/mingo/e005-task2-visible-calibration-20261207/output --run-config /home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv",
+    "initial_setup_attempt": {
+      "cause": "FileExistsError: output directory pre-created before script, which requires exist_ok=False; no reconstruction ran.",
+      "exit_status": 1
+    },
+    "output_shape": [
+      12137,
+      160
+    ],
+    "recovery": "rmdir /home/mingo/e005-task2-visible-calibration-20261207/output (empty directory; exit 0), then rerun the same reconstruction command with the script creating output.",
+    "successful_exit_status": 0
+  },
+  "starting_revision": "8d3e16d59840d91815f2680e58b035a5ffda4ec4",
+  "status": "EXECUTED",
+  "sync": {
+    "fast_forward_only": true,
+    "fetched_remote_revision": "1344da52a0b913c1b84f947fb0aad460244abd3c",
+    "merge_exit_status": 0
+  }
+}
