@@ -1,0 +1,37 @@
+"""Task 2 configuration/geometry/strict-reader boundary tests."""
+from pathlib import Path
+import importlib.util
+import numpy as np
+import pandas as pd
+import pytest
+
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task2_config import load_config
+
+
+def test_active_station1_configuration():
+    scripts=Path(__file__).resolve().parents[3]
+    config=load_config(scripts/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2","1")
+    assert config["charge_bounds"]["channel"]==[65.,100000.]
+    assert config["raw_tsum_bounds"]==[-180.,-70.]
+    assert config["post_tdif"]==[-1.5,1.5]
+    assert config["post_qtdif"]==[-4.,4.]
+    assert config["qfb"]["degree"]==4 and config["qtdif"]["degree"]==1
+    assert config["relation_limits"]["same_strip"]["q_sum_sum_left"]==-20
+    assert config["relation_limits"]["same_plane"]["q_sum_sum_left"]==10
+    assert config["relation_limits"]["any"]["q_sum_dif_threshold"]==10
+    assert config["gate_limits"]["qsum"]==[-1000.,100000.]
+    assert config["geometry_constants"]["tdiff_to_x"]==pytest.approx(199.8616388,rel=1e-8)
+
+
+def test_entrypoint_import_safe_and_geometry_missing_fails(tmp_path):
+    scripts=Path(__file__).resolve().parents[3]
+    path=scripts/"STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py"
+    spec=importlib.util.spec_from_file_location("essential_task2_entry",path)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with pytest.raises(ValueError,match="requires --run-config"):
+        module.resolve_geometry(pd.DataFrame(),tmp_path/"cleaned_mi01.parquet","1",None,None,{})
+    with pytest.raises(ValueError,match="requires --simulation-registry"):
+        module.resolve_geometry(pd.DataFrame(),tmp_path/"cleaned_mi00.parquet","0",None,None,{})
+    with pytest.raises(ValueError,match="Require essential"):
+        module.load_data(tmp_path/"raw_mi01.parquet","1")
