@@ -1481,6 +1481,12 @@ def run_step(
         for station_name in stations:
             meta_path = metadata_path(repo_root, station_name, task_id, metadata_filename)
             raw_meta_df = _load_metadata_frame(meta_path)
+            if task_id == 4 and metadata_suffix in {"efficiency", "robust_efficiency"}:
+                from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_metadata import (
+                    load_characterization_metadata,
+                )
+                station_root = repo_root / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS" / station_name
+                raw_meta_df = load_characterization_metadata(station_root, metadata_suffix, raw_meta_df)
             meta_df, overwritten_df = deduplicate_metadata_rows_with_report(raw_meta_df)
             overwritten_path = _write_overwritten_metadata_report(
                 task_output_dir=task_output_dir,

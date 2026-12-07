@@ -1,0 +1,76 @@
+"""Read the current Step 2 acquisition metadata for tabular consumers.
+
+The numerical JSON remains authoritative. CSVs are historical fallback, not
+another producer. Never mix individual fields from different generations.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import warnings
+
+import pandas as pd
+
+from .stage1_step2_derived import SCHEMA_VERSION, source_signature
+
+FAMILIES = {"efficiency", "robust_efficiency"}
+
+
+def _row(result, family, basename):
+    values = result.get(family)
+    if not isinstance(values, dict):
+        return None
+    if values.get("filename_base") != basename:
+        raise ValueError(f"{family} identity does not match {basename}")
+    row = dict(values)
+    # Existing QA robust-efficiency plot grouping expects P1_eff etc.
+    # This is presentation naming only, not a second estimator.
+    if family == "robust_efficiency":
+        row = {re.sub(r"^eff([1-4])(?=_|$)", r"P\1_eff", key): value
+               for key, value in row.items()}
+    row["metadata_source"] = "stage1_step2"
+    if family == "efficiency":
+        row["efficiency_metadata_available"] = int(bool(
+            result.get("efficiency_status", {}).get("available", False)))
+    return row
+
+
+def load_characterization_metadata(station_root, family, legacy):
+    """Prefer complete current rows; retain explicitly identified historical rows.
+
+    If a local lake file exists, require its recorded source signature to match.
+    An already characterized, subsequently offloaded acquisition may keep its
+    published result. A pre-lake diagnostic is not a station product.
+    """
+    if family not in FAMILIES:
+        raise ValueError(f"Unknown characterization family {family!r}")
+    root = Path(station_root)
+    directory = root / "STAGE_1/EVENT_DATA/STEP_2/ACQUISITIONS"
+    lake = root / "STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE"
+    rows = []
+    for path in sorted(directory.glob("postprocessed_*.json")):
+        basename = path.stem.removeprefix("postprocessed_")
+        source = lake / f"{path.stem}.parquet"
+        try:
+            result = json.loads(path.read_text())
+            if (result.get("schema_version") != SCHEMA_VERSION
+                    or result.get("source_file") != source.name
+                    or not result.get("reconstruction_provenance", {}).get("5")):
+                continue
+            if source.exists() and result.get("source_signature") != source_signature(source):
+                continue
+            row = _row(result, family, basename)
+            if row is not None:
+                rows.append(row)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            warnings.warn(f"Cannot load characterization record {path}: {exc}")
+    if not rows:
+        return legacy.assign(metadata_source="legacy_csv") if not legacy.empty else legacy
+    current = pd.DataFrame.from_records(rows)
+    if legacy.empty or "filename_base" not in legacy:
+        return current
+    old = legacy.loc[~legacy["filename_base"].astype(str).str.strip().isin(
+        current["filename_base"].astype(str))].copy()
+    old["metadata_source"] = "legacy_csv"
+    return pd.concat([old, current], ignore_index=True, sort=False)

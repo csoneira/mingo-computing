@@ -266,10 +266,14 @@ def load_efficiency_metadata(
         / "METADATA"
         / f"task_{task_id}_metadata_efficiency.csv"
     )
-    if not metadata_csv.exists():
-        return pd.DataFrame()
     try:
-        df = pd.read_csv(metadata_csv, usecols=resolve_usecols(metadata_csv), low_memory=False)
+        df = (pd.read_csv(metadata_csv, usecols=resolve_usecols(metadata_csv), low_memory=False)
+              if metadata_csv.exists() else pd.DataFrame())
+        if task_id == 4:
+            from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_metadata import (
+                load_characterization_metadata,
+            )
+            df = load_characterization_metadata(STATIONS_ROOT / station, "efficiency", df)
     except Exception as exc:  # pragma: no cover
         print(f"[efficiency_metadata_plotter] Failed to read {metadata_csv}: {exc}", file=sys.stderr)
         return pd.DataFrame()
