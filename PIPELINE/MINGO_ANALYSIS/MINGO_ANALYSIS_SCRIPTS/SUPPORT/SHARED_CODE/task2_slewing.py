@@ -31,8 +31,8 @@ def _evaluate_per_channel_polynomial_slewing(
     q_value: float,
     *,
     outside_domain_mode: str,
-    use_log_qsum: bool,
 ) -> tuple[float | None, str]:
+    """Evaluate the curve in the fitted model's recorded charge coordinate."""
     coefficients = model.get("coefficients", {})
     means = model.get("basis_means", {})
     domains = model.get("domains", {})
@@ -46,7 +46,13 @@ def _evaluate_per_channel_polynomial_slewing(
     if not np.isfinite(q_value) or q_value == 0.0:
         return None, "invalid_charge"
 
-    x_value = float(charge_coordinate(np.asarray([q_value], dtype=float), use_log_qsum=use_log_qsum)[0])
+    coordinate = model.get("charge_coordinate")
+    if coordinate not in ("Q_sum", "signed_log1p(Q_sum)"):
+        return None, "missing_curve"
+    x_value = float(charge_coordinate(
+        np.asarray([q_value], dtype=float),
+        use_log_qsum=coordinate == "signed_log1p(Q_sum)",
+    )[0])
     if not np.isfinite(x_value):
         return None, "invalid_charge"
 
@@ -328,14 +334,12 @@ def fit_per_channel_polynomial_slewing_model(
             label1,
             q1,
             outside_domain_mode="skip",
-            use_log_qsum=use_log_qsum,
         )
         s2, status2 = _evaluate_per_channel_polynomial_slewing(
             model,
             label2,
             q2,
             outside_domain_mode="skip",
-            use_log_qsum=use_log_qsum,
         )
         if s1 is None or s2 is None or status1 != "ok" or status2 != "ok":
             continue
@@ -404,7 +408,6 @@ def apply_per_channel_polynomial_slewing_to_dataframe(
     *,
     context_label: str,
     outside_domain_mode: str,
-    use_log_qsum: bool,
     snapshot_changes,
 ) -> dict[str, object]:
     diagnostics: dict[str, object] = {
@@ -456,7 +459,6 @@ def apply_per_channel_polynomial_slewing_to_dataframe(
                     label,
                     float(q_value),
                     outside_domain_mode=outside_domain_mode,
-                    use_log_qsum=use_log_qsum,
                 )
                 if status == "invalid_charge":
                     diagnostics["skipped_invalid_charge_hits"] = int(diagnostics["skipped_invalid_charge_hits"]) + 1
