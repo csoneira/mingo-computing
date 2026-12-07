@@ -417,13 +417,15 @@ def test_frozen_pedestal_medians_use_latest_direct_center_per_acquisition() -> N
     assert counts == {"P1_s1_F": 2}
 
 
-def test_deferred_timing_materialization_with_skipped_modes() -> None:
+def test_deferred_timing_materialization_with_skipped_modes(monkeypatch) -> None:
     """Execute the actual entry-point block before its production strip gate.
 
     All four timing-mode combinations retain the same timing output schema.
     Skipping never reads a calibration matrix or coerces a missing measurement
     into a numeric zero.
     """
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import task2_calibration_application
+
     tree = ast.parse(_source())
     start = next(i for i, node in enumerate(tree.body)
                  if isinstance(node, ast.AnnAssign)
@@ -451,8 +453,10 @@ def test_deferred_timing_materialization_with_skipped_modes() -> None:
                 calls.append((config, plane, strip))
                 return np.array([True, False, False])
 
+            monkeypatch.setattr(task2_calibration_application, "build_task2_application_mask", application_mask)
             scope = {
                 "working_df": raw, "np": np, "pd": pd,
+                "materialize_timing_columns": task2_calibration_application.materialize_timing_columns,
                 "apply_T_dif_calibration": apply_dif,
                 "apply_T_sum_calibration": apply_sum,
                 "task2_tdif_enabled": True, "task2_tsum_enabled": True,

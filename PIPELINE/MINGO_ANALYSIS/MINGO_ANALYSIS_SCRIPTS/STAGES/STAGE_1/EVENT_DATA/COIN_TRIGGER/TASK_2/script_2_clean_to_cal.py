@@ -151,6 +151,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
     load_qa_reprocessing_context_for_file,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import resolve_simulated_z_positions
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_calibration_application import (
+    apply_task2_tdiff_offsets_to_components, apply_task2_tsum_offsets_to_components,
+    materialize_timing_columns, materialize_charge_columns,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_tdif import (
     estimate_tdif_offset, measure_tdif_fwhm, validate_tdif_offset_matrix,
 )
@@ -931,38 +935,6 @@ def _format_task2_plane_topologies(
 ) -> str:
     return ",".join("".join(str(plane) for plane in topology) for topology in topologies)
 
-
-def apply_task2_tdiff_offsets_to_components(
-    df: pd.DataFrame,
-    tdiff_calibration: np.ndarray,
-    application_config: dict[str, object],
-) -> None:
-    """Apply T_dif calibration offsets to Task 2 strip component columns."""
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            column_name = f'p{plane}_s{strip}_tdif'
-            if column_name not in df.columns:
-                continue
-            application_mask = build_task2_application_mask(
-                df, application_config, plane, strip
-            )
-            df.loc[application_mask, column_name] -= tdiff_calibration[plane - 1][strip - 1]
-
-def apply_task2_tsum_offsets_to_components(
-    df: pd.DataFrame,
-    tsum_calibration: np.ndarray,
-    application_config: dict[str, object],
-) -> None:
-    """Apply T_sum calibration offsets to Task 2 strip component columns."""
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            column_name = f'p{plane}_s{strip}_tsum'
-            if column_name not in df.columns:
-                continue
-            application_mask = build_task2_application_mask(
-                df, application_config, plane, strip
-            )
-            df.loc[application_mask, column_name] += tsum_calibration[plane - 1][strip - 1]
 
 def apply_task2_qfb_correction(
     df: pd.DataFrame,
@@ -13680,91 +13652,30 @@ print("----------------------------------------------------------------------")
 deferred_calibration_columns: dict[str, object] = {}
 
 if apply_T_dif_calibration or not task2_tdif_enabled:
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            column_name = f'p{plane}_s{strip}_tdif'
-            cal_column_name = f"{column_name}_cal"
-            source_values = pd.to_numeric(working_df[column_name], errors="coerce").fillna(0).to_numpy(dtype=float)
-            corrected_values = source_values.copy()
-            mask = build_task2_application_mask(
-                working_df, tdif_river_config["application_mask"], plane, strip
-            )
-            corrected_values[mask] = source_values[mask] - Tdiff_cal[plane - 1][strip - 1]
-            target_dtype = working_df[column_name].dtype
-            if pd.api.types.is_float_dtype(target_dtype):
-                corrected_values = np.asarray(corrected_values, dtype=target_dtype)
-            deferred_calibration_columns[cal_column_name] = corrected_values
+    deferred_calibration_columns.update(materialize_timing_columns(
+        working_df, family="tdif", offsets=Tdiff_cal,
+        application_config=tdif_river_config["application_mask"],
+    ))
 else:
-    # Explicit null is an identity operation, not a measured zero offset.
-    # Preserve the measured component (including dtype and nonfinite values).
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            column_name = f"p{plane}_s{strip}_tdif"
-            deferred_calibration_columns[f"{column_name}_cal"] = working_df[column_name].copy()
+    deferred_calibration_columns.update(materialize_timing_columns(working_df, family="tdif"))
 
 if apply_T_sum_calibration or not task2_tsum_enabled:
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            column_name = f'p{plane}_s{strip}_tsum'
-            cal_column_name = f"{column_name}_cal"
-            source_values = pd.to_numeric(working_df[column_name], errors="coerce").fillna(0).to_numpy(dtype=float)
-            corrected_values = source_values.copy()
-            mask = build_task2_application_mask(
-                working_df, tsum_river_config["application_mask"], plane, strip
-            )
-            corrected_values[mask] = source_values[mask] + Tsum_cal[plane - 1][strip - 1]
-            target_dtype = working_df[column_name].dtype
-            if pd.api.types.is_float_dtype(target_dtype):
-                corrected_values = np.asarray(corrected_values, dtype=target_dtype)
-            deferred_calibration_columns[cal_column_name] = corrected_values
+    deferred_calibration_columns.update(materialize_timing_columns(
+        working_df, family="tsum", offsets=Tsum_cal,
+        application_config=tsum_river_config["application_mask"],
+    ))
 else:
-    # The final gate requires both timing columns even when calibration is skipped.
-    for plane in range(1, 5):
-        for strip in range(1, 5):
-            column_name = f"p{plane}_s{strip}_tsum"
-            deferred_calibration_columns[f"{column_name}_cal"] = working_df[column_name].copy()
+    deferred_calibration_columns.update(materialize_timing_columns(working_df, family="tsum"))
 
 print(
     "Skipping post-application T_dif/T_sum filtering on working_df; "
     "timing range cuts are deferred to the final unified filtering stage."
 )
 
-for plane in range(1, 5):
-    for strip in range(1, 5):
-        q_dif_col = f'p{plane}_s{strip}_qdif'
-        q_sum_col = f'p{plane}_s{strip}_qsum'
-        q_dif_cal_col = f"{q_dif_col}_cal"
-        q_sum_cal_col = f"{q_sum_col}_cal"
-
-        q_dif_values = pd.to_numeric(working_df[q_dif_col], errors="coerce").fillna(0).to_numpy(dtype=float)
-        q_dif_corrected = q_dif_values.copy()
-        q_dif_mask = build_task2_application_mask(
-            working_df,
-            charge_pedestal_river_config["application_mask"],
-            plane,
-            strip,
-            qsum_column=q_sum_col,
-        )
-        q_dif_corrected[q_dif_mask] = q_dif_values[q_dif_mask] - (QB_pedestal[plane - 1][strip - 1] - QF_pedestal[plane - 1][strip - 1]) / 2
-        q_dif_dtype = working_df[q_dif_col].dtype
-        if pd.api.types.is_float_dtype(q_dif_dtype):
-            q_dif_corrected = np.asarray(q_dif_corrected, dtype=q_dif_dtype)
-        deferred_calibration_columns[q_dif_cal_col] = q_dif_corrected
-
-        q_sum_values = pd.to_numeric(working_df[q_sum_col], errors="coerce").fillna(0).to_numpy(dtype=float)
-        q_sum_corrected = q_sum_values.copy()
-        q_sum_mask = build_task2_application_mask(
-            working_df,
-            charge_pedestal_river_config["application_mask"],
-            plane,
-            strip,
-            qsum_column=q_sum_col,
-        )
-        q_sum_corrected[q_sum_mask] = q_sum_values[q_sum_mask] - (QF_pedestal[plane - 1][strip - 1] + QB_pedestal[plane - 1][strip - 1]) / 2
-        q_sum_dtype = working_df[q_sum_col].dtype
-        if pd.api.types.is_float_dtype(q_sum_dtype):
-            q_sum_corrected = np.asarray(q_sum_corrected, dtype=q_sum_dtype)
-        deferred_calibration_columns[q_sum_cal_col] = q_sum_corrected
+deferred_calibration_columns.update(materialize_charge_columns(
+    working_df, QF_pedestal, QB_pedestal,
+    charge_pedestal_river_config["application_mask"],
+))
 
 working_df = _append_or_replace_dataframe_columns(working_df, deferred_calibration_columns)
 
