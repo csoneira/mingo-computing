@@ -1196,7 +1196,7 @@ TASK5_PLOT_ALIASES: tuple[str, ...] = (
     "channel_combination_filter_by_tt",
 )
 task5_plot_status_by_alias: dict[str, str] = {}
-CLI_PARSER = build_step1_cli_parser("Run Stage 1 STEP_1 TASK_5 (FIT->CORR).", STATION_CHOICES)
+CLI_PARSER = build_step1_cli_parser("Run Stage 1 STEP_2 TASK_5 (FIT->GATED).", STATION_CHOICES)
 CLI_ARGS = CLI_PARSER.parse_args()
 validate_step1_input_file_args(CLI_PARSER, CLI_ARGS)
 
@@ -1223,6 +1223,7 @@ warnings.filterwarnings("ignore", message=".*Data has no positive values, and th
 start_timer(__file__)
 task_config_bundle = load_step1_task_config_bundle(
     task_number,
+    step_number=2,
     include_filter_parameter_config=False,
     log_fn=print,
 )
@@ -1309,7 +1310,7 @@ early_metadata_directory = (
     / f"MINGO0{station}"
     / "STAGE_1"
     / "EVENT_DATA"
-    / "STEP_1"
+    / "STEP_2"
     / f"TASK_{task_number}"
     / "METADATA"
 )
@@ -1359,7 +1360,7 @@ config_file_directory = str(
 base_directory = str(repo_root / "PIPELINE" / "MINGO_ANALYSIS" / "MINGO_ANALYSIS_STATIONS" / f"MINGO0{station}" / "STAGE_1" / "EVENT_DATA")
 raw_to_list_working_directory = os.path.join(base_directory, f"STEP_1/TASK_{task_number}")
 
-metadata_directory = os.path.join(raw_to_list_working_directory, "METADATA")
+metadata_directory = os.path.join(base_directory, f"STEP_2/TASK_{task_number}/METADATA")
 
 raw_directory = f"STEP_1/TASK_{task_number - 1}/OUTPUT_FILES"
 raw_working_directory = os.path.join(base_directory, raw_directory)
@@ -2860,7 +2861,7 @@ Q_clip_max_ST = config.get("Q_clip_max_ST", 500)
 config_files_directory = str(resolve_master_config_root_from_config(config))
 
 angular_corr_directory = (
-    config_files_directory + "/STAGE_1/EVENT_DATA/STEP_1/TASK_5/ANGULAR_CORRECTION"
+    config_files_directory + "/STAGE_1/EVENT_DATA/STEP_2/TASK_5/ANGULAR_CORRECTION"
 )
 
 # -----------------------------------------------------------------------------

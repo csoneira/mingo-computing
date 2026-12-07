@@ -29,7 +29,7 @@ def main() -> None:
     args = parser.parse_args()
     config_path = (
         SCRIPTS_ROOT
-        / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_5"
+        / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_2/TASK_5"
         / "config_final_plots_task_5.yaml"
     )
     run_final_plotter(

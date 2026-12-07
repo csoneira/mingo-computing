@@ -1774,6 +1774,7 @@ def load_step1_filter_parameter_state(
 def build_step1_task_config_paths(
     task_number: int,
     *,
+    step_number: int = 1,
     master_config_root: str | Path | None = None,
 ) -> dict[str, Path]:
     root = (
@@ -1782,7 +1783,7 @@ def build_step1_task_config_paths(
         else get_master_config_root()
     )
     step1_root = root / "STAGE_1" / "EVENT_DATA" / "STEP_1"
-    task_root = step1_root / f"TASK_{task_number}"
+    task_root = step1_root.with_name(f"STEP_{step_number}") / f"TASK_{task_number}"
     plot_catalog_path = task_root / f"config_plots_task_{task_number}.yaml"
     if not plot_catalog_path.is_file():
         plot_catalog_path = step1_root / "config_plots_task_default.yaml"
@@ -1802,12 +1803,14 @@ def build_step1_task_config_paths(
 def load_step1_task_config_bundle(
     task_number: int,
     *,
+    step_number: int = 1,
     master_config_root: str | Path | None = None,
     include_filter_parameter_config: bool = True,
     log_fn: Callable[..., None] = builtins.print,
 ) -> dict[str, object]:
     task_config_paths = build_step1_task_config_paths(
         task_number,
+        step_number=step_number,
         master_config_root=master_config_root,
     )
     config_file_path = Path(task_config_paths["config_file_path"])
