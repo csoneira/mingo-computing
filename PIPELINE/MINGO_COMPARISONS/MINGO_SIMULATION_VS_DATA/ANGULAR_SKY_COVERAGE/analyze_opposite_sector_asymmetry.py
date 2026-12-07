@@ -21,7 +21,7 @@ ROOT = next(p for p in HERE.parents if (p / "CONTEXTUAL/CONFIG/config_paths.yaml
 SIM_ANALYSIS = ROOT / "PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_SIMULATION/ANGULAR_SKY_COVERAGE"
 sys.path.insert(0, str(SIM_ANALYSIS))
 import analyze_angular_sky_coverage as angular  # noqa: E402
-from task5_cluster_gate import load_file_crosstalk_thresholds, task5_cluster_1_or_2_mask  # noqa: E402
+from task5_cluster_gate import load_artifact_crosstalk_thresholds, task5_cluster_1_or_2_mask  # noqa: E402
 
 THETA_EDGES = np.array([0.0, 30.0, 60.0, 90.0])
 METHODS = ("existing_phi_edges", "compass_centered_phi0_north")
@@ -290,7 +290,6 @@ def simulation_records() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.D
     selected = selected.loc[selected["basename"].map(lambda b:
         (angular.FITTED / f"fitted_{b}.parquet").is_file()
         and (angular.SIDECARS / f"sidecar_{b}.parquet").is_file())]
-    threshold_map = load_file_crosstalk_thresholds("MINGO00", selected["basename"].astype(str).tolist())
     records = []
     gate_summary = []
     distributions = []
@@ -299,7 +298,7 @@ def simulation_records() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.D
         basename = str(row["basename"])
         frame, _ = angular.load_and_join(basename)
         efficiency = tuple(float(x) for x in ast.literal_eval(str(row["efficiencies"])))
-        threshold_values, _ = threshold_map[basename]
+        threshold_values, _ = load_artifact_crosstalk_thresholds("MINGO00", basename, frame)
         gate = task5_cluster_1_or_2_mask(frame, threshold_values)
         selected_frame = frame.loc[gate]
         theta = pd.to_numeric(selected_frame["theta_fit_deg"], errors="coerce").to_numpy(float)
@@ -341,7 +340,6 @@ def real_data_records() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.Da
     # Use a recent, bounded sample: enough events for broad sectors while
     # avoiding a multi-minute read of the full archive on the shared filesystem.
     metadata = metadata.sort_values("execution_timestamp").tail(MAX_REAL_FILES)
-    threshold_map = load_file_crosstalk_thresholds("MINGO01", metadata["filename_base"].astype(str).tolist())
     records, file_summary = [], []
     gate_summary = []
     distributions = []
@@ -353,7 +351,7 @@ def real_data_records() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.Da
         z = [float(pd.to_numeric(frame[c], errors="coerce").median()) for c in ("z_p1", "z_p2", "z_p3", "z_p4")]
         if not np.allclose(z, [0, 90, 190, 420], atol=1e-6):
             continue
-        threshold_values, _ = threshold_map[basename]
+        threshold_values, _ = load_artifact_crosstalk_thresholds("MINGO01", basename, frame)
         gate = task5_cluster_1_or_2_mask(frame, threshold_values)
         selected_frame = frame.loc[gate]
         efficiency = tuple(float(row[c]) for c in eff_cols)
