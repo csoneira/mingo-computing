@@ -1,0 +1,30 @@
+# Essential Step 1 rewrite: mixed logical reconstruction hierarchy
+
+User-approved 2026-12-07. Independent experimental branch `rewrite/step1-essential` from validated C-026 handover `6aae60c071fdeeef80882ca8a766b11fa6f398f4`. The existing development/PR #5 reconstruction remains operationally unchanged. This contract supersedes the pure-OR **reconstruction input** rule only for the rewrite. Pure-OR occupancy projections remain available for detector studies; never conflate them with reconstruction.
+
+## Scientific contract
+
+Task 0 pre: finite nonzero mapped raw measurement. Filter: finite and inclusive configured range. Accepted: pre AND filter. Each following task reads its predecessor's accepted pattern and magnitudes. Task 1 pre: Q AND T for each channel. Task 2 pre: F AND B for each strip. Task 3 pre: OR of four strips. Task 4 pre: OR of four planes. Calculate current magnitudes only on reconstructible support; current numerical failures and configured conditions are included in one local filter mask. Post = pre AND filter. No separate authoritative validity mask. Zero at reconstructed levels may be physically valid (especially differences, positions, angles); do not infer missingness from numeric zero after Task 0. Preserve earlier masks and identity. Track eligibility and fit acceptance remain distinct from detector event presence. Dedicated self-trigger scientific characterization must preserve raw single-ended observations and use appropriate populations, not silently apply coincidence selection to efficiency estimates.
+
+Physical bit order unchanged: plane 1–4, F1–F4 then B1–B4 within each plane, Q then T within each channel. Stored dtypes uint64/uint32/uint16/uint8/uint8; upper unused bits zero.
+
+## Reference-driven implementation
+
+Rename each original entry point to *_legacy.py as its replacement is developed. Preserve the reference byte-for-byte, do not call it as a fallback. Build new entry points from a blank, explicit orchestrator: load/map, infer, calculate magnitudes, evaluate configured local filter, AND, save and exit. Transfer only justified capabilities. Reuse tested domain-specific functions with explicit inputs. Do not copy entire monoliths or add an unnecessary execution framework. Existing operational scheduling, status, file moves and downstream schema adaptation are deferred until essential scientific reconstruction is validated.
+
+## Task 0 first slice
+
+Original script preserved verbatim as `script_0_acq_to_raw_legacy.py` (original blob 8f063c39729e2e1c1f3a376b8e7f2ef55ec8c740). New `script_0_acq_to_raw.py` requires explicit station, input and fresh scratch output directory outside checkout/data roots. No production writes, file moves, legacy calls, plots or secondary studies. Reuses proven 71-column parser, original event IDs, acquisition timestamps, physical mapping, station-2 correction (explicit run dictionary required; missing mapping fails closed), simulation provenance lookup, acquisition exposure, atomic per-file Parquet publication and provenance. The source values are preserved even when rejected: masks define validity, not zero replacement. Three trigger partitions (including typed empty ones), completion manifest written last. No automatic discovery or operational status/generation marker; incomplete scratch output cannot be considered complete. New schema is experimental; legacy Task 1 is not an authorized reader. Essential Task 1 must verify contract marker and completion manifest before consuming input. New file names remain the conventional raw prefixes for simple comparisons in scratch only.
+
+New separate `config_task_0_essential.yaml`: Q and T inclusive [-1000,+1000] as provisional broad acquisition bounds from user discussion, not validated detector physics cuts. Legacy Task 1 narrower charge/time thresholds remain untouched. Existing naming convention p{plane}_s{strip}_e{f/b}_{q/t} is retained to avoid introducing another naming dialect. Output: event identity, datetime, acquisition type, simulation param hash, three exposure fields, 64 mapped measurements, three packed masks (74 columns). Acquisition-level mapping/bounds/bit order and provenance in attributes. Do not materialize topology strings, charge-based trigger aliases, per-measurement condition booleans or plotting metadata. Parser rejects malformed rows; no additional event drops. Empty entire acquisitions without independent exposure fail explicitly.
+
+## Validation and release boundary
+
+This is not a production replacement. Test the new kernel and explicit experimental CLI on synthetic and one saved real acquisition; verify independent reference mapping, raw values, ids, timestamps, trigger counts, exposure, all packed masks and inclusive ranges. C-026 proves the previous implementation's event tables but not these new scientific rules. Differences in pre/pos semantics and schema are intentional; compare only overlapping scientific quantities under identical support, and quantify differences due to new cuts. Do not require old full table equality. Historical tests targeting retired operational entry points may need to be pointed to the byte-identical legacy script (do not weaken existing tests). Before switching normal scheduling, validate station-2 mapping, simulation registry, empty streams, generation compatibility, essential Task 1–4, and downstream consumers. No deployment/main merge.
+
+## Next steps
+
+1. Validate Task 0 first slice, report actual real range rejections and all three partitions, confirm source mapping and raw values against legacy.
+2. Task 1: strict reader of essential Task 0, AND Q/T, calculate necessary channel magnitudes, transfer configured relational conditions and publish accepted channels.
+3. Task 2: AND endpoints; transfer estimators/calibration support and application individually, retain valid zeros, local calibrated/relational filters. Then Tasks 3 and 4.
+4. Only after these scientific slices are validated, restore necessary operational integration and migrate recoverable studies. No automatic reuse of old filters or duplicate schema aliases.
