@@ -1,0 +1,67 @@
+{
+  "actions_not_run": [
+    "prescribed local compile and tests (stopped due failing CI)",
+    "fresh scratch worktree setup",
+    "Task 2 replay",
+    "Task 3 replay",
+    "Task 4 replay"
+  ],
+  "ast_loader": {
+    "line": 65,
+    "target": "STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py",
+    "test_file": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py"
+  },
+  "audit_start_revision": "75af9a4204d362a9f42ac35e920a1bc3c81c5892",
+  "branch": "fix/task2-calibration-contract",
+  "ci_conclusion": "failure",
+  "ci_exit": 1,
+  "ci_job": "simulation-checks",
+  "ci_run": 47860019562,
+  "ci_step": "Run repository test suites",
+  "code_checkpoint": "c1c951dd66c6642c69f24d15ec8b4a7bdcf0248b",
+  "evidence_report": "C024_BLOCKED_CI_REMOVED_TASK3_TEST_HELPERS.md",
+  "failures": [
+    {
+      "exception": "StopIteration",
+      "missing_helper": "compute_source_tt_min_charge",
+      "test": "test_source_tt_min_charge_requires_every_trigger_plane",
+      "test_file": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py",
+      "test_line": 208
+    },
+    {
+      "exception": "StopIteration",
+      "missing_helper": "load_task3_crosstalk_thresholds",
+      "test": "test_task3_crosstalk_uses_artifact_not_newer_metadata",
+      "test_file": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py",
+      "test_line": 385
+    },
+    {
+      "exception": "StopIteration",
+      "missing_helper": "compute_source_tt_min_charge",
+      "test": "test_source_tt_min_charge_requires_finite_measurements",
+      "test_file": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py",
+      "test_line": 520
+    }
+  ],
+  "next_actor": "CHATGPT",
+  "packet": "C-024",
+  "pull_request": {
+    "base": "main",
+    "number": 5,
+    "state": "OPEN"
+  },
+  "source_or_test_modifications": false,
+  "status": "BLOCKED",
+  "suite_summary": {
+    "duration_seconds": 41.65,
+    "failed": 3,
+    "passed": 779,
+    "skipped": 13,
+    "warnings": 441
+  },
+  "synchronized_head": "8860fb830db37a53ceabc0a3cb7b67cfb639afee",
+  "tracked_references_remaining": [
+    "compute_source_tt_min_charge",
+    "load_task3_crosstalk_thresholds"
+  ]
+}
