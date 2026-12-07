@@ -12,6 +12,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from . import stage1_step2_efficiency, stage1_step2_topology, stage1_step2_activation
+from . import fitted_alias_projection, reconstruction_activity
 from .step1_shared import acquisition_exposure_intervals
 
 SCHEMA_VERSION = 1
@@ -115,7 +116,8 @@ def source_signature(path):
 def analysis_revision(family=None):
     digest = hashlib.sha256()
     digest.update(str(family).encode())
-    paths = [Path(__file__), Path(stage1_step2_topology.__file__)]
+    paths = [Path(__file__), Path(stage1_step2_topology.__file__),
+             Path(fitted_alias_projection.__file__), Path(reconstruction_activity.__file__)]
     if family in (None, "topology"):
         paths.append(Path(stage1_step2_activation.__file__))
     if family in (None, "efficiency"):
@@ -145,12 +147,19 @@ def process_acquisition(source, destination, revision, *, family=None):
         raise ValueError("Derived output must not overwrite the source")
     signature = source_signature(source)
     names = pq.ParquetFile(source).schema_arrow.names
-    columns = [name for name in names if name in READ_COLUMNS]
+    # Read a canonical accepted plane source only when its requested working
+    # alias is absent. Existing legacy products retain their original semantics.
+    available = set(names)
+    dependencies = {f"{name}_task3" for name in HIT_COLUMNS if name not in available}
+    columns = [name for name in names if name in READ_COLUMNS or name in dependencies]
     if not columns:
         # Preserve the row population even for pre-contract legacy files.
         frame = pd.read_parquet(source)
     else:
         frame = pd.read_parquet(source, columns=columns)
+    frame = fitted_alias_projection.restore_requested_fitted_aliases(frame, READ_COLUMNS)
+    if columns:
+        frame = frame.loc[:, [name for name in frame.columns if name in READ_COLUMNS]]
     if "event_id" in frame and (frame["event_id"].isna().any() or not frame["event_id"].is_unique):
         raise ValueError("Lake acquisition has missing or duplicate event IDs")
     basename = source.stem.removeprefix("postprocessed_").removeprefix("fitted_")

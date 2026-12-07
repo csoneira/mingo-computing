@@ -122,3 +122,18 @@ def test_float_alias_with_different_signed_zero_is_not_discarded():
     compact, report = compact_fitted_aliases(frame)
     assert "p1_qsum" in report["retained_nonidentical"]
     assert np.signbit(compact.loc[8, "p1_qsum"])
+
+
+def test_projected_reader_does_not_require_unrelated_numeric_sources():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.fitted_alias_projection import (
+        MASK_NAMES, restore_requested_fitted_aliases,
+    )
+    frame = fitted_frame()
+    compact, _ = compact_fitted_aliases(frame)
+    partial = compact.loc[:, [*MASK_NAMES, "p1_qsum_task3"]]
+    result = restore_requested_fitted_aliases(partial, {"p1_qsum", "pre_strip_activity"})
+    assert set(result.columns) == set(partial.columns) | {"p1_qsum", "pre_strip_activity"}
+    pd.testing.assert_series_equal(result["p1_qsum"], frame["p1_qsum"])
+    pd.testing.assert_series_equal(result["pre_strip_activity"], frame["pre_strip_activity"])
+    assert result.attrs == frame.attrs
+    assert MANIFEST_KEY in partial.attrs

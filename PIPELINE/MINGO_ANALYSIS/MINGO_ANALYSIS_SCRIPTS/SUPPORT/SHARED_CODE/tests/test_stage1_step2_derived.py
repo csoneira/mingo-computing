@@ -149,3 +149,33 @@ def test_split_tasks_match_combined_and_efficiency_is_gate_independent():
     assert "topology" not in efficiency and "channel_activation" not in efficiency
     assert efficiency["efficiency"] == combined["efficiency"]
     assert efficiency["robust_efficiency"] == combined["robust_efficiency"]
+
+
+def test_projected_fitted_file_preserves_topology_and_efficiency(tmp_path):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.fitted_alias_projection import compact_fitted_aliases
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import project_activity
+    frame = efficiency_frame()
+    # Both F/B and Q/T active on strip 1 of every measured plane.
+    channels = np.zeros(len(frame), dtype=np.uint32)
+    raw = np.zeros(len(frame), dtype=np.uint64)
+    for plane in range(4):
+        active = (frame["pos_plane_activity"].to_numpy() & (1 << plane)) != 0
+        channels[active] |= np.uint32(0x11 << (8 * plane))
+        raw[active] |= np.uint64(0x303 << (16 * plane))
+    frame["pos_column_activity"] = raw
+    frame["pos_channel_activity"] = channels
+    for task, level in enumerate(("column", "channel", "strip", "plane", "event")):
+        frame[f"pre_{level}_activity"] = project_activity(raw, 0, task)
+    for plane in range(1, 5):
+        for kind in ("tdif", "ypos", "qsum"):
+            name = f"p{plane}_{kind}"
+            frame[f"{name}_task3"] = frame[name].astype(np.float32)
+    compact, report = compact_fitted_aliases(frame)
+    assert "p1_qsum" in report["removed"]
+    assert "p1_qsum" not in compact
+    source = tmp_path / "fitted_fixture.parquet"
+    compact.to_parquet(source, index=False)
+    for family in ("topology", "efficiency"):
+        actual = process_acquisition(source, tmp_path / f"{family}.json", "revision", family=family)
+        expected = summarize_acquisition(frame, "fixture", family=family)
+        assert {key: actual[key] for key in expected} == expected

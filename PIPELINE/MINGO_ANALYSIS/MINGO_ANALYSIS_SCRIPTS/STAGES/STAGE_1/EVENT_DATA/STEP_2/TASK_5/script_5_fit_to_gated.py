@@ -93,6 +93,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, validate_activity_transition
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import accepted_plane_event_charge, validate_task5_activity
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.fitted_alias_projection import restore_fitted_aliases
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
     publish_empty_stage, record_empty_stage, no_accepted_channel_input,
     publish_no_accepted_channel_stage, record_no_accepted_channel_stage,
@@ -1624,7 +1625,7 @@ joined_frames: list[pd.DataFrame] = []
 source_event_populations = {}
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
-    joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    joined_frame = restore_fitted_aliases(pd.read_parquet(joined_path, engine="pyarrow"))
     stages = joined_frame.attrs.get("reconstruction_provenance", {})
     if not stages.get("4", {}).get("generation_id") or "5" in stages:
         raise ValueError("Gating requires an ungated Task 4 generation, not a Task 5 product")
