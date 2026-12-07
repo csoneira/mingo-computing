@@ -8,6 +8,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task2_sl
     _solve_slewing_mean_zero_values,
     evaluate_existing_pair_slewing_fit,
     solve_pair_slewing_events,
+    apply_pair_slewing_solutions,
 )
 
 
@@ -61,3 +62,30 @@ def test_event_solver_preserves_pair_table_and_reports_support():
     assert counts["per_strip_counts"] == {"P1s1": 1, "P2s1": 1}
     assert returned is pairs
     pd.testing.assert_frame_equal(pairs, original, check_exact=True)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_pair_application_preserves_dtype_and_original_measurements(dtype):
+    frame = pd.DataFrame({
+        "p1_s1_qsum": [99., 99., 99., 99.],
+        "p1_s1_tsum": [99., 99., 99., 99.],
+        "p1_s1_qsum_cal": [3., 0., 3., 3.],
+        "p1_s1_tsum_cal": np.array([10., 10., 0., 10.], dtype=dtype),
+    }, index=[17, 9, 21, 2])
+    original = frame.copy(deep=True)
+    snapshots = []
+    corrections = {17: {"P1s1": 0.123456789}, 9: {"P1s1": 1.},
+                   21: {"P1s1": 1.}, 2: {"P1s1": -0.987654321}}
+    diagnostics = apply_pair_slewing_solutions(
+        frame, corrections, {"active_strip": True}, application_sign=-1.,
+        snapshot_changes=lambda target, column, mask:
+            snapshots.append((column, target.index[mask].tolist())),
+    )
+    assert frame["p1_s1_tsum_cal"].dtype == dtype
+    np.testing.assert_array_equal(frame["p1_s1_tsum_cal"],
+        np.array([10. - 0.123456789, 10., 0., 10. + 0.987654321], dtype=dtype))
+    pd.testing.assert_frame_equal(frame.drop(columns="p1_s1_tsum_cal"),
+                                  original.drop(columns="p1_s1_tsum_cal"), check_exact=True)
+    assert snapshots == [("p1_s1_tsum_cal", [17, 2])]
+    assert diagnostics["corrected_strip_tsum_values"] == 2
+    assert diagnostics["per_strip_counts"] == {"P1s1": 2}
