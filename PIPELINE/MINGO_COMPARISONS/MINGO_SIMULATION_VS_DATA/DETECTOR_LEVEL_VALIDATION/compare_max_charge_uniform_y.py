@@ -23,7 +23,7 @@ sys.path.insert(0, str(HERE))
 import compare_detector_observables as detector  # noqa: E402
 sys.path.insert(0, str(ROOT / "PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_SIMULATION/ANGULAR_SKY_COVERAGE"))
 import analyze_angular_sky_coverage as angular  # noqa: E402
-from task5_cluster_gate import load_file_crosstalk_thresholds  # noqa: E402
+from task5_cluster_gate import load_artifact_crosstalk_thresholds  # noqa: E402
 
 TRIGGERS = ("12", "23", "234")
 GATES = ("no_extra_gate", "task5_at_most_2_adjacent")
@@ -229,8 +229,6 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     data_basename = detector.latest_data_file()
     params = detector.selected_simulation_params()
-    thresholds = load_file_crosstalk_thresholds("MINGO00", params["basename"].astype(str).tolist())
-    thresholds.update(load_file_crosstalk_thresholds("MINGO01", [data_basename]))
     datasets = []
     data, data_eff = detector.read_real_data(data_basename)
     datasets.append(("real_data", data_basename, float(np.mean(data_eff)), data, data_eff))
@@ -246,7 +244,9 @@ def main() -> None:
             trigger = frame["tt_observed"].fillna("none").astype(str).to_numpy()
         else:
             trigger = frame["tt_normalized"].fillna("none").astype(str).to_numpy()
-        threshold_values, _ = thresholds[basename]
+        threshold_values, _ = load_artifact_crosstalk_thresholds(
+            "MINGO00" if source == "simulation" else "MINGO01", basename, frame,
+        )
         gate_by_name = detector.gate_masks(frame, threshold_values, trigger)
         y_assigned = assign_max_charge_uniform_y(frame, basename)
         p_records, f_records = sample_records(source, basename, mean_eff, frame, y_assigned,
