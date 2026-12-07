@@ -32,7 +32,7 @@ ROOT = next(p for p in HERE.parents if (p / "CONTEXTUAL/CONFIG/config_paths.yaml
 sys.path.insert(0, str(ROOT))
 
 from PIPELINE.MINGO_COMPARISONS.MINGO_SIMULATION_VS_SIMULATION.ANGULAR_SKY_COVERAGE.task5_cluster_gate import (  # noqa: E402
-    load_file_crosstalk_thresholds,
+    load_artifact_crosstalk_thresholds,
     task5_cluster_1_or_2_mask,
 )
 
@@ -176,7 +176,7 @@ def task3_trigger_col(frame: pd.DataFrame) -> str:
 
 
 def build_gate_ids(station: str, basename: str, calibrated: pd.DataFrame) -> set[int]:
-    thresholds, _ = load_file_crosstalk_thresholds(station, [basename])[basename]
+    thresholds, _ = load_artifact_crosstalk_thresholds(station, basename, calibrated)
     keep = task5_cluster_1_or_2_mask(calibrated, thresholds)
     return set(calibrated.loc[keep, "event_id"].astype(int))
 
@@ -2912,7 +2912,7 @@ def main() -> None:
                                         int(config.get("n_simulations", N_SIMULATIONS)))
     sim_bases = sims["basename"].astype(str).tolist()
     data_frames = {task: load_task(DATA_STATION, task, data_basename) for task in TASK_PRODUCTS}
-    data_thresholds, _ = load_file_crosstalk_thresholds(DATA_STATION, [data_basename])[data_basename]
+    data_thresholds, _ = load_artifact_crosstalk_thresholds(DATA_STATION, data_basename, data_frames[3])
     data_gate_ids = set(data_frames[3].loc[task5_cluster_1_or_2_mask(data_frames[3], data_thresholds), "event_id"].astype(int))
     data_active = active_strip_lookup(data_frames[3], data_thresholds)
     data_single_cluster_ids = cluster_size_1_event_ids(data_frames[3], data_thresholds)
@@ -2921,11 +2921,10 @@ def main() -> None:
                  "mean_efficiency": float(np.mean(data_eff)), "eff_distance": 0.0,
                  "frames": data_frames, "gate_ids": data_gate_ids,
                  "cluster_size_1_gate_ids": data_single_cluster_ids, "active_lookup": data_active}]
-    threshold_map = load_file_crosstalk_thresholds("MINGO00", sim_bases)
     for _, row in sims.iterrows():
         basename = str(row["basename"])
         frames = {task: load_task("MINGO00", task, basename) for task in TASK_PRODUCTS}
-        thresholds, _ = threshold_map[basename]
+        thresholds, _ = load_artifact_crosstalk_thresholds("MINGO00", basename, frames[3])
         gate_ids = set(frames[3].loc[task5_cluster_1_or_2_mask(frames[3], thresholds), "event_id"].astype(int))
         single_cluster_ids = cluster_size_1_event_ids(frames[3], thresholds)
         active_lookup = active_strip_lookup(frames[3], thresholds)
