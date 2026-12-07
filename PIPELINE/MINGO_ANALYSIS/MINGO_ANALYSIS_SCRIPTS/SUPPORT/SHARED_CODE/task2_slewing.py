@@ -13,6 +13,20 @@ import pandas as pd
 from .task2_pedestal_application import build_task2_application_mask
 
 
+def validate_slewing_application_mode(mode: object) -> None:
+    """Only independent strip-local application is supported in reconstruction.
+
+    Accept the historical spelling of the current algorithm for existing
+    configurations; retired modes must not silently change reconstruction.
+    """
+    if str(mode).strip().lower() != "per_channel_polynomial":
+        raise ValueError(
+            f"Unsupported slewing_application_mode={mode!r}. "
+            "Only per_channel_polynomial (strip-local correction) is supported; "
+            "pair_event_solution is retired."
+        )
+
+
 def charge_coordinate(q_values: np.ndarray, *, use_log_qsum: bool) -> np.ndarray:
     q_values = np.asarray(q_values, dtype=float)
     if use_log_qsum:
