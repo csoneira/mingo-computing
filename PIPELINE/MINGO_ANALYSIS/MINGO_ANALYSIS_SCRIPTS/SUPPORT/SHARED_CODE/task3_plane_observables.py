@@ -58,3 +58,28 @@ def reconstruct_plane_y(q_sums, active_mask, centers, widths, uniform, *, charge
             cols = max_strip_idx[selected]
             y_position[rows] = centers[cols] + widths[cols] * (uniform[rows] - .5)
     return y_position
+
+
+def reference_plane_times(t_sums, q_sums):
+    """Reference finite positive-charge plane times to the first such plane.
+
+    The reference plane retains the established value of 1 ns. Nonpositive
+    or nonfinite charge planes retain the established zero representation;
+    positive-charge planes with unavailable timing remain invalid (NaN).
+    No invalid timing observation can define the event time origin.
+    """
+    t_sums = np.asarray(t_sums, dtype=float)
+    q_sums = np.asarray(q_sums, dtype=float)
+    if t_sums.ndim != 2 or t_sums.shape != q_sums.shape or t_sums.shape[1] != 4:
+        raise ValueError("Expected matching event-by-four-plane timing and charge arrays")
+    positive_charge = np.isfinite(q_sums) & (q_sums > 0)
+    valid = positive_charge & np.isfinite(t_sums)
+    relative = np.zeros_like(t_sums)
+    relative[positive_charge] = np.nan
+    has_reference = valid.any(axis=1)
+    reference = np.zeros(len(t_sums), dtype=float)
+    rows = np.flatnonzero(has_reference)
+    reference[rows] = t_sums[rows, valid[rows].argmax(axis=1)]
+    row, plane = np.nonzero(valid)
+    relative[row, plane] = t_sums[row, plane] - reference[row] + 1.0
+    return relative
