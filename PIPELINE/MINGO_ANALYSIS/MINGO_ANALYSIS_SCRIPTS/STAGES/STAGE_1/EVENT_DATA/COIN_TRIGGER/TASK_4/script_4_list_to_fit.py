@@ -110,10 +110,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_state import track_fit_state
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_projection_diagnostics import projection_ellipse_diagnostic
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_kernels import (
-    _detached_vectorized, combine_fit_estimates, timtrack_solution_converged,
-    fmahd, solve_only, solve_and_covdiag, _accumulate_mk_va,
-    _build_mk_va_base, _accumulate_mk_va_dynamic_g1,
-    _build_loo_single_step_system, calculate_angles,
+    _detached_vectorized, combine_fit_estimates, calculate_angles,
+)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_timtrack import (
+    TimTrackFitter, initial_timtrack_parameters,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     accepted_plane_event_charge, ensure_activity_topology, materialize_task4_observables, plane_topology, task4_compact_columns,
@@ -5057,7 +5057,6 @@ _tt_Y    = np.column_stack([working_df[f'p{p}_ypos'].to_numpy(dtype=float)     f
 _w_arr  = np.array([1.0 / anc_sy**2, 1.0 / anc_sts**2, 1.0 / anc_sx**2], dtype=float)
 _sc_val = sc
 _z_pos_arr = np.asarray(z_positions, dtype=float)
-_half_lenx_ss = 0.5 * lenx * ss
 
 tt_loo_every_n = _cfg_int_or_default(config, "tt_loo_every_n", 1, min_value=1)
 tt_loo_iter_max = _cfg_int_or_default(config, "tt_loo_iter_max", int(iter_max), min_value=1)
@@ -5152,26 +5151,9 @@ for iteration in range(repeat + 1):
     if not crontab_execution:
         iterator = tqdm(iterator, total=n_rows, desc="Processing events")
 
-    _acc_fn = _accumulate_mk_va
-    _build_base_fn = _build_mk_va_base
-    _acc_g1_fn = _accumulate_mk_va_dynamic_g1
-    _solve_fn = solve_and_covdiag
-    _solve_only_fn = solve_only
-    _fmahd_fn = fmahd
-    _loo_build_single_fn = _build_loo_single_step_system
-    _w1 = float(_w_arr[1])
-    _iter_max_f = float(iter_max)
-    _cocut_f = float(cocut)
-    _tt_loo_iter_max_f = float(tt_loo_iter_max)
-    _tt_loo_cocut_f = float(tt_loo_cocut)
-    _tt_loo_mode_is_single_step = (tt_loo_mode == "single_step")
-
-    _mk_buf = np.zeros([npar, npar])
-    _va_buf = np.zeros(npar)
-    _mk_base_buf = np.zeros([npar, npar])
-    _va_base_buf = np.zeros(npar)
-    _mk_loo_buf = np.zeros([npar, npar])
-    _va_loo_buf = np.zeros(npar)
+    fitter = TimTrackFitter(
+        _z_pos_arr, _w_arr, fixed_speed=fixed_speed, sc=_sc_val, ss=ss, lenx=lenx,
+    )
 
     for pos in iterator:
         _tt_events_total += 1
@@ -5213,81 +5195,25 @@ for iteration in range(repeat + 1):
         _tt_events_with_2plus_planes += 1
         _tt_t = time.perf_counter()
 
-        if fixed_speed:
-            vs = np.zeros(5, dtype=float)
-        else:
-            vs = np.zeros(6, dtype=float)
-            vs[5] = sc
-
-        if _tt_seed_enabled:
-            sx = _seed_x[pos]
-            sy = _seed_y[pos]
-            stheta = _seed_theta[pos]
-            sphi = _seed_phi[pos]
-            st0 = _seed_t0[pos]
-            if np.isfinite(sx) and np.isfinite(sy) and np.isfinite(stheta) and np.isfinite(sphi) and np.isfinite(st0):
-                tan_theta = math.tan(stheta)
-                xp_seed = tan_theta * math.cos(sphi)
-                yp_seed = tan_theta * math.sin(sphi)
-                if (
-                    np.isfinite(xp_seed)
-                    and np.isfinite(yp_seed)
-                    and abs(xp_seed) <= _tt_seed_slope_abs_max
-                    and abs(yp_seed) <= _tt_seed_slope_abs_max
-                ):
-                    vs[0] = sx
-                    vs[1] = xp_seed
-                    vs[2] = sy
-                    vs[3] = yp_seed
-                    vs[4] = st0
-                    if not fixed_speed:
-                        ss_seed = _seed_s[pos]
-                        if np.isfinite(ss_seed) and ss_seed > 0:
-                            vs[5] = ss_seed
-
-        mk = _mk_buf
-        va = _va_buf
-        mk_base = _mk_base_buf
-        va_base = _va_base_buf
-        _build_base_fn(
-            plane_idx_arr,
-            _y_row,
-            _x_row,
-            _z_pos_arr,
-            _w_arr,
-            1.0,
-            mk_base,
-            va_base,
+        seed = (
+            (_seed_x[pos], _seed_y[pos], _seed_theta[pos], _seed_phi[pos],
+             _seed_t0[pos], _seed_s[pos])
+            if _tt_seed_enabled else None
         )
-        istp = 0
-        dist = d0
-        while dist > _cocut_f and istp < _iter_max_f:
-            mk[:, :] = mk_base
-            va[:] = va_base
-            _acc_g1_fn(
-                vs,
-                plane_idx_arr,
-                _ts_row,
-                _z_pos_arr,
-                _w1,
-                _half_lenx_ss,
-                _sc_val,
-                fixed_speed,
-                mk,
-                va,
-            )
-            istp += 1
-            vs0 = vs
-            vs, merr_diag = _solve_fn(mk, va)
-            dist = _fmahd_fn(npar, vs, vs0, merr_diag)
-            if not np.isfinite(dist):
-                break
+        initial = initial_timtrack_parameters(
+            fixed_speed, sc, seed, slope_abs_max=_tt_seed_slope_abs_max,
+        )
+        solution = fitter.fit(
+            plane_idx_arr, _x_row, _y_row, _ts_row, initial,
+            d0=d0, cut=float(cocut), iter_max=float(iter_max),
+        )
+        vs, istp, dist = solution.parameters, solution.iterations, solution.distance
         _tt_mainfit_timtrack_iterations_total += int(istp)
         _tt_main_fit_s += time.perf_counter() - _tt_t
 
         timtrack_iterations_arr[pos] = istp
         timtrack_conv_distance_arr[pos] = dist
-        converged = timtrack_solution_converged(vs, dist, istp, _cocut_f)
+        converged = solution.converged
         timtrack_converged_arr[pos] = float(converged)
         if not converged:
             continue
@@ -5296,41 +5222,11 @@ for iteration in range(repeat + 1):
         fitted += 1
 
         # RESIDUAL ANALYSIS -------------------------------------------------------------
-        res_ystr = res_tsum = res_tdif = 0.0
-        chi2_y = chi2_tsum = chi2_tdif = 0.0
-        ndat = 0
         _tt_t = time.perf_counter()
-        X0 = vsf[0]
-        XP = vsf[1]
-        Y0 = vsf[2]
-        YP = vsf[3]
-        T0 = vsf[4]
-        S0 = _sc_val if fixed_speed else vsf[5]
-        kz = math.sqrt(1.0 + XP * XP + YP * YP)
-        ts_base = T0 + _half_lenx_ss
-        for plane_idx in plane_idx_arr:
-            ndat += nvar
-            zi = _z_pos_arr[plane_idx]
-            xfit = X0 + XP * zi
-            yr = _y_row[plane_idx] - (Y0 + YP * zi)
-            tsr = _ts_row[plane_idx] - (ts_base + S0 * kz * zi)
-            x_residual = _x_row[plane_idx] - xfit
-            tdr = x_residual * ss
-
-            res_ystr += yr
-            res_tsum += tsr
-            res_tdif += tdr
-            chi2_y += (yr / anc_sy) ** 2
-            chi2_tsum += (tsr / anc_sts) ** 2
-            chi2_tdif += (x_residual / anc_sx) ** 2
-
-            if plane_idx < 4:
-                res_ystr_arr[pos, plane_idx] = yr
-                res_tsum_arr[pos, plane_idx] = tsr
-                res_tdif_arr[pos, plane_idx] = tdr
-
-        ndf = ndat - npar
-        chi2 = chi2_y + chi2_tsum + chi2_tdif
+        res_ystr_arr[pos], res_tsum_arr[pos], res_tdif_arr[pos], chi2, ndf = fitter.residuals(
+            plane_idx_arr, _x_row, _y_row, _ts_row, vsf,
+            sigma_x=anc_sx, sigma_y=anc_sy, sigma_t=anc_sts,
+        )
         th_chi_arr[pos] = chi2
         th_chi_ndf_arrays.setdefault(ndf, np.full(n_rows, np.nan, dtype=float))[pos] = chi2
 
@@ -5353,97 +5249,22 @@ for iteration in range(repeat + 1):
             if (pos % tt_loo_every_n) == 0:
                 _tt_events_loo_processed += 1
                 _tt_t = time.perf_counter()
-                mk_loo = _mk_loo_buf
-                va_loo = _va_loo_buf
-
-                if _tt_loo_mode_is_single_step:
-                    # --- Single-step LOO: one Newton-Raphson step from vsf ---
-                    for plane_idx_ref in plane_idx_arr:
-                        _loo_build_single_fn(
-                            vsf,
-                            plane_idx_arr,
-                            plane_idx_ref,
-                            _y_row,
-                            _ts_row,
-                            _x_row,
-                            _z_pos_arr,
-                            _w_arr,
-                            1.0,
-                            _half_lenx_ss,
-                            _sc_val,
-                            fixed_speed,
-                            mk_loo,
-                            va_loo,
+                for plane_idx_ref in plane_idx_arr:
+                    loo = fitter.leave_one_out(
+                        plane_idx_arr, plane_idx_ref, _x_row, _y_row, _ts_row, vsf,
+                        mode=tt_loo_mode, d0=d0, cut=float(tt_loo_cocut),
+                        iter_max=float(tt_loo_iter_max),
+                    )
+                    _tt_loo_refits_total += 1
+                    _tt_loo_timtrack_iterations_total += int(loo.iterations)
+                    if loo.converged and plane_idx_ref < 4:
+                        (
+                            ext_res_ystr_arr[pos, plane_idx_ref],
+                            ext_res_tsum_arr[pos, plane_idx_ref],
+                            ext_res_tdif_arr[pos, plane_idx_ref],
+                        ) = fitter.hidden_residuals(
+                            plane_idx_ref, _x_row, _y_row, _ts_row, loo.parameters,
                         )
-                        vs_loo = _solve_only_fn(mk_loo, va_loo)
-                        _tt_loo_refits_total += 1
-                        _tt_loo_timtrack_iterations_total += 1
-                        if not np.isfinite(vs_loo).all():
-                            continue
-                        y_res = _y_row[plane_idx_ref] - vs_loo[2]
-                        ts_res = _ts_row[plane_idx_ref] - (vs_loo[4] + _half_lenx_ss)
-                        td_res = (_x_row[plane_idx_ref] - vs_loo[0]) * ss
-
-                        if plane_idx_ref < 4:
-                            ext_res_ystr_arr[pos, plane_idx_ref] = y_res
-                            ext_res_tsum_arr[pos, plane_idx_ref] = ts_res
-                            ext_res_tdif_arr[pos, plane_idx_ref] = td_res
-                else:
-                    # --- Iterative LOO (legacy convergence loop) ---
-                    for plane_idx_ref in plane_idx_arr:
-                        z_ref = _z_pos_arr[plane_idx_ref]
-                        y_ref = _y_row[plane_idx_ref]
-                        ts_ref = _ts_row[plane_idx_ref]
-                        td_ref = _x_row[plane_idx_ref]
-
-                        vs = vsf.copy()
-                        vs[0] += XP * z_ref
-                        vs[2] += YP * z_ref
-                        vs[4] += S0 * kz * z_ref
-                        istp_loo = 0
-                        dist_loo = d0
-                        while dist_loo > _tt_loo_cocut_f and istp_loo < _tt_loo_iter_max_f:
-                            mk_loo.fill(0.0)
-                            va_loo.fill(0.0)
-                            for plane_idx in plane_idx_arr:
-                                if plane_idx == plane_idx_ref:
-                                    continue
-                                zi = _z_pos_arr[plane_idx] - z_ref
-                                _acc_fn(
-                                    npar,
-                                    vs,
-                                    _y_row[plane_idx],
-                                    _ts_row[plane_idx],
-                                    _x_row[plane_idx],
-                                    zi,
-                                    _w_arr,
-                                    ss,
-                                    lenx,
-                                    _sc_val,
-                                    fixed_speed,
-                                    mk_loo,
-                                    va_loo,
-                                    True,
-                                )
-                            istp_loo += 1
-                            vs0 = vs
-                            vs, merr_diag = _solve_fn(mk_loo, va_loo)
-                            dist_loo = _fmahd_fn(npar, vs, vs0, merr_diag)
-                            if not np.isfinite(dist_loo):
-                                break
-
-                        _tt_loo_refits_total += 1
-                        _tt_loo_timtrack_iterations_total += int(istp_loo)
-                        if not timtrack_solution_converged(vs, dist_loo, istp_loo, _tt_loo_cocut_f):
-                            continue
-                        y_res = y_ref - vs[2]
-                        ts_res = ts_ref - (vs[4] + _half_lenx_ss)
-                        td_res = (td_ref - vs[0]) * ss
-
-                        if plane_idx_ref < 4:
-                            ext_res_ystr_arr[pos, plane_idx_ref] = y_res
-                            ext_res_tsum_arr[pos, plane_idx_ref] = ts_res
-                            ext_res_tdif_arr[pos, plane_idx_ref] = td_res
                 _tt_residual_loo_s += time.perf_counter() - _tt_t
 
     # Push the accumulated results back to the DataFrame in a single shot ------
