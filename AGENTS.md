@@ -39,6 +39,8 @@ Synchronization and handover documentation are authorized regardless of packet s
 
 ### While working
 
+- User priority (2026-12-07): the principal task script must visibly follow read data and incoming binary pattern; reconstruct new variables using that pattern; construct candidate pattern; evaluate centralized conditions/filters; construct filtered pattern; save for the next task. Keep masks authoritative and preserve identities. Use cohesive modules with explicit inputs/outputs; separate diagnostics and I/O from scientific calculations and filtering. Prioritize large meaningful readability improvements and demonstrated bugs over repeated marginal numerical edge cases or gratuitous abstractions. Preserve scientifically distinct detector and fit acceptance. Refactor behavior-preservingly, validate against saved real acquisitions, and make scientific corrections in separate commits.
+
 - Keep commits small, coherent and reviewable. Separate pure refactoring from intentional changes to scientific behavior.
 - Follow the activity contract: preserve recorded event identity/order/population, authoritative activity masks, physical units and sign conventions, topology derivation, and distinct detector/fit acceptance. Never fabricate calibration constants, timestamps or exposure. Temporary calibration samples may have their own selections.
 - Prefer independently importable scientific modules and thin task entry points. Plotting and diagnostics must not mutate reconstruction decisions.
