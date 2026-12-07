@@ -69,3 +69,58 @@ def test_bad_configuration_fails(bounds):
     data = pd.DataFrame(np.zeros((1, 64)), columns=MEASUREMENT_COLUMNS)
     with pytest.raises(ValueError):
         measurement_filter_mask(data, bounds)
+
+
+@pytest.mark.parametrize("include_self", [False, True])
+def test_essential_task0_cli(tmp_path, include_self):
+    import json
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    scripts = Path(__file__).resolve().parents[3]
+    checkout = scripts.parents[2]
+    script = scripts / "STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_0/script_0_acq_to_raw.py"
+    source = tmp_path / "mi0126317171353.dat"
+    # Raw mapping: p1_s1_ef_t is acquisition column 55, q is column 63.
+    rows = []
+    for second, trigger in enumerate([1, 7] + ([2] if include_self else [])):
+        raw = [2026, 12, 7, 12, 0, second, trigger] + [0] * 64
+        raw[55], raw[63] = -1000, 1001
+        raw[56], raw[64] = -100, 100
+        rows.append(" ".join(map(str, raw)))
+    source.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    original = source.read_bytes()
+    output = tmp_path / "experimental"
+    paths = tmp_path / "paths.yaml"
+    paths.write_text(json.dumps({"repo_root": str(checkout)}), encoding="utf-8")
+    env = {**os.environ, "DATAFLOW_PATHS_CONFIG": str(paths)}
+    command = [sys.executable, str(script), "1", "--input-file", str(source),
+               "--output-dir", str(output)]
+    result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert source.read_bytes() == original
+    manifest = json.loads((output / "complete.json").read_text())
+    assert manifest["rows"] == {"coincidence": 1, "selftrigger": int(include_self), "auxiliary": 1}
+    frames = {}
+    for population, prefix in [("coincidence", "raw"), ("selftrigger", "selftrigger_raw"),
+                               ("auxiliary", "auxiliary")]:
+        frame = pd.read_parquet(output / f"{prefix}_{source.stem}.parquet")
+        frames[population] = frame
+        assert frame.shape[1] == 74
+        assert frame.attrs["essential_reconstruction_contract"] == "essential-step1-v1"
+        assert frame.attrs["reconstruction_provenance"]["0"]["generation_id"] == manifest["generation_id"]
+        assert frame.attrs["acquisition_intervals_utc"]
+        assert frame["pos_column_activity"].dtype == np.uint64
+        assert frame["pre_column_activity"].tolist() == [15] * len(frame)
+        assert frame["pos_column_activity"].tolist() == [14] * len(frame)
+        assert frame["p1_s1_ef_q"].tolist() == [1001.] * len(frame)
+        assert frame["p1_s1_ef_t"].tolist() == [-1000.] * len(frame)
+        assert frame["acquisition_type"].tolist() == [dict(coincidence=1, selftrigger=2, auxiliary=7)[population]] * len(frame)
+    assert frames["coincidence"]["event_id"].tolist() == [1]
+    assert frames["auxiliary"]["event_id"].tolist() == [2]
+    assert frames["selftrigger"]["event_id"].tolist() == ([3] if include_self else [])
+    retry = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
+    assert retry.returncode != 0  # refuses to overwrite an existing output
+    assert source.read_bytes() == original
