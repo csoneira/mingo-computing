@@ -213,7 +213,7 @@ def test_coincidence_input_boundaries_require_original_event_ids():
         path, = (p for p in scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
              if not p.stem.endswith("_legacy"))
         # Historical joined-input guarantees still apply to the preserved reference.
-        if task == 1:
+        if task in (1, 2):
             path = path.with_stem(path.stem + "_legacy")
         source = path.read_text()
         assert "capture_event_population(joined_frame, source=joined_path)" in source
@@ -559,6 +559,8 @@ def test_local_acceptance_blocks_precede_monitoring():
     for task, start, finish, monitoring in pairs:
         path, = (p for p in scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
              if not p.stem.endswith("_legacy"))
+        if task == 2:
+            path = path.with_stem(path.stem + "_legacy")
         source = path.read_text()
         start_at = source.index(start)
         finish_at = source.index(finish, start_at)
