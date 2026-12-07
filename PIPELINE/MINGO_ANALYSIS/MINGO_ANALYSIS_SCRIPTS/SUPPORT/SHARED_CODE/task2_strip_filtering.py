@@ -5,7 +5,7 @@ from collections.abc import Iterable
 import numpy as np
 import pandas as pd
 
-from .reconstruction_activity import eligible_component_pair
+from .reconstruction_activity import eligible_component_pair, positive_calibrated_strip
 from .step1_shared import select_exact_minimum_vertex_cover
 from .task2_calibration_population import _task2_strip_component_columns_map
 
@@ -672,3 +672,36 @@ def apply_task2_unified_strip_combination_filter(
         dtype=bool,
     )
     return summary
+
+
+def evaluate_local_strip_conditions(
+    df: pd.DataFrame, pre_strip_activity: np.ndarray, gate_config: dict[str, object],
+) -> tuple[np.ndarray, dict[str, int]]:
+    """Publish local condition flags; return pass bits and diagnostic counts.
+
+    Noncandidate strips are not tested. No calibrated measurements are
+    modified, and relationship/offender conditions are evaluated separately.
+    """
+    summary = apply_task2_final_calibrated_strip_gate(
+        df, gate_config, candidate_activity=pre_strip_activity,
+    )
+    strip_input_pass = np.full(len(df), np.uint16(0xFFFF), dtype=np.uint16)
+    for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
+        prefix = f"p{plane}_s{strip}"
+        columns = [f"{prefix}_{name}_cal" for name in ("qsum", "qdif", "tsum", "tdif")]
+        calibrated = df.loc[:, columns].to_numpy(dtype=float)
+        eligible = (pre_strip_activity & np.uint16(1 << bit)) != 0
+        gate_pass = df[f"filter_task2_calibrated_strip_P{plane}_s{strip}_pass"].to_numpy(dtype=bool)
+        local_pass = gate_pass & positive_calibrated_strip(calibrated)
+        strip_input_pass[eligible & ~local_pass] &= np.uint16(0xFFFF ^ (1 << bit))
+    return strip_input_pass, summary
+
+
+def publish_accepted_strip_observables(df: pd.DataFrame, pos_strip_activity: np.ndarray) -> None:
+    """Materialize accepted copies from the authoritative finalized strip mask."""
+    for bit, (plane, strip) in enumerate(TASK2_STRIP_KEYS):
+        accepted = (pos_strip_activity & np.uint16(1 << bit)) != 0
+        for variable in ("qsum", "qdif", "tsum", "tdif"):
+            name = f"p{plane}_s{strip}_{variable}_task2"
+            source = f"p{plane}_s{strip}_{variable}_cal"
+            df[name] = df[source].where(accepted, 0)
