@@ -30,7 +30,7 @@ def _record_execution(metadata_dir, task, source, timestamp, elapsed, status, er
     for kind, values in (
         ("execution", {"execution_status": status, "error": error,
                        "total_execution_time_minutes": elapsed / 60}),
-        ("status", {"completion_fraction": 1.0 if status == "completed" else 0.0,
+        ("status", {"execution_date": timestamp, "completion_fraction": 1.0 if status == "completed" else 0.0,
                     "execution_status": status}),
         ("profiling", {"total_s": elapsed}),
     ):
@@ -115,7 +115,7 @@ def main(task, family):
         parser.error("--lake and --output-dir must be supplied together")
     plot_settings = None
     if not args.no_plots:
-        config_path = args.plot_config or get_master_config_root() / "STAGE_1/EVENT_DATA/STEP_2/config_plots.yaml"
+        config_path = args.plot_config or get_master_config_root() / f"STAGE_1/EVENT_DATA/STEP_2/TASK_{task}/config_plots.yaml"
         settings = yaml.safe_load(config_path.read_text()) or {}
         if settings.get("enabled", False):
             from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_plots import FAMILIES

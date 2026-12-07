@@ -140,7 +140,9 @@ def test_split_tasks_match_combined_and_efficiency_is_gate_independent():
     combined = summarize_acquisition(frame, "fixture")
     topology = summarize_acquisition(frame, "fixture", family="topology")
     assert "efficiency" not in topology
-    assert topology["topology"] == combined["topology"]
+    assert topology["topology"]["plane_counts"]["tt_task4_accepted"] == combined["topology"]["plane_counts"]["tt_task5_gated"]
+    assert "tt_task5_gated" not in topology["topology"]["plane_counts"]
+    assert topology["topology"]["migration_counts"]["tt_task4_fit__tt_task4_accepted"] == combined["topology"]["migration_counts"]["tt_task4_fit__tt_task5_gated"]
     assert topology["channel_activation"] == combined["channel_activation"]
     frame["gate_mask"] = np.zeros(len(frame), dtype=np.uint64)
     efficiency = summarize_acquisition(frame, "fixture", family="efficiency")

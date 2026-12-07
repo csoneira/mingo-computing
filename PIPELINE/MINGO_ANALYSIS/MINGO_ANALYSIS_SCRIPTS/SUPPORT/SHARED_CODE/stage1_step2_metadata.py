@@ -86,3 +86,19 @@ def load_characterization_metadata(station_root, family, legacy):
         current["filename_base"].astype(str))].copy()
     old["metadata_source"] = "legacy_csv"
     return pd.concat([old, current], ignore_index=True, sort=False)
+
+def load_step2_task_csv(station_root, task, filename, legacy):
+    """Read task-owned operational/scientific CSVs without writing historical data."""
+    path = Path(station_root) / f"STAGE_1/EVENT_DATA/STEP_2/TASK_{task}/METADATA" / filename
+    if not path.is_file() or path.stat().st_size == 0:
+        return legacy.assign(metadata_source="legacy_csv") if not legacy.empty else legacy
+    current = pd.read_csv(path, low_memory=False)
+    if "filename_base" not in current or current.empty:
+        return legacy.assign(metadata_source="legacy_csv") if not legacy.empty else legacy
+    current["metadata_source"] = "stage1_step2"
+    if legacy.empty or "filename_base" not in legacy:
+        return current
+    old = legacy.loc[~legacy["filename_base"].astype(str).str.strip().isin(
+        current["filename_base"].astype(str))].copy()
+    old["metadata_source"] = "legacy_csv"
+    return pd.concat([old, current], ignore_index=True, sort=False)

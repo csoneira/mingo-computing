@@ -61,7 +61,7 @@ def summarize_acquisition(frame, filename_base, *, family=None):
     }
     if family in (None, "topology"):
         result.update(
-            topology=stage1_step2_topology.summarize_topology(frame, labels),
+            topology=stage1_step2_topology.summarize_topology(frame, labels, fitted_only=family == "topology"),
             channel_activation=stage1_step2_activation.summarize_channel_activation(frame, labels),
             fit_counts={name: int(frame[name].eq(True).sum()) for name in FIT_FLAGS if name in frame},
         )
