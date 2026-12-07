@@ -107,7 +107,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import (reference_plane_charge, slopes_from_angles)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge, wilson_binomial_bounds
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, validate_activity_transition
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_state import track_fit_state
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_state import track_fit_state, valid_fit_methods
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_projection_diagnostics import projection_ellipse_diagnostic
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_kernels import (
     _detached_vectorized, combine_fit_estimates, calculate_angles,
@@ -5042,7 +5042,11 @@ timtrack_results = [
     "tim_timtrack_iterations", "tim_timtrack_conv_distance", 'tim_timtrack_converged'
 ]
 
+# Do not reuse solver results inherited from an input artifact.
 missing_tim_cols = {col: np.nan for col in timtrack_results if col not in working_df.columns or not run_timtrack_fit}
+for col in timtrack_results:
+    if col in working_df.columns and col not in missing_tim_cols:
+        working_df[col] = np.nan
 working_df = working_df.drop(columns=list(missing_tim_cols), errors="ignore")
 if missing_tim_cols:
     working_df = pd.concat([working_df, pd.DataFrame(missing_tim_cols, index=working_df.index)], axis=1)
@@ -5110,6 +5114,7 @@ _tt_loo_timtrack_iterations_total = 0
 # TimTrack starts ------------------------------------------------------
 if not run_timtrack_fit:
     print("Skipping TimTrack fitting (fit_method excludes timtrack).")
+current_timtrack_iterations = np.zeros(len(working_df), dtype=np.int32)
 repeat = number_of_tt_executions - 1 if run_timtrack_fit else -1
 for iteration in range(repeat + 1):
     fitted = 0
@@ -5198,7 +5203,7 @@ for iteration in range(repeat + 1):
         seed = (
             (_seed_x[pos], _seed_y[pos], _seed_theta[pos], _seed_phi[pos],
              _seed_t0[pos], _seed_s[pos])
-            if _tt_seed_enabled else None
+            if _tt_seed_enabled and detached_attempted[pos] else None
         )
         initial = initial_timtrack_parameters(
             fixed_speed, sc, seed, slope_abs_max=_tt_seed_slope_abs_max,
@@ -5280,6 +5285,7 @@ for iteration in range(repeat + 1):
         working_df[f'tim_ext_res_tdif_{col_suffix}'] = ext_res_tdif_arr[:, plane_idx]
 
     working_df['tim_event_charge'] = event_charge_arr
+    current_timtrack_iterations = timtrack_iterations_arr
     working_df['tim_timtrack_iterations'] = timtrack_iterations_arr
     working_df['tim_timtrack_conv_distance'] = timtrack_conv_distance_arr
     working_df['tim_timtrack_converged'] = timtrack_converged_arr
@@ -5394,11 +5400,11 @@ fit_values = {
     }
     for prefix in ("det", "tim")
 }
-det_fit_valid = run_detached_fit & np.isfinite(list(fit_values["det"].values())).all(axis=0)
-tim_fit_valid = (
-    run_timtrack_fit
-    & working_df["timtrack_converged"].eq(1).to_numpy()
-    & np.isfinite(list(fit_values["tim"].values())).all(axis=0)
+det_fit_valid, tim_fit_valid = valid_fit_methods(
+    np.column_stack(list(fit_values["det"].values())),
+    np.column_stack(list(fit_values["tim"].values())),
+    detached_attempted, current_timtrack_iterations,
+    working_df["timtrack_converged"].to_numpy(dtype=float),
 )
 combined_columns = {}
 for name in combined_core_vars:
@@ -5472,7 +5478,7 @@ working_df["track_fit_eligible"] = fit_eligible
 attempted, successful = track_fit_state(
     fit_eligible,
     detached_attempted,
-    working_df["tim_timtrack_iterations"].to_numpy(dtype=float),
+    current_timtrack_iterations,
     working_df.loc[:, ["x", "y", "theta", "phi", "s", "t0"]].to_numpy(dtype=float),
 )
 working_df["track_fit_attempted"] = attempted
