@@ -46,8 +46,8 @@ def calibrate_strips(raw,endpoints,pre,config,geometry):
     support=_post(values,support,"qsum",config["post_pedestal"])
 
     tdif,tdif_provenance=estimate_tdif(endpoints,support,**config["tdif"])
-    values=apply_strip_offsets(raw,pre,qf_pedestal=qf,qb_pedestal=qb,
-                              tdif_offset=tdif,tsum_offset=pending)
+    active=_validate_values(values,pre)
+    values[:,:,3]=np.where(active,values[:,:,3]-tdif.reshape(16),np.nan)
     support=_post(values,support,"tdif",config["post_tdif"])
 
     qfb,qfb_provenance=estimate_qdif_polynomials(values,support,**config["qfb"])
