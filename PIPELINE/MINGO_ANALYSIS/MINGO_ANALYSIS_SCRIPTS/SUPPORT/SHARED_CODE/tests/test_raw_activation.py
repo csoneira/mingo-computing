@@ -27,6 +27,8 @@ def test_every_strip_all_sixteen_measurement_combinations():
     for j, (name, dtype) in enumerate(zip(RAW_ACTIVATION_COLUMNS, (np.uint32, np.uint32, np.uint16, np.uint16, np.uint8, np.uint8, np.uint8))):
         np.testing.assert_array_equal(result[name], np.array(expected, dtype=np.uint64)[:, j])
         assert result[name].dtype == dtype
+    summary = raw_activation_summary(pd.DataFrame({"pre_column_activity": np.array(raw, dtype=np.uint64), **result}))
+    assert summary["raw_strip_measurement_combination_counts"] == [[241] + [1]*15]*16
 
 
 def test_all_plane_combinations_and_full_plane_readout():
@@ -66,4 +68,6 @@ def test_empty_and_filter_independence():
     assert impact["rejected_bits_by_component"][63] == 1
     empty = frame.iloc[:0]
     validate_raw_activation(empty)
-    assert raw_activation_summary(empty)["raw_plane_activity_and_and_or"]["plane_combination_counts"] == [0]*16
+    summary = raw_activation_summary(empty)
+    assert summary["raw_plane_activity_and_and_or"]["plane_combination_counts"] == [0]*16
+    assert summary["raw_strip_measurement_combination_counts"] == [[0]*16]*16

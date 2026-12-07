@@ -79,4 +79,14 @@ def raw_activation_summary(frame):
                 mask.astype(np.int64), minlength=16,
             ).tolist()
         summary[name] = entry
+    # Each strip has 16 raw states: bits 0/1 = QF/TF, 2/3 = QB/TB.
+    raw = frame["pre_column_activity"].to_numpy()
+    strip_counts = []
+    for p in range(4):
+        for s in range(4):
+            front = 16*p + 2*s
+            back = front + 8
+            code = ((raw >> front) & 3) | (((raw >> back) & 3) << 2)
+            strip_counts.append(np.bincount(code.astype(np.int64), minlength=16).tolist())
+    summary["raw_strip_measurement_combination_counts"] = strip_counts
     return summary
