@@ -6579,7 +6579,6 @@ def apply_per_channel_polynomial_slewing_to_dataframe(
     return apply_slewing_model(
         target_df, model, application_config, context_label=context_label,
         outside_domain_mode=_task2_slewing_outside_domain_mode(),
-        use_log_qsum=bool(config.get("slewing_use_log_qsum", False)),
         snapshot_changes=snapshot_column_if_changed,
     )
 
@@ -6732,7 +6731,7 @@ def plot_per_channel_polynomial_slewing_curves(
                     )
 
             x_values = np.linspace(x_min, x_max, 300)
-            q_values = inverse_charge_coordinate(x_values, use_log_qsum=bool(config.get("slewing_use_log_qsum", False)))
+            q_values = inverse_charge_coordinate(x_values, use_log_qsum=charge_coordinate == "signed_log1p(Q_sum)")
             curve_values: list[float] = []
             for q_value in q_values:
                 slewing_value, status = _evaluate_per_channel_polynomial_slewing(
@@ -6740,7 +6739,6 @@ def plot_per_channel_polynomial_slewing_curves(
                     label,
                     float(q_value),
                     outside_domain_mode=outside_domain_mode,
-                    use_log_qsum=bool(config.get("slewing_use_log_qsum", False)),
                 )
                 curve_values.append(float(slewing_value) if slewing_value is not None and status in {"ok", "outside_domain_clipped"} else np.nan)
             curve_array = np.asarray(curve_values, dtype=float)
