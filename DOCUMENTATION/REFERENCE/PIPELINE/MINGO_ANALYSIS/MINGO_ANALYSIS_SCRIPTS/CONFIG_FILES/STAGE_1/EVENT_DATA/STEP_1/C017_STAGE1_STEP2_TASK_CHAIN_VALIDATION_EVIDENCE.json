@@ -1,0 +1,199 @@
+{
+  "packet": "C-017",
+  "status": "EXECUTED",
+  "next_responsible_agent": "ChatGPT",
+  "environment": {
+    "branch": "fix/task2-calibration-contract",
+    "starting_revision": "e00b197db4c9b18a31eda68853e8d6ce8f8fddce",
+    "code_checkpoint": "f0e16f44ebd2e0b18fca04cab8dd1618df8c7c63",
+    "scratch_root": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV",
+    "scratch_worktree": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/run",
+    "acquisition": "mi0126317171353",
+    "station": 1
+  },
+  "ci": {
+    "run_id": 47839701311,
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "e00b197db4c9b18a31eda68853e8d6ce8f8fddce",
+    "url": "https://github.com/csoneira/mingo-computing/actions/runs/47839701311"
+  },
+  "execution": [
+    {
+      "operation": "initial sync and packet read",
+      "command": "git fetch origin && git merge --ff-only origin/fix/task2-calibration-contract",
+      "exit_status": 0,
+      "result": "already up to date; clean branch"
+    },
+    {
+      "operation": "focused validation before replay",
+      "command": "Task4 compile, relocated Task5 compile, Task6/7 compile, guide/shared modules compile; focused Step2 derived/plots/metadata/chain and relocated Task5 gate tests",
+      "exit_status": 0,
+      "result": "26 passed in 2.11 s (recorded before this session; no rerun)"
+    },
+    {
+      "operation": "Task4 replay",
+      "command": "python -u .../STEP_1/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py 1 --input-file /home/mingo/c017-stage1-chain-20261207Tyd8QMV/replay_inputs/listed_mi0126317171353.parquet",
+      "exit_status": 0,
+      "log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/task4.log"
+    },
+    {
+      "operation": "Step2 guide no plots initial attempt",
+      "command": "python -u /home/mingo/c017-stage1-chain-20261207Tyd8QMV/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/guide_step_2.py 1 --max-files 1 --no-plots",
+      "exit_status": 1,
+      "log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/step2-no-plots.log",
+      "failure": "Task5 KeyError det_pos_filter because scratch Step2 Task4 parameter reference was not present at the relocated path; Task6/7 ran and emitted numerical JSON."
+    },
+    {
+      "operation": "scratch-only config relocation and Step2 retry",
+      "command": "copy exact C-016 Step1 Task4 config_parameters_task_4.csv (matching SHA-256) into scratch Step2 Task4 config; rerun guide with --no-plots",
+      "exit_status": 0,
+      "log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/step2-no-plots-retry.log",
+      "result": "Task5 one attempt, zero failures; Task6/7 numerical caches skipped; no tracked or production config changed."
+    },
+    {
+      "operation": "plot-enabled guide",
+      "command": "OPENBLAS_NUM_THREADS=1 MPLBACKEND=Agg python -u /home/mingo/c017-stage1-chain-20261207Tyd8QMV/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/guide_step_2.py 1 --max-files 1",
+      "exit_status": 0,
+      "log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/step2-plots.log",
+      "result": "Task6 33 PNGs and Task7 5 PNGs; one plot attempt each, zero plot failures."
+    },
+    {
+      "operation": "plot-enabled guide cache repeat",
+      "command": "same plot-enabled guide command",
+      "exit_status": 0,
+      "log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/step2-plots-cache.log",
+      "result": "zero reconstruction attempts and zero plot attempts."
+    },
+    {
+      "operation": "alternate Task5 profile",
+      "command": "python -u /home/mingo/c017-stage1-chain-20261207Tyd8QMV/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/TASK_5/script_5_fit_to_gated.py 1 --input-file /home/mingo/c017-stage1-chain-20261207Tyd8QMV/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE/fitted_mi0126317171353.parquet --gate-profile accepted_study --gate-config /home/mingo/c017-stage1-chain-20261207Tyd8QMV/alternate-gates.yaml",
+      "exit_status": 0,
+      "log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/task5-alternate.log"
+    },
+    {
+      "operation": "numerical / QA comparisons",
+      "command": "Python pandas and Stage 1 Step2 QA-reader assertions",
+      "exit_status": 0,
+      "log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/c017-final-comparisons.txt"
+    }
+  ],
+  "comparisons": {
+    "task4": {
+      "candidate": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE/fitted_mi0126317171353.parquet",
+      "reference": "/home/mingo/c016-stage1-step2-20261207TULu1ag/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_1/TASK_5/INPUT_FILES/UNPROCESSED_DIRECTORY/fitted_mi0126317171353.parquet",
+      "shape": [
+        12137,
+        745
+      ],
+      "decoded_exact": true,
+      "candidate_sha256": "f37c31f89ab1596e93c3c1956564686970ba90fdcf041a26ec508fb76709fade",
+      "task4_generation_id": "4f3f4aef377143b4a038c5c8860de061"
+    },
+    "default_task5": {
+      "candidate": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE/postprocessed_mi0126317171353.parquet",
+      "reference": "/home/mingo/c016-stage1-step2-20261207TULu1ag/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE/postprocessed_mi0126317171353.parquet",
+      "shape": [
+        12137,
+        688
+      ],
+      "decoded_exact": true,
+      "candidate_sha256": "7ec691224ffea45f571f32f9c5ce0f161b3e9a9f4c5b2858be8983594bcb8587",
+      "gate_profile": "default",
+      "gate_definition_count": 6,
+      "task4_generation_id": "4f3f4aef377143b4a038c5c8860de061"
+    },
+    "task6": {
+      "baseline_json": "/home/mingo/c016-stage1-step2-20261207TULu1ag/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_2/ACQUISITIONS/postprocessed_mi0126317171353.json",
+      "topology_counts_exact_after_key_rename": true,
+      "migration_matrices_exact_after_key_rename": true,
+      "migration_matrix_count": 9,
+      "each_migration_sum": 12137,
+      "raw_clean_channel_joint_counts_exact": true,
+      "fit_counts": {
+        "eligible": 8560,
+        "attempted": 8560,
+        "successful": 8560,
+        "accepted": 8560
+      },
+      "unavailable_topology_stages": 0
+    },
+    "task7": {
+      "baseline_json": "/home/mingo/c016-stage1-step2-20261207TULu1ag/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_2/ACQUISITIONS/postprocessed_mi0126317171353.json",
+      "efficiency_common_fields": 2021,
+      "efficiency_differences": 0,
+      "efficiency_max_absolute_delta": 0.0,
+      "robust_efficiency_common_fields": 75,
+      "robust_efficiency_differences": 0,
+      "robust_efficiency_max_absolute_delta": 0.0,
+      "available": true
+    },
+    "plots": {
+      "png_count": 38,
+      "task6_png_count": 33,
+      "task7_png_count": 5,
+      "manifest_unchanged_on_cache_repeat": true,
+      "numerical_json_hashes_unchanged": true,
+      "fitted_source_sha256_unchanged": "f37c31f89ab1596e93c3c1956564686970ba90fdcf041a26ec508fb76709fade",
+      "fitted_source_size_bytes": 18860323,
+      "fitted_source_mtime_ns": 1796653126977138231
+    },
+    "alternate_profile": {
+      "profile": "accepted_study",
+      "output": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/run/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_1/EVENT_DATA/STEP_2/TASK_5/OUTPUT_FILES/PROFILES/accepted_study/postprocessed_mi0126317171353.parquet",
+      "shape": [
+        12137,
+        688
+      ],
+      "non_gate_columns_decoded_exact_to_default": true,
+      "event_id_order_exact": true,
+      "task4_generation_matches_default": true,
+      "gate_bit": 6,
+      "gate_bit_equals_pos_event_activity_eq_1": true,
+      "gate_bit_set_count": 12055,
+      "authoritative_accept_count": 12055,
+      "profile_metadata_exists": true,
+      "default_gated_sha256_unchanged": true,
+      "fitted_source_sha256_unchanged": true
+    },
+    "qa": {
+      "task5_filter_metadata_source": "stage1_step2",
+      "task5_rows": 1,
+      "task7_efficiency_source": "stage1_step2",
+      "task7_efficiency_nonnull_fields": 1687,
+      "task7_robust_efficiency_source": "stage1_step2",
+      "task7_robust_efficiency_nonnull_fields": 79,
+      "efficiency_available": true
+    },
+    "step1_metadata": {
+      "files_before": 33,
+      "files_after": 33,
+      "paths_hashes_sizes_and_mtimes_unchanged": true
+    },
+    "listed_input_observation": {
+      "sha256_unchanged": true,
+      "mtime_changed_during_task4": true,
+      "note": "Task4 changed the listed input file modification time while bytes and size remained unchanged; this observation was present before Step2 and no Step2 mutation was detected."
+    }
+  },
+  "limitations": [
+    "One Station 1 coincidence acquisition only.",
+    "No all-station or alternate acquisition coverage.",
+    "Step2 Task6/7 were cache hits on the plot-enabled guide runs; the first no-plots invocation generated their numerical JSON, which was compared to C-016.",
+    "The initial guide attempt failed from an absent relocated scratch parameter file; exact C-016 parameter file was copied into scratch and retry passed.",
+    "Nonfatal unresolved config-reference warnings for task_2/task_3/task_3_filter were emitted by Task5.",
+    "No tracked reconstruction source, tests, production data or production configuration were modified."
+  ],
+  "artifacts": {
+    "listed_input": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/replay_inputs/listed_mi0126317171353.parquet",
+    "task4_log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/task4.log",
+    "step2_first_log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/step2-no-plots.log",
+    "step2_retry_log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/step2-no-plots-retry.log",
+    "plot_log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/step2-plots.log",
+    "cache_log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/step2-plots-cache.log",
+    "alternate_log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/task5-alternate.log",
+    "comparison_log": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/c017-final-comparisons.txt",
+    "plot_manifest": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/png-manifest1.tsv",
+    "alternate_yaml": "/home/mingo/c017-stage1-chain-20261207Tyd8QMV/alternate-gates.yaml"
+  }
+}
