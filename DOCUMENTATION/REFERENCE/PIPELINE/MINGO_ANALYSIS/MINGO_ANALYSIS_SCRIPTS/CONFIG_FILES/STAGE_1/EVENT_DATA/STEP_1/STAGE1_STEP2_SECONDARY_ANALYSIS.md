@@ -1,3 +1,27 @@
+# Stage 1 reconstruction and analysis-task contract
+
+## Current scientific architecture (supersedes prior single-script design)
+
+Stage 1 Step 1 (Tasks 0–4) produces the universal reconstructed event table and its authoritative activity masks, measured/calibrated observables, track fit, calibration provenance, event IDs, recorded exposure and reconstruction acceptance. Task 4 publishes the ungated fitted acquisition at station `STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE/fitted_*.parquet`. Step 2 does not move, delete, edit, or consume this source. A change of scientific gate or secondary estimator must not require reconstructing tracks or calibration.
+
+Stage 1 Step 2 is a chain of scientific tasks, not another reconstruction stage. Task 5 is analysis-specific gating; Task 6 mask topology/activation/migration; Task 7 detector telescope/robust efficiency. Task 8 detector charge/timing/spatial characterization and Task 9 fit/angular characterization are proposed next work, not implemented. Sequential scheduling does not imply a scientific dependence: detector efficiency uses the measured-plane sample before study gating. Different profiles may have different gate bits while sharing identical fitted observables.
+
+Task 5 default output remains the previous gated `PARQUET_LAKE` for downstream compatibility. Other named profiles have separate products and metadata, with resolved gate definitions and source Task 4 generation recorded. Same profile name represents its latest configuration; distinct study names coexist. Do not equate reconstruction event acceptance with a study gate. Task 6 uses `tt_task4_accepted` for the acceptance projection, and Task 5 owns counts of each independent, potentially overlapping gate.
+
+Each Step 2 task owns station `STAGE_1/EVENT_DATA/STEP_2/TASK_n/METADATA` and `PLOTS`, plus configuration under script SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_2/TASK_n. Structured numerical JSON and tabular execution/status/profiling CSVs are separate. No writing of secondary magnitudes to Step 1 metadata; historical files read-only. QA may read native records or explicitly labeled historical fallback. Scientific statistics are calculated once and plots render those results. Keep only genuinely transient calibration/debug plots in Step 1.
+
+Stage 2 accumulates and integrates explicitly identified Stage 1 products. No silent mixing of analysis profiles or reconstruction generations.
+
+## Scheduling and validation
+
+The new `STEP_2/guide_step_2.py` orchestrates Tasks 5/6/7 with independent caches and bounded work, under the existing production/resource/flock guards. `config_step_2.yaml` is disabled pending C-017 validation and cutover. No production service has been changed. The new fitted lake retention/offload policy and remaining direct consumers must be resolved before activation.
+
+C-016 validated exact reconstructed tables and true gated lake plus secondary scientific statistics, plotting and QA reads. The first legacy Task 5 launch confirmed destructive input queue housekeeping. New architecture implemented at `f0e16f44`; C-017 validates exact results on the same saved acquisition and separate gate profiles. See [migration preparation and implementation record](https://github.com/csoneira/mingo-computing/blob/fix/task2-calibration-contract/DOCUMENTATION/STAGE1_STEP2_TASK_CHAIN_PREPARATION.md) and [C-016 report](C016_STAGE1_STEP2_LAKE_VALIDATION.md).
+
+## Historical context: previous single-driver contract
+
+The following text records the previous architecture, superseded by the current contract above.
+
 # Stage 1 Step 2: scientific secondary analysis
 
 ## Ownership and boundary

@@ -45,3 +45,7 @@ Implemented on preparation branch:
 - Tests cover split estimator equality, metadata source selection, Step 2 write policy independence and gate scheduling with actual synthetic parquet generations. Code CI and real-acquisition validation are required before enabling the new guide.
 
 Remaining: C-017 must compare new fitted/gated decoded tables and numerical metadata to C-016, validate profile independence and scheduler cache, and check Step 1 files unchanged by Step 2. Historical fitted archive migration, offload/retention, remaining direct Task 5 queue/config consumers, Stage 2 gated-profile accumulation, new generalized QA categories and Tasks 8/9 remain pending. A gate profile can depend on station/calibration external inputs; the scheduled fingerprint currently covers the common Task 1/5 config and shared code, not all external mutable QA/run-dictionary state. Do not claim production completeness until those dependencies are audited.
+
+## Active branch integration
+
+The preparation delta was integrated without conflicts onto C-016 evidence head `e24e827` in active commit `f0e16f44`. The old preparation branch is historical; do not cherry-pick again. C-017 in CONTINUATION.md is the sole next local validation packet. Scheduler stays disabled until validated; no deployment. The earlier preparatory-only bridge description above is superseded by the implemented chain.
