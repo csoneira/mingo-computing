@@ -2,7 +2,32 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
-## Current checkpoint — 2026-12-07 (Local Codex, C-024 blocked)
+## Current checkpoint — 2026-12-07 (ChatGPT, C-024 test-contract correction)
+
+Started at `98c3e94589cc91f2ec77e0194939b41dae67d63c`, PR #5 open. Independently fetched C-024 blocker report and CI 47860019562 failure (779 passed, 13 skipped, 3 failed). Local Codex correctly stopped before any replay. All three failures are AST tests of deliberately deleted Task 3 helpers, not observed numerical reconstruction failures. Previous ChatGPT deletion audit missed the broad test_reconstruction_audit.py suite; responsibility for correction is ChatGPT.
+
+Verified current Task 3 source contains no active crosstalk threshold reader/consumer or source-trigger minimum-charge computation. The former minimum-charge statistic is a historical study, not plane reconstruction; the old width reader is not an active calibration input. Do not restore either simply for historical tests. Active generation-matching, finite-data, authoritative-mask and plane reconstruction regressions remain intact. No current replacement for those two precise historical behaviors is claimed. If future studies need minimum charge, preserve the complete/finite required-plane policy; if future width consumers exist, preserve generation-specific artifact precedence rather than newer metadata. 
+
+- `b7967196de2b62052a9d67d1a19457cfaca815bc`: archive all three exact historical test bodies and their scientific intent in DOCUMENTATION/LEGACY/STEP1_UNREACHABLE_HELPERS_20261207.md.
+- **Substantive checkpoint `a897467f5a656411edf06cb29d79520dac2da372`**: remove exactly three AST-based tests of retired helpers from active test_reconstruction_audit.py; verified 50 -> 47 test definitions in that file and no remaining retired identifier references. No retained assertion weakened, no skip/xfail, no runtime source or scientific configuration change in this session. CI 47861131824 in progress at inspection. Expected active suite count 779 passing and 13 skipped if no additional failures (three retired tests no longer collected).
+- `55177e48e82b69a61e26f2e2b80cc9c94ab67131`: AGENTS.md now requires cross-module, runtime and test references including AST/string-based lookups before deletion; use bounded local inventory if remote branch-aware search insufficient. No real-data execution by ChatGPT or new production changes.
+
+## Active Codex execution packet — C-024-R1
+
+**Status: READY. Next actor: LOCAL CODEX.** Applicable to test-corrected checkpoint a897467f plus documentation-only descendants. Original C-024 BLOCKED historical; no replay was performed. No source/test changes. Validate removal of unreachable code from three tasks independently; do not run the whole chain or repeat baselines.
+
+1. Safe sync per AGENTS.md. Inspect actual corrected-head CI; known failing CI blocks replay. If pending, run the focused suite first and record actual results. Do not treat the superseded failed CI as a current failure. Compile three changed principal scripts and run existing tests: Task 2 test_calibration_flow.py, shared test_task2_slewing.py, test_task2_strip_sequence.py, test_task3_reconstruction.py, test_reconstruction_activity.py, test_task4_timtrack.py, test_task4_fit_batches.py and Task 4 tests/test_task4_fit_closure.py, plus shared test_reconstruction_audit.py, using /home/mingo/mingo-computing/.venv/bin/python. Check tracked active source/config/test references to removed helpers against the starting revision (list in legacy manifest, use git grep; generic names like compute_tt or hist_1d in other scripts may be unrelated, distinguish qualified imports/calls to these removed definitions). Check for old_timing_method consumers; historical scratch config containing the unused key is fine. If actual dependency is found, record and return without repair.
+2. Use fresh isolated scratch worktree(s) at a897467f with separate DATAFLOW_PATHS_CONFIG, one BLAS/OMP/MKL thread and MPLBACKEND=Agg, plots disabled. Three independent single coincidence replays of Station 1 acquisition mi0126317171353, using each saved task's exact effective config, prerequisites, and input. Task 2: C-023 root /home/mingo/c023-task2-strip-local-20261207T154112Z/run, copy cleaned input and metadata, compare to its saved calibrated output (12,137×438). Task 3: C-007 root /home/mingo/c007-coin, copy the exact calibrated input used there and matching metadata/config (retain generation/provenance attrs), compare to its listed output at station STAGE_1/EVENT_DATA/STEP_1/TASK_3/OUTPUT_FILES/listed_mi0126317171353.parquet (12,137×490). Use historical C-007 logs/report to locate actual saved input, not a new Task 2 product unless proven identical with compatible provenance. Task 4: C-017 root /home/mingo/c017-stage1-chain-20261207Tyd8QMV/run, copy exact listed input and prerequisites (C-016 replay_inputs/listed_mi0126317171353.parquet if needed, see C-017 report), compare to its saved STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE/fitted_mi0126317171353.parquet (12,137×745). Invoke actual scripts under STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_{2,3,4}, station 1 --input-file <each scratch input>. Do not modify previous scratch references. No Task 0/1/5/6/7 runs. Require exit 0 and exact decoded table equality for each task (same ordered schema/dtypes/index/values/IDs/masks), expected new run provenance separately. Verify Task 2 coverage and accepted-copy/rejected-zero invariants; Task 4 fitted product remains ungated. Record any differences precisely, do not repair. If a historical input/config is genuinely unavailable, report that task blocked, complete independent feasible tasks.
+3. Commit brief evidence and CONTINUATION.md only, actual CI, exit codes, exact comparisons, support, paths, unresolved consumer/validation limitations. C-024-R1 EXECUTED when completed, BLOCKED only for actual obstacle; next actor CHATGPT.
+
+
+## ChatGPT reasoning queue — current
+
+1. Review C-024-R1 and actual CI/replays; resolve remaining active dependency or scientific discrepancy if demonstrated. No restoration of retired helpers merely for historical availability.
+2. Prioritize substantial scientifically justified elimination before modularizing. Examine current calibration/diagnostic scientific necessity and exact population recoverability; preserve active estimators, masks, calibration provenance and fitted interface. Continue five-level reconstruction simplification.
+3. Migrate recoverable studies progressively to Step 2 after checking estimators and populations. Ancillary infrastructure and independent Step 2 expansion remain secondary. No deployment or main merge.
+
+## Archived checkpoint — original C-024 blocker
 
 Started at `75af9a4204d362a9f42ac35e920a1bc3c81c5892`, safely fast-forwarded to synchronized development HEAD `8860fb830db37a53ceabc0a3cb7b67cfb639afee`; PR #5 remains open. C-024 code CI 47860019562 failed: 779 passed, 13 skipped, 3 failed. The failures are test_reconstruction_audit.py AST lookups for deleted Task 3 helpers `compute_source_tt_min_charge` and `load_task3_crosstalk_thresholds`, each raising StopIteration. C-024 instructed stop on known failing CI; local tests and all three replays were not run. No repair or source/test/config changes. C-024 BLOCKED for ChatGPT review; exact failure report below.
 
@@ -15,7 +40,7 @@ Removed 45 unreachable former helper definitions in successive lexical-reference
 - Task 4: `95b066fda5c852976ae2536b8702c50581d3847e`, `746ae53ae7c3a24b920a62c9d685f031db13ccce`, `8dd888c5cf0461e5d95a5cf8210f502144d5e9cf`: 14 functions, obsolete charge-derived trigger inference and unused offender/plot diagnostics; 5,656 -> 5,171 split lines. Detector/fit acceptance remains distinct.
 - Total principal-script reduction 1,060 split lines (includes blank-line cleanup), no replacement executable code. Substantive checkpoint `c1c951dd66c6642c69f24d15ec8b4a7bdcf0248b`. AGENTS.md `775e090ed5e7284939302f8f334779700ca9cd2b` records user-endorsed simplify-before-modularize policy. No real replay by ChatGPT; no new tests needed for unreachable deletion, existing regression suites and actual replay required. CI 47859533878 in progress at intermediate inspection. No production config/data/deployment or main change. No new Step 2 study migration.
 
-## Active Codex execution packet — C-024
+## Archived Codex execution packet — C-024
 
 **Status: BLOCKED. Next actor: CHATGPT.** Applicable to code checkpoint c1c951dd plus documentation-only descendants. No source/test changes. Validate removal of unreachable code from three tasks independently; do not run the whole chain or repeat baselines.
 
@@ -29,7 +54,7 @@ Started at `75af9a4204d362a9f42ac35e920a1bc3c81c5892`, fast-forwarded cleanly to
 
 Failure evidence: [C024_BLOCKED_CI_REMOVED_TASK3_TEST_HELPERS.md](/home/mingo/mingo-task2-contract/DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/C024_BLOCKED_CI_REMOVED_TASK3_TEST_HELPERS.md) and strict JSON [C024_BLOCKED_CI_REMOVED_TASK3_TEST_HELPERS_EVIDENCE.json](/home/mingo/mingo-task2-contract/DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/C024_BLOCKED_CI_REMOVED_TASK3_TEST_HELPERS_EVIDENCE.json). Next actor ChatGPT.
 
-## ChatGPT reasoning queue — current
+## Archived reasoning queue — after original C-024
 
 1. Review C-024 and CI. Prioritize scientifically justified elimination rather than marginal extractions; examine actual active diagnostics and alternate calibrations before deciding whether obsolete, required or recoverable. Do not remove active pedestal comparisons without verifying their scientific use/consumers; private transient calibration samples are not generally recoverable from fitted lake.
 2. Continue Task 2 calibration orchestration and five-level reconstruction simplification; preserve explicit masks, centralized conditions, calibration/provenance, exposure, geometry and units; audit fitted lake completeness. Check for duplicate active estimators before extracting further modules.
