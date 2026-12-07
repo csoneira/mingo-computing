@@ -63,7 +63,9 @@ def test_each_row_uses_its_own_source_and_rejects_corruption():
     pos = np.array([0x301, 0], dtype=np.uint64)
     channels = np.array([16, 0], dtype=np.uint32)
     frame = pd.DataFrame({"pre_column_activity": raw, "pos_column_activity": pos,
-                          "pos_channel_activity": channels, **activity_patterns(raw, 0),
+                          "pre_channel_activity": channels,
+                          "pos_channel_activity": np.zeros_like(channels),
+                          **activity_patterns(raw, 0),
                           **activity_patterns(channels, 1)})
     validate_activity_patterns(frame, 1)
     assert frame["activity_64bit_16bit"].tolist() == [1, 0]
@@ -73,3 +75,28 @@ def test_each_row_uses_its_own_source_and_rejects_corruption():
     frame.loc[0, "activity_32bit_16bit"] = np.uint16(1)
     with pytest.raises(ValueError, match="inconsistent activity projection"):
         validate_activity_patterns(frame, 1)
+
+
+def test_pre_filter_rows_are_not_post_filter_rows():
+    # One fully measured strip in P1 and P2; Task 0 rejects P2 QF.
+    raw = np.array([0x03030303], dtype=np.uint64)
+    task0_pos = raw & np.uint64(0xFFFFFFFFFFFEFFFF)
+    pre1 = reconstruction_input_activity(task0_pos, 1)
+    # Task 1 rejects the remaining front endpoint in P1.
+    pos1 = pre1 & np.uint32(0xFFFFFFFE)
+    pre2 = reconstruction_input_activity(pos1, 2)
+    assert activity_patterns(raw, 0)["activity_64bit_4bit"].tolist() == [3]
+    assert activity_patterns(pre1, 1)["activity_32bit_4bit"].tolist() == [1]
+    assert activity_patterns(pos1, 1)["activity_32bit_4bit"].tolist() == [0]
+    assert pre2.tolist() == [0]
+    frame = pd.DataFrame({"pre_column_activity": raw, "pos_column_activity": task0_pos,
+                          "pre_channel_activity": pre1, "pos_channel_activity": pos1,
+                          "pre_strip_activity": pre2, "pos_strip_activity": pre2,
+                          **activity_patterns(raw, 0), **activity_patterns(pre1, 1),
+                          **activity_patterns(pre2, 2)})
+    validate_activity_patterns(frame, 2)
+    # A row derived from POS instead of PRE must fail validation.
+    for name, pattern in activity_patterns(pos1, 1).items():
+        frame[name] = pattern
+    with pytest.raises(ValueError, match="inconsistent activity projection"):
+        validate_activity_patterns(frame, 2)

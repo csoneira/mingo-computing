@@ -35,10 +35,65 @@ E-001: 133 tests, exact raw mapping/identity/exposure and independent masks on 6
 
 Preserve original coincidence Task 1 verbatim (blob c2f99da0f08047387690b051aa86607b3fa43cae). New Task 1 reads only completed essential Task 0 coincidence artifacts, verifies generation, row count, acquisition, station, envelope, exposure and masks. Q AND T defines pre. Channel Q/T are measured, not newly calibrated, so do not duplicate the original 64 columns; use their paired support for every calculation. Evaluate self, same_strip, same_plane and any (cross-plane) pair semisums and semidifferences, apply the six existing active relational CSV thresholds with station-specific values and explicit relation overrides if present. No transfer of inactive legacy pre-calibrated clips, noise learning, plotting or historical diagnostic metadata. Self-relations enforce limits on individual Q/T. Forced self offenders plus exact deterministic minimum vertex cover of remaining failed edges are the retained scientific algorithm, using the existing solver. Evaluate every active pair once; no numerical zero-as-missing test on pair sums. Unlike legacy, a calculated zero sum is subject to configured bounds; this deliberate correction must be quantified separately if it changes accepted masks. Severity uses normalized Q/T sum/difference excess and preserves the legacy addition order and channel ordering; real replay remains required. Task 1 publishes 77 columns (all 74 Task 0 columns plus three uint32 masks); no additional Q/T copies. Task 2 must read raw Q/T on accepted channel support only. No geometry estimation in Task 1; transfer required geometry resolution to Task 2 before calibration. Independent self-trigger reconstruction remains unimplemented on essential branch; do not apply coincidence relation cuts to self-trigger artifacts. Operational joined analysis remains deferred. No legacy fallback.
 
-## Forward activity matrix (latest user-directed policy)
+## Forward activity matrix (authoritative user specification, 2026-12-07)
 
-Only packed bit patterns, no counts, histograms, filter-loss summaries or other diagnostics. Each row originates at a single task's own pattern, never a backwards inference. Task 0 uses pre_column_activity (original, before any filter, as explicitly requested). Task 1–4 use their own accepted pos masks, after their local filter, and project as though all subsequent task condition masks were all ones. The original source pre/pos masks remain separate and immutable; the Task 0 accepted projection and all pre-mask projections remain recoverable on demand. This explicit source choice avoids conflating the initial acquisition baseline with the accepted output of later tasks.
+The five rows originate **exclusively from the PRE mask at each task**, not the POS mask. A local filter acts at the current width. Only after filtering does the accepted mask project to the next task's width. This is the exact user-approved sequence:
 
-Names: activity_<source width>bit_<target width>bit, for example activity_64bit_32bit, activity_32bit_16bit, activity_16bit_4bit. Unsuffixed follows the scientific transition sequence AND, AND, OR, OR; the alternative pure-OR occupancy projection is named with _or only for source 64 or 32 (distinct logical operation; after 16 bits, both paths are identical). No diagonal duplicates: existing pre/pos masks supply the source. No full-plane AND extra field, because the agreed reconstruction uses strip OR. All 10 forward cells of the triangular matrix plus 7 alternative OR projections: 8 columns at Task 0, 6 at Task 1, 2 at Task 2, 1 at Task 3, 0 at Task 4. Every strip retains its own bit. Identity downstream filters yield exactly the unsuffixed projection on a fixed source, ignoring any downstream numerical failures (which would constitute filters). OR alternatives represent occupancy, not the AND-based reconstruction. Do not equate complete and partial hits.
+```text
+TASK 0 PRE (64 bit)
+    64->64 | 64->32 | 64->16 | 64->4 | 64->1
+        |
+        filter F0 (64 bit)
+        |
+TASK 0 POS (64 bit)
+        |
+        projection (Q AND T)
+        |
+TASK 1 PRE (32 bit)
+    32->32 | 32->16 | 32->4 | 32->1
+        |
+        filter F1 (32 bit)
+        |
+TASK 1 POS (32 bit)
+        |
+        projection (F AND B)
+        |
+TASK 2 PRE (16 bit)
+    16->16 | 16->4 | 16->1
+        |
+        filter F2 (16 bit)
+        |
+TASK 2 POS (16 bit)
+        |
+        projection (OR of strips)
+        |
+TASK 3 PRE (4 bit)
+    4->4 | 4->1
+        |
+        filter F3 (4 bit)
+        |
+TASK 3 POS (4 bit)
+        |
+        projection (OR of planes)
+        |
+TASK 4 PRE (1 bit)
+    1->1
+        |
+        filter F4 (1 bit)
+        |
+TASK 4 POS (1 bit)
+```
 
-Shared activity_patterns(pattern, task) and activity_columns(task) implement all five levels; validate_activity_patterns(frame, through_task) checks each stored row against its source. Task 0 and Task 1 now call this API; later essential tasks must call it after their local acceptance and preserve prior rows unchanged. Schema marker activity-projections-v1 in attrs and manifest. Experimental Task 0 publishes 82 columns; Task 1 publishes 91. No numerical filter changes. Earlier 74/77-column and staged raw-activation-v1 schema not interchangeable. No diagnostic computation in principal reconstruction. Counts can be derived outside Step 1 from the packed patterns if needed. This replaces the earlier staged raw-activation extension in its entirety; no need to replay its superseded version.
+Let w=(64,32,16,4,1), and P_k be the width-reducing transition into task k. At each task, B_k^pos = B_k^pre AND F_k and B_(k+1)^pre = P_(k+1)(B_k^pos). The diagonal A_(k,k)=B_k^pre. For j>k, A_(k,j)=P_j(...P_(k+1)(B_k^pre)...). Equivalently, A_(k,j) is the result if F_k through F_(j-1) are all ones, with the actual prior tasks unchanged. No downstream numerical cuts or backward inference are part of these projections.
+
+| Producer | 64 bits | 32 bits | 16 bits | 4 bits | 1 bit |
+|---|---|---|---|---|---|
+| Task 0 PRE | 64->64 | 64->32 | 64->16 | 64->4 | 64->1 |
+| Task 1 PRE | | 32->32 | 32->16 | 32->4 | 32->1 |
+| Task 2 PRE | | | 16->16 | 16->4 | 16->1 |
+| Task 3 PRE | | | | 4->4 | 4->1 |
+| Task 4 PRE | | | | | 1->1 |
+
+Names: `activity_<source width>bit_<target width>bit`. The five logical diagonal names (activity_64bit_64bit, activity_32bit_32bit, activity_16bit_16bit, activity_4bit_4bit, activity_1bit_1bit) designate the existing authoritative pre_column_activity, pre_channel_activity, pre_strip_activity, pre_plane_activity and pre_event_activity respectively; they are not duplicated as separate physical columns. Store ten off-diagonal cells under the width-based names. The unsuffixed projection follows AND, AND, OR, OR. Optional inclusive pure-OR occupancy patterns use the _or suffix only for source 64 or 32, as previously agreed; from strip level onward both paths coincide. No full-plane AND extra field. Each strip retains its own bit. Earlier source rows remain unchanged throughout the chain.
+
+Only packed bit patterns. No counts, histograms, filter-loss summaries or other diagnostics. Shared activity_patterns(pre, task) and activity_columns(task) implement all levels; validate_activity_patterns(frame, through_task) checks each stored row against its PRE source. Task 0 and Task 1 call this API before local filtering; Tasks 2–4 must do so as they are rewritten. The Task 1 projection must remain unchanged if F1 is changed while PRE is held fixed; Task 2 PRE and its row can then change. The schema marker activity-projections-v2 explicitly supersedes the earlier mixed PRE/POS staging semantics. Experimental Task 0 publishes 82 columns and Task 1 91 (unchanged counts relative to v1). The old 74/77-column and earlier staged schemas are not interchangeable. No numerical filter changes. Keep pre/pos and condition masks at their original widths.

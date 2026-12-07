@@ -3,7 +3,7 @@ from .essential_reconstruction import reconstruction_input_activity
 from .reconstruction_activity import project_activity
 import numpy as np
 
-ACTIVITY_SCHEMA = "activity-projections-v1"
+ACTIVITY_SCHEMA = "activity-projections-v2"
 WIDTHS = (64, 32, 16, 4, 1)
 LEVELS = ("column", "channel", "strip", "plane", "event")
 
@@ -26,7 +26,7 @@ def activity_patterns(pattern, task):
 
     Unsuffixed: Q/T AND, F/B AND, strip OR, plane OR.
     _or: inclusive occupancy, all transitions OR (only distinct for Tasks 0/1).
-    The caller owns the source population; Task 0 uses raw pre, Tasks 1–4 use pos.
+    Every row starts from its own task PRE pattern, before its local filter.
     """
     current = project_activity(pattern, task, task)
     results = {}
@@ -44,7 +44,7 @@ def validate_activity_patterns(frame, through_task):
     if through_task not in range(5):
         raise ValueError("Activity task must be 0–4")
     for task in range(through_task + 1):
-        source = f"{'pre' if task == 0 else 'pos'}_{LEVELS[task]}_activity"
+        source = f"pre_{LEVELS[task]}_activity"
         for name, expected in activity_patterns(frame[source].to_numpy(), task).items():
             if (name not in frame or frame[name].dtype != expected.dtype
                     or not np.array_equal(frame[name].to_numpy(), expected)):

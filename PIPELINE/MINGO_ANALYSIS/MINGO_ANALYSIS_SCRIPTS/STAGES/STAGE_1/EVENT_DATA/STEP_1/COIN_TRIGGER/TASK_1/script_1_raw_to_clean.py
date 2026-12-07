@@ -132,6 +132,10 @@ def main():
     # INFER: charge AND time establish channel presence.
     pre = reconstruction_input_activity(data["pos_column_activity"].to_numpy(), 1)
 
+    # PROJECT: this task PRE, without this or any later local filter.
+    for name, pattern in activity_patterns(pre, 1).items():
+        data[name] = pattern
+
     # CALCULATE: channel Q/T are already measured, pair quantities are transient.
     magnitudes, active = channel_magnitudes(data, pre)
 
@@ -143,10 +147,6 @@ def main():
     data["pre_channel_activity"] = pre
     data["passes_task_1"] = conditions
     data["pos_channel_activity"] = pos
-
-    # PROJECT: what later reconstruction could see with no further filters.
-    for name, pattern in activity_patterns(pos, 1).items():
-        data[name] = pattern
 
     # SAVE AND EXIT: no duplicated accepted Q/T columns or secondary studies.
     validate_activity_patterns(data, 1)
