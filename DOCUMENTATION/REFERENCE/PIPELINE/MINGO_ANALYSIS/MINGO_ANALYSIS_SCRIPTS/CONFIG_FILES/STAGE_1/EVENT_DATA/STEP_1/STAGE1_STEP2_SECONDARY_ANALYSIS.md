@@ -2,6 +2,18 @@
 
 ## Current scientific architecture (supersedes prior single-script design)
 
+**Current development priority (user, 2026-12-07):** establish the scientifically correct, simple universal reconstruction and its fitted Parquet interface before expanding independent studies or ancillary infrastructure. Step 2 grows progressively by extracting recoverable studies from Step 1, not by imposing analysis-specific dependencies on reconstruction.
+
+| Task | Reconstruction level |
+| --- | --- |
+| 0 | Column |
+| 1 | Channel |
+| 2 | Strip, with global calibration responsibility |
+| 3 | Plane |
+| 4 | Detector |
+
+Each principal reconstruction script should visibly read input and incoming authoritative activity, reconstruct current-level observables, construct candidate activity, evaluate centralized reconstruction conditions, construct filtered activity and publish the next product. Task 0 establishes initial activity from decoded measurements. Task 2 has additional calibration orchestration (sample selection, estimation/retrieval, validation, application and provenance) but otherwise follows the common sequence. Task 4 publishes the ungated fitted product, retaining distinct detector and track-fit acceptance. Keep numerical algorithms in cohesive testable modules and preserve the estimator and population when relocating a study. The fitted schema must be sufficient for justified subsequent studies without retaining arbitrary diagnostic intermediates.
+
 Stage 1 Step 1 (Tasks 0–4) produces the universal reconstructed event table and its authoritative activity masks, measured/calibrated observables, track fit, calibration provenance, event IDs, recorded exposure and reconstruction acceptance. Task 4 publishes the ungated fitted acquisition at station `STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE/fitted_*.parquet`. Step 2 does not move, delete, edit, or consume this source. A change of scientific gate or secondary estimator must not require reconstructing tracks or calibration.
 
 Stage 1 Step 2 is a chain of scientific tasks, not another reconstruction stage. Task 5 is analysis-specific gating; Task 6 mask topology/activation/migration; Task 7 detector telescope/robust efficiency. Task 8 detector charge/timing/spatial characterization and Task 9 fit/angular characterization are proposed next work, not implemented. Sequential scheduling does not imply a scientific dependence: detector efficiency uses the measured-plane sample before study gating. Different profiles may have different gate bits while sharing identical fitted observables.
