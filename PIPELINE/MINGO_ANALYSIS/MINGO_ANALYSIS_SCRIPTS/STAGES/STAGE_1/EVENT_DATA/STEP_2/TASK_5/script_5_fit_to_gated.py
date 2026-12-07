@@ -1197,8 +1197,15 @@ TASK5_PLOT_ALIASES: tuple[str, ...] = (
 )
 task5_plot_status_by_alias: dict[str, str] = {}
 CLI_PARSER = build_step1_cli_parser("Run Stage 1 STEP_2 TASK_5 (FIT->GATED).", STATION_CHOICES)
+CLI_PARSER.add_argument("--gate-profile", default="default",
+                        help="Named scientific study; default retains the established gated lake")
+CLI_PARSER.add_argument("--gate-config", type=Path, help="Override gate YAML for this study")
 CLI_ARGS = CLI_PARSER.parse_args()
 validate_step1_input_file_args(CLI_PARSER, CLI_ARGS)
+if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", CLI_ARGS.gate_profile):
+    CLI_PARSER.error("Invalid gate profile name")
+if CLI_ARGS.gate_config is not None and CLI_ARGS.gate_profile == "default":
+    CLI_PARSER.error("An explicit gate configuration requires a non-default profile")
 
 VERBOSE = bool(os.environ.get("DATAFLOW_VERBOSE")) or CLI_ARGS.verbose
 print = build_step1_filtered_print(
@@ -1266,9 +1273,17 @@ config = resolve_step1_effective_task_config(
 )
 config["_plot_station_id"] = station
 config["_plot_task_number"] = task_number
-task5_gate_config_path = Path(config_file_path).with_name(
+task5_gate_config_path = CLI_ARGS.gate_config or Path(config_file_path).with_name(
     str(config.get("gate_config_yaml", TASK5_GATE_CONFIG_DEFAULT_NAME))
 )
+# Capture the resolved gate definitions once; all output branches inherit them.
+task5_gate_definitions = _load_task5_gate_config(task5_gate_config_path)
+task5_gate_context = {
+    "profile": CLI_ARGS.gate_profile,
+    "definitions": [{k: v for k, v in item.items() if k != "bit_value"}
+                    for item in task5_gate_definitions],
+}
+config["task5_gate_context"] = task5_gate_context
 file_selection_mode = str(config.get("file_selection_mode", "new")).strip().lower()
 process_only_qa_retry_files = bool(config.get("process_only_qa_retry_files", False))
 joined_analysis_files = coerce_positive_int_config(config.get("joined_analysis_files"), default=1)
@@ -1297,11 +1312,12 @@ complete_reanalysis = reprocess_from_completed
 
 selected_input_file = CLI_ARGS.input_file_flag or CLI_ARGS.input_file
 if selected_input_file:
-    user_file_path = selected_input_file
+    user_file_path = str(Path(selected_input_file).resolve())
     user_file_selection = True
     print("User provided file path:", user_file_path)
 else:
     user_file_selection = False
+    CLI_PARSER.error("Step 2 gating requires an explicit fitted acquisition; use the Step 2 guide for scheduling")
 
 repo_root = get_repo_root()
 early_metadata_directory = (
@@ -1314,6 +1330,8 @@ early_metadata_directory = (
     / f"TASK_{task_number}"
     / "METADATA"
 )
+if CLI_ARGS.gate_profile != "default":
+    early_metadata_directory = early_metadata_directory / "PROFILES" / CLI_ARGS.gate_profile
 early_metadata_directory.mkdir(parents=True, exist_ok=True)
 early_status_csv_path = early_metadata_directory / f"task_{task_number}_metadata_status.csv"
 selected_file_source = "user" if user_file_selection else ""
@@ -1358,11 +1376,11 @@ config_file_directory = str(
     / f"STATION_{station}"
 )
 base_directory = str(repo_root / "PIPELINE" / "MINGO_ANALYSIS" / "MINGO_ANALYSIS_STATIONS" / f"MINGO0{station}" / "STAGE_1" / "EVENT_DATA")
-raw_to_list_working_directory = os.path.join(base_directory, f"STEP_1/TASK_{task_number}")
+raw_to_list_working_directory = os.path.join(base_directory, f"STEP_2/TASK_{task_number}")
 
-metadata_directory = os.path.join(base_directory, f"STEP_2/TASK_{task_number}/METADATA")
+metadata_directory = str(early_metadata_directory)
 
-raw_directory = f"STEP_1/TASK_{task_number - 1}/OUTPUT_FILES"
+raw_directory = f"STEP_2/TASK_{task_number}/INPUT_FILES/INCOMING_DIRECTORY"
 raw_working_directory = os.path.join(base_directory, raw_directory)
 output_location = os.path.join(
     base_directory,
@@ -1372,6 +1390,8 @@ output_location = os.path.join(
     "EVENT_DATA",
     "PARQUET_LAKE",
 )
+if CLI_ARGS.gate_profile != "default":
+    output_location = os.path.join(raw_to_list_working_directory, "OUTPUT_FILES", "PROFILES", CLI_ARGS.gate_profile)
 
 # Define directory paths relative to base_directory
 base_directories = {
@@ -1461,106 +1481,6 @@ print("----------------------------------------------------------------------")
 
 # status_csv_path = os.path.join(base_directory, "raw_to_list_status.csv")
 # status_timestamp = append_status_row(status_csv_path)
-
-# Ordered list from highest to lowest priority
-LEVELS = [
-    completed_directory,
-    processing_directory,
-    unprocessed_directory,
-    raw_directory,
-]
-
-station_re = re.compile(r'^mi0(\d).*\.dat$', re.IGNORECASE)
-
-seen = set()
-for d in LEVELS:
-    d = Path(d)
-    if not d.exists():
-        continue
-
-    current_files = {p.name for p in d.iterdir() if p.is_file()}
-
-    # ────────────────────────────────────────────────────────────────
-    # Remove .dat files whose prefix “mi0X” does not match `station`
-    # ────────────────────────────────────────────────────────────────
-    mismatched = {
-        fname for fname in current_files
-        if (m := station_re.match(fname)) and int(m.group(1)) != int(station)
-    }
-    for fname in mismatched:
-        fp = d / fname
-        try:
-            fp.unlink()
-            print(f"Removed wrong-station file: {fp}")
-        except FileNotFoundError:
-            pass
-
-    current_files -= mismatched
-
-    # ────────────────────────────────────────────────────────────────
-    # Remove duplicates lower in the hierarchy
-    # ────────────────────────────────────────────────────────────────
-    duplicates = current_files & seen
-    for fname in duplicates:
-        fp = d / fname
-        try:
-            fp.unlink()
-            print(f"Removed duplicate: {fp}")
-        except FileNotFoundError:
-            pass
-
-    seen |= (current_files - duplicates)
-
-# Search in all this directories for empty files and move them to the empty_files_directory
-for directory in [raw_directory, unprocessed_directory, processing_directory, completed_directory]:
-    files = os.listdir(directory)
-    for file in files:
-        file_empty = os.path.join(directory, file)
-        if os.path.getsize(file_empty) == 0:
-            # Ensure the empty files directory exists
-            os.makedirs(empty_files_directory, exist_ok=True)
-
-            # Define the destination path for the file
-            empty_destination_path = os.path.join(empty_files_directory, file)
-
-            # Remove the destination file if it already exists
-            if os.path.exists(empty_destination_path):
-                os.remove(empty_destination_path)
-
-            print("Moving empty file:", file)
-            safe_move(file_empty, empty_destination_path)
-            now = time.time()
-            os.utime(empty_destination_path, (now, now))
-
-# Files to move: in STAGE_0_TO_1 but not in UNPROCESSED, PROCESSING, or COMPLETED
-raw_files = set(_expected_input_files(os.listdir(raw_directory)))
-unprocessed_files = set(_expected_input_files(os.listdir(unprocessed_directory)))
-processing_files = set(_expected_input_files(os.listdir(processing_directory)))
-completed_files = set(_expected_input_files(os.listdir(completed_directory)))
-
-files_to_move = raw_files - unprocessed_files - processing_files - completed_files
-
-# Move files to UNPROCESSED ---------------------------------------------------------------
-for file_name in files_to_move:
-    src_path = os.path.join(raw_directory, file_name)
-    dest_path = os.path.join(unprocessed_directory, file_name)
-    try:
-        safe_move(src_path, dest_path)
-        now = time.time()
-        os.utime(dest_path, (now, now))
-        print(f"Move {file_name} to UNPROCESSED directory.")
-    except Exception as e:
-        print(f"Failed to move {file_name} to UNPROCESSED: {e}")
-        error_dest_path = os.path.join(error_directory, file_name)
-        try:
-            safe_move(src_path, error_dest_path)
-            now = time.time()
-            os.utime(error_dest_path, (now, now))
-            print(f"Moved {file_name} to ERROR directory after UNPROCESSED move failure.")
-        except Exception as error_move_exc:
-            raise RuntimeError(
-                f"Unable to move {file_name} to either UNPROCESSED or ERROR directory."
-            ) from error_move_exc
 
 # Erase all files in the figure_directory -------------------------------------------------
 figure_directory = base_directories["figure_directory"]
@@ -1926,7 +1846,9 @@ print(f"Analysis date and time: {analysis_date}")
 
 # Modify the time of the processing file to the current time so it looks fresh
 now = time.time()
-if os.path.exists(processing_file_path):
+if user_file_selection:
+    pass  # The fitted input is immutable, including its modification time.
+elif os.path.exists(processing_file_path):
     os.utime(processing_file_path, (now, now))
 else:
     print(
@@ -1942,7 +1864,8 @@ if file_station_number != int(station):
     # Move the file to the ERROR directory
     error_file_path = os.path.join(base_directories["error_directory"], file_name)
     print(f"Moving file '{file_name}' to ERROR directory: {error_file_path}")
-    process_file(file_path, error_file_path)
+    if not user_file_selection:
+        process_file(file_path, error_file_path)
     sys.exit(f"File '{file_name}' does not belong to station {station}. Exiting.")
 
 if status_execution_date is not None:
@@ -1972,6 +1895,9 @@ source_event_populations = {}
 for joined_record in joined_input_records:
     joined_path = joined_record["processing_file_path"]
     joined_frame = pd.read_parquet(joined_path, engine="pyarrow")
+    if "5" in joined_frame.attrs.get("reconstruction_provenance", {}):
+        raise ValueError("Gating requires an ungated fitted acquisition, not a Task 5 product")
+    joined_frame.attrs["task5_gate_context"] = task5_gate_context
     if len(joined_input_records) == 1 and no_accepted_channel_input(joined_frame, 5):
         inactive_basename = joined_record["basename_no_ext"]
         destination = Path(output_directory) / f"postprocessed_{inactive_basename}.parquet"
@@ -1979,7 +1905,7 @@ for joined_record in joined_input_records:
         def _inactive_gate_transform(frame):
             frame = _ensure_task5_internal_event_aliases(frame)
             frame = add_task5_strip_topology_gate_columns(frame)
-            frame = apply_task5_gates(frame, _load_task5_gate_config(task5_gate_config_path))
+            frame = apply_task5_gates(frame, task5_gate_definitions)
             return canonicalize_step1_columns(
                 frame.drop(columns=list(TASK5_TOPOLOGY_GATE_COLUMNS)),
                 validate_conflicts=False,
@@ -2094,7 +2020,6 @@ if not simulated_param_hash and "param_hash" in working_df.columns:
         if simulated_param_hash:
             print(f"Recovered simulated param_hash from parquet column: {simulated_param_hash}")
 
-task5_gate_definitions = _load_task5_gate_config(task5_gate_config_path)
 print(f"Loaded {len(task5_gate_definitions)} Task 5 gate definition(s) from {task5_gate_config_path}")
 # INPUT: accepted detector activity and effective strips from Tasks 2–4.
 validate_task5_activity(working_df)

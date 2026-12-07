@@ -2379,17 +2379,10 @@ if task_number == 1:
     raw_directory = "STAGE_0_TO_1"
 else:
     raw_directory = f"STEP_1/TASK_{task_number - 1}/OUTPUT_FILES"
-if task_number == 5:
-    output_location = os.path.join(
-        base_directory,
-        "..",
-        "..",
-        "STAGE_1_PRODUCTS",
-        "EVENT_DATA",
-        "PARQUET_LAKE",
-    )
-else:
-    output_location = os.path.join(raw_to_list_working_directory, "OUTPUT_FILES")
+# The final reconstruction is a reusable ungated acquisition, not a queue.
+output_location = os.path.join(
+    base_directory, "..", "..", "STAGE_1_PRODUCTS", "EVENT_DATA", "FITTED_LAKE",
+)
 raw_working_directory = os.path.join(base_directory, raw_directory)
 
 # Example TASK_1 output directory under the current station.
