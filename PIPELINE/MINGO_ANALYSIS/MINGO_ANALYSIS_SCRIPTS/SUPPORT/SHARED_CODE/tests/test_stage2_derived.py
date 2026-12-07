@@ -113,3 +113,24 @@ def test_lake_result_atomic_and_incremental(tmp_path):
     assert not is_current(source, destination, "changed-algorithm")
     frame.iloc[:2].to_parquet(source, index=False)
     assert not is_current(source, destination, "revision")
+
+
+def test_channel_activation_counts_and_orientation():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_activation import (
+        CHANNEL_LABELS, channel_cooccurrence, conditional_from_counts,
+    )
+    # Bit 0 = P1S1F, bit 4 = P1S1B. Their labels are adjacent in
+    # the historical Task 1 matrix even though their bits are not.
+    activity = np.array([1, 17, 0, 17, 1 << 8], dtype=np.uint32)
+    counts = channel_cooccurrence(activity)
+    assert CHANNEL_LABELS[:2] == ["P1S1F", "P1S1B"]
+    assert counts[0, 0] == 3 and counts[1, 1] == 2
+    assert counts[0, 1] == counts[1, 0] == 2
+    conditional = conditional_from_counts(counts)
+    assert conditional[0, 1] == pytest.approx(2/3)
+    assert conditional[1, 0] == 1.
+    assert np.isnan(conditional[2]).all()
+    # Independent row-by-row reference, including all 32 channels.
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_activation import BIT_INDICES
+    active = ((activity[:, None] >> BIT_INDICES) & 1).astype(np.int64)
+    np.testing.assert_array_equal(counts, active.T @ active)

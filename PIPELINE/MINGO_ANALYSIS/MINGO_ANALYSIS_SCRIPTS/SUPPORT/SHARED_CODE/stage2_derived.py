@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from . import stage2_efficiency, stage2_topology
+from . import stage2_efficiency, stage2_topology, stage2_activation
 from .step1_shared import acquisition_exposure_intervals
 
 SCHEMA_VERSION = 1
@@ -57,6 +57,7 @@ def summarize_acquisition(frame, filename_base):
             frame.attrs.get("acquisition_exposure_is_measured_live_time", False)),
         "reconstruction_provenance": stages,
         "topology": stage2_topology.summarize_topology(frame, labels),
+        "channel_activation": stage2_activation.summarize_channel_activation(frame, labels),
         "fit_counts": {name: int(frame[name].eq(True).sum())
                        for name in FIT_FLAGS if name in frame},
     }
@@ -107,7 +108,8 @@ def source_signature(path):
 
 def analysis_revision():
     digest = hashlib.sha256()
-    for path in (Path(__file__), Path(stage2_topology.__file__), Path(stage2_efficiency.__file__)):
+    for path in (Path(__file__), Path(stage2_topology.__file__), Path(stage2_efficiency.__file__),
+                 Path(stage2_activation.__file__)):
         digest.update(path.read_bytes())
     return digest.hexdigest()
 

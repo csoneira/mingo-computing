@@ -153,7 +153,7 @@ def test_r36_truth_comparison_preserves_pure_longitudinal_error():
 
 
 def test_r26_angular_efficiency_bin_centers_are_labelled_in_degrees():
-    field = load_function(4, "_efficiency_center_field")
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_efficiency import _efficiency_center_field as field
     assert [field(axis) for axis in ("x", "y", "theta", "phi")] == [
         "center_mm", "center_mm", "center_deg", "center_deg",
     ]
@@ -324,7 +324,7 @@ def test_wilson_efficiency_bounds_include_boundary_uncertainty():
 
 
 def test_efficiency_curve_excludes_unknown_trials_and_has_finite_boundary_interval():
-    curve = load_function(4, "_make_efficiency_curve", wilson_binomial_bounds=wilson_binomial_bounds)
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_efficiency import _make_efficiency_curve as curve
     payload = curve([0.1, 0.2, 0.3, 0.4, 1.2], [1, 1, np.nan, 2, 0], np.array([0., 1., 2., 3.]))
     np.testing.assert_allclose(payload["den"], [2., 1., 0.])
     np.testing.assert_allclose(payload["eff"], [1., 0., np.nan], equal_nan=True)
@@ -527,8 +527,7 @@ def test_source_tt_min_charge_requires_finite_measurements():
 
 
 def test_efficiency_fiducial_bounds_use_independent_axis_dimensions():
-    resolve_region = load_function(4, "_task4_resolve_region_bounds")
-    bounds = load_function(4, "_resolve_track_efficiency_plane_bounds", _task4_resolve_region_bounds=resolve_region)
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage2_efficiency import _resolve_track_efficiency_plane_bounds as bounds
     assert bounds({}, 1, 150., 100.) == (-150., 150., -100., 100.)
     cfg = {"x_by_plane": {1: {"left": -130., "right": 140.}}, "y_by_plane": {1: {"left": -120., "right": 80.}}}
     assert bounds(cfg, 1, 150., 100.) == (-130., 140., -100., 80.)
