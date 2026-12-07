@@ -41,3 +41,25 @@ Other search-discovered candidates include the calibration timeline GUI, HV slew
 ## Validation boundary
 
 GitHub run [47713188102](https://github.com/csoneira/mingo-computing/actions/runs/47713188102) passed 643 tests, 13 skipped, 431 warnings at `abf88ff`. Two further observation-free execution-metadata tests were committed at `f89952d`; see the current handover for final CI and local C-003 validation status. The new CSV schema has two extra provenance fields. Numerical comparisons must exclude these run-specific fields explicitly, while checking their actual association separately. ChatGPT has not executed local detector acquisitions or modified production data. The remaining nonzero-accepted-channel/insufficient-calibration case is not changed by this correction.
+
+
+## Follow-up — 2026-12-07: artifact-dependent comparison threshold migration
+
+C-003 validated producer generation association locally; see [C-003 report](CALIBRATION_METADATA_GENERATION_VALIDATION.md). At `1f95033`, ChatGPT inspected every source call returned by repository code search for `load_file_crosstalk_thresholds`, reopening each file at the active branch. The old loader selected the maximum execution timestamp for a basename, independently of the measurement artifact. It is now replaced by `load_artifact_crosstalk_thresholds(station, basename, frame)` in `PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_SIMULATION/ANGULAR_SKY_COVERAGE/task5_cluster_gate.py`.
+
+The resolver requires the Task 2 reconstruction generation on the actual input frame. Where present, the acquisition envelope must match the acquisition name and coincidence population. Embedded `task2_crosstalk_widths` is authoritative, including an explicit empty or incomplete mapping: do not fill its missing strips from another record. Older artifacts carrying both generation identity and embedded widths remain usable even when the new policy field is absent. If the mapping is absent, only the explicit `write_if_enabled` policy permits an exact-generation CSV lookup; the selector must find exactly one matching basename/generation/policy row. Empty/inactive/self-trigger calibration policies and unknown policies are rejected. Unbound historical artifacts must be regenerated or otherwise supplied with independently verified provenance; no filename-only fallback is provided. A valid no-new-measurements policy can still use widths explicitly embedded by its own reconstruction. The CSV lookup reads only needed fields in bounded chunks, and is avoided altogether on the ordinary embedded-width path.
+
+Scientific formula unchanged: for each strip, prefer the three-strip sigmoid 10–90% width over the older generic width for each endpoint; retain finite positive widths and take half their arithmetic mean. With two usable endpoints this is (front + back)/4; with one it is width/2. All sixteen strips must have a usable endpoint width, as in the previous comparison loader. A pooled-only width is not a new fallback. The comparison gate itself is unchanged: charge strictly above the threshold defines its diagnostic strip population, at most two contiguous strips per plane; even a zero-strip row can satisfy this historical comparison gate. This is intentionally not the production Task 5 acceptance definition.
+
+Migrated callers (paths relative to `PIPELINE/MINGO_COMPARISONS`):
+
+- `MINGO_SIMULATION_VS_DATA/TASK_BY_TASK_COMPARISON/compare_task_outputs.py` (including `build_gate_ids` and both main-loop populations).
+- `MINGO_SIMULATION_VS_DATA/TASK_BY_TASK_COMPARISON/generate_position_region_reports.py`.
+- `MINGO_SIMULATION_VS_DATA/DETECTOR_LEVEL_VALIDATION/compare_detector_observables.py`.
+- `MINGO_SIMULATION_VS_DATA/DETECTOR_LEVEL_VALIDATION/compare_max_charge_uniform_y.py`.
+- `MINGO_SIMULATION_VS_DATA/ANGULAR_SKY_COVERAGE/analyze_opposite_sector_asymmetry.py`.
+- `MINGO_SIMULATION_VS_SIMULATION/ANGULAR_SKY_COVERAGE/analyze_sector_response_efficiency_scan.py`.
+
+The simulation loader `analyze_angular_sky_coverage.load_and_join` now explicitly retains the fitted product's attrs after the sidecar join. For the six known caller files and loader, branch inspection confirmed no remaining old-loader references. Search indexes the default branch, so C-004 includes a full local tracked-source grep to detect missed branch-only references. Other historical comparison consumers, robust efficiency metadata joins, and cross-task generation consistency are outside this migration; no claim that every external metadata consumer is corrected. The unused Task 3 historical helper remains unchanged.
+
+New focused tests exercise the historical threshold formula, embedded-width authority, exact-generation CSV fallback, duplicate/missing generation rejection, incompatible artifact and bypass policies, the unchanged diagnostic gate, and an actual synthetic sidecar/Parquet join. Local comparison artifacts and their historical compatibility are to be checked by C-004. No production reconstruction or detector acceptance code was changed. No calibration estimates or historical data were modified.
