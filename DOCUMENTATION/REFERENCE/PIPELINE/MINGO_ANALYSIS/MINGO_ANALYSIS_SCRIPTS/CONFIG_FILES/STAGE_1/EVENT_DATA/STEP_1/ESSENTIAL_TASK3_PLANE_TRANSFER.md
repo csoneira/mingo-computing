@@ -1,0 +1,27 @@
+# Essential Task 3 plane reconstruction: first scientific slice
+
+Branch staging/essential-task3-plane, based on E-005 code checkpoint 1344da52a0b913c1b84f947fb0aad460244abd3c. The original Task 3 remains unchanged (blob 747e9033b647f2a63ded33bc1e22dbbe0089621b). This is a staged numerical kernel, not an executable replacement or an authorized local replay. E-005 remains active on rewrite/step1-essential.
+
+## Source and scientific sequence
+
+Legacy Task 3 lines 4429–4440 establishes accepted strip membership; 5546–5580 reconstructs Y; 5610–5650 aggregates Q/T; 5651–5671 reconstructs X and references plane times; 5796–5837 applies finite/self/pair conditions. Existing task3_plane_observables.py and task3_plane_filtering.py contain these numerical methods. Active Task 3 YAML sets weighted_by_charge_for_plane_tsum_and_tdif=true and y_new_method=false. Existing deterministic acquisition_event_uniform uses acquisition basename and event ID, independently per plane, not global RNG.
+
+The new essential_plane.py exposes separate operations for the receiving entrypoint:
+
+1. At entry, consume Task 2 POS (16 bits), form Task 3 PRE (4 bits) by OR of strips; forward activity row from PRE. Materialize accepted numerical strip inputs from pX_sY_<component>_cal and membership from POS; do not use rejected PRE values or zero sentinels.
+2. Aggregate plane Qsum/Qdif as sums over accepted strips, Tsum/Tdif as charge-weighted means (or arithmetic means under explicit config). Use existing aggregate_plane_observables; inactive planes NaN.
+3. Reconstruct X=Tdif*propagation scale. Reconstruct Y using the existing maximum-charge strip and event-keyed uniform coordinate (default), or charge centroid for multiple strips with uniform single-strip coordinate (alternative). Require explicit finite ordered nonoverlapping strip centers and widths in mm. Keep a reproducible acquisition name, not a file path or a generation ID.
+4. Reference Tsum to first valid PRE plane plus 1 ns, before local filtering, retaining legacy convention. No re-reference after plane rejection. Zero Tdif/Qdif/X/Y are valid numerical values. Never infer activity from zero.
+5. Local conditions: finite six magnitudes, explicit same-plane ranges and interplane five-component semisum and absolute semidifference constraints, exact minimum-cardinality offender selection with existing severity tie-break. Inactive bits retain pass=1 within the four-bit width; high bits invalid. Return only condition mask. Entry point computes POS=PRE AND conditions.
+
+No copied accepted-value aliases, topology strings, count summaries, adjacency classifications, or diagnostic plotting. All 24 computed magnitudes should eventually be published once on PRE with POS authoritative for Task 4. Future entrypoint must validate all inherited masks and calibration provenance, resolve actual station-specific config (legacy relation-specific fallbacks at 2189–2332, not blindly generic CSV keys), geometry and exact Task 2 schema. No calibration algorithm was identified in Task 3's final plane-observable sequence; its position/time aggregation remains explicitly visible in the future principal script.
+
+## Geometry inconsistency discovered before integration
+
+Task 2 legacy 6797–6805 and essential_task2_config.py use [wide,wide,wide,narrow] on odd planes, reverse on even; at 98/63 mm this spans 357 mm. Task 3 legacy 5546–5554 uses [narrow,narrow,narrow,wide] and reverse, spans 287 mm. The actual tracked digital twin STEP_4/config_step_4_physics.yaml at this checkpoint explicitly defines odd widths [63,63,63,98] mm and even [98,63,63,63], y_min=-145 mm, y_max=145 mm, interstrip_gap_mm=1.0, x=[-150,150] mm. sim_utils_geometry.py validates and materializes this layout; its deprecated fallback uses the same widths with zero gaps. These are strong repository evidence for the 287 mm sum of conductor widths / 290 mm total readout span, not an independent survey of the real Station 1 detector. Actual real geometry and mapping need verification, including station 2 reversal and simulation-specific layouts. For the explicit digital-twin geometry, odd centers are [-113.5,-49.5,14.5,96] mm; even [-96,-14.5,49.5,113.5] mm. The legacy Task 2 centers differ significantly, affecting geometrical TOF and downstream fits. Keep E-005 behavior-preserving; propose a separate geometry-only Task 2 calibration comparison after E-005, with the explicit reference layout and provenance, and measure offsets/fit support/acceptance rather than force legacy equality. Do not mix the correction with unrelated calibration-policy changes.
+
+The new plane kernels accept geometry as input and do not select a layout or publish a Task 3 artifact. Before finalizing the principal Task 3 reader, require agreement of the geometry used in Task 2 timing calibration and Task 3 position reconstruction, or document an explicitly authorized experimental mismatch. Do not treat z agreement alone as a complete geometry validation.
+
+## Tests and gate
+
+Four focused tests cover accepted vs rejected inputs, exact charge/time arithmetic, valid zeros, deterministic Y/row reorder, reference-time convention, geometry rejection, local filter minimum cover and empty/invalid input. No test execution claimed. After E-005 review, integrate nonconflicting kernel/test/doc paths separately, compile and run focused tests. Resolve geometry and effective config before replacing the legacy entry point. No deployment, no production data, no main merge.

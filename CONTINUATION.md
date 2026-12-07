@@ -2,6 +2,12 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
+## Staged Task 3 scientific kernels (ChatGPT)
+
+**Status: STAGED, NOT READY FOR CODEX.** Branch staging/essential-task3-plane based on 1344da52a0b913c1b84f947fb0aad460244abd3c; E-005 active only on rewrite/step1-essential. Added essential_plane.py and four tests, with [source transfer and geometry review](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL_TASK3_PLANE_TRANSFER.md). Accepted strip input membership, plane Q/T aggregation, X/Y position, deterministic event-keyed Y, PRE-relative time origin, four-bit local self/pair filter mask. No diagnostic counts or aliases. Original Task 3 unchanged. Digital twin STEP_4 explicit geometry supports three narrow and one wide strip, 1 mm gaps, 290 mm readout span; legacy Task 2 has inconsistent three-wide geometry. Do not silently choose actual real geometry. Resolve and validate separately, including effect on Task 2 timing calibration. After E-005 review, integrate kernel/test/doc only, compile/test, then finish geometry/config/strict reader and publication. No local execution yet. No production or main merge.
+
+## Historical active checkpoint (not authorization on staging)
+
 ## Current checkpoint — 2026-12-07 (ChatGPT, E-005 visible Task 2 calibration)
 
 E-004 EXECUTED at 8d3e16d59840d91815f2680e58b035a5ffda4ec4: 105 tests passed, one successful Station 1 replay, all 91 input columns exactly preserved, 40,451 PRE and 25,057 POS bits, valid transitions and no surviving relation violations. E-004 and C-026 differ by 16 POS bits in four events (8 lost/8 added); on 25,049 common strips max absolute Qsum/Qdif/Tsum/Tdif differences 1.427e-6/7.477e-3/5.435e-3/3.110e-8. Pedestal and Tdif fit counts identical; their coefficients agree to near machine precision. Later coefficients differ, slewing fit uses 24 additional pair rows. Source config files and z geometry identical; different normalized config payloads explain why hashes cannot alone establish a config discrepancy. No causal attribution to rounding alone justified. E-004 is a validated experimental artifact, not proof of legacy numerical parity or operational approval.
@@ -10,7 +16,7 @@ Integrated user-requested visible calibration from 09c8ab3c76ed7f2345526e62b0103
 
 **New independent geometry finding:** Task 2 legacy lines 6797–6805 and essential_task2_config use P1/P3 widths [wide,wide,wide,narrow], P2/P4 reversed, total 357 mm (wide 98, narrow 63). Task 3 legacy lines 5546–5554 use [narrow,narrow,narrow,wide] and reverse, total 287 mm. Both cannot describe the same physical strip layout. This predates the rewrite. Do not silently adopt either as authoritative geometry or modify timing calibration in E-005. Investigate actual detector layout and geometry sources independently before Task 3 publication. Task 3 scientific kernels may be staged with explicit supplied geometry, no claimed physical layout.
 
-## Active Codex execution packet — E-005
+## Historical E-005 packet (active only on rewrite/step1-essential)
 
 **Status: READY. Next actor: LOCAL CODEX.** On rewrite/step1-essential, safely fast-forward the separate experimental worktree only. Compile canonical Task 2 and test_essential_task2_flow.py (no removed essential_task2_flow.py). Run the same ten focused suites as E-004, unchanged except the task-local flow test. One BLAS/MKL/OMP thread; stop on compilation or test failure. No source/test/config changes. Replay canonical Task 2 exactly once with the exact E-004 command and original E-003 input and run dictionary hashes, but fresh scratch output outside checkout/production. E-004 report and JSON contain exact paths, SHA256 and commands. Compare all 160 ordered decoded columns/dtypes/values and masks exactly to /home/mingo/e004-task2-essential-20261207/output/calibrated_mi0126317171353.parquet (SHA256 ae1ef50669e52e7fb11dbc620756cf75457343275a7eed15b5e661797d4fe6b6), calibration and geometry provenance exactly; only generation, script/revision and output-path metadata may differ. Verify input untouched. Expected identical 25,057 POS bits, not merely identical count. No Task 3/4 execution.
 
