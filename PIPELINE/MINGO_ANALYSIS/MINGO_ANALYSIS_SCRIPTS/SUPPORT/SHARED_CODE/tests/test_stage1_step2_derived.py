@@ -134,3 +134,16 @@ def test_channel_activation_counts_and_orientation():
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_activation import BIT_INDICES
     active = ((activity[:, None] >> BIT_INDICES) & 1).astype(np.int64)
     np.testing.assert_array_equal(counts, active.T @ active)
+
+def test_split_tasks_match_combined_and_efficiency_is_gate_independent():
+    frame = efficiency_frame()
+    combined = summarize_acquisition(frame, "fixture")
+    topology = summarize_acquisition(frame, "fixture", family="topology")
+    assert "efficiency" not in topology
+    assert topology["topology"] == combined["topology"]
+    assert topology["channel_activation"] == combined["channel_activation"]
+    frame["gate_mask"] = np.zeros(len(frame), dtype=np.uint64)
+    efficiency = summarize_acquisition(frame, "fixture", family="efficiency")
+    assert "topology" not in efficiency and "channel_activation" not in efficiency
+    assert efficiency["efficiency"] == combined["efficiency"]
+    assert efficiency["robust_efficiency"] == combined["robust_efficiency"]

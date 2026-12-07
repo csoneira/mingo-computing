@@ -42,8 +42,10 @@ def _json_value(value):
     return value
 
 
-def summarize_acquisition(frame, filename_base):
+def summarize_acquisition(frame, filename_base, *, family=None):
     """Produce secondary metadata without changing any input row or value."""
+    if family not in (None, "topology", "efficiency"):
+        raise ValueError(f"Unknown characterization family {family!r}")
     labels = stage1_step2_topology.derive_plane_topologies(frame)
     intervals = acquisition_exposure_intervals(frame)
     seconds = (sum(int((end - start).total_seconds()) + 1
@@ -56,11 +58,15 @@ def summarize_acquisition(frame, filename_base):
         "exposure_is_measured_live_time": bool(
             frame.attrs.get("acquisition_exposure_is_measured_live_time", False)),
         "reconstruction_provenance": stages,
-        "topology": stage1_step2_topology.summarize_topology(frame, labels),
-        "channel_activation": stage1_step2_activation.summarize_channel_activation(frame, labels),
-        "fit_counts": {name: int(frame[name].eq(True).sum())
-                       for name in FIT_FLAGS if name in frame},
     }
+    if family in (None, "topology"):
+        result.update(
+            topology=stage1_step2_topology.summarize_topology(frame, labels),
+            channel_activation=stage1_step2_activation.summarize_channel_activation(frame, labels),
+            fit_counts={name: int(frame[name].eq(True).sum()) for name in FIT_FLAGS if name in frame},
+        )
+    if family == "topology":
+        return _json_value(result)
     context = frame.attrs.get("task4_efficiency_context")
     missing = [name for name in HIT_COLUMNS if name not in frame]
     if not task4 or not isinstance(context, dict):
@@ -106,10 +112,15 @@ def source_signature(path):
     return [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns]
 
 
-def analysis_revision():
+def analysis_revision(family=None):
     digest = hashlib.sha256()
-    for path in (Path(__file__), Path(stage1_step2_topology.__file__), Path(stage1_step2_efficiency.__file__),
-                 Path(stage1_step2_activation.__file__)):
+    digest.update(str(family).encode())
+    paths = [Path(__file__), Path(stage1_step2_topology.__file__)]
+    if family in (None, "topology"):
+        paths.append(Path(stage1_step2_activation.__file__))
+    if family in (None, "efficiency"):
+        paths.append(Path(stage1_step2_efficiency.__file__))
+    for path in paths:
         digest.update(path.read_bytes())
     return digest.hexdigest()
 
@@ -127,7 +138,7 @@ def is_current(source, destination, revision):
         return False
 
 
-def process_acquisition(source, destination, revision):
+def process_acquisition(source, destination, revision, *, family=None):
     """Read selected columns and atomically replace only the derived result."""
     source, destination = Path(source), Path(destination)
     if source.resolve() == destination.resolve():
@@ -142,7 +153,10 @@ def process_acquisition(source, destination, revision):
         frame = pd.read_parquet(source, columns=columns)
     if "event_id" in frame and (frame["event_id"].isna().any() or not frame["event_id"].is_unique):
         raise ValueError("Lake acquisition has missing or duplicate event IDs")
-    result = summarize_acquisition(frame, source.stem.removeprefix("postprocessed_"))
+    basename = source.stem.removeprefix("postprocessed_").removeprefix("fitted_")
+    result = summarize_acquisition(frame, basename, family=family)
+    if family is not None:
+        result["characterization_family"] = family
     result.update(schema_version=SCHEMA_VERSION, analysis_revision=revision,
                   source_file=source.name, source_signature=signature)
     if source_signature(source) != signature:

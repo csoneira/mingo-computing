@@ -22,10 +22,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_s
 )
 
 
-def _record_execution(metadata_dir, source, timestamp, elapsed, status, error=""):
+def _record_execution(metadata_dir, task, source, timestamp, elapsed, status, error=""):
     """Keep operational records separate from numerical acquisition metadata."""
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import save_metadata
-    identity = {"filename_base": source.stem.removeprefix("postprocessed_"),
+    identity = {"filename_base": source.stem.removeprefix("postprocessed_").removeprefix("fitted_"),
                 "execution_timestamp": timestamp}
     for kind, values in (
         ("execution", {"execution_status": status, "error": error,
@@ -34,10 +34,10 @@ def _record_execution(metadata_dir, source, timestamp, elapsed, status, error=""
                     "execution_status": status}),
         ("profiling", {"total_s": elapsed}),
     ):
-        save_metadata(metadata_dir / f"task_6_metadata_{kind}.csv", {**identity, **values})
+        save_metadata(metadata_dir / f"task_{task}_metadata_{kind}.csv", {**identity, **values})
 
 
-def process_lake(lake, output, max_files, revision, plot_settings=None, plot_root=None):
+def process_lake(lake, output, max_files, revision, plot_settings=None, plot_root=None, *, task, family):
     if plot_settings:
         from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_plots import (
             plot_signature, plots_current, publish_plots,
@@ -50,7 +50,7 @@ def process_lake(lake, output, max_files, revision, plot_settings=None, plot_roo
     if not lake.is_dir():
         print(f"No lake: {lake}")
         return 0
-    sources = sorted(lake.glob("postprocessed_*.parquet"),
+    sources = sorted(lake.glob("fitted_*.parquet"),
                      key=lambda path: path.stat().st_mtime_ns, reverse=True)
     attempted = failures = 0
     for source in sources:
@@ -66,16 +66,16 @@ def process_lake(lake, output, max_files, revision, plot_settings=None, plot_roo
             started = time.perf_counter()
             status, error = "completed", ""
             try:
-                result = process_acquisition(source, destination, revision)
+                result = process_acquisition(source, destination, revision, family=family)
                 print(f"{source.name}: {result['rows']} rows; "
-                      f"efficiency={result['efficiency_status']}")
+                      f"family={family}")
             except (ValueError, OSError, RuntimeError) as exc:
                 failures += 1
                 status, error = "failed", str(exc)
                 print(f"{source}: {exc}", file=sys.stderr)
             finally:
                 try:
-                    _record_execution(output, source, timestamp,
+                    _record_execution(output, task, source, timestamp,
                                       time.perf_counter() - started, status, error)
                 except (OSError, ValueError, RuntimeError) as exc:
                     failures += 1
@@ -100,7 +100,7 @@ def process_lake(lake, output, max_files, revision, plot_settings=None, plot_roo
     return failures + plot_failures
 
 
-def main():
+def main(task, family):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("station", nargs="?", type=int, help="Omit to process existing station lakes")
     parser.add_argument("--max-files", type=int, default=32, help="Maximum new/changed acquisitions per station")
@@ -128,21 +128,21 @@ def main():
                 parser.error("Invalid Step 2 plot families or max_files")
             plot_settings = {"families": families, "max_files": max_plot_files,
                              "include_by_tt": bool(settings.get("include_by_tt", False))}
-    revision = analysis_revision()
+    if plot_settings:
+        allowed = {"topology", "activation", "fit"} if family == "topology" else {"efficiency"}
+        plot_settings["families"] = [name for name in plot_settings["families"] if name in allowed]
+    revision = analysis_revision(family)
     if args.lake:
         return int(process_lake(args.lake, args.output_dir, args.max_files, revision,
-                                plot_settings, args.output_dir / 'PLOTS') != 0)
+                                plot_settings, args.output_dir / 'PLOTS', task=task, family=family) != 0)
     stations = get_repo_root() / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS"
     roots = ([stations / f"MINGO{args.station:02d}"] if args.station is not None
              else sorted(stations.glob("MINGO[0-9][0-9]")))
     failures = 0
     for station in roots:
-        lake = station / "STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE"
-        output = station / "STAGE_1/EVENT_DATA/STEP_2/TASK_6/METADATA"
+        lake = station / "STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE"
+        output = station / f"STAGE_1/EVENT_DATA/STEP_2/TASK_{task}/METADATA"
         failures += process_lake(lake, output, args.max_files, revision,
-                                 plot_settings, output.parent / 'PLOTS')
+                                 plot_settings, output.parent / 'PLOTS', task=task, family=family)
     return int(failures != 0)
 
-
-if __name__ == "__main__":
-    sys.exit(main())

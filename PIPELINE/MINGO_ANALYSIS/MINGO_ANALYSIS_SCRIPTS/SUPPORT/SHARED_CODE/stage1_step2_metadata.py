@@ -50,17 +50,25 @@ def load_characterization_metadata(station_root, family, legacy):
     directory = step2 / "TASK_6/METADATA"
     lake = root / "STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE"
     rows = []
+    fitted_lake = root / "STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE"
     # Retain old derived records as read-only fallback; new location wins.
     records = {p.name: p for p in (step2 / "ACQUISITIONS").glob("postprocessed_*.json")}
     records.update({p.name: p for p in directory.glob("postprocessed_*.json")})
-    for path in sorted(records.values()):
-        basename = path.stem.removeprefix("postprocessed_")
-        source = lake / f"{path.stem}.parquet"
+    records = {p.stem.removeprefix("postprocessed_"): p for p in records.values()}
+    records.update({p.stem.removeprefix("fitted_"): p for p in (step2 / "TASK_7/METADATA").glob("fitted_*.json")})
+    for basename, path in sorted(records.items()):
+        fitted = path.stem.startswith("fitted_")
+        source = (fitted_lake if fitted else lake) / f"{path.stem}.parquet"
         try:
             result = json.loads(path.read_text())
             if (result.get("schema_version") != SCHEMA_VERSION
                     or result.get("source_file") != source.name
-                    or not result.get("reconstruction_provenance", {}).get("5")):
+                    or not result.get("reconstruction_provenance", {}).get("4" if fitted else "5")
+                    or (fitted and (result.get("characterization_family") != "efficiency"
+                                    or result.get("reconstruction_provenance", {}).get("5")))):
+                continue
+            if not fitted and (fitted_lake / f"fitted_{basename}.parquet").exists():
+                # A universal fitted generation exists; never substitute a stale gated result.
                 continue
             if source.exists() and result.get("source_signature") != source_signature(source):
                 continue
