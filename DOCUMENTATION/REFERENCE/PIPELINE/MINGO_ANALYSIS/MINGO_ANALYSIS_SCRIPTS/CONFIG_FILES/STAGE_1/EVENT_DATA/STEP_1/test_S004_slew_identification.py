@@ -37,3 +37,25 @@ def test_true_charge_reference_accounts_for_pedestal_displacement():
     np.testing.assert_allclose(out["curve"]["5.0"]["fitted_relative_ns"],-.5*np.log((6-e)/(13-e)))
     assert out["curve"]["12.0"]["error_ns"]["max_abs"]==0.
     assert out["effective_offsets_at_true_charge"]["all_32_channel_errors"]["rms_ns"]>0
+
+
+def test_exact_serialization_can_exceed_original_guard_without_physics_error():
+    from S004_slew_identification import serialize_float32,verify_serialized_response
+    q=1.942158616714499
+    t=-133.3862509969509
+    injected={"slope_ns":-.5,"pivot_tot_ns":12.,"min_tot_ns":0.,"max_tot_ns":54.51674041353878}
+    off=np.full((16,2),90.)
+    a=np.empty((1,16,2,2))
+    a[:,:,:,0]=q+90.
+    a[:,:,:,1]=t
+    b=a.copy()
+    b[:,:,:,1]+=-.5*np.log((1+q)/13)
+    selected=np.ones((1,16),dtype=bool)
+    ep0,ep1=serialize_float32(a),serialize_float32(b)
+    _,_,_,_,report=verify_serialized_response(ep0,ep1,a,b,off,selected,injected)
+    assert report["original_guard_exceedances"]==16
+    assert report["pre_serialization_endpoint_error_ns"]["max_abs"]<1e-12
+    assert report["exact_float32_serialized_endpoint_match"]
+    ep1[0,0,0,1]+=.001
+    with pytest.raises(AssertionError):
+        verify_serialized_response(ep0,ep1,a,b,off,selected,injected)

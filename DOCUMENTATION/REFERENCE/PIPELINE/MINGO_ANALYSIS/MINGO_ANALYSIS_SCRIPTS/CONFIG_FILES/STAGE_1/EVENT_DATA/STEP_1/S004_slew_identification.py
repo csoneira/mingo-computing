@@ -152,7 +152,63 @@ def fit_slopes(design,incidence,rhs,*,joint):
         "slope_error_ns":stats(sol[:16]+.5),"residual_ns":stats(rhs-a@sol)}
 
 
-def analyze(frames,manifests,physics):
+def serialize_float32(values):
+    """Match FINAL format_value (.4f) and the Task 0 numeric parser."""
+    a=np.asarray(values,dtype=float)
+    flat=np.fromiter((float(f"{v:.4f}") if np.isfinite(v) else 0.
+                     for v in a.ravel()),dtype=np.float64,count=a.size)
+    return flat.astype(np.float32).reshape(a.shape).astype(float)
+
+
+def read_step10_truth(generation,arm,truth):
+    """Recover the actual pre-DAT endpoint values in serialized event order."""
+    stage=generation["arms"][arm]["10"]
+    root=Path("/home/mingo/s003-two-arm-20261208")/arm/"STEP_10_TO_FINAL"
+    paths=[Path(p) for p in stage["chunks"]]
+    if len(set(paths))!=len(paths):
+        raise ValueError("Duplicated STEP10 chunk")
+    for p in paths:
+        if root.resolve() not in p.resolve().parents or sha256_file(p)!=generation["step10_chunk_sha256"][str(p)]:
+            raise ValueError(f"Unmatched STEP10 chunk {p}")
+    frame=pd.concat([pd.read_pickle(p) for p in paths],ignore_index=True)
+    if len(frame)!=stage["row_count"] or not frame.event_id.is_unique:
+        raise ValueError("Invalid STEP10 identity population")
+    aligned=frame.set_index("event_id").loc[truth.sim_event_id.to_numpy()]
+    np.testing.assert_array_equal(aligned.index.to_numpy(),truth.sim_event_id.to_numpy())
+    for k in ("X_gen","Y_gen","Theta_gen","Phi_gen"):
+        np.testing.assert_array_equal(aligned[k],truth[k])
+    columns=[f"{quantity}_{p}_s{s}" for p in range(1,5) for s in range(1,5)
+             for side in ("front","back") for quantity in (f"Q_{side}",f"T_{side}")]
+    return aligned[columns].to_numpy(dtype=float).reshape(len(aligned),16,2,2)
+
+
+def verify_serialized_response(ep0,ep1,source0,source1,qoff,selected,injected):
+    """Check exact recorded rounding, rather than loosen a residual guard."""
+    for ep,source in ((ep0,source0),(ep1,source1)):
+        np.testing.assert_array_equal(ep[selected],serialize_float32(source[selected]))
+    np.testing.assert_array_equal(source0[:,:,:,0][selected],source1[:,:,:,0][selected])
+    qtrue=source1[:,:,:,0]-qoff
+    q=qtrue.mean(axis=2)
+    if not ((qtrue[selected]>0).all() and np.isfinite(source0[selected]).all() and np.isfinite(source1[selected]).all()):
+        raise ValueError("Invalid matched pre-serialization endpoint support")
+    clipped=np.clip(q,injected["min_tot_ns"],injected["max_tot_ns"])
+    exact=injected["slope_ns"]*(np.log1p(clipped)-np.log1p(injected["pivot_tot_ns"]))
+    pre_delta=source1[:,:,:,1]-source0[:,:,:,1]
+    np.testing.assert_allclose(pre_delta[selected],np.repeat(exact[selected][:,None],2,axis=1),rtol=0,atol=1e-10)
+    measured=(ep1[:,:,:,1]-ep0[:,:,:,1]).mean(axis=2)
+    q_serial=(ep1[:,:,:,0]-qoff).mean(axis=2)
+    expected_serial=injected["slope_ns"]*(np.log1p(np.clip(q_serial,injected["min_tot_ns"],injected["max_tot_ns"]))-np.log1p(injected["pivot_tot_ns"]))
+    old_error=measured-expected_serial
+    result={"pre_serialization_endpoint_error_ns":stats((pre_delta-exact[:,:,None])[selected]),
+            "serialized_response_error_ns":stats((measured-exact)[selected]),
+            "original_guard_error_ns":stats(old_error[selected]),
+            "original_guard_exceedances":int((np.abs(old_error[selected])>1e-4).sum()),
+            "serialized_charge_error_ns":stats((q_serial-q)[selected]),
+            "exact_float32_serialized_endpoint_match":True}
+    return q,clipped,exact,measured,result
+
+
+def analyze(frames,manifests,physics,sources):
     restored=[restore(f,m) for f,m in zip(frames,manifests)]
     (v0,e0,s0,_),(v1,e1,s1,_)=restored
     config=manifests[1]["config"]
@@ -160,24 +216,16 @@ def analyze(frames,manifests,physics):
     # Under a paired positive-endpoint support, the difference removes the
     # common geometry, physical flight time, cable delays and stochastic noise.
     qoff=np.stack([physics[1]["STEP_8"][k] for k in ("qfront_offsets","qback_offsets")],axis=-1).reshape(16,2)
-    qtrue=e1[:,:,:,0]-qoff
-    q=qtrue.mean(axis=2)
+    qtrue=sources[1][:,:,:,0]-qoff
     common=s0&s1&np.isfinite(qtrue).all(axis=2)&(qtrue>0).all(axis=2)
     np.testing.assert_array_equal(e0[:,:,:,0][common],e1[:,:,:,0][common])
     np.testing.assert_array_equal(v0[:,:,0][common],v1[:,:,0][common])
-    e=pedestal_error(cal1,physics[1])
-    coordinate_error=v1[:,:,0]-(q-e)
-    # Use double-precision endpoint arithmetic to avoid an extra float32
-    # semisum rounding in the measured differential.
-    measured=(e1[:,:,:,1]-e0[:,:,:,1]).mean(axis=2)
     injected=physics[1]["STEP_8"]["slewing"]
     if injected["model"]!="strip_common_log1p_tot_v1" or injected["slope_ns"]!=-.5 or injected["pivot_tot_ns"]!=12.:
         raise ValueError("Unexpected injected response")
-    clipped=np.clip(q,injected["min_tot_ns"],injected["max_tot_ns"])
-    exact=-.5*(np.log1p(clipped)-np.log1p(12.))
-    diff=measured-exact
-    if np.max(np.abs(diff[common]))>1e-4:
-        raise ValueError("Serialized differential inconsistent with injected response")
+    q,clipped,exact,measured,serialization=verify_serialized_response(e0,e1,*sources,qoff,common,injected)
+    e=pedestal_error(cal1,physics[1])
+    coordinate_error=v1[:,:,0]-(q-e)
     # Same pair rows for every candidate coordinate. The private support
     # intersection is after each arm's topology gate, not a new physics cut.
     records=[]
@@ -199,7 +247,7 @@ def analyze(frames,manifests,physics):
     sequential_rhs=rhs+dc[right]-dc[left]
     out={"matched_strip_instances":int(common.sum()),"matched_pair_rows":len(rows),
          "clipped_instances":int((common&(q>injected["max_tot_ns"])).sum()),
-         "serialized_response_error_ns":stats(diff[common]),
+         "serialization":serialization,
          "charge_coordinate_rounding_error_ns":stats(coordinate_error[common]),
          "coordinate_models":{}}
     for name,x in (("estimated_signed_log",signed_log(v1[:,:,0])),
@@ -244,7 +292,15 @@ def main():
     for k in ("qfront_offsets","qback_offsets"):
         if physics[0]["STEP_8"][k]!=physics[1]["STEP_8"][k]:
             raise ValueError("Arm charge offsets differ")
-    out=analyze(frames,manifests,physics)
+    completed=Path("/home/mingo/s003-two-arm-20261208/generation_completed.json")
+    expected="1774e1b5d204881a35d11e0004e8a0911c3c542f14e026109c4a9478d8f5dd33"
+    if sha256_file(completed)!=expected:
+        raise ValueError("Unexpected completed generation record")
+    generation=json.loads(completed.read_text())
+    hashes[str(completed)]=expected
+    sources=[read_step10_truth(generation,arm,t) for arm,t in zip(ARMS,truths)]
+    hashes.update(generation["step10_chunk_sha256"])
+    out=analyze(frames,manifests,physics,sources)
     if hashes!={p:sha256_file(p) for p in hashes}:
         raise RuntimeError("Read-only input changed")
     out["input_sha256"]=hashes
