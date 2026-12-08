@@ -15,9 +15,11 @@ from STEP_SHARED import publication  # noqa: E402
 from STEP_FINAL import step_final_daq_to_station_dat as step  # noqa: E402
 
 
-@pytest.mark.parametrize(("registry_enabled", "timing_sigma"), [(False, .500), (True, .320)])
+@pytest.mark.parametrize(("registry_enabled", "timing_sigma", "isolated"), [
+    (False, .500, False), (True, .320, False), (False, .320, True),
+])
 def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch, registry_enabled,
-                                                          timing_sigma):
+                                                          timing_sigma, isolated):
     out = tmp_path / "out"
     source = tmp_path / "input"
     run = source / ("SIM_RUN_" + "_".join(["001"] * 10))
@@ -51,13 +53,15 @@ def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch,
     mesh.update({f"step_{i}_id": "001" for i in range(1, 11)})
     mesh.update({f"eff_p{i}": 0.9 for i in range(1, 5)})
     mesh.update({f"z_p{i}": (i - 1) * 10 for i in range(1, 5)})
-    mesh_path = tmp_path / "param_mesh.csv"
+    mesh_dir = tmp_path / "mesh" if isolated else tmp_path
+    mesh_dir.mkdir(exist_ok=True)
+    mesh_path = mesh_dir / "param_mesh.csv"
     pd.DataFrame([mesh]).to_csv(mesh_path, index=False)
 
     physics = tmp_path / "step_physics.yaml"
     physics.write_text("seed: 123\n")
     (tmp_path / "step_runtime.yaml").write_text(
-        f"input_dir: {source}\noutput_dir: {out}\nparam_mesh_dir: {tmp_path}\n"
+        f"input_dir: {source}\noutput_dir: {out}\nparam_mesh_dir: {mesh_dir}\n"
         "param_mesh_sim_run: none\ninput_sim_run: all\ninput_collect: baseline_only\n"
         "write_sidecars: true\ntarget_rows: 2\nfiles_per_station_conf: 2\n"
         f"payload_sampling: sequential_random_start\nregistry_enabled: {str(registry_enabled).lower()}\n"
@@ -67,7 +71,30 @@ def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch,
     monkeypatch.setattr(step, "SIMULATED_DATA_DIR_DEFAULT", out)
     monkeypatch.setattr(step, "SIMULATED_DATA_FILES_DIR_DEFAULT", out / "FILES")
     monkeypatch.setattr(step, "STATIONS_STEP1_DIR_DEFAULT", tmp_path / "station")
-    monkeypatch.setattr(sys, "argv", ["step_final", "--config", str(physics), "--ignore-backpressure"])
+    argv = ["step_final", "--config", str(physics), "--ignore-backpressure"]
+    if isolated:
+        runtime = tmp_path / "step_runtime.yaml"
+        with runtime.open("a") as stream:
+            stream.write(f"isolated_workspace: {tmp_path}\nsidecar_output_dir: {out / 'FILES_SIDECARS'}\n")
+            stream.write("param_mesh_mismatch_strategy: skip\n")
+        argv += ["--backpressure-threshold", "0"]
+        # Assert the real entrypoint does not consult the default queue/history.
+        snapshot = step.build_pending_backpressure_snapshot
+        watermark = step.load_import_history_high_watermark
+        names = step.load_import_history_output_names
+        def checked_snapshot(simulated, files, station):
+            assert (simulated, files, station) == (out, out/"FILES", tmp_path/"isolated-empty-station-step1")
+            return snapshot(simulated, files, station)
+        def checked_watermark(path):
+            assert path == tmp_path/"isolated-empty-import-history.csv"
+            return watermark(path)
+        def checked_names(path):
+            assert path == tmp_path/"isolated-empty-import-history.csv"
+            return names(path)
+        monkeypatch.setattr(step, "build_pending_backpressure_snapshot", checked_snapshot)
+        monkeypatch.setattr(step, "load_import_history_high_watermark", checked_watermark)
+        monkeypatch.setattr(step, "load_import_history_output_names", checked_names)
+    monkeypatch.setattr(sys, "argv", argv)
 
     replace = publication.os.replace
 
