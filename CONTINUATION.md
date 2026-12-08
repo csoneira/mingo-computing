@@ -2,7 +2,19 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
-## Latest execution handover — 2026-12-08 (Local Codex, S-003-G-R blocked)
+## Current checkpoint — 2026-12-08 (ChatGPT, S-003-G-R2 import correction)
+
+Reviewed S-003-G-R at 7069832d0cbf008628bd5f9a5e669a5042ce8e4e, compilation passed, collection failed before any test or generation at test_controlled_slew_benchmark.py:10 (STEP_0 imported before MASTER_STEPS sys.path insertion). Fixed solely the test import ordering in b7bda47fbc60ee356daa9186d61b472cb958364e, verified exact remote source order. No changed assertions, scientific code, runtime or physics configuration. Previous 79-test S-003-G results remain valid for unchanged files; new STEP 0 dependency tests remain unexecuted. PR #5 OPEN on separate operational branch, no listed rewrite CI. No local runtime available to ChatGPT; no claim that focused suite has passed. Benchmark root absent per latest Codex evidence.
+
+## Active Codex execution packet — S-003-G-R2
+
+**Status: READY. Next actor: LOCAL CODEX.** Applicable to b7bda47fbc60ee356daa9186d61b472cb958364e and documentation-only descendants. Safely synchronize per AGENTS.md. Execute the previously authorized S-003-G-R steps 1–3 below, with the corrected import and a fresh validation log directory /home/mingo/s003-generation-retry2-validation-20261208. Compile and run the same focused nine-test suite with exact pinned path config and PYTHONPATH=$PWD. After passing, proceed directly to the single actual generation invocation in archived S-003-G, without a real station dictionary prerequisite. Generation has never been attempted. No further preflight-only packet, full-suite repetition or scientific config change needed. Preserve all artifacts on failure and report precise cause. No source/test repairs, retries, reconstruction, production operations or main changes. Return results and next actor CHATGPT in committed report/evidence and CONTINUATION.md.
+
+The mandatory subsequent geometry-only slowness comparison remains unchanged: historical versus corrected Task 2 calibration on the same simulated events separately for no-slew and rounded-slew arms, identical downstream physical geometry, event-level truth, paired errors and selection changes. Do not omit this user priority. No claim of simulation calibration recovery before actual generation/reconstruction.
+
+## Archived S-003-G-R blocked checkpoint
+
+## Previous execution handover — 2026-12-08 (Local Codex, S-003-G-R blocked)
 
 Started clean and synchronized at `1eb989e53503483d6b6eca242d73d131719aff8a`; code checkpoint `10a5defbaedacc45ecaad9eae3af6e68aaf18af1` is an ancestor. Compilation passed. The one-thread focused suite exited 2 during collection at `test_controlled_slew_benchmark.py:10`: `from STEP_0 import step_0_setup_to_blank as setup` fails with `ModuleNotFoundError` because the test imports before adding `MASTER_STEPS` to `sys.path` under the packet's required `PYTHONPATH=$PWD`. No workaround or test repair was attempted. Per stop condition, the generation driver was not invoked and `/home/mingo/s003-two-arm-20261208` remains absent. Details and logs: [S-003-G-R report](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/S003_G_R_GENERATION_VALIDATION.md), [machine evidence](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/S003_G_R_GENERATION_EVIDENCE.json), and `/home/mingo/s003-generation-retry-validation-20261208/`. No source, tests, configs, production files/data or main changed. S-003-G-R is **BLOCKED**; next actor **ChatGPT** to correct/validate the new test import and issue a replacement READY packet.
 
@@ -12,7 +24,7 @@ Reviewed S-003-G evidence at 72860ce28da504dbe38567c99f9e27e442779f26. Compilati
 
 Implemented minimal correction at 10a5defbaedacc45ecaad9eae3af6e68aaf18af1: STEP 0 resolves/enumerates station dictionary only when either station-dependent adaptation flag is enabled or explicit Z override is absent. Otherwise fixed geometry is self-contained; same default trigger combinations [12,23,34,13] and mesh creation logic as before, no invented real station CSVs or production reads. Metadata explicitly records station_dictionary_used=false and station_config_root=null in this mode. Both adaptation modes and missing-override mode still require actual dictionary. Driver no longer passes station_config_root for explicit STEP 0. Inspected STEP 2: it resolves z_positions from scratch mesh and does not enumerate station dictionary; legacy unused runtime key need not be supplied as real input. Added actual STEP 0 main regression with nonexistent dictionary, forbidden enumeration spy, one mesh row and exact benchmark parameters, plus three parameterized tests rejecting missing dictionary for dependent modes. No other physics, algorithms, random seeds, row counts, isolation controls or comparisons changed. No local Python execution by ChatGPT yet.
 
-## Active Codex execution packet — S-003-G-R
+## Archived Codex execution packet — S-003-G-R (steps reused by S-003-G-R2)
 
 **Status: BLOCKED.** The compile passed, but the focused test failed during collection with `ModuleNotFoundError: No module named 'STEP_0'` at line 10 of `tests/test_controlled_slew_benchmark.py`; see latest handover above. Generation was not attempted. Next actor: **CHATGPT** to correct/validate the test import and issue a replacement READY packet. Do not retry until then.
 
