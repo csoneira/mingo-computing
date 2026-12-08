@@ -1,6 +1,8 @@
 """Exercise the actual Task 4 fit equations with noiseless synthetic tracks."""
 
 import ast
+import importlib.util
+import json
 import math
 from pathlib import Path
 
@@ -24,7 +26,7 @@ def kernels():
         np=np, pd=pd, math=math, lenx=300.0, ss=0.006,
         TASK4_EVENT_ATOMIC_COLUMNS=("event_charge", "x", "y", "s", "theta", "phi"),
     )
-    path = Path(__file__).resolve().parents[1] / "script_4_list_to_fit.py"
+    path = Path(__file__).resolve().parents[1] / "script_4_list_to_fit_legacy.py"
     node = next(node for node in ast.parse(path.read_text()).body
                 if isinstance(node, ast.FunctionDef)
                 and node.name == "normalize_task4_event_component_blocks")
@@ -140,7 +142,7 @@ def test_convergence_requires_a_finite_solution_within_cut(kernels):
 
 def test_input_completion_follows_fitted_output_publication():
     """Guard against the old duplicate premature completion block."""
-    path = Path(__file__).resolve().parents[1] / "script_4_list_to_fit.py"
+    path = Path(__file__).resolve().parents[1] / "script_4_list_to_fit_legacy.py"
     tree = ast.parse(path.read_text())
     moves = [
         node.lineno for node in ast.walk(tree)
@@ -252,3 +254,41 @@ def test_projection_diagnostic_recovers_slope_anisotropy_without_changing_rows()
     assert selected["fwhm_axis_ratio_major_over_minor"] == pytest.approx(2, rel=0.10)
     assert result["tt_results"]["123"]["reason"] == "insufficient_points"
     pd.testing.assert_frame_equal(frame, original, check_exact=True)
+
+
+@pytest.mark.parametrize("fail_write", [False, True])
+def test_essential_publication_marker_follows_parquet_and_preserves_input(tmp_path, monkeypatch, fail_write):
+    """The essential producer never moves input; completion means successful publication."""
+    path = Path(__file__).resolve().parents[1] / "script_4_list_to_fit.py"
+    spec = importlib.util.spec_from_file_location("essential_task4_publication", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    source = tmp_path / "listed_mi0126317171353.parquet"
+    source.write_bytes(b"immutable input")
+    output = tmp_path / "output"
+    output.mkdir()
+    frame = pd.DataFrame({"event_id": [1]})
+    inherited = {"reconstruction_provenance": {"3": {"generation_id": "g3"}}}
+    monkeypatch.setattr(module, "reconstruction_input_metadata", lambda data: inherited.copy())
+    monkeypatch.setattr(module, "stamp_reconstruction_artifact", lambda data, *args, **kwargs: data)
+
+    def write(data, target, **kwargs):
+        assert not (output / "complete.json").exists()
+        assert source.read_bytes() == b"immutable input"
+        assert target == output / "fitted_mi0126317171353.parquet"
+        if fail_write:
+            raise OSError("injected write failure")
+        data.to_parquet(target, **kwargs)
+
+    monkeypatch.setattr(module, "atomic_write_parquet", write)
+    if fail_write:
+        with pytest.raises(OSError, match="injected write failure"):
+            module.save_data(frame, output, source, {}, {})
+        assert not (output / "complete.json").exists()
+    else:
+        module.save_data(frame, output, source, {}, {})
+        manifest = json.loads((output / "complete.json").read_text())
+        assert manifest["task"] == 4 and manifest["upstream_generation_id"] == "g3"
+        assert manifest["rows"]["coincidence"] == 1
+        pd.testing.assert_frame_equal(pd.read_parquet(output / manifest["output"]), frame)
+    assert source.read_bytes() == b"immutable input"
