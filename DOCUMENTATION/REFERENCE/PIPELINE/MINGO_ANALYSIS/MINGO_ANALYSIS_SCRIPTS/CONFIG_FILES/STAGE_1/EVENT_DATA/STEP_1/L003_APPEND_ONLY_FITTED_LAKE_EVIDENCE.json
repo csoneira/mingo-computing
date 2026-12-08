@@ -1,0 +1,168 @@
+{
+  "all_original_sources_unchanged": true,
+  "branch": "rewrite/step1-essential",
+  "code_checkpoint": "6b1a30c0e4f359bb0b53b29210c3f20e2d011058",
+  "compile": {
+    "argv": [
+      "/home/mingo/mingo-computing/.venv/bin/python",
+      "-m",
+      "py_compile",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_fitted_lake.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_fitted_lake.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task4.py"
+    ],
+    "exit_status": 0,
+    "log": "/home/mingo/l003-append-lake-validation-20261208/compile.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "ending_code_revision": "6b1a30c0e4f359bb0b53b29210c3f20e2d011058",
+  "focused_tests": {
+    "argv": [
+      "/home/mingo/mingo-computing/.venv/bin/python",
+      "-m",
+      "pytest",
+      "-q",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_fitted_lake.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task4.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/tests/test_task4_fit_closure.py"
+    ],
+    "environment": {
+      "BLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "PYTHONPATH": "$PWD"
+    },
+    "exit_status": 0,
+    "log": "/home/mingo/l003-append-lake-validation-20261208/focused_tests.log",
+    "result": "38 passed in 4.66s",
+    "sha256": "56c357686fa306e204a2f8ea85b9225888fa16176dd6634b4886b46dfe23555c"
+  },
+  "initial_worktree_clean": true,
+  "next_actor": "CHATGPT",
+  "packet": "L-003",
+  "rejections": {
+    "cross_station": {
+      "exception": "ValueError",
+      "message": "Scratch lake station or checkout mismatch",
+      "target_unchanged": true
+    },
+    "same_basename_different_simulation_physics": {
+      "exception": "FileExistsError",
+      "message": "/home/mingo/l003-append-lake-validation-20261208/simulated_station0/FITTED_LAKE/fitted_mi0000001000000.parquet",
+      "target_unchanged": true
+    },
+    "same_station_duplicate_new_generation": {
+      "attempt_repeated": false,
+      "exception": "FileExistsError",
+      "target_product_bytes_remain_pinned": true
+    },
+    "unmarked_old_l002_lake": {
+      "exception": "ValueError",
+      "message": "Require an initialized experimental scratch lake",
+      "no_write": true
+    }
+  },
+  "remaining_limitations": [
+    "Linux scratch validation only; no crash-durable fsync claim.",
+    "The protocol lock does not claim protection against adversarial writers that ignore it.",
+    "No production migration, production storage adoption, or full Task 5 orchestration was performed."
+  ],
+  "scientific_discrepancies": [],
+  "scratch_lakes": {
+    "real_station1": {
+      "checkout": "/home/mingo/mingo-step1-essential",
+      "contents": [
+        "FITTED_LAKE/fitted_mi0126317171353.complete.json",
+        "FITTED_LAKE/fitted_mi0126317171353.parquet"
+      ],
+      "manifest_sha256": "f6acd6839d9b4666600a87d9049221c7c6dff1d1fc2fdc01593d2159fac967fa",
+      "marker_sha256": "b4aae49b444ac7aa68d79e0f447e3c4bbd152905c13fb647ff029257e833fa22",
+      "parquet_sha256": "65e66ebc004ab12e810dd616270879d280ded9e227a47f67b9720b835fa1bae9",
+      "root": "/home/mingo/l003-append-lake-validation-20261208/real_station1",
+      "station": "1"
+    },
+    "simulated_station0_no_slew": {
+      "checkout": "/home/mingo/mingo-step1-essential",
+      "contents": [
+        "FITTED_LAKE/fitted_mi0000001000000.complete.json",
+        "FITTED_LAKE/fitted_mi0000001000000.parquet"
+      ],
+      "manifest_sha256": "23052f3d1aa61607bda49af0f29f9046c0f7a21481a162a9ea6dfaa244d5e3af",
+      "marker_sha256": "bc1f3396d56afca831a9c1ecfec7691a53029fc8e06909768a4c5c03a3613627",
+      "parquet_sha256": "2463f15ba117f080c25fc755ed1cbde24b2f4d0a7abbe42088b3e2d0a573ca8b",
+      "root": "/home/mingo/l003-append-lake-validation-20261208/simulated_station0",
+      "station": "0"
+    }
+  },
+  "source_artifacts": {
+    "e009r_manifest": {
+      "path": "/home/mingo/e009-task4-essential-20261208/output/complete.json",
+      "sha256": "fe8237a3ebaf72b7970d47a5a597dec05405eedfebdc3a3cb2347b95c42b164a"
+    },
+    "e009r_same_name_baseline": {
+      "path": "/home/mingo/e009-task4-essential-20261208/output/fitted_mi0126317171353.parquet",
+      "sha256": "0cb450f5971aa9ce3c7712b6bfae6dcfe29542710b1708589d41693336043457"
+    },
+    "l002_real_manifest": {
+      "path": "/home/mingo/l002-direct-lake-validation-20261208/lake/FITTED_LAKE/fitted_mi0126317171353.complete.json",
+      "sha256": "f6acd6839d9b4666600a87d9049221c7c6dff1d1fc2fdc01593d2159fac967fa"
+    },
+    "l002_real_parquet": {
+      "path": "/home/mingo/l002-direct-lake-validation-20261208/lake/FITTED_LAKE/fitted_mi0126317171353.parquet",
+      "sha256": "65e66ebc004ab12e810dd616270879d280ded9e227a47f67b9720b835fa1bae9"
+    },
+    "s003_no_slew_manifest": {
+      "path": "/home/mingo/s003-geometry-truth-20261208/no_slew/lake/FITTED_LAKE/fitted_mi0000001000000.complete.json",
+      "sha256": "23052f3d1aa61607bda49af0f29f9046c0f7a21481a162a9ea6dfaa244d5e3af"
+    },
+    "s003_no_slew_station0": {
+      "path": "/home/mingo/s003-geometry-truth-20261208/no_slew/lake/FITTED_LAKE/fitted_mi0000001000000.parquet",
+      "sha256": "2463f15ba117f080c25fc755ed1cbde24b2f4d0a7abbe42088b3e2d0a573ca8b"
+    },
+    "s003_rounded_slew_manifest": {
+      "path": "/home/mingo/s003-geometry-truth-20261208/rounded_slew/lake/FITTED_LAKE/fitted_mi0000001000000.complete.json",
+      "sha256": "fe734d6e486d3a69bbd5dae1199702f525534481870af2fe395339fd681d3819"
+    },
+    "s003_rounded_slew_station0": {
+      "path": "/home/mingo/s003-geometry-truth-20261208/rounded_slew/lake/FITTED_LAKE/fitted_mi0000001000000.parquet",
+      "sha256": "de258d9691c64b4a53592581282aaed58382fa51d6a480dc69252e64090b9235"
+    }
+  },
+  "starting_handover_revision": "7cdfd3312ecdc55391bdf7aeac7581860e54158a",
+  "status": "EXECUTED",
+  "sync": {
+    "fast_forward_exit_status": 0,
+    "fetch_exit_status": 0,
+    "pr_5": {
+      "head_branch": "fix/task2-calibration-contract",
+      "head_revision": "6aae60c071fdeeef80882ca8a766b11fa6f398f4",
+      "state": "OPEN"
+    },
+    "starting_revision_after_sync": "7cdfd3312ecdc55391bdf7aeac7581860e54158a"
+  },
+  "technical_blockers": [],
+  "validation_driver": {
+    "first_attempt": {
+      "captured_output": "/home/mingo/l003-append-lake-validation-20261208/append_validation_initial_failure.txt",
+      "captured_output_sha256": "692dfd7e40b6855d0947ce14db9fd68837ea694e75ed6db01f2bfd69e4934f29",
+      "duplicate_exception_observed": "FileExistsError",
+      "exit_status": 1,
+      "reason": "Verifier bug: compared exception-name string to exception class object after the software correctly raised FileExistsError for the same-name E009-R duplicate. Both first publications and byte checks had completed before the assertion.",
+      "script": "/home/mingo/l003-append-lake-validation-20261208/verify_append_contract.py",
+      "script_sha256": "40c078d85d2489685e3a56981436b2e07bcd8601454693ed9041feb8f91bb1b1"
+    },
+    "machine_result": "/home/mingo/l003-append-lake-validation-20261208/append_verification.json",
+    "machine_result_sha256": "7f6387bcdcc01c172c951289dc0372e627d46ff9ec02f42b160364a4395afdc6",
+    "resume": {
+      "duplicate_attempt_repeated": false,
+      "exit_status": 0,
+      "log": "/home/mingo/l003-append-lake-validation-20261208/append_validation.log",
+      "log_note": "Contains corrected resume verifier output only; initial failure transcript is stored separately at captured_output.",
+      "script": "/home/mingo/l003-append-lake-validation-20261208/resume_append_checks.py",
+      "script_sha256": "d7b5cdbeaf05b9de42cb4a3cd274d49b62ddf04635a83eca79402857e4fab143",
+      "sha256": "7f6387bcdcc01c172c951289dc0372e627d46ff9ec02f42b160364a4395afdc6"
+    }
+  }
+}
