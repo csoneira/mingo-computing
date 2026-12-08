@@ -152,6 +152,44 @@ def test_task4_direct_lake_publication_preserves_input(tmp_path,monkeypatch):
     assert [sha256_file(p) for p in (source,manifest_path)]==before
 
 
+    # A distinct synthetic acquisition exercises the actual append CLI.
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
+        ENVELOPE,acquisition_envelope,
+    )
+    second_basename="mi0126317171354"
+    raw2=data.copy(deep=True)
+    raw2.attrs=copy.deepcopy(data.attrs)
+    raw2.attrs[ENVELOPE]=acquisition_envelope(second_basename,"coincidence",raw2)
+    listed2=t3.reconstruct_planes(raw2,cfg3,geometry,second_basename)
+    listed2.attrs=copy.deepcopy(listed.attrs)
+    listed2.attrs[ENVELOPE]=acquisition_envelope(second_basename,"coincidence",listed2)
+    listed2.attrs["reconstruction_provenance"]["3"]["generation_id"]="g3-second"
+    source2_dir=tmp_path/"source2"
+    source2_dir.mkdir()
+    source2=source2_dir/f"listed_{second_basename}.parquet"
+    manifest2_path=source2_dir/"complete.json"
+    manifest2=json.loads(manifest_path.read_text())
+    manifest2.update(output=source2.name,generation_id="g3-second")
+    listed2.to_parquet(source2,index=False)
+    manifest2_path.write_text(json.dumps(manifest2))
+    before2=[sha256_file(p) for p in (source2,manifest2_path)]
+    first_manifest_hash=sha256_file(target.with_suffix(".complete.json"))
+    monkeypatch.setattr(sys,"argv",["task4","1","--input-file",str(source2),
+        "--append-scratch-lake-root",str(scratch)])
+    module.main()
+    second=scratch/"FITTED_LAKE"/f"fitted_{second_basename}.parquet"
+    actual2,metadata2=validate_fitted_product(second)
+    expected2=module.reconstruct_events(listed2,module.load_config(module.DEFAULT_CONFIG,"1",geometry),geometry)
+    expected2.attrs={};actual2.attrs={}
+    pd.testing.assert_frame_equal(actual2,expected2,check_exact=True)
+    assert metadata2["input"]==str(source2)
+    assert metadata2["upstream_generation_id"]=="g3-second"
+    assert sha256_file(target)==target_hash
+    assert sha256_file(target.with_suffix(".complete.json"))==first_manifest_hash
+    assert [sha256_file(p) for p in (source2,manifest2_path)]==before2
+    assert not list(tmp_path.glob(".task4-staging-*"))
+
+
 def test_task4_failed_lake_publication_preserves_staging(tmp_path,monkeypatch):
     module=entry()
     source=tmp_path/"listed_mi0126317171353.parquet"
