@@ -64,8 +64,16 @@ def load_config(directory,station,geometry):
     d0,cut=positive("d0"),positive("cocut")
     if d0<=cut:
         raise ValueError("TimTrack initial distance must exceed convergence cut")
-    # Preserve configured solver settings; no extra diagnostic TimTrack LOO
-    # in the first essential slice, until downstream residual contract review.
+    loo=cfg['res_ana_removing_planes']
+    if not isinstance(loo,bool) or cfg['tt_loo_mode'] not in ('single_step','iterative'):
+        raise ValueError('Invalid TimTrack LOO policy')
+    for key,default in (('tt_loo_iter_max',cfg['iter_max']),('tt_loo_cocut',cfg['cocut'])):
+        if cfg.get(key) is None:
+            cfg[key]=default
+    if not np.isfinite(float(cfg['tt_loo_cocut'])) or float(cfg['tt_loo_cocut'])<0:
+        raise ValueError('Invalid LOO convergence cut')
+    cfg.setdefault('tt_seed_slope_abs_max',5.)
+    # Retain scientific residuals, not runtime plots or profiling products.
     sources=required+[plots]+[directory.parent/f"TASK_{k}"/f"config_parameters_task_{k}.csv" for k in (1,2,3)]
     hashes={str(p.relative_to(directory.parent)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sources if p.is_file()}
     return {"station":station,"source_sha256":hashes,"fit_method":cfg["fit_method"],"fixed_speed":cfg["fixed_speed"],
@@ -73,5 +81,7 @@ def load_config(directory,station,geometry):
         "anc_sx":scale*positive("anc_std"),"anc_sy":positive("anc_sy"),"anc_sz":positive("anc_sz"),"anc_sts":positive("anc_sts"),
         "d0":d0,"cocut":cut,"iter_max":integer("iter_max"),
         "det_executions":integer("number_of_det_executions"),"tim_executions":integer("number_of_tt_executions"),
-        "seed_slope_abs_max":float(cfg.get("tt_seed_slope_abs_max",5.)),
+        "seed_slope_abs_max":positive("tt_seed_slope_abs_max"),
+        "loo":loo,"loo_mode":cfg["tt_loo_mode"],"loo_every_n":integer("tt_loo_every_n"),
+        "loo_iter_max":integer("tt_loo_iter_max"),"loo_cocut":float(cfg["tt_loo_cocut"]),
         "bounds":bounds}
