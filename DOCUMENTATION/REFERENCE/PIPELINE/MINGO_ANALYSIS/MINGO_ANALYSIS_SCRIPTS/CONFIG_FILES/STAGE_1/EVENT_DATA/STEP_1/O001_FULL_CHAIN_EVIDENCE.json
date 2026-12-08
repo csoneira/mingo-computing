@@ -1,0 +1,158 @@
+{
+  "candidate": "/home/mingo/o001-essential-guide-20261208/station1/lake/FITTED_LAKE/fitted_mi0126317171353.parquet",
+  "candidate_manifest": "/home/mingo/o001-essential-guide-20261208/station1/lake/FITTED_LAKE/fitted_mi0126317171353.complete.json",
+  "candidate_sha256": "6f1dc67b507ded8c2fb6faa5396faa1d05961e32796d1a19752f53c1eff65ca1",
+  "candidate_manifest_sha256": "e73a707a45a33d5885835ad8e15fec0db5482d168599f08894b84dd37591a674",
+  "baseline": "/home/mingo/e009-task4-essential-20261208/output/fitted_mi0126317171353.parquet",
+  "baseline_manifest": "/home/mingo/e009-task4-essential-20261208/output/complete.json",
+  "baseline_sha256": "0cb450f5971aa9ce3c7712b6bfae6dcfe29542710b1708589d41693336043457",
+  "baseline_manifest_sha256": "fe8237a3ebaf72b7970d47a5a597dec05405eedfebdc3a3cb2347b95c42b164a",
+  "input_hashes": {
+    "/home/mingo/e001-task0-replay-20261207/input/mi0126317171353.dat": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
+    "/home/mingo/e009-task4-essential-20261208/output/fitted_mi0126317171353.parquet": "0cb450f5971aa9ce3c7712b6bfae6dcfe29542710b1708589d41693336043457",
+    "/home/mingo/e009-task4-essential-20261208/output/complete.json": "fe8237a3ebaf72b7970d47a5a597dec05405eedfebdc3a3cb2347b95c42b164a"
+  },
+  "shape": [
+    12137,
+    276
+  ],
+  "ordered_columns_equal": true,
+  "dtypes_equal": true,
+  "index_equal": true,
+  "table_exact_equal": true,
+  "table_mismatch_summary": [],
+  "frame_assert_error": null,
+  "attrs_equal": false,
+  "attrs_differing_keys": [
+    "reconstruction_provenance"
+  ],
+  "attrs_keys": [
+    "acquisition_envelope",
+    "acquisition_exposure_is_measured_live_time",
+    "acquisition_intervals_utc",
+    "activity_schema",
+    "angular_units",
+    "azimuth_frame",
+    "essential_reconstruction_contract",
+    "essential_task1_relation_limits",
+    "essential_task2_calibration",
+    "essential_task2_magnitude_schema",
+    "essential_task3_config",
+    "essential_task3_magnitude_schema",
+    "essential_task4_config",
+    "essential_task4_magnitude_schema",
+    "fit_disagreement_convention",
+    "reconstruction_provenance",
+    "slowness_units",
+    "task0_mapping",
+    "task0_measurement_bounds",
+    "task0_measurement_columns",
+    "task2_geometry",
+    "task3_geometry",
+    "task4_geometry"
+  ],
+  "effective_config_hashes_equal_baseline": true,
+  "script_hash_equal_by_task": {
+    "0": false,
+    "1": true,
+    "2": true,
+    "3": true,
+    "4": false
+  },
+  "accepted_detector_events": 12055,
+  "accepted_tracks": 8560,
+  "stage_artifacts": [
+    {
+      "task": 0,
+      "manifest": "/home/mingo/o001-essential-guide-20261208/station1/completed/mi0126317171353/task0/complete.json",
+      "manifest_sha256": "92489ca984859b7c011c1d89b7fe54919beaa67ae5ed4381851cdcf3a965de34",
+      "input_recorded": "/home/mingo/o001-essential-guide-20261208/station1/working/mi0126317171353/mi0126317171353.dat",
+      "input_exists_after_archive": false,
+      "parquet": "/home/mingo/o001-essential-guide-20261208/station1/completed/mi0126317171353/task0/auxiliary_mi0126317171353.parquet",
+      "parquet_sha256": "73ddfd7c867fca3fa5ce5ffcd754c6de1f0209c1049b3b47601414c43142557d",
+      "rows": 0,
+      "generation_id": "c1a421ac95244be684e4aaf06291a6d9"
+    },
+    {
+      "task": 1,
+      "manifest": "/home/mingo/o001-essential-guide-20261208/station1/completed/mi0126317171353/task1/complete.json",
+      "manifest_sha256": "abecf482e52e0dc30532094c7f9d2dbfb8869068c858321c4da2af4c7c29b0ca",
+      "input_recorded": "/home/mingo/o001-essential-guide-20261208/station1/working/mi0126317171353/task0/raw_mi0126317171353.parquet",
+      "input_exists_after_archive": false,
+      "parquet": "/home/mingo/o001-essential-guide-20261208/station1/completed/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+      "parquet_sha256": "0e5bc2ea0a7a3e151c0a1558c6b240755835d4d7b3bfb6b405428be861ef05ca",
+      "rows": 12137,
+      "generation_id": "ca5221fd2f1e4de08ca40ee8594d62d3"
+    },
+    {
+      "task": 2,
+      "manifest": "/home/mingo/o001-essential-guide-20261208/station1/completed/mi0126317171353/task2/complete.json",
+      "manifest_sha256": "1dfe6e0ded68817705397ee72c0ddb29b5e18ff20e90bbcffcf3f59119411ffc",
+      "input_recorded": "/home/mingo/o001-essential-guide-20261208/station1/working/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+      "input_exists_after_archive": false,
+      "parquet": "/home/mingo/o001-essential-guide-20261208/station1/completed/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+      "parquet_sha256": "1e67d1f3e4902bc3229b089e3e9f77c4f790e8baba3aa85dc801f0a7a421b758",
+      "rows": 12137,
+      "generation_id": "be778178bff1443b9fcedf2ee66f97a6"
+    },
+    {
+      "task": 3,
+      "manifest": "/home/mingo/o001-essential-guide-20261208/station1/completed/mi0126317171353/task3/complete.json",
+      "manifest_sha256": "28ebffd6f2d88830cb49e6fe5568efebeed17811c40ba27f5bc934dff59090e1",
+      "input_recorded": "/home/mingo/o001-essential-guide-20261208/station1/working/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+      "input_exists_after_archive": false,
+      "parquet": "/home/mingo/o001-essential-guide-20261208/station1/completed/mi0126317171353/task3/listed_mi0126317171353.parquet",
+      "parquet_sha256": "4919001a962fc4d44461640df0f85ec0443c4eb70894329e9c2ba2e02282a62a",
+      "rows": 12137,
+      "generation_id": "9764e08e8e904d42aa201b68dd010baa"
+    }
+  ],
+  "task0_partition_rows": {
+    "raw": 12137,
+    "selftrigger_raw": 54347,
+    "auxiliary": 0
+  },
+  "task0_partition_total": 66484,
+  "calibration_sidecar_exact_task2_projection": true,
+  "task2_generation_id": "be778178bff1443b9fcedf2ee66f97a6",
+  "task4_generation_id": "cdb3b4d2e140426194c4f1db8a3c922a",
+  "task4_upstream_generation_id": "9764e08e8e904d42aa201b68dd010baa",
+  "task4_recorded_input_path": "/home/mingo/o001-essential-guide-20261208/station1/working/mi0126317171353/task3/listed_mi0126317171353.parquet",
+  "task4_recorded_input_exists_after_archive": false,
+  "archived_listed_path": "/home/mingo/o001-essential-guide-20261208/station1/completed/mi0126317171353/task3/listed_mi0126317171353.parquet",
+  "archived_listed_sha256": "4919001a962fc4d44461640df0f85ec0443c4eb70894329e9c2ba2e02282a62a",
+  "lake_files": [
+    "fitted_mi0126317171353.complete.json",
+    "fitted_mi0126317171353.parquet"
+  ],
+  "status_rows": {
+    "0": {
+      "acquisition": "mi0126317171353",
+      "execution_date": "2026-12-08T17:35:34.728542+00:00",
+      "completion_fraction": "1.0"
+    },
+    "1": {
+      "acquisition": "mi0126317171353",
+      "execution_date": "2026-12-08T17:35:37.527802+00:00",
+      "completion_fraction": "1.0"
+    },
+    "2": {
+      "acquisition": "mi0126317171353",
+      "execution_date": "2026-12-08T17:35:38.355691+00:00",
+      "completion_fraction": "1.0"
+    },
+    "3": {
+      "acquisition": "mi0126317171353",
+      "execution_date": "2026-12-08T17:35:41.019237+00:00",
+      "completion_fraction": "1.0"
+    },
+    "4": {
+      "acquisition": "mi0126317171353",
+      "execution_date": "2026-12-08T17:35:42.146837+00:00",
+      "completion_fraction": "1.0"
+    }
+  },
+  "inbox_empty": true,
+  "working_empty": true
+}
