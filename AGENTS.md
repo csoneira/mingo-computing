@@ -8,6 +8,10 @@ The repository is the durable communication channel between local Codex sessions
 
 Active repository: `csoneira/mingo-computing`. **This branch is the independent experimental rewrite `rewrite/step1-essential`**, not the operational audit branch `fix/task2-calibration-contract` or its [PR #5](https://github.com/csoneira/mingo-computing/pull/5). Do not merge the rewrite into that branch or main until explicitly approved and scientifically validated. Use a separate worktree and explicit scratch output, never the existing audit or production checkout. Never merge into or change production `main` without explicit user authorization. If the branch/PR later changes by user authorization, update this instruction and the continuation file together.
 
+### Binding physical geometry (user-directed, 2026-12-08)
+
+The digital twin is the authoritative default transverse strip geometry, explicitly **including 1 mm interstrip gaps**. P1/P3 conductor widths [63,63,63,98] mm and P2/P4 reversed; total conductor width 287 mm, full span 290 mm. Centers P1/P3 [-113.5,-49.5,14.5,96] mm, P2/P4 [-96,-14.5,49.5,113.5] mm. Use the same shared geometry kernel in Task 2 timing and Task 3 position reconstruction, validate provenance and preserve conductor intervals/gaps. Do not silently use zero-gap Task 3 or historical three-wide Task 2. A documented explicitly different simulation geometry requires a separate validated contract; do not infer station-specific modifications. E-006-G experimentally validated this correction on one acquisition; no intrinsic timing-resolution claim is authorized from those data alone.
+
 ### Division of responsibilities (user-directed)
 
 ChatGPT is the **scientific, architectural and implementation lead**. Local Codex (the user's chosen lightweight execution model) is primarily the **execution and validation agent**. The user explicitly requires that ChatGPT implement the great majority of source-code changes, not merely specify them. Do not assign Codex substantive source-code changes when GitHub-connected ChatGPT can make them.
