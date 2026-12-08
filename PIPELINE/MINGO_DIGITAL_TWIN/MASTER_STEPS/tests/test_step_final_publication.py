@@ -26,6 +26,11 @@ def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch,
     metadata = {"step": "STEP_2", "z_positions_raw_mm": [0, 10, 20, 30], "upstream": metadata}
     metadata = {"step": "STEP_3", "config": {"efficiencies": [0.9] * 4}, "upstream": metadata}
     metadata = {"step": "STEP_4", "config": {"time_sigma_ns": timing_sigma}, "upstream": metadata}
+    slew = {"model": "strip_common_log1p_tot_v1", "slope_ns": -0.5,
+            "pivot_tot_ns": 12.0, "min_tot_ns": 0.0, "max_tot_ns": 54.51674041353878}
+    if not registry_enabled:
+        slew = {"model": "none"}
+    metadata = {"step": "STEP_8", "config": {"slewing": slew}, "upstream": metadata}
     metadata = {"step": "STEP_9", "config": {"trigger_combinations": ["12"]}, "upstream": metadata}
     metadata = {"step": "STEP_10", "simulation_run_id": "test-realization", "upstream": metadata}
 
@@ -89,6 +94,16 @@ def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch,
     assert params["param_hash"].nunique() == 1
     assert params["param_hash_version"].tolist() == [2, 2]
     assert params["rpc_time_sigma_ns"].tolist() == [timing_sigma, timing_sigma]
+    assert params["fee_slewing_model"].tolist() == [slew["model"]] * 2
+    assert params["fee_slewing_slope_ns"].tolist() == [slew.get("slope_ns", 0.)] * 2
+    for key in ("pivot_tot_ns", "min_tot_ns", "max_tot_ns"):
+        col = params[f"fee_slewing_{key}"]
+        if key in slew:
+            assert col.tolist() == pytest.approx([slew[key]] * 2)
+        else:
+            assert col.isna().all()
+    assert all(json.loads(value)["STEP_8"]["slewing"] == slew
+               for value in params["effective_upstream_physics_json"])
     assert all(json.loads(value)["STEP_4"]["time_sigma_ns"] == timing_sigma
                for value in params["effective_upstream_physics_json"])
     sidecar_frames = [pd.read_parquet(sidecar) for sidecar in sidecars]
@@ -97,6 +112,7 @@ def test_step_final_resumes_interrupted_multi_file_output(tmp_path, monkeypatch,
         assert frame["simulation_run_id"].tolist() == ["test-realization"] * 2
         assert frame["file_id"].tolist() == [file_id] * 2
         assert frame.attrs["effective_upstream_physics"]["STEP_4"]["time_sigma_ns"] == timing_sigma
+        assert frame.attrs["effective_upstream_physics"]["STEP_8"]["slewing"] == slew
     assert sidecar_frames[0]["station_datetime"].max() < sidecar_frames[1]["station_datetime"].min()
     if registry_enabled:
         registry = json.loads((out / "step_final_output_registry.json").read_text())
@@ -151,3 +167,22 @@ def test_random_payload_time_order_keeps_truth_paired():
     assert payload == ["first", "second", "third"]
     assert [record["id"] for record in sidecar] == [1, 2, 3]
     assert offsets == [0., 0., 4.5]
+
+
+def test_fee_slewing_parameter_fields_and_hash_identity():
+    enabled = {"model": "strip_common_log1p_tot_v1", "slope_ns": -0.5,
+               "pivot_tot_ns": 12.0, "min_tot_ns": 0.0, "max_tot_ns": 54.51674041353878}
+    physics = {"STEP_8": {"slewing": enabled}}
+    flat = step.fee_slewing_parameter_columns(physics)
+    assert flat == {f"fee_slewing_{key}": value for key, value in enabled.items()}
+    unknown = step.fee_slewing_parameter_columns({})
+    assert all(value is None for value in unknown.values())
+    disabled = step.fee_slewing_parameter_columns({"STEP_8": {}})
+    assert disabled["fee_slewing_model"] == "none"
+    assert disabled["fee_slewing_slope_ns"] == 0.
+    assert disabled["fee_slewing_pivot_tot_ns"] is None
+    h = step.compute_physical_param_hash({}, physics)
+    for key, value in (("slope_ns", -0.4), ("pivot_tot_ns", 10.), ("max_tot_ns", 50.)):
+        other = {"STEP_8": {"slewing": {**enabled, key: value}}}
+        assert step.compute_physical_param_hash({}, other) != h
+    assert step.compute_physical_param_hash({}, {"STEP_8": {"slewing": {"model": "none"}}}) != h

@@ -66,6 +66,7 @@ from STEP_SHARED.sim_utils import (
 
 
 from STEP_SHARED.publication import FinalPublication, recover_publication
+from STEP_SHARED.sim_fee_slewing import resolve_slewing
 
 
 def _log_ts() -> str:
@@ -205,6 +206,30 @@ def lineage_physics(meta: dict) -> dict:
                 physics[step].pop("tot_to_charge_calibration_path", None)
         meta = meta.get("upstream")
     return physics
+
+
+def fee_slewing_parameter_columns(physics: dict) -> dict:
+    """Expose acquisition-bound STEP 8 response in the final parameter index.
+
+    A missing STEP 8 lineage is unknown, not a no-slewing control. Historical
+    STEP 8 configurations without the model predate its implementation.
+    """
+    fields = {
+        "fee_slewing_model": None,
+        "fee_slewing_slope_ns": None,
+        "fee_slewing_pivot_tot_ns": None,
+        "fee_slewing_min_tot_ns": None,
+        "fee_slewing_max_tot_ns": None,
+    }
+    stage = physics.get("STEP_8")
+    if not isinstance(stage, dict):
+        return fields
+    model = resolve_slewing(stage.get("slewing"))
+    fields["fee_slewing_model"] = model["model"]
+    fields["fee_slewing_slope_ns"] = model.get("slope_ns", 0.0)
+    for key in ("pivot_tot_ns", "min_tot_ns", "max_tot_ns"):
+        fields[f"fee_slewing_{key}"] = model.get(key)
+    return fields
 
 
 def compute_physical_param_hash(values: dict, physics: dict) -> str:
@@ -2404,6 +2429,7 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
                     "param_date": str(param_date),
                     "execution_time": now_iso(),
                     "rpc_time_sigma_ns": upstream_physics.get("STEP_4", {}).get("time_sigma_ns"),
+                    **fee_slewing_parameter_columns(upstream_physics),
                     "effective_upstream_physics_json": json.dumps(upstream_physics, sort_keys=True),
                     "cos_n": step1_cfg.get("cos_n"),
                     "flux_cm2_min": step1_cfg.get("flux_cm2_min"),
