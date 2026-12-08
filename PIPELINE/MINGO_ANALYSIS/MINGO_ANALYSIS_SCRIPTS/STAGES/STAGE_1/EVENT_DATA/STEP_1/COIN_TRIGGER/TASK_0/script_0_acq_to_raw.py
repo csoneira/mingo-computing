@@ -46,7 +46,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import (
     ACTIVITY_SCHEMA, activity_columns, activity_patterns, validate_activity_patterns,
 )
-from analysis_functions import raw_channel_rename_map, station_matches_file
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_raw_mapping import (
+    raw_channel_rename_map, station_matches_file,
+)
 
 DEFAULT_CONFIG = SCRIPTS / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_0/config_task_0_essential.yaml"
 

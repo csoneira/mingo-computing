@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""One bounded coincidence acquisition per invocation, in an isolated station root.
+
+Scientific operations remain in Tasks 0–4. This runner only selects, moves,
+records execution, and verifies completed products. No legacy queue, plots,
+automatic deletion, or production directory adoption.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+from datetime import datetime, timezone
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+SCRIPTS = next(p for p in Path(__file__).resolve().parents if p.name == "MINGO_ANALYSIS_SCRIPTS")
+CHECKOUT = SCRIPTS.parents[2]
+sys.path.insert(0,str(CHECKOUT))
+
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_raw_mapping import station_matches_file
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import (
+    validate_fitted_product, sha256_file, require_scratch_lake,
+)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_reconstruction import CONTRACT
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+
+NAMES=("script_0_acq_to_raw","script_1_raw_to_clean","script_2_clean_to_cal",
+       "script_3_cal_to_list","script_4_list_to_fit")
+PREFIX=("raw","cleaned","calibrated","listed","fitted")
+MARKER=".essential-step1.json"
+STATUS_FIELDS=("acquisition","execution_date","completion_fraction")
+
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def atomic_text(path,write):
+    """Replace one metadata file atomically on its own filesystem."""
+    with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",newline="",
+            dir=path.parent,delete=False) as f:
+        tmp=Path(f.name)
+        try:
+            write(f)
+            f.flush()
+            os.fsync(f.fileno())
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(tmp,path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def write_json(path,value):
+    def write(f):
+        json.dump(value,f,indent=2,allow_nan=False)
+        f.write("\n")
+    atomic_text(path,write)
+
+
+def record_status(root,task,acquisition,fraction,execution_date=None):
+    """One current row per acquisition per task; 0 started, 1 complete, -1 failed."""
+    path=root/"metadata"/f"task_{task}.csv"
+    rows={}
+    if path.exists():
+        with path.open(newline="",encoding="utf-8") as f:
+            reader=csv.DictReader(f)
+            if tuple(reader.fieldnames or ())!=STATUS_FIELDS:
+                raise ValueError(f"Unknown status schema: {path}")
+            for row in reader:
+                if row["acquisition"] in rows:
+                    raise ValueError(f"Duplicate status row: {path}")
+                rows[row["acquisition"]]=row
+    old=rows.get(acquisition)
+    date=execution_date or (old["execution_date"] if old else utc_now())
+    rows[acquisition]={"acquisition":acquisition,"execution_date":date,
+                       "completion_fraction":fraction}
+    def write(f):
+        writer=csv.DictWriter(f,fieldnames=STATUS_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows.values())
+    atomic_text(path,write)
+
+
+def root_identity(root,station):
+    return {"contract":"essential-step1-isolated-v1","station":station,
+            "root":str(root),"checkout":str(CHECKOUT)}
+
+
+def prepare_root(root,station,initialize=False):
+    if root.is_symlink():
+        raise ValueError("Symlink station root")
+    root=root.resolve()
+    if root==CHECKOUT or root in CHECKOUT.parents or CHECKOUT in root.parents:
+        raise ValueError("Require external isolated station root")
+    if initialize:
+        root.mkdir(exist_ok=False)
+        for name in ("inbox","working","completed","metadata"):
+            (root/name).mkdir()
+        write_json(root/MARKER,root_identity(root,station))
+    if not (root/MARKER).is_file() or (root/MARKER).is_symlink():
+        raise ValueError("Require explicitly initialized isolated root")
+    if json.loads((root/MARKER).read_text())!=root_identity(root,station):
+        raise ValueError("Station root identity mismatch")
+    for name in ("inbox","working","completed","metadata"):
+        path=root/name
+        if not path.is_dir() or path.is_symlink():
+            raise ValueError(f"Invalid station directory {path}")
+    return root
+
+
+def read_stage(directory,task,source,basename,previous):
+    marker=directory/"complete.json"
+    data=json.loads(marker.read_text(encoding="utf-8"))
+    if data["contract"]!=CONTRACT or Path(data["input"])!=source:
+        raise ValueError("Wrong stage source or contract")
+    output=directory/f"{PREFIX[task]}_{basename}.parquet"
+    if not output.is_file():
+        raise FileNotFoundError(output)
+    if task:
+        if data["task"]!=task or data["output"]!=output.name or data["upstream_generation_id"]!=previous["generation_id"]:
+            raise ValueError("Broken stage lineage")
+        if data["rows"]["coincidence"]!=previous["rows"]["coincidence"]:
+            raise ValueError("Coincidence population changed")
+    else:
+        for prefix in ("selftrigger_raw","auxiliary"):
+            if not (directory/f"{prefix}_{basename}.parquet").is_file():
+                raise ValueError("Missing original trigger partition")
+    if not data["generation_id"]:
+        raise ValueError("Missing stage generation")
+    return output,data
+
+
+def choose_work(root,station):
+    existing=sorted((root/"working").iterdir())
+    if existing:
+        if len(existing)!=1 or not existing[0].is_dir() or existing[0].is_symlink():
+            raise ValueError("Unexpected working state")
+        work=existing[0]
+        if not station_matches_file(work.name+".dat",station):
+            raise ValueError("Wrong station in working directory")
+        if not (work/(work.name+".dat")).is_file():
+            raise ValueError("Incomplete input claim; manual review required")
+        return work
+    # The inbox is a ready queue: producers must atomically rename completed
+    # DATs into it. Never select files still being written.
+    ready=sorted(p for p in (root/"inbox").iterdir()
+                 if p.is_file() and not p.is_symlink() and station_matches_file(p.name,station))
+    if not ready:
+        return None
+    source=ready[0]
+    work=root/"working"/source.stem
+    if (root/"completed"/source.stem).exists() or (root/"lake/FITTED_LAKE"/f"fitted_{source.stem}.parquet").exists():
+        raise FileExistsError(f"Acquisition already published: {source.name}")
+    work.mkdir()
+    source.rename(work/source.name)
+    return work
+
+
+def run_task(argv):
+    subprocess.run(argv,cwd=CHECKOUT,check=True)
+
+
+def process_one(root,station,run_config,simulation_registry,execute=run_task):
+    work=choose_work(root,station)
+    if work is None:
+        return None
+    basename=work.name
+    original=work/(basename+".dat")
+    source=original
+    source_hash=sha256_file(original)
+    identity=work/"source.json"
+    expected={"acquisition":basename,"source_sha256":source_hash,"station":station}
+    if identity.exists():
+        if json.loads(identity.read_text())!=expected:
+            raise ValueError("Claimed source changed")
+    else:
+        write_json(identity,expected)
+    manifests=[]
+    previous=None
+    for task in range(5):
+        output=work/f"task{task}"
+        argv=[sys.executable,str(Path(__file__).parent/"COIN_TRIGGER"/f"TASK_{task}"/(NAMES[task]+".py")),
+              station,"--input-file",str(source)]
+        if task in (0,2):
+            if run_config is not None:
+                argv+=["--run-config",str(run_config)]
+            if simulation_registry is not None:
+                argv+=["--simulation-registry",str(simulation_registry)]
+        target=root/"lake/FITTED_LAKE"/f"fitted_{basename}.parquet"
+        try:
+            if task<4:
+                if not output.exists():
+                    record_status(root,task,basename,0.,utc_now())
+                    execute(argv+["--output-dir",str(output)])
+                # A partially written stage is not a valid input or a retry
+                # candidate. Preserve it for review instead of deleting it.
+                source,previous=read_stage(output,task,source,basename,previous)
+                manifests.append(previous)
+                if task==2:
+                    # Complete fitted constants plus actual application policy.
+                    write_json(root/"metadata"/f"calibration_{basename}.json",
+                        {"acquisition":basename,"source_sha256":source_hash,
+                         "generation_id":previous["generation_id"],
+                         "config":previous["config"],"geometry":previous["geometry"],
+                         "calibration":previous["calibration"]})
+            else:
+                if not target.exists():
+                    record_status(root,task,basename,0.,utc_now())
+                    lake=root/"lake"
+                    flag="--append-scratch-lake-root" if lake.exists() else "--scratch-lake-root"
+                    execute(argv+[flag,str(lake)])
+                require_scratch_lake(root/"lake",station)
+                fitted,meta=validate_fitted_product(target)
+                if (Path(meta["input"])!=source or meta["upstream_generation_id"]!=previous["generation_id"]
+                        or len(fitted)!=previous["rows"]["coincidence"]):
+                    raise ValueError("Fitted acquisition lineage mismatch")
+                manifests.append(meta)
+            if sha256_file(original)!=source_hash:
+                raise ValueError("Claimed source changed during processing")
+            record_status(root,task,basename,1.)
+        except Exception:
+            record_status(root,task,basename,-1.)
+            raise
+    # Keep original source, both other trigger partitions and all stage
+    # manifests until a separately approved retention policy exists.
+    # The lake is the durable analysis product; never delete from it.
+    write_json(work/"complete.json",{"acquisition":basename,"source_sha256":source_hash,
+        "generations":[m["generation_id"] for m in manifests],
+        "fitted_sha256":sha256_file(target)})
+    completed=root/"completed"/basename
+    if completed.exists():
+        raise FileExistsError(completed)
+    work.rename(completed)
+    return target
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-s","--station",choices=("0","1","2","3","4"),required=True)
+    parser.add_argument("--root",type=Path,required=True)
+    parser.add_argument("--initialize",action="store_true",help="Create empty isolated station root and exit")
+    parser.add_argument("--run-config",type=Path)
+    parser.add_argument("--simulation-registry",type=Path)
+    args=parser.parse_args()
+    if get_repo_root().resolve()!=CHECKOUT:
+        parser.error("Path configuration must identify executing checkout")
+    root=prepare_root(args.root,args.station,args.initialize)
+    if args.initialize:
+        return
+    run_config=args.run_config.resolve(strict=True) if args.run_config else None
+    registry=args.simulation_registry.resolve(strict=True) if args.simulation_registry else None
+    if args.station!="0" and run_config is None:
+        parser.error("Real station requires explicit run configuration")
+    if args.station=="0" and registry is None:
+        parser.error("Simulation requires explicit parameter registry")
+    with (root/".step1.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        target=process_one(root,args.station,run_config,registry)
+        if target is not None:
+            print(target)
+
+
+if __name__=="__main__":
+    main()
