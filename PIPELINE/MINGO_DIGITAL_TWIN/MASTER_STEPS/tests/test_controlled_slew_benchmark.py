@@ -146,3 +146,30 @@ def test_step0_station_dependent_geometry_still_requires_dictionary(tmp_path,mon
     with pytest.raises(FileNotFoundError,match="station_config_root not found"):
         setup.main()
     assert not mesh.exists()
+
+
+def test_final_product_uses_public_geometry_schema(tmp_path):
+    output=tmp_path/"FINAL"
+    (output/"FILES").mkdir(parents=True)
+    (output/"FILES_SIDECARS").mkdir()
+    dat=output/"FILES/mi0000001000000.dat"
+    dat.write_text("# metadata\nfirst event\nsecond event\n")
+    physics={"STEP_7":benchmark.read_config(7,"physics"),
+        "STEP_8":{"slewing":{"model":"none"}},
+        "STEP_4":{"readout_geometry_mm":{"planes":{}}}}
+    for p in range(1,5):
+        widths=np.array([63.,63.,63.,98.] if p%2 else [98.,63.,63.,63.])
+        centers=np.array([-113.5,-49.5,14.5,96.] if p%2 else [-96.,-14.5,49.5,113.5])
+        physics["STEP_4"]["readout_geometry_mm"]["planes"][str(p)]={"strip_y_bounds_mm":
+            np.column_stack((centers-widths/2,centers+widths/2)).tolist()}
+    truth=pd.DataFrame({"event_id":[2,3],"sim_event_id":[10,11],"file_name":[dat.name]*2,
+        "param_hash":["hash"]*2,"X_gen":[1.,2.],"Y_gen":[3.,4.],"Theta_gen":[.1,.2],"Phi_gen":[.3,.4]})
+    truth.attrs["effective_upstream_physics"]=physics
+    truth.to_parquet(output/"FILES_SIDECARS"/f"sidecar_{dat.stem}.parquet",index=False)
+    index=output/"step_final_simulation_params.csv"
+    row={"file_name":dat.name,"param_hash":"hash",**{f"z_plane_{k}":v for k,v in enumerate(benchmark.Z_MM,1)}}
+    pd.DataFrame([row]).to_csv(index,index=False)
+    assert benchmark.validate_final_product(output,"no_slew",2)["rows"]==2
+    pd.DataFrame([{**row,"z_plane_4":421.}]).to_csv(index,index=False)
+    with pytest.raises(AssertionError):
+        benchmark.validate_final_product(output,"no_slew",2)

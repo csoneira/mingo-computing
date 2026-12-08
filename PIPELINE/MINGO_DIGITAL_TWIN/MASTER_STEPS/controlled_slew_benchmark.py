@@ -177,6 +177,41 @@ def compare_step10_chunks(first,second):
             "non_timing_columns_exact":True,"max_abs_injected_response_error_ns":max_error}
 
 
+def validate_final_product(output,arm,target):
+    """Validate published FINAL artifacts using the actual public index schema."""
+    output=Path(output)
+    files=list((output/"FILES").glob("mi00*.dat"))
+    if len(files)!=1:
+        raise ValueError(f"{arm}: expected one mi00 acquisition")
+    dat=files[0];sidecar=output/"FILES_SIDECARS"/f"sidecar_{dat.stem}.parquet"
+    index=output/"step_final_simulation_params.csv"
+    truth=pd.read_parquet(sidecar)
+    table=pd.read_csv(index)
+    if len(truth)!=target or len(table)!=1 or truth.event_id.duplicated().any() or truth.sim_event_id.duplicated().any():
+        raise ValueError("Unexpected truth/index population")
+    if not truth.file_name.eq(dat.name).all() or not truth.param_hash.eq(table.param_hash.iloc[0]).all():
+        raise ValueError("Simulation file/parameter identity mismatch")
+    if truth.attrs["effective_upstream_physics"]["STEP_8"]["slewing"]!=(ROUNDED if arm=="rounded_slew" else {"model":"none"}):
+        raise ValueError("Unexpected acquisition-bound slew")
+    physics=truth.attrs["effective_upstream_physics"]
+    if physics["STEP_7"]["tfront_offsets"]!=read_config(7,"physics")["tfront_offsets"] or physics["STEP_7"]["tback_offsets"]!=read_config(7,"physics")["tback_offsets"]:
+        raise ValueError("Unexpected injected channel offsets")
+    np.testing.assert_array_equal(table[[f"z_plane_{k}" for k in range(1,5)]].iloc[0].to_numpy(dtype=float),Z_MM)
+    for p in range(1,5):
+        intervals=np.asarray(physics["STEP_4"]["readout_geometry_mm"]["planes"][str(p)]["strip_y_bounds_mm"],dtype=float)
+        np.testing.assert_array_equal(intervals[:,1]-intervals[:,0],[63.,63.,63.,98.] if p%2 else [98.,63.,63.,63.])
+        np.testing.assert_array_equal(intervals[1:,0]-intervals[:-1,1],[1.,1.,1.])
+        np.testing.assert_array_equal(intervals.mean(axis=1),[-113.5,-49.5,14.5,96.] if p%2 else [-96.,-14.5,49.5,113.5])
+    if not np.isfinite(truth[["X_gen","Y_gen","Theta_gen","Phi_gen"]].to_numpy(dtype=float)).all():
+        raise ValueError("Missing or nonfinite generated trajectory truth")
+    with dat.open() as stream:
+        physical_ids=np.array([i for i,line in enumerate(stream,1) if line.strip() and not line.lstrip().startswith("#")])
+    np.testing.assert_array_equal(truth.event_id.to_numpy(),physical_ids)
+    return {"dat":str(dat),"sidecar":str(sidecar),"index":str(index),
+        "hashes":{str(p):sha256(p) for p in (dat,sidecar,index)},"rows":len(truth),
+        "param_hash":str(table.param_hash.iloc[0]),"truth_columns":truth.columns.tolist()}
+
+
 def run(root):
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
     if get_repo_root().resolve()!=REPO.resolve():
@@ -274,36 +309,7 @@ def run(root):
         execute("FINAL",output,arm_dir/"STEP_0_TO_1",f"{arm}_final",
             previous=arm_dir/"STEP_10_TO_FINAL",run_id=result["arms"][arm]["10"]["run_id"],
             arm=arm,target_rows=target)
-        files=list((output/"FILES").glob("mi00*.dat"))
-        if len(files)!=1:
-            raise ValueError(f"{arm}: expected one mi00 acquisition")
-        dat=files[0];sidecar=output/"FILES_SIDECARS"/f"sidecar_{dat.stem}.parquet"
-        index=output/"step_final_simulation_params.csv"
-        truth=pd.read_parquet(sidecar)
-        table=pd.read_csv(index)
-        if len(truth)!=target or len(table)!=1 or truth.event_id.duplicated().any() or truth.sim_event_id.duplicated().any():
-            raise ValueError("Unexpected truth/index population")
-        if not truth.file_name.eq(dat.name).all() or not truth.param_hash.eq(table.param_hash.iloc[0]).all():
-            raise ValueError("Simulation file/parameter identity mismatch")
-        if truth.attrs["effective_upstream_physics"]["STEP_8"]["slewing"]!=(ROUNDED if arm=="rounded_slew" else {"model":"none"}):
-            raise ValueError("Unexpected acquisition-bound slew")
-        physics=truth.attrs["effective_upstream_physics"]
-        if physics["STEP_7"]["tfront_offsets"]!=read_config(7,"physics")["tfront_offsets"] or physics["STEP_7"]["tback_offsets"]!=read_config(7,"physics")["tback_offsets"]:
-            raise ValueError("Unexpected injected channel offsets")
-        np.testing.assert_array_equal(table[[f"z_p{k}" for k in range(1,5)]].iloc[0].to_numpy(dtype=float),Z_MM)
-        for p in range(1,5):
-            intervals=np.asarray(physics["STEP_4"]["readout_geometry_mm"]["planes"][str(p)]["strip_y_bounds_mm"],dtype=float)
-            np.testing.assert_array_equal(intervals[:,1]-intervals[:,0],[63.,63.,63.,98.] if p%2 else [98.,63.,63.,63.])
-            np.testing.assert_array_equal(intervals[1:,0]-intervals[:-1,1],[1.,1.,1.])
-            np.testing.assert_array_equal(intervals.mean(axis=1),[-113.5,-49.5,14.5,96.] if p%2 else [-96.,-14.5,49.5,113.5])
-        if not np.isfinite(truth[["X_gen","Y_gen","Theta_gen","Phi_gen"]].to_numpy(dtype=float)).all():
-            raise ValueError("Missing or nonfinite generated trajectory truth")
-        with dat.open() as stream:
-            physical_ids=np.array([i for i,line in enumerate(stream,1) if line.strip() and not line.lstrip().startswith("#")])
-        np.testing.assert_array_equal(truth.event_id.to_numpy(),physical_ids)
-        result["arms"][arm]["final"]={"dat":str(dat),"sidecar":str(sidecar),"index":str(index),
-            "hashes":{str(p):sha256(p) for p in (dat,sidecar,index)},"rows":len(truth),
-            "param_hash":str(table.param_hash.iloc[0]),"truth_columns":truth.columns.tolist()}
+        result["arms"][arm]["final"]=validate_final_product(output,arm,target)
         record()
     final=[result["arms"][arm]["final"] for arm in ("no_slew","rounded_slew")]
     if final[0]["param_hash"]==final[1]["param_hash"]:
