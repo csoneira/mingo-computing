@@ -68,7 +68,8 @@ def isolated_configs(step, output, mesh, *, previous=None, run_id=None, arm=None
             adapt_z_positions_for_station_date_range=False,
             adapt_trigger_combinations_for_station_date_range=False,
             event_limits_by_min_efficiency=None,event_limits_fallback_n_tracks=N_TRACKS)
-        runtime.update(force=False,station_config_root=str(REPO/"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY"))
+        runtime["force"]=False
+        runtime.pop("station_config_root",None)  # fixed geometry needs no real dictionary
     else:
         runtime.update(param_mesh_dir=str(mesh),param_mesh_sim_run="none",
             chunk_rows=CHUNK_ROWS,plot_sample_rows=False)

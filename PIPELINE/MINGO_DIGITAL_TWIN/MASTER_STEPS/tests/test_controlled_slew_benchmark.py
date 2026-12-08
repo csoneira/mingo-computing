@@ -6,6 +6,8 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
+from STEP_0 import step_0_setup_to_blank as setup
 
 MASTER=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(MASTER))
@@ -101,3 +103,46 @@ def test_step10_match_proves_known_shift_and_rejects_unpaired_noise(tmp_path):
     b.to_pickle(pb)
     with pytest.raises(AssertionError):
         benchmark.compare_step10_chunks(sa,sb)
+
+
+def test_step0_explicit_geometry_requires_no_station_dictionary(tmp_path, monkeypatch):
+    mesh=tmp_path/"mesh"
+    physics,runtime=benchmark.isolated_configs(0,mesh,mesh)
+    assert "station_config_root" not in runtime
+    # Deliberately absent path, with a spy proving no enumeration occurs.
+    runtime["station_config_root"]=str(tmp_path/"absent-stations")
+    physics_path=tmp_path/"physics.yaml"
+    runtime_path=tmp_path/"runtime.yaml"
+    physics_path.write_text(yaml.safe_dump(physics))
+    runtime_path.write_text(yaml.safe_dump(runtime))
+    def unexpected_station_read(*args, **kwargs):
+        pytest.fail("Fixed geometry must not enumerate station files")
+    monkeypatch.setattr(setup,"list_station_config_files",unexpected_station_read)
+    monkeypatch.setattr(sys,"argv",["step0","--config",str(physics_path),"--runtime-config",str(runtime_path)])
+    setup.main()
+    rows=pd.read_csv(mesh/"param_mesh.csv")
+    assert len(rows)==1 and rows.n_tracks.iloc[0]==benchmark.N_TRACKS
+    np.testing.assert_array_equal(rows[[f"z_p{i}" for i in range(1,5)]].iloc[0].to_numpy(dtype=float),benchmark.Z_MM)
+    np.testing.assert_allclose(rows[[f"eff_p{i}" for i in range(1,5)]].iloc[0].to_numpy(dtype=float),.95)
+    assert [str(rows[f"trigger_c{i}"].iloc[0]) for i in range(1,5)]==["12","23","34","13"]
+    meta=json.loads((mesh/"param_mesh_metadata.json").read_text())
+    assert meta["station_config_root"] is None
+    assert meta["station_dictionary_used"] is False
+
+
+@pytest.mark.parametrize("required_by", ["adapt_z_positions_for_station_date_range",
+    "adapt_trigger_combinations_for_station_date_range","no_override"])
+def test_step0_station_dependent_geometry_still_requires_dictionary(tmp_path,monkeypatch,required_by):
+    mesh=tmp_path/"mesh"
+    physics,runtime=benchmark.isolated_configs(0,mesh,mesh)
+    if required_by=="no_override":
+        physics.pop("z_positions_override_mm")
+    else:
+        physics[required_by]=True
+    runtime["station_config_root"]=str(tmp_path/"absent-stations")
+    p,r=tmp_path/"physics.yaml",tmp_path/"runtime.yaml"
+    p.write_text(yaml.safe_dump(physics));r.write_text(yaml.safe_dump(runtime))
+    monkeypatch.setattr(sys,"argv",["step0","--config",str(p),"--runtime-config",str(r)])
+    with pytest.raises(FileNotFoundError,match="station_config_root not found"):
+        setup.main()
+    assert not mesh.exists()

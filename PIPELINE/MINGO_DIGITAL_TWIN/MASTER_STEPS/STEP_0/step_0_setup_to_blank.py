@@ -889,30 +889,6 @@ def main() -> None:
         f"runtime={runtime_path if runtime_path else 'auto'}"
     )
 
-    default_station_root = (
-        Path(__file__).resolve().parents[3]
-        / "MINGO_ANALYSIS" / "MINGO_ANALYSIS_SCRIPTS"
-        / "SUPPORT" / "CONFIG_FILES"
-        / "STAGE_0"
-        / "ONLINE_RUN_DICTIONARY"
-    )
-    station_root = Path(cfg.get("station_config_root", str(default_station_root))).expanduser()
-    if not station_root.is_absolute():
-        station_root = Path(__file__).resolve().parent / station_root
-    if not station_root.exists():
-        raise FileNotFoundError(f"station_config_root not found: {station_root}")
-
-    output_dir = Path(cfg.get("output_dir", "../../SIMULATION_OUTPUTS/INTERSTEPS/STEP_0_TO_1"))
-    if not output_dir.is_absolute():
-        output_dir = Path(__file__).resolve().parent / output_dir
-    ensure_dir(output_dir)
-    _log_info(f"Output directory: {output_dir}")
-
-    station_files = list_station_config_files(station_root)
-    if not station_files:
-        raise FileNotFoundError(f"No station config CSVs found under {station_root}")
-    _log_info(f"Station configs found: {len(station_files)}")
-
     adapt_z_positions = _as_bool(
         physics_cfg.get("adapt_z_positions_for_station_date_range", False),
         default=False,
@@ -922,6 +898,37 @@ def main() -> None:
         default=False,
     )
     z_override = _z_positions_from_override(physics_cfg.get("z_positions_override_mm"))
+    # Explicit simulated geometry with both adaptation policies disabled is
+    # self-contained. Do not require or inspect a real station dictionary.
+    needs_station_dictionary = (
+        adapt_z_positions or adapt_trigger_combinations or z_override.empty
+    )
+    station_root = None
+    station_files = {}
+    if needs_station_dictionary:
+        default_station_root = (
+            Path(__file__).resolve().parents[3]
+            / "MINGO_ANALYSIS" / "MINGO_ANALYSIS_SCRIPTS"
+            / "SUPPORT" / "CONFIG_FILES" / "STAGE_0" / "ONLINE_RUN_DICTIONARY"
+        )
+        station_root = Path(cfg.get("station_config_root", str(default_station_root))).expanduser()
+        if not station_root.is_absolute():
+            station_root = Path(__file__).resolve().parent / station_root
+        if not station_root.exists():
+            raise FileNotFoundError(f"station_config_root not found: {station_root}")
+        station_files = list_station_config_files(station_root)
+        if not station_files:
+            raise FileNotFoundError(f"No station config CSVs found under {station_root}")
+        _log_info(f"Station configs found: {len(station_files)}")
+    else:
+        _log_info("Using explicit simulated geometry; no station dictionary required.")
+
+    output_dir = Path(cfg.get("output_dir", "../../SIMULATION_OUTPUTS/INTERSTEPS/STEP_0_TO_1"))
+    if not output_dir.is_absolute():
+        output_dir = Path(__file__).resolve().parent / output_dir
+    ensure_dir(output_dir)
+    _log_info(f"Output directory: {output_dir}")
+
     if adapt_z_positions or adapt_trigger_combinations:
         selection = load_master_selection(REPO_ROOT / "PIPELINE" / "MINGO_ANALYSIS" / "MINGO_ANALYSIS_SCRIPTS" / "SUPPORT" / "CONFIG_FILES")
         selected_station_ids = _selected_station_ids_for_z_adaptation(station_files, selection)
@@ -1020,7 +1027,8 @@ def main() -> None:
             "config": physics_cfg,
             "runtime_config": runtime_cfg,
             "force": force_append,
-            "station_config_root": str(station_root),
+            "station_config_root": str(station_root) if station_root is not None else None,
+            "station_dictionary_used": needs_station_dictionary,
             **run_provenance,
         }
         write_text_atomic(mesh_meta_path, json.dumps(meta, indent=2))
