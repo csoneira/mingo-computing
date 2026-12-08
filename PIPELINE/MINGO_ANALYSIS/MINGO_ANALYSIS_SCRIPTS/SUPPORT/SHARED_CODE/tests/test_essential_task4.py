@@ -3,6 +3,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -98,3 +99,72 @@ def test_completed_task3_boundary_and_manifest():
     bad.loc[0,"pos_plane_activity"]=np.uint8(15)
     with pytest.raises(ValueError,match="acceptance mismatch"):
         validate_task3(bad,manifest,"mi0126317171353","1")
+
+
+def test_task4_direct_lake_publication_preserves_input(tmp_path,monkeypatch):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import (
+        validate_fitted_product,sha256_file,
+    )
+    data,m2=fixture()
+    # Use the same physical conversion as the validated lake fixture.
+    scale=.666666667*m2["geometry"]["c_mm_ns"]
+    m2["geometry"]["tdiff_to_x"]=scale
+    m2["config"]["geometry_constants"]["tdiff_to_x"]=scale
+    data.attrs["task2_geometry"]=copy.deepcopy(m2["geometry"])
+    data.attrs["reconstruction_provenance"]["2"]["effective_config_sha256"]=hashlib.sha256(
+        json.dumps({**m2["config"],"geometry":m2["geometry"]},sort_keys=True,default=str).encode()).hexdigest()
+    basename="mi0126317171353"
+    geometry=validate_task2(data,m2,basename,"1")
+    t3=entry3()
+    cfg3=t3.load_config(t3.DEFAULT_CONFIG,"1")
+    listed=t3.reconstruct_planes(data,cfg3,geometry,basename)
+    listed.attrs["reconstruction_provenance"]={**listed.attrs["reconstruction_provenance"],
+        "3":{"generation_id":"g3","effective_config_sha256":hashlib.sha256(
+            json.dumps({**cfg3,"geometry":geometry},sort_keys=True,default=str).encode()).hexdigest()}}
+    listed.attrs.update(task3_geometry=geometry,essential_task3_config=cfg3,essential_task3_magnitude_schema=PLANE_SCHEMA)
+    source_dir=tmp_path/"source"
+    source_dir.mkdir()
+    source=source_dir/f"listed_{basename}.parquet"
+    manifest_path=source_dir/"complete.json"
+    listed.to_parquet(source,index=False)
+    manifest_path.write_text(json.dumps({"task":3,"output":source.name,"contract":CONTRACT,
+        "activity_schema":ACTIVITY_SCHEMA,"magnitude_schema":PLANE_SCHEMA,"generation_id":"g3",
+        "upstream_generation_id":"g2","rows":{"coincidence":len(listed)},"config":cfg3,"geometry":geometry}))
+    before=[sha256_file(p) for p in (source,manifest_path)]
+    module=entry()
+    monkeypatch.setattr(module,"get_repo_root",lambda:module.CHECKOUT)
+    scratch=tmp_path/"scratch"
+    monkeypatch.setattr(sys,"argv",["task4","1","--input-file",str(source),"--scratch-lake-root",str(scratch)])
+    module.main()
+    target=scratch/"FITTED_LAKE"/f"fitted_{basename}.parquet"
+    actual,manifest=validate_fitted_product(target)
+    expected=module.reconstruct_events(listed,module.load_config(module.DEFAULT_CONFIG,"1",geometry),geometry)
+    expected.attrs={};actual.attrs={}
+    pd.testing.assert_frame_equal(actual,expected,check_exact=True)
+    assert manifest["input"]==str(source)
+    assert manifest["upstream_generation_id"]=="g3"
+    assert [sha256_file(p) for p in (source,manifest_path)]==before
+    assert not list(tmp_path.glob(".task4-staging-*"))
+    target_hash=sha256_file(target)
+    with pytest.raises(SystemExit):
+        module.main()
+    assert sha256_file(target)==target_hash
+    assert [sha256_file(p) for p in (source,manifest_path)]==before
+
+
+def test_task4_failed_lake_publication_preserves_staging(tmp_path,monkeypatch):
+    module=entry()
+    source=tmp_path/"listed_mi0126317171353.parquet"
+    source.write_bytes(b"immutable input")
+    scratch=tmp_path/"scratch"
+    def save(data,output,source,config,geometry):
+        (output/"complete.json").write_text("staged")
+    def fail(source,root):
+        raise OSError("injected lake failure")
+    monkeypatch.setattr(module,"save_data",save)
+    monkeypatch.setattr(module,"publish_scratch_fitted_lake",fail)
+    with pytest.raises(OSError,match="injected lake failure"):
+        module.save_to_scratch_lake(pd.DataFrame(),scratch,source,{}, {})
+    staging=list(tmp_path.glob(".task4-staging-*"))
+    assert len(staging)==1 and (staging[0]/"complete.json").read_text()=="staged"
+    assert not scratch.exists() and source.read_bytes()==b"immutable input"

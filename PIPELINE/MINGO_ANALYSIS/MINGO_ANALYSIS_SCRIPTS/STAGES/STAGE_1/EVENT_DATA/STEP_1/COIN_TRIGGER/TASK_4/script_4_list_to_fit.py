@@ -6,6 +6,8 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import shutil
+import tempfile
 from uuid import uuid4
 
 import numpy as np
@@ -30,6 +32,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fi
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_kernels import calculate_angles
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import publish_scratch_fitted_lake
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,capture_event_population,reconstruction_input_metadata,
     stamp_reconstruction_artifact,validate_event_population,
@@ -119,28 +122,59 @@ def save_data(data,output,source,config,geometry):
     },indent=2,allow_nan=False)+"\n",encoding="utf-8")
 
 
+def save_to_scratch_lake(data,root,source,config,geometry):
+    """Task 4 owns its ungated publication; retain staging if publication fails."""
+    root=Path(root).resolve()
+    if root.exists():
+        raise FileExistsError(root)
+    if not root.parent.is_dir():
+        raise FileNotFoundError(root.parent)
+    staging=Path(tempfile.mkdtemp(prefix=".task4-staging-",dir=root.parent))
+    try:
+        save_data(data,staging,source,config,geometry)
+        fitted=staging/f"fitted_{source.stem.removeprefix('listed_')}.parquet"
+        target=publish_scratch_fitted_lake(fitted,root)
+    except Exception:
+        print(f"Task 4 publication failed; staging preserved at {staging}",file=sys.stderr)
+        raise
+    shutil.rmtree(staging)
+    return target
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("station",choices=("0","1","2","3","4"))
     parser.add_argument("--input-file",type=Path,required=True)
-    parser.add_argument("--output-dir",type=Path,required=True)
+    destinations=parser.add_mutually_exclusive_group(required=True)
+    destinations.add_argument("--output-dir",type=Path,
+        help="Existing per-acquisition experimental output interface")
+    destinations.add_argument("--scratch-lake-root",type=Path,
+        help="Publish directly into a NEW isolated root/FITTED_LAKE; parent must exist")
     parser.add_argument("--config-dir",type=Path,default=DEFAULT_CONFIG)
     args=parser.parse_args()
     source=args.input_file.resolve(strict=True)
-    output=args.output_dir.resolve()
+    output=(args.output_dir or args.scratch_lake_root).resolve()
     if get_repo_root().resolve()!=CHECKOUT.resolve():
         parser.error("Path configuration must identify this isolated checkout")
-    if output==CHECKOUT.resolve() or CHECKOUT.resolve() in output.parents:
-        parser.error("Experimental output must be outside repository")
+    if output==CHECKOUT.resolve() or CHECKOUT.resolve() in output.parents or output in CHECKOUT.resolve().parents:
+        parser.error("Experimental output must be separate from repository")
+    if output.exists():
+        parser.error("Experimental output must be new")
+    if args.scratch_lake_root is not None and not output.parent.is_dir():
+        parser.error("Scratch lake root parent must already exist")
     data,geometry=load_data(source,args.station)
     config=load_config(args.config_dir,args.station,geometry)
     population=capture_event_population(data,source=str(source))
     result=reconstruct_events(data,config,geometry)
     validate_activity_patterns(result,4)
     validate_event_population(result,population,source=str(source))
-    output.mkdir(parents=True,exist_ok=False)
-    save_data(result,output,source,config,geometry)
-    print(f"Essential Task 4: {len(result)} events saved to {output}")
+    if args.scratch_lake_root is not None:
+        target=save_to_scratch_lake(result,output,source,config,geometry)
+        print(f"Essential Task 4: {len(result)} events published to {target}")
+    else:
+        output.mkdir(parents=True,exist_ok=False)
+        save_data(result,output,source,config,geometry)
+        print(f"Essential Task 4: {len(result)} events saved to {output}")
 
 
 if __name__=="__main__":
