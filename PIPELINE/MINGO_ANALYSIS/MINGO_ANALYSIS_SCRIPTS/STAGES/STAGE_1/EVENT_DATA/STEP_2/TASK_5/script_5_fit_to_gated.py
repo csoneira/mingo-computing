@@ -92,7 +92,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reproces
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import resolve_simulated_z_positions
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import resolve_complete_event_charge
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import event_retention_metrics, validate_activity_transition
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import accepted_plane_event_charge, validate_task5_activity
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import validate_task5_activity
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import (
+    prepare_task5_fitted_input, expected_task5_event_charge,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
     publish_empty_stage, record_empty_stage, no_accepted_channel_input,
     publish_no_accepted_channel_stage, record_no_accepted_channel_stage,
@@ -1628,6 +1631,7 @@ for joined_record in joined_input_records:
     stages = joined_frame.attrs.get("reconstruction_provenance", {})
     if not stages.get("4", {}).get("generation_id") or "5" in stages:
         raise ValueError("Gating requires an ungated Task 4 generation, not a Task 5 product")
+    joined_frame = prepare_task5_fitted_input(joined_frame, joined_record["basename_no_ext"])
     joined_frame.attrs["task5_gate_context"] = task5_gate_context
     if len(joined_input_records) == 1 and no_accepted_channel_input(joined_frame, 5):
         inactive_basename = joined_record["basename_no_ext"]
@@ -1687,10 +1691,10 @@ for joined_record in joined_input_records:
     # This production boundary has an authoritative mask: never substitute
     # diagnostic strip totals or a fitter-dependent charge with better coverage.
     if "event_charge" not in joined_frame:
-        joined_frame["event_charge"] = accepted_plane_event_charge(joined_frame)
+        joined_frame["event_charge"] = expected_task5_event_charge(joined_frame)
         print("Recovered missing event_charge from accepted planes")
     else:
-        expected_charge = accepted_plane_event_charge(joined_frame)
+        expected_charge = expected_task5_event_charge(joined_frame)
         stored_charge = joined_frame["event_charge"].to_numpy(dtype=float)
         if not np.allclose(stored_charge, expected_charge, rtol=1e-12, atol=0.0, equal_nan=True):
             raise ValueError(f"{joined_path}: event_charge disagrees with accepted plane charge; rebuild Task 4")

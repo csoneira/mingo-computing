@@ -1,0 +1,212 @@
+"""Essential ungated fitted artifact validation and receiver-only projections.
+
+The lake preserves the original 276-column Task 4 artifact byte for byte.
+Task 5 may derive its legacy working topology labels, never infer occupancy
+from charge or replace inactive PRE magnitudes with zero.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+
+import numpy as np
+import pandas as pd
+
+from .essential_reconstruction import CONTRACT, reconstruction_input_activity, validate_task0
+from .essential_task4_boundary import EVENT_SCHEMA, PLANE_COLUMNS
+from .essential_task3_boundary import validate_geometry
+from .essential_event import CORE
+from .empty_acquisition import ENVELOPE, acquisition_envelope
+from .raw_activation import ACTIVITY_SCHEMA, validate_activity_patterns
+from .reconstruction_activity import (
+    accepted_plane_event_charge, plane_topology, strips_in_accepted_planes,
+    validate_task5_activity,
+)
+from .step1_shared import require_event_ids
+
+
+def is_essential_fitted(frame):
+    attrs = frame.attrs
+    contract = attrs.get("essential_reconstruction_contract")
+    schema = attrs.get("essential_task4_magnitude_schema")
+    if contract is None and schema is None:
+        return False
+    if contract != CONTRACT or schema != EVENT_SCHEMA:
+        raise ValueError("Unknown or incomplete essential fitted contract")
+    return True
+
+
+def expected_task5_event_charge(frame):
+    """Empty PRE charge is NaN for essential inputs, zero for legacy inputs."""
+    charge = accepted_plane_event_charge(frame)
+    if is_essential_fitted(frame):
+        charge = np.where(frame["pos_plane_activity"].to_numpy() != 0, charge, np.nan)
+    return charge
+
+
+def validate_fitted_frame(frame, basename):
+    """Strict single-acquisition essential Task 4 input, before any aliases."""
+    if not is_essential_fitted(frame):
+        raise ValueError("Require essential fitted contract")
+    attrs = frame.attrs
+    if not frame.columns.is_unique or frame.shape[1] != 276:
+        raise ValueError("Expected unmodified 276-column essential fitted product")
+    if attrs.get("activity_schema") != ACTIVITY_SCHEMA or attrs.get("slowness_units") != "ns/mm":
+        raise ValueError("Invalid fitted activity schema or slowness units")
+    stages = attrs.get("reconstruction_provenance", {})
+    if set(stages) != set(map(str, range(5))) or any(not v.get("generation_id") for v in stages.values()):
+        raise ValueError("Require ungated Task 4 generation")
+    if "gate_mask" in frame:
+        raise ValueError("Gated product cannot enter FITTED_LAKE")
+    require_event_ids(frame, source=basename)
+    config, geometry = attrs["essential_task4_config"], attrs["task4_geometry"]
+    if not basename.startswith(f"mi0{config['station']}") or attrs["task0_mapping"]["station"] != config["station"]:
+        raise ValueError("Fitted acquisition station mismatch")
+    if attrs.get(ENVELOPE) != acquisition_envelope(basename, "coincidence", frame) or not attrs.get("acquisition_intervals_utc") or not frame.acquisition_type.eq(1).all():
+        raise ValueError("Fitted acquisition envelope or exposure mismatch")
+    upstream = attrs["task2_geometry"]
+    expected = validate_geometry({"geometry":upstream, "config":{"geometry_constants":{
+        k:upstream[k] for k in ("y_mm","c_mm_ns","tdiff_to_x")}}})
+    if geometry != expected or attrs["task3_geometry"] != expected:
+        raise ValueError("Inconsistent fitted geometry")
+    if config["station"] == "0" and (upstream.get("source") != "simulation_param_hash" or not frame.param_hash.eq(upstream["param_hash"]).all()):
+        raise ValueError("Simulation parameter identity mismatch")
+    digest = hashlib.sha256(json.dumps({**config, "geometry":geometry}, sort_keys=True, default=str).encode()).hexdigest()
+    if digest != stages["4"].get("effective_config_sha256"):
+        raise ValueError("Fitted effective configuration hash mismatch")
+    validate_task0(frame, attrs["task0_measurement_bounds"])
+    for task, level, previous, dtype in ((1,"channel","column",np.uint32),
+            (2,"strip","channel",np.uint16),(3,"plane","strip",np.uint8),(4,"event","plane",np.uint8)):
+        names = (f"pre_{level}_activity", f"passes_task_{task}", f"pos_{level}_activity")
+        if any(n not in frame or frame[n].dtype != dtype for n in names):
+            raise ValueError(f"Invalid Task {task} masks")
+        pre, conditions, pos = (frame[n].to_numpy() for n in names)
+        if task >= 3 and any(np.any(a > (15 if task == 3 else 1)) for a in (pre, conditions, pos)):
+            raise ValueError(f"Invalid Task {task} mask bits")
+        if not np.array_equal(pre, reconstruction_input_activity(frame[f"pos_{previous}_activity"].to_numpy(), task)):
+            raise ValueError(f"Task {task} PRE projection mismatch")
+        if not np.array_equal(pos, pre & conditions):
+            raise ValueError(f"Task {task} acceptance mismatch")
+    validate_activity_patterns(frame, 4)
+    planes = frame.pos_plane_activity.to_numpy()
+    active = ((planes[:,None] >> np.arange(4,dtype=np.uint8)) & 1) != 0
+    pre_plane = ((frame.pre_plane_activity.to_numpy()[:,None] >> np.arange(4,dtype=np.uint8)) & 1) != 0
+    values = frame[list(PLANE_COLUMNS)].to_numpy(dtype=float).reshape(len(frame),4,6)
+    if not np.isnan(values[~pre_plane]).all() or not np.isfinite(values[active]).all() or np.any(values[...,0][active] <= 0):
+        raise ValueError("Invalid fitted plane magnitude support")
+    charge = expected_task5_event_charge(frame)
+    if frame["event_charge"].dtype != np.float64 or not np.array_equal(frame.event_charge.to_numpy(), charge, equal_nan=True):
+        raise ValueError("Essential event_charge disagrees with accepted plane support")
+    charge_ok = np.isfinite(charge) & (charge > 0)
+    bounds = config["bounds"]
+    if "event_charge" in bounds:
+        lo,hi = bounds["event_charge"]
+        charge_ok &= (charge >= lo) & (charge <= hi)
+    if not np.array_equal(frame.passes_task_4.to_numpy(), (charge_ok | (planes == 0)).astype(np.uint8)):
+        raise ValueError("Event charge condition mismatch")
+    names = ("track_fit_eligible","track_fit_attempted","track_fit_successful","track_fit_accepted")
+    if any(n not in frame or frame[n].dtype != bool for n in names):
+        raise ValueError("Invalid track lifecycle schema")
+    eligible,attempted,success,accepted = (frame[n].to_numpy() for n in names)
+    finite = np.isfinite(frame[list(CORE)].to_numpy(dtype=float)).all(axis=1)
+    if not np.array_equal(eligible, active.sum(axis=1) >= 2) or np.any(attempted & ~eligible) or not np.array_equal(success, attempted & finite):
+        raise ValueError("Invalid track lifecycle")
+    expected_fit = success & (frame.pos_event_activity.to_numpy()!=0) & (frame.s.to_numpy()!=0)
+    for k in ("x","y","theta","phi","s"):
+        if k in bounds:
+            lo,hi = bounds[k]
+            v = frame[k].to_numpy(dtype=float)
+            expected_fit &= (v>=lo)&(v<=hi)
+    if not np.array_equal(accepted, expected_fit):
+        raise ValueError("Track acceptance mismatch")
+    return geometry
+
+
+def prepare_task5_fitted_input(frame, basename):
+    """Materialize only receiver-local topology columns on essential input."""
+    if not is_essential_fitted(frame):
+        return frame  # existing legacy validation still applies in Task 5
+    validate_fitted_frame(frame, basename)
+    out = frame.copy()
+    strips = out.pos_strip_activity.to_numpy()
+    planes = out.pos_plane_activity.to_numpy()
+    out["pos_strip_activity_in_accepted_planes"] = strips_in_accepted_planes(strips, planes)
+    out["tt_task4_fit"] = plane_topology(planes, 1)
+    validate_task5_activity(out)
+    return out
+
+
+def validate_fitted_product(source):
+    source = Path(source)
+    if source.suffix != ".parquet" or not source.stem.startswith("fitted_"):
+        raise ValueError("Require fitted_<acquisition>.parquet")
+    basename = source.stem.removeprefix("fitted_")
+    manifest = json.loads((source.parent/"complete.json").read_text(encoding="utf-8"))
+    data = pd.read_parquet(source)
+    geometry = validate_fitted_frame(data, basename)
+    stamps = data.attrs["reconstruction_provenance"]
+    if (manifest.get("task") != 4 or manifest.get("output") != source.name
+        or manifest.get("contract") != CONTRACT or manifest.get("activity_schema") != ACTIVITY_SCHEMA
+        or manifest.get("magnitude_schema") != EVENT_SCHEMA
+        or manifest.get("rows",{}).get("coincidence") != len(data)
+        or manifest.get("generation_id") != stamps["4"]["generation_id"]
+        or manifest.get("upstream_generation_id") != stamps["3"]["generation_id"]
+        or manifest.get("geometry") != geometry
+        or manifest.get("config") != data.attrs["essential_task4_config"]):
+        raise ValueError("Fitted completion manifest mismatch")
+    return data, manifest
+
+
+def sha256_file(path):
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def publish_scratch_fitted_lake(source, scratch_root):
+    """Publish a single immutable acquisition into a new isolated lake.
+
+    Stage the manifest before exposing the parquet; never overwrite a lake
+    or consume the source. This is a scratch fixture, not a production mover.
+    """
+    source = Path(source).resolve(strict=True)
+    scratch_root = Path(scratch_root).resolve()
+    checkout = Path(__file__).resolve().parents[5]
+    if scratch_root == checkout or checkout in scratch_root.parents:
+        raise ValueError("Scratch lake must be outside repository")
+    if scratch_root.exists():
+        raise FileExistsError(scratch_root)
+    manifest_path = source.parent/"complete.json"
+    hashes = (sha256_file(source),sha256_file(manifest_path))
+    validate_fitted_product(source)
+    if hashes != (sha256_file(source),sha256_file(manifest_path)):
+        raise ValueError("Fitted input changed during validation")
+    scratch_root.mkdir(parents=False,exist_ok=False)
+    lake = scratch_root/"FITTED_LAKE"
+    lake.mkdir()
+    target = lake/source.name
+    with tempfile.TemporaryDirectory(dir=scratch_root) as tmp:
+        staged = Path(tmp)/source.name
+        staged_manifest = Path(tmp)/"complete.json"
+        shutil.copyfile(source,staged)
+        shutil.copyfile(manifest_path,staged_manifest)
+        if hashes != (sha256_file(staged),sha256_file(staged_manifest)) or hashes != (sha256_file(source),sha256_file(manifest_path)):
+            raise ValueError("Fitted source changed during copy")
+        # Hard-link publication is atomic and refuses an existing destination.
+        os.link(staged_manifest,lake/f"{source.stem}.complete.json")
+        os.link(staged,target)
+    return target
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source",type=Path,required=True)
+    parser.add_argument("--scratch-root",type=Path,required=True)
+    args = parser.parse_args()
+    print(publish_scratch_fitted_lake(args.source,args.scratch_root))
+
+
+if __name__ == "__main__":
+    main()
