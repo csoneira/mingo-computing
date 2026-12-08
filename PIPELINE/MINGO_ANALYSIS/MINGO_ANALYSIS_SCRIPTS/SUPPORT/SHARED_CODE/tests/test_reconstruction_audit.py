@@ -63,7 +63,8 @@ def load_function(task, name, **scope):
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
     path, = (p for p in scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
              if not p.stem.endswith("_legacy"))
-    if task == 1 and name == "apply_task1_channel_qt_mismatch_filter":
+    if (task == 1 and name == "apply_task1_channel_qt_mismatch_filter") or task == 3:
+        # Task 3 diagnostic helpers belong to the unchanged archived entrypoint.
         path = path.with_stem(path.stem + "_legacy")
     function = next(x for x in ast.parse(path.read_text()).body
                     if isinstance(x, ast.FunctionDef) and x.name == name)
@@ -213,7 +214,7 @@ def test_coincidence_input_boundaries_require_original_event_ids():
         path, = (p for p in scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
              if not p.stem.endswith("_legacy"))
         # Historical joined-input guarantees still apply to the preserved reference.
-        if task in (1, 2):
+        if task in (1, 2, 3):
             path = path.with_stem(path.stem + "_legacy")
         source = path.read_text()
         assert "capture_event_population(joined_frame, source=joined_path)" in source
@@ -559,7 +560,7 @@ def test_local_acceptance_blocks_precede_monitoring():
     for task, start, finish, monitoring in pairs:
         path, = (p for p in scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
              if not p.stem.endswith("_legacy"))
-        if task == 2:
+        if task in (2, 3):
             path = path.with_stem(path.stem + "_legacy")
         source = path.read_text()
         start_at = source.index(start)

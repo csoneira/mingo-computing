@@ -183,3 +183,32 @@ def test_bad_input_rejected(kind,match):
         data.loc[0,NAMES[0]]=np.nan
     with pytest.raises(ValueError,match=match):
         validate_task2(data,m,"mi0126317171353","1")
+
+
+def test_essential_task3_identity_and_acceptance_boundary():
+    module=entry()
+    data,manifest=fixture()
+    geometry=validate_task2(data,manifest,"mi0126317171353","1")
+    cfg=load_config(module.DEFAULT_CONFIG,"1")
+    cfg["filter"]["self_bounds"]["qsum"]=[0.,15.]
+    out=module.reconstruct_planes(data,cfg,geometry,"mi0126317171353")
+    pd.testing.assert_frame_equal(data,out.iloc[:,:160],check_exact=True)
+    assert out.pre_plane_activity.tolist()==[5,8,0]
+    assert out.pos_plane_activity.tolist()==[1,0,0]
+    assert out.activity_4bit_1bit.tolist()==[1,1,0]
+    assert out.p3_qsum.iloc[0]==20.  # PRE magnitude survives local rejection
+    assert out.p3_tsum.iloc[0]==3.   # no time re-reference after rejection
+    source=Path(module.__file__).read_text()
+    assert source.index("population=capture_event_population") < source.index("result=reconstruct_planes")
+    assert source.index("validate_event_population(result") < source.index("save_data(result")
+    for forbidden in ("topology_task3_charge","pos_strip_activity_in_accepted_planes"):
+        assert forbidden not in out
+    for invalid in ("missing","duplicate"):
+        broken=data.copy()
+        if invalid=="missing":
+            broken=broken.drop(columns="event_id")
+            broken["replacement"]=0
+        else:
+            broken["event_id"]=1
+        with pytest.raises(ValueError,match="event_id"):
+            validate_task2(broken,manifest,"mi0126317171353","1")
