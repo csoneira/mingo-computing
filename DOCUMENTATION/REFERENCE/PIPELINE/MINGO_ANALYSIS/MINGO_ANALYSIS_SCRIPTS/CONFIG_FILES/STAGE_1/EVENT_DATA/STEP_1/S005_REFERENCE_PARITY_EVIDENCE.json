@@ -1,0 +1,2091 @@
+{
+  "all_six_input_hashes_unchanged": true,
+  "experimental_E009_R": {
+    "det_s": {
+      "all": {
+        "central68_halfwidth": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        },
+        "mean": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        },
+        "median": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        },
+        "n": {
+          "exact": true,
+          "max_abs_difference": 0
+        },
+        "std": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        }
+      }
+    },
+    "s": {
+      "all": {
+        "central68_halfwidth": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        },
+        "mean": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        },
+        "median": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        },
+        "n": {
+          "exact": true,
+          "max_abs_difference": 0
+        },
+        "std": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        }
+      },
+      "zenith_deg_common_s": {
+        "0-10": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        },
+        "10-20": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        },
+        "20-30": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        },
+        "30-45": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        },
+        "45-60": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        },
+        "60-90": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        }
+      }
+    },
+    "tim_s": {
+      "all": {
+        "central68_halfwidth": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        },
+        "mean": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        },
+        "median": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        },
+        "n": {
+          "exact": true,
+          "max_abs_difference": 0
+        },
+        "std": {
+          "exact": true,
+          "max_abs_difference": 0.0
+        }
+      }
+    }
+  },
+  "float_tolerance_abs": 1e-12,
+  "simulation_S003": {
+    "no_slew": {
+      "det_s": {
+        "all": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        },
+        "multiplicity": {
+          "2": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "3": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": false,
+              "max_abs_difference": 2.220446049250313e-16
+            }
+          },
+          "4": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        },
+        "plane_combination": {
+          "12": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "123": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "1234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "124": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "13": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "134": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "14": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "23": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "24": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "34": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        }
+      },
+      "s": {
+        "all": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        },
+        "multiplicity": {
+          "2": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": false,
+              "max_abs_difference": 4.440892098500626e-16
+            }
+          },
+          "3": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "4": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        },
+        "plane_combination": {
+          "12": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "123": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "1234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "124": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "13": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "134": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "14": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "23": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "24": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "34": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        }
+      },
+      "tim_s": {
+        "all": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        },
+        "multiplicity": {
+          "2": {
+            "mean": {
+              "exact": false,
+              "max_abs_difference": 4.440892098500626e-16
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "3": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": false,
+              "max_abs_difference": 2.220446049250313e-16
+            }
+          },
+          "4": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        },
+        "plane_combination": {
+          "12": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "123": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "1234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "124": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "13": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "134": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "14": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "23": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "24": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "34": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        }
+      }
+    },
+    "rounded_slew": {
+      "det_s": {
+        "all": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        },
+        "multiplicity": {
+          "2": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": false,
+              "max_abs_difference": 4.440892098500626e-16
+            }
+          },
+          "3": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "4": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        },
+        "plane_combination": {
+          "12": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "123": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "1234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "124": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "13": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "134": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "14": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "23": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "24": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "34": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        }
+      },
+      "s": {
+        "all": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        },
+        "multiplicity": {
+          "2": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "3": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "4": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        },
+        "plane_combination": {
+          "12": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "123": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "1234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "124": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "13": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "134": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "14": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "23": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "24": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "34": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        }
+      },
+      "tim_s": {
+        "all": {
+          "central68_halfwidth": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "mean": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "median": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          },
+          "n": {
+            "exact": true,
+            "max_abs_difference": 0
+          },
+          "std": {
+            "exact": true,
+            "max_abs_difference": 0.0
+          }
+        },
+        "multiplicity": {
+          "2": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "3": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": false,
+              "max_abs_difference": 2.220446049250313e-16
+            }
+          },
+          "4": {
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        },
+        "plane_combination": {
+          "12": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "123": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "1234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "124": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "13": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "134": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "14": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "23": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "234": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "24": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          },
+          "34": {
+            "central68_halfwidth": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "mean": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "median": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            },
+            "n": {
+              "exact": true,
+              "max_abs_difference": 0
+            },
+            "std": {
+              "exact": true,
+              "max_abs_difference": 0.0
+            }
+          }
+        }
+      }
+    }
+  },
+  "status": "PASS"
+}
