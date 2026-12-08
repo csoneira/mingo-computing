@@ -1,0 +1,125 @@
+{
+  "applicable_code_checkpoint": "925b5c203b5c91e52733b35ed379416f0b172075",
+  "branch": "rewrite/step1-essential",
+  "commands": {
+    "compile": {
+      "command": "/home/mingo/mingo-computing/.venv/bin/python -m py_compile PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list_legacy.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_plane.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_config.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_boundary.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_plane.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task3_boundary.py DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E008_task3_compare.py",
+      "exit_status": 0
+    },
+    "focused_tests": {
+      "command": "OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -m pytest -q PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_calibration.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_timing.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_flow.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_boundary.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task2_strip_sequence.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_raw_activation.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_reconstruction.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_step1_runtime_final_plot_split.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_geometry.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_plane.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task3_boundary.py",
+      "duration_seconds": 6.35,
+      "exit_status": 1,
+      "failed": 5,
+      "failures": [
+        {
+          "failure": "AssertionError: expected literal capture_event_population(joined_frame, source=joined_path) in canonical Task 3 source.",
+          "file": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py",
+          "line": 219,
+          "test": "test_coincidence_input_boundaries_require_original_event_ids"
+        },
+        {
+          "failure": "ValueError: substring not found at source.index(start); expected old Task 3 statement valid_plane_activity = pre_plane_activity.copy() and old statement ordering.",
+          "file": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py",
+          "line": 565,
+          "test": "test_local_acceptance_blocks_precede_monitoring"
+        },
+        {
+          "failure": "StopIteration: AST loader did not find _task3_plane_charge_arrays in canonical Task 3 entrypoint.",
+          "file": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py",
+          "line": 571,
+          "test": "test_task3_diagnostic_populations_use_explicit_pre_and_post_masks"
+        },
+        {
+          "failure": "StopIteration: AST loader did not find compute_task3_charge_topology_codes in canonical Task 3 entrypoint.",
+          "file": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py",
+          "line": 603,
+          "test": "test_task3_charge_topology_does_not_reactivate_rejected_planes"
+        },
+        {
+          "failure": "StopIteration: AST loader did not find store_task3_charge_topology_metadata in canonical Task 3 entrypoint.",
+          "file": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py",
+          "line": 624,
+          "test": "test_task3_missing_streamer_threshold_is_not_inactive_detector_metadata"
+        }
+      ],
+      "output_summary": "5 failed, 122 passed, 2 warnings in 6.35s",
+      "passed": 122,
+      "warnings": [
+        "2 SciPy OptimizeWarning covariance could not be estimated warnings in test_full_numeric_chain_with_known_offsets_and_slewing"
+      ]
+    },
+    "github_actions": {
+      "branch_runs": [],
+      "status": "No listed runs for rewrite/step1-essential at check time."
+    },
+    "independent_verifier": {
+      "reason": "Task 3 replay was not authorized after the test stop condition.",
+      "status": "NOT_RUN"
+    },
+    "pull_request_5": {
+      "head_branch": "fix/task2-calibration-contract",
+      "head_sha": "6aae60c071fdeeef80882ca8a766b11fa6f398f4",
+      "state": "OPEN",
+      "url": "https://github.com/csoneira/mingo-computing/pull/5"
+    },
+    "reference_scan": {
+      "command": "rg -n --hidden --glob '!.git/**' 'script_3_cal_to_list(_legacy)?\\.py|script_3_cal_to_list' .",
+      "exit_status": 0,
+      "findings": [
+        "test_reconstruction_audit.py chooses canonical Task 3 through a glob and legacy-source expectations fail against the new entrypoint.",
+        "test_step1_runtime_final_plot_split.py references the canonical entrypoint name; its selected test passed.",
+        "test_essential_task3_boundary.py loads the canonical entrypoint; its selected tests passed.",
+        "guide_raw_to_corrected.sh and offload_parquet_lake.py name the canonical script as expected.",
+        "Documentation and legacy archive references are historical."
+      ]
+    },
+    "task3_replay": {
+      "reason": "Packet requires stop before replay when prescribed compilation/tests fail.",
+      "status": "NOT_RUN"
+    }
+  },
+  "next_responsible_agent": "CHATGPT",
+  "packet": "E-008",
+  "preflight": {
+    "artifact_sha256_verified": {
+      "/home/mingo/e005-task2-visible-calibration-20261207/output/calibrated_mi0126317171353.parquet": "fee2567f6c9f92cda3ff409abf8e3bec57e21af3486f8b998d95ea28170cff84",
+      "/home/mingo/e005-task2-visible-calibration-20261207/output/complete.json": "9ba85f634cb04cb7404c9a87169367887b719fd2006463fa0c86e7e66b5af6fb",
+      "/home/mingo/e006-g-y-geometry-20261208/output/calibrated_mi0126317171353.parquet": "33c87e84a3f1d3109b6b460013ad0e87c65cc50787d8dc5283f8b5489a080fd8",
+      "/home/mingo/e006-g-y-geometry-20261208/output/complete.json": "f4cd481136ad01d5825e204bf7086482bfbd0ad6f137217ec526e112ebb3382c"
+    },
+    "legacy_blob_exact": true,
+    "legacy_git_blob_actual": "747e9033b647f2a63ded33bc1e22dbbe0089621b",
+    "legacy_git_blob_expected": "747e9033b647f2a63ded33bc1e22dbbe0089621b",
+    "output_directory_created": false,
+    "scratch_root": "/home/mingo/e008-task3-essential-20261208",
+    "scratch_root_unused": true
+  },
+  "scope": {
+    "main_modified": false,
+    "production_data_or_configuration_modified": false,
+    "repository_source_or_test_edits": false,
+    "task2_replay": false,
+    "task3_replay": false,
+    "task4_execution": false
+  },
+  "source_sha256": {
+    "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E008_task3_compare.py": "e260b997d71e8646d4d8c6de5eb2523949d92f2835b658b94a9079105e27f91a",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py": "6b3fee706ce0442d20ed89b511de6652a51db4ba781876079301abfb368455ca",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list_legacy.py": "b778fa7a25dc15d5cad899b6d1d01b808caee24e34614d3e674d98a41e48e212",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_plane.py": "648158de420c63f74eab8b269add476c51d52ffc26c0fa152956f6d305c98928",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_boundary.py": "e9a8998e1ee7eb4d0aa3199d4732c5fd99238ab6d458581f2f30860a5ba476d6",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_config.py": "a84176779e88ddb86b93e01cc1be8edc8aac84c1fe9dcd8ab16b6fe5bc514a8e",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_plane.py": "878beb67789f60621b60d22b48a88a2b37c204b42b46bd242272ce4b7823b12a",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task3_boundary.py": "36d411f441de5a59c1e828b4482ebc5a075a88fac38fb820c646ec16360b4347",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py": "c4a1a3f01d319f66fc1b205004ea94d7a0d8f0b73b4f4359497191d4e7b234cb"
+  },
+  "starting_revision": "6d64d229ce7839d9941c081e32eb89e1e73d7f44",
+  "status": "BLOCKED",
+  "synchronization": {
+    "fast_forward_only": true,
+    "stash_preserved": "stash@{0}: On main: preserve unrelated workspace changes during docs push",
+    "worktree_clean_before_tests": true
+  },
+  "synchronized_revision": "44b99d5eb818df0df4ec6be16e8d8812c7a61cd9"
+}
