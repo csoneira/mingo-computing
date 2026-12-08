@@ -2,7 +2,19 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
-## Current checkpoint — 2026-12-08 (Local Codex, E-008 validation blocked)
+## Current checkpoint — 2026-12-08 (ChatGPT, E-008-R Task 3 retry)
+
+Reviewed E-008 blocker at dd4ff923d55147385a4d987709f30ff36862e6e1: compile passed, 122 tests passed, five failures all tied to archived Task 3 source layout or diagnostic helpers. No actual replay took place. Retargeted those legacy-specific source/AST tests to the byte-identical archived script, preserving their assertions; added essential Task 3 identity/acceptance regression covering inherited data, duplicate/missing IDs, PRE-supported rejected magnitudes, no time rereference, forward projection independent of POS, no diagnostic aliases and publication ordering. Code checkpoint a762d8b2e33ff5df61b3f25dd66f05677fcc8a8d. No reconstruction numerical changes. New tests not executed by ChatGPT.
+
+User explicitly wants simple simulation calibration truth (compare known Tsum/Tdif offsets, not a broad study) and representative FEE slewing. Separate branch staging/simulation-timing-truth at 81833c1 (verify actual remote before transfer) holds gauge-aware channel truth comparator, controlled strip-common signed-log ToT slewing model with -0.6 ns slope and fixed 10 ns pivot, validator and tests. The injected slope is a representative benchmark, not a measured universal curve. Zero-slewing control remains explicit. Do not mix model changes into Task 3 replay. Transfer only after appropriate review/validation. Task 3 then Task 4 remain primary priority, leading to validated experimental Parquet products and eventual lake integration; no production offload until schema/consumer compatibility is validated and explicitly authorized. Task 4 preparation may be staged independently while this packet runs. No main/production operations.
+
+## Active Codex execution packet — E-008-R
+
+**Status: READY. Next actor: LOCAL CODEX.** Applicable to a762d8b2e33ff5df61b3f25dd66f05677fcc8a8d and documentation-only descendants on rewrite/step1-essential. Safely synchronize per AGENTS.md. Repeat only the original E-008 steps 1–4 preserved below, using the corrected audit tests and new essential boundary test. Expected 128 cases if collection unchanged. All original gates, exact commands, input hashes, fresh scratch destination, reference verifier and prohibition of source repair remain. Compile and test first; proceed to one Task 3 replay only on success. No Task 2 replay, Task 4, simulation execution, production or main operations. Commit/push new report and evidence and update CONTINUATION with E-008-R EXECUTED or BLOCKED and next actor CHATGPT. Do not overwrite E-008 failure evidence.
+
+## Archived E-008 checkpoint and execution instructions (used by E-008-R)
+
+## Previous checkpoint — 2026-12-08 (Local Codex, E-008 validation blocked)
 
 E-007-H EXECUTED, latest reviewed handover 6d64d229ce7839d9941c081e32eb89e1e73d7f44. Full-sample timing models reproduced with zero Tsum array discrepancy; held-out residual widths mixed, no intrinsic CRT gain established. Independent variance decomposition of E-006-G accepted pair evidence (17,011 instances): holding old calibrated times fixed, old/new TOF pooled std 535.450/525.021 ps; within-pair std 518.396/518.381 ps; between-pair centroid std 134.060/83.235 ps. Geometry bias std within/between 6.525/88.002 ps: 99.45% of variance is between strip-pair centroids. This explains modest width effects despite meaningful calibration bias. User now explicitly prioritizes Task 3 validation, then Task 4, then matched slowness comparison. No further timing-only replays or geometry scans for now.
 
