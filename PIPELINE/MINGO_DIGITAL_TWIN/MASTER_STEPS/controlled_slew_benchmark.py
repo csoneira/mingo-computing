@@ -29,7 +29,7 @@ SCRIPTS = {
     2: "step_2_generated_to_crossing.py", 3: "step_3_crossing_to_hit.py",
     4: "step_4_hit_to_measured.py", 5: "step_5_measured_to_triggered.py",
     6: "step_6_triggered_to_timing.py", 7: "step_7_timing_to_uncalibrated.py",
-    8: "step_8_uncalibrated_to_threshold.py", 9: "step_9_threshold_to_triggered.py",
+    8: "step_8_uncalibrated_to_threshold.py", 9: "step_9_threshold_to_trigger.py",
     10: "step_10_triggered_to_jitter.py", "FINAL": "step_final_daq_to_station_dat.py",
 }
 ROUNDED = {"model":"strip_common_log1p_tot_v1","slope_ns":-.5,
@@ -138,8 +138,11 @@ def read_ids(stage):
 
 
 def run(root):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+    if get_repo_root().resolve()!=REPO.resolve():
+        raise ValueError("DATAFLOW_PATHS_CONFIG must identify the executing isolated checkout")
     root=Path(root)
-    if not root.is_absolute() or root.name!="s003-two-arm-20261208":
+    if root!=Path('/home/mingo/s003-two-arm-20261208') or root.resolve()!=root:
         raise ValueError("Require the authorized absolute benchmark workspace")
     root=root.resolve()
     if root==REPO or REPO in root.parents or root in REPO.parents:
@@ -194,7 +197,7 @@ def run(root):
         raise ValueError("Expected one pending benchmark mesh row")
     np.testing.assert_array_equal(m[[f"z_p{k}" for k in range(1,5)]].iloc[0].to_numpy(dtype=float),Z_MM)
     np.testing.assert_allclose(m[[f"eff_p{k}" for k in range(1,5)]].iloc[0].to_numpy(dtype=float),.95)
-    result["mesh_sha256"]=sha256(mesh_file);record()
+    result["initial_mesh_sha256"]=sha256(mesh_file);record()
     previous=None;run_id=None
     for step in range(1,8):
         output=shared/f"STEP_{step}_TO_{step+1}"
@@ -202,6 +205,9 @@ def run(root):
         result["shared"][str(step)]=stage;record()
         previous=output;run_id=stage["run_id"]
     common_output,common_run=previous,run_id
+    shared_hashes={p:sha256(p) for p in result['shared']['7']['chunks']}
+    result['shared_step7_chunk_hashes']=shared_hashes
+    result["mesh_sha256"]=sha256(mesh_file);record()
     for arm in ("no_slew","rounded_slew"):
         arm_dir=root/arm;arm_dir.mkdir()
         arm_mesh=arm_dir/"STEP_0_TO_1"
@@ -213,6 +219,8 @@ def run(root):
             stage=execute(step,output,arm_mesh,f"{arm}_{step}",previous=previous,run_id=run_id,arm=arm)
             result["arms"][arm][str(step)]=stage;record()
             previous=output;run_id=stage["run_id"]
+    if shared_hashes!={p:sha256(p) for p in shared_hashes} or sha256(mesh_file)!=result["mesh_sha256"]:
+        raise ValueError("Shared simulation input or mesh changed across arms")
     first,second=(read_ids(result["arms"][arm]["10"]) for arm in ("no_slew","rounded_slew"))
     np.testing.assert_array_equal(first,second)
     target=min(len(first),50000)
@@ -238,6 +246,14 @@ def run(root):
             raise ValueError("Simulation file/parameter identity mismatch")
         if truth.attrs["effective_upstream_physics"]["STEP_8"]["slewing"]!=(ROUNDED if arm=="rounded_slew" else {"model":"none"}):
             raise ValueError("Unexpected acquisition-bound slew")
+        physics=truth.attrs["effective_upstream_physics"]
+        if physics["STEP_7"]["tfront_offsets"]!=read_config(7,"physics")["tfront_offsets"] or physics["STEP_7"]["tback_offsets"]!=read_config(7,"physics")["tback_offsets"]:
+            raise ValueError("Unexpected injected channel offsets")
+        if not np.isfinite(truth[["X_gen","Y_gen","Theta_gen","Phi_gen"]].to_numpy(dtype=float)).all():
+            raise ValueError("Missing or nonfinite generated trajectory truth")
+        with dat.open() as stream:
+            physical_ids=np.array([i for i,line in enumerate(stream,1) if line.strip() and not line.lstrip().startswith("#")])
+        np.testing.assert_array_equal(truth.event_id.to_numpy(),physical_ids)
         result["arms"][arm]["final"]={"dat":str(dat),"sidecar":str(sidecar),"index":str(index),
             "hashes":{str(p):sha256(p) for p in (dat,sidecar,index)},"rows":len(truth),
             "param_hash":str(table.param_hash.iloc[0]),"truth_columns":truth.columns.tolist()}
@@ -247,6 +263,9 @@ def run(root):
         raise ValueError("Distinct slew physics have identical parameter hash")
     a,b=(pd.read_parquet(f["sidecar"]) for f in final)
     np.testing.assert_array_equal(a.sim_event_id,b.sim_event_id)
+    pd.testing.assert_frame_equal(a[["X_gen","Y_gen","Theta_gen","Phi_gen"]],b[["X_gen","Y_gen","Theta_gen","Phi_gen"]],check_exact=True)
+    if shared_hashes!={p:sha256(p) for p in shared_hashes} or sha256(mesh_file)!=result["mesh_sha256"]:
+        raise ValueError("Shared input changed during final publication")
     result["matched_serialized_sim_event_ids"]=len(a)
     result["status"]="generated"
     record()
