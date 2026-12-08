@@ -201,11 +201,11 @@ def _external_root(root):
     return root
 
 
-def _scratch_identity(station):
+def _scratch_identity(station, root):
     if station not in ("0", "1", "2", "3", "4"):
         raise ValueError("Invalid scratch station")
     return {"contract": "essential-fitted-scratch-v1",
-            "station": station, "checkout": str(CHECKOUT)}
+            "station": station, "checkout": str(CHECKOUT), "root": str(root)}
 
 
 def require_scratch_lake(root, station):
@@ -216,7 +216,7 @@ def require_scratch_lake(root, station):
         raise ValueError("Require an initialized experimental scratch lake")
     if any(p.is_symlink() for p in (lake, marker, lock)):
         raise ValueError("Scratch lake paths must not be symlinks")
-    if json.loads(marker.read_text(encoding="utf-8")) != _scratch_identity(station):
+    if json.loads(marker.read_text(encoding="utf-8")) != _scratch_identity(station, root):
         raise ValueError("Scratch lake station or checkout mismatch")
     return root, lake, lock
 
@@ -279,7 +279,7 @@ def publish_scratch_fitted_lake(source, scratch_root):
     root.mkdir(parents=False,exist_ok=False)
     (root/"FITTED_LAKE").mkdir()
     with (root/SCRATCH_MARKER).open("x",encoding="utf-8") as stream:
-        json.dump(_scratch_identity(station),stream,sort_keys=True)
+        json.dump(_scratch_identity(station, root),stream,sort_keys=True)
         stream.write("\n")
     (root/SCRATCH_LOCK).touch(exist_ok=False)
     return _publish_validated_source(source,manifest_path,hashes,root,station)

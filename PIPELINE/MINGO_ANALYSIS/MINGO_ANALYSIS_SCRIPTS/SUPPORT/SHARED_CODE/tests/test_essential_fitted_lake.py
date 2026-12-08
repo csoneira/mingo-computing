@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 import importlib.util
 from pathlib import Path
 import yaml
@@ -13,6 +14,7 @@ import pytest
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import (
     expected_task5_event_charge, prepare_task5_fitted_input, publish_scratch_fitted_lake,
     validate_fitted_frame, validate_fitted_product, sha256_file,
+    append_scratch_fitted_lake,require_scratch_lake,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task3_boundary import validate_task2, PLANE_SCHEMA
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task4_boundary import EVENT_SCHEMA
@@ -155,3 +157,90 @@ def test_real_gate_expressions_on_receiver_only_topology(fitted):
             expected=[False,False,False]
         assert working.eval(gate["expression"],engine="python").tolist()==expected
     pd.testing.assert_frame_equal(working.iloc[:,:276],frame,check_exact=True)
+
+
+def write_fixture_acquisition(fitted, directory, basename, generation):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
+        ENVELOPE,acquisition_envelope,
+    )
+    frame,manifest=fitted
+    frame=frame.copy(deep=True)
+    frame.attrs=copy.deepcopy(frame.attrs)
+    manifest=copy.deepcopy(manifest)
+    frame.attrs[ENVELOPE]=acquisition_envelope(basename,"coincidence",frame)
+    frame.attrs["reconstruction_provenance"]["4"]["generation_id"]=generation
+    manifest.update(output=f"fitted_{basename}.parquet",generation_id=generation)
+    directory.mkdir()
+    path=directory/manifest["output"]
+    frame.to_parquet(path,index=False)
+    (directory/"complete.json").write_text(json.dumps(manifest),encoding="utf-8")
+    return path
+
+
+def test_append_immutable_acquisitions_and_concurrent_duplicate(fitted,tmp_path):
+    a=write_fixture_acquisition(fitted,tmp_path/"a",BASENAME,"g4a")
+    b=write_fixture_acquisition(fitted,tmp_path/"b","mi0126317171354","g4b")
+    root=tmp_path/"scratch"
+    first=publish_scratch_fitted_lake(a,root)
+    original={p:sha256_file(p) for p in (a,b,first,first.with_suffix(".complete.json"))}
+    def append():
+        try:
+            return append_scratch_fitted_lake(b,root)
+        except FileExistsError:
+            return None
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results=list(pool.map(lambda _:append(),range(2)))
+    assert results.count(None)==1
+    second=next(p for p in results if p is not None)
+    assert sorted(p.name for p in first.parent.glob("*.parquet"))==sorted([a.name,b.name])
+    for src,dst in ((a,first),(b,second)):
+        assert sha256_file(src)==sha256_file(dst)
+        assert sha256_file(src.parent/"complete.json")==sha256_file(dst.with_suffix(".complete.json"))
+        frame,_=validate_fitted_product(dst)
+        assert len(frame)==3
+    with pytest.raises(FileExistsError):
+        append_scratch_fitted_lake(a,root)
+    assert original=={p:sha256_file(p) for p in original}
+
+
+def test_append_rejects_unmarked_foreign_and_incomplete_lakes(fitted,tmp_path):
+    a=write_fixture_acquisition(fitted,tmp_path/"a",BASENAME,"g4a")
+    b=write_fixture_acquisition(fitted,tmp_path/"b","mi0126317171354","g4b")
+    unmarked=tmp_path/"unmarked"
+    (unmarked/"FITTED_LAKE").mkdir(parents=True)
+    with pytest.raises(ValueError,match="initialized experimental"):
+        append_scratch_fitted_lake(a,unmarked)
+    assert not list((unmarked/"FITTED_LAKE").iterdir())
+    root=tmp_path/"scratch"
+    first=publish_scratch_fitted_lake(a,root)
+    with pytest.raises(ValueError,match="station or checkout mismatch"):
+        require_scratch_lake(root,"0")
+    orphan=first.parent/"fitted_mi0126317171355.complete.json"
+    orphan.write_text("{}")
+    before={p:sha256_file(p) for p in first.parent.iterdir()}
+    with pytest.raises(ValueError,match="Incomplete scratch publication"):
+        append_scratch_fitted_lake(b,root)
+    assert before=={p:sha256_file(p) for p in first.parent.iterdir()}
+
+
+def test_interrupted_append_does_not_expose_parquet(fitted,tmp_path,monkeypatch):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import essential_fitted_lake as lake
+    a=write_fixture_acquisition(fitted,tmp_path/"a",BASENAME,"g4a")
+    b=write_fixture_acquisition(fitted,tmp_path/"b","mi0126317171354","g4b")
+    root=tmp_path/"scratch"
+    first=publish_scratch_fitted_lake(a,root)
+    original=sha256_file(first)
+    link=lake.os.link
+    def fail(source,target):
+        if target.name==b.name:
+            raise OSError("injected link failure")
+        return link(source,target)
+    monkeypatch.setattr(lake.os,"link",fail)
+    with pytest.raises(OSError,match="injected link failure"):
+        append_scratch_fitted_lake(b,root)
+    assert not (first.parent/b.name).exists()
+    assert (first.parent/b.with_suffix(".complete.json").name).exists()
+    assert sha256_file(first)==original
+    assert b.is_file()
+    with pytest.raises(ValueError,match="Incomplete scratch publication"):
+        append_scratch_fitted_lake(b,root)
