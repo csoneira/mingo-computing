@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from .reconstruction_activity import CHANNEL_KEYS, channel_activity
+from .essential_reconstruction import CONTRACT
 
 ORDER = tuple((p, side, s) for p in range(1, 5) for s in range(1, 5) for side in ("F", "B"))
 CHANNEL_LABELS = [f"P{p}S{s}{side}" for p, side, s in ORDER]
@@ -82,15 +83,26 @@ def _variant(activity, labels):
 
 def summarize_channel_activation(frame, topologies):
     result = {"labels": CHANNEL_LABELS}
+    essential = frame.attrs.get("essential_reconstruction_contract") == CONTRACT
     for variant, name, tt_name in (
         ("raw", "pre_channel_activity", "tt_task0_raw"),
         ("clean", "pos_channel_activity", "tt_task1_clean"),
     ):
-        if name in frame:
+        if variant == "raw" and essential:
+            # Essential Task 1 PRE is Q AND T, not the historical raw OR
+            # occupancy. Characterization retains the latter population.
+            if "pos_column_activity" not in frame or frame["pos_column_activity"].dtype != np.uint64:
+                raise ValueError("Essential raw activation requires uint64 pos_column_activity")
+            activity = channel_activity(frame["pos_column_activity"].to_numpy(), require_both=False)
+        elif name in frame:
             activity = frame[name].to_numpy()
         elif variant == "raw" and "pos_column_activity" in frame:
             activity = channel_activity(frame["pos_column_activity"].to_numpy(), require_both=False)
         else:
             continue
         result[variant] = _variant(activity, topologies.get(tt_name))
+        if essential:
+            result[variant]["activity_basis"] = (
+                "pos_column_activity_q_or_t" if variant == "raw" else "pos_channel_activity"
+            )
     return result

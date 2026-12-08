@@ -149,3 +149,44 @@ def test_split_tasks_match_combined_and_efficiency_is_gate_independent():
     assert "topology" not in efficiency and "channel_activation" not in efficiency
     assert efficiency["efficiency"] == combined["efficiency"]
     assert efficiency["robust_efficiency"] == combined["robust_efficiency"]
+
+
+def test_essential_raw_activation_preserves_or_occupancy_not_reconstruction_pre():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_reconstruction import CONTRACT
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.stage1_step2_activation import (
+        summarize_channel_activation, CHANNEL_LABELS,
+    )
+    # First endpoint: Q-only, T-only, both, absent. Second endpoint has
+    # only Q in the third row. Essential PRE requires both Q and T.
+    frame = pd.DataFrame({
+        "pos_column_activity": np.array([1, 2, 7, 0], dtype=np.uint64),
+        "pre_channel_activity": np.array([0, 0, 1, 0], dtype=np.uint32),
+        "pos_channel_activity": np.array([0, 0, 1, 0], dtype=np.uint32),
+    })
+    frame.attrs["essential_reconstruction_contract"] = CONTRACT
+    original = frame.copy(deep=True)
+    i = CHANNEL_LABELS.index("P1S1F")
+    j = CHANNEL_LABELS.index("P1S2F")
+    result = summarize_channel_activation(frame, {})
+    raw = np.asarray(result["raw"]["joint_counts"])
+    clean = np.asarray(result["clean"]["joint_counts"])
+    expected = np.zeros((32, 32), dtype=np.int64)
+    expected[i, i] = 3
+    expected[j, j] = expected[i, j] = expected[j, i] = 1
+    np.testing.assert_array_equal(raw, expected)
+    expected[:] = 0
+    expected[i, i] = 1
+    np.testing.assert_array_equal(clean, expected)
+    assert result["raw"]["activity_basis"] == "pos_column_activity_q_or_t"
+    assert result["clean"]["activity_basis"] == "pos_channel_activity"
+    pd.testing.assert_frame_equal(frame, original, check_exact=True)
+    # Legacy PRE already encodes pure OR. Its existing result is unchanged.
+    legacy = frame.copy()
+    legacy.attrs = {}
+    legacy["pre_channel_activity"] = np.array([1, 1, 3, 0], dtype=np.uint32)
+    result_legacy = summarize_channel_activation(legacy, {})
+    np.testing.assert_array_equal(result_legacy["raw"]["joint_counts"], raw)
+    np.testing.assert_array_equal(result_legacy["clean"]["joint_counts"], clean)
+    assert "activity_basis" not in result_legacy["raw"]
+    with pytest.raises(ValueError, match="requires uint64 pos_column_activity"):
+        summarize_channel_activation(frame.drop(columns="pos_column_activity"), {})
