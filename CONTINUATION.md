@@ -2,6 +2,10 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
+## Staged user priority and final parity review (not active execution authorization)
+
+User requests focus exclusively through Tasks0–4 and well-prepared FITTED_LAKE, no independent Task5+ work. See DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/STEP1_CLOSURE_REVIEW.md for measured line counts and reviewed evidence; DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/STEP1_final_parity.py is a proposed read-only direct comparison against saved legacy final product. Active L004 handover has not appeared remotely; do not execute this staging branch or overwrite active work. Integrate after actual L004 remote review.
+
 ## Current checkpoint — 2026-12-08 (ChatGPT, L-004 fitted-lake receiving contract)
 
 Reviewed L-003 at 97a8d1bffeae6ab3a15952fca17b6bbd0482b484: 38 tests passed; byte-identical initial real and simulated copies; same-name different generation/physics and cross-station rejected; synthetic distinct append, concurrency and interruption validated. Verifier-only exception string/class assertion error corrected without repeating duplicate attempt; no product defect. S-003/S-004 scientific closure and L-002 exact numerical parity retained. No further reconstruction or simulation replay needed. PR #5 OPEN separate operational branch, no listed rewrite CI.
