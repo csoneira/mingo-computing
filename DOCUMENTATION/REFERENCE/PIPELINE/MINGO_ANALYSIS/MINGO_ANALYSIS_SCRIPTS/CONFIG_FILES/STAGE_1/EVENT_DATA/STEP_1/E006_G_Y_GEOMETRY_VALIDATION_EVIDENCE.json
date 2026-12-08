@@ -24,7 +24,7 @@
       "exit_status": 0
     },
     "focused_tests": {
-      "command": "OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -m pytest -q [E-005 ten focused suites] PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_geometry.py",
+      "command": "OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -m pytest -q PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_calibration.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_timing.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_flow.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_boundary.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task2_strip_sequence.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_raw_activation.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_reconstruction.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_step1_runtime_final_plot_split.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_geometry.py",
       "duration_seconds": 6.22,
       "exit_status": 0,
       "modules": [
@@ -15756,8 +15756,10 @@
     "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
     "/home/mingo/e003-forward-activity-20261207/task1_output/cleaned_mi0126317171353.parquet": "0359875fd3a8e1de9ab3840d64946116e510bb79c52cf3b1fde4193b46b64d59",
     "/home/mingo/e003-forward-activity-20261207/task1_output/complete.json": "2b22dd23ef9ce894fe0dfbb5119f75489e80cd9f4865c0742d1b779688828673",
+    "/home/mingo/e004-task2-essential-20261207/DATAFLOW_PATHS_CONFIG.yaml": "62014c7272265e9133b03d24ded27089cb129cbac6b629420af74a639f0c50f2",
     "/home/mingo/e005-task2-visible-calibration-20261207/output/calibrated_mi0126317171353.parquet": "fee2567f6c9f92cda3ff409abf8e3bec57e21af3486f8b998d95ea28170cff84",
     "/home/mingo/e005-task2-visible-calibration-20261207/output/complete.json": "9ba85f634cb04cb7404c9a87169367887b719fd2006463fa0c86e7e66b5af6fb",
+    "/home/mingo/e006-g-y-geometry-20261208/analyze_e006.py": "71244a4c0aea5880e71fe60a489491e0ed8329a9679314de8778cdeb59345540",
     "/home/mingo/e006-g-y-geometry-20261208/e006_summary.json": "898e2c7ddf07cc4735f5b9116cf95414607278e901c4c6a5059e129ecae8d7ca",
     "/home/mingo/e006-g-y-geometry-20261208/matched_timing.json": "a53117f1ef45d39a1359f6a148b39ffe8c05d7ccf15c28e67e73b4388198e106",
     "/home/mingo/e006-g-y-geometry-20261208/output/calibrated_mi0126317171353.parquet": "33c87e84a3f1d3109b6b460013ad0e87c65cc50787d8dc5283f8b5489a080fd8",
