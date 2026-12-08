@@ -1,0 +1,75 @@
+{
+  "packet": "S-004",
+  "status": "BLOCKED",
+  "next_actor": "CHATGPT",
+  "branch": "rewrite/step1-essential",
+  "starting_revision": "02b7325bbad61edcae09eb01be8933ceeef625af",
+  "code_checkpoint": "02b7325bbad61edcae09eb01be8933ceeef625af",
+  "validation": {
+    "compile": {
+      "command": "/home/mingo/mingo-computing/.venv/bin/python -m py_compile DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/S004_slew_identification.py DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/test_S004_slew_identification.py",
+      "exit_status": 0,
+      "log": "/home/mingo/s004-slew-identification-20261208/compile.log"
+    },
+    "focused_tests": {
+      "command": "DATAFLOW_PATHS_CONFIG=/home/mingo/e004-task2-essential-20261207/DATAFLOW_PATHS_CONFIG.yaml PYTHONPATH=$PWD OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -m pytest -q DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/test_S004_slew_identification.py",
+      "exit_status": 0,
+      "result": "2 passed in 1.17s",
+      "log": "/home/mingo/s004-slew-identification-20261208/tests.log"
+    },
+    "diagnostic": {
+      "command": "DATAFLOW_PATHS_CONFIG=/home/mingo/e004-task2-essential-20261207/DATAFLOW_PATHS_CONFIG.yaml PYTHONPATH=$PWD OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -u DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/S004_slew_identification.py --output /home/mingo/s004-slew-identification-20261208/identification.json",
+      "exit_status": 1,
+      "failure_type": "ValueError",
+      "failure": "Serialized differential inconsistent with injected response",
+      "failure_location": "S004_slew_identification.py:180",
+      "guard": "max(abs(measured-injected)) <= 1e-4 ns on common support",
+      "diagnostic_output_created": false,
+      "log": "/home/mingo/s004-slew-identification-20261208/diagnostic.log",
+      "log_sha256": "85a2f064e381bf301384f322dda759c8c8bbcd2013a1154ca443f80da0a55198",
+      "action": "Stopped at first failed consistency guard; no tolerance change, inspection pass, or rerun"
+    }
+  },
+  "pinned_environment": {
+    "dataflow_paths_config": "/home/mingo/e004-task2-essential-20261207/DATAFLOW_PATHS_CONFIG.yaml",
+    "dataflow_paths_config_sha256": "62014c7272265e9133b03d24ded27089cb129cbac6b629420af74a639f0c50f2",
+    "python": "/home/mingo/mingo-computing/.venv/bin/python",
+    "threads": 1
+  },
+  "inputs": {
+    "generation_completed": {
+      "path": "/home/mingo/s003-two-arm-20261208/generation_completed.json",
+      "sha256": "1774e1b5d204881a35d11e0004e8a0911c3c542f14e026109c4a9478d8f5dd33"
+    },
+    "generation_progress": {
+      "path": "/home/mingo/s003-two-arm-20261208/generation_progress.json",
+      "sha256": "cb57e9134ef20800d07f9a663cc5e5594591b0be5da146313b7608124dca129e"
+    },
+    "no_slew": {
+      "task2_parquet": "/home/mingo/s003-geometry-truth-20261208/no_slew/task2/calibrated_mi0000001000000.parquet",
+      "task2_sha256": "8fe386bd7fbe181b066b31ed7a79cb26a03a8d4f4502959edf4b4e3175d4c2a0",
+      "task2_manifest_sha256": "70788bf176cba9730691c465bd8f0cd8351ddceaca0627c6133fe0313264b40e",
+      "truth_sidecar": "/home/mingo/s003-two-arm-20261208/no_slew/FINAL/FILES_SIDECARS/sidecar_mi0000001000000.parquet",
+      "truth_sidecar_sha256": "389ff0243136d34073ec7f6555183495ec6dce2413ecfedc1c602fcafe8d0a9b",
+      "param_hash": "9c32406180f1841390b2b4c07925a88a87c1baf37f30c6944c2163b9f3114596"
+    },
+    "rounded_slew": {
+      "task2_parquet": "/home/mingo/s003-geometry-truth-20261208/rounded_slew/task2/calibrated_mi0000001000000.parquet",
+      "task2_sha256": "f92f4885d6a1aa34c9c5dba4f5ba3695ef441b73fcff8fab76ac62cc75fafae5",
+      "task2_manifest_sha256": "c003d3797b70252f93ca8e18e4ae64974cb1865fc28eb7d3cf79ce8e18b467db",
+      "truth_sidecar": "/home/mingo/s003-two-arm-20261208/rounded_slew/FINAL/FILES_SIDECARS/sidecar_mi0000001000000.parquet",
+      "truth_sidecar_sha256": "db6a2fa3d248708f7370ed0b67bf05cb5979d04b0ff0068a9583cdb3c50ddf08",
+      "param_hash": "1fb569d70353cdab8400719371e7f87d7df5da91b609ac485d480941f82bf06d"
+    }
+  },
+  "source_hashes": {
+    "S004_slew_identification.py": "b7da3677cd9f9b186e92c3dd2d8921b696a5b83b6ec8ff01e3ca30fa3a4e9fe6",
+    "test_S004_slew_identification.py": "e71117ca8d729bfe1f99bcf25769964734f66b4a79d0a9194beba958fe341512"
+  },
+  "interpretation_limits": [
+    "The recorded failure only establishes that the fixed serialized-response guard was exceeded; the maximum error and its cause were not emitted.",
+    "No calibration fit comparison or physical-charge curve summary was produced.",
+    "No production estimator, simulation, reconstruction, source, test, or configuration changed."
+  ],
+  "log_directory": "/home/mingo/s004-slew-identification-20261208"
+}
