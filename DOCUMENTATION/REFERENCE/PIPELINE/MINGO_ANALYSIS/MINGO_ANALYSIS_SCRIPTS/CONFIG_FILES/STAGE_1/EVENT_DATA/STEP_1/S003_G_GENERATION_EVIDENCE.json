@@ -1,0 +1,62 @@
+{
+  "status": "BLOCKED",
+  "packet": "S-003-G",
+  "branch": "rewrite/step1-essential",
+  "starting_revision": "708a2d96938b961ff77f0a18f7e7a137b44a88f6",
+  "applicable_code_checkpoint": "ec6561af3cb3040d67322a392dcff8604a64f175",
+  "sync": {
+    "fetch_exit_status": 0,
+    "ff_only_merge_exit_status": 0,
+    "worktree_clean_at_start": true,
+    "prior_stash_preserved": "stash@{0}"
+  },
+  "compile": {
+    "exit_status": 0,
+    "log": "/home/mingo/s003-generation-validation-20261208/py_compile.log"
+  },
+  "pytest": {
+    "initial_stale_path_exit_status": 4,
+    "initial_stale_path_collected": 0,
+    "corrected_path_exit_status": 0,
+    "passed": 79,
+    "failed": 0,
+    "duration_seconds": 1.81,
+    "initial_log": "/home/mingo/s003-generation-validation-20261208/pytest.log",
+    "corrected_log": "/home/mingo/s003-generation-validation-20261208/pytest_corrected_path.log",
+    "correct_test_path": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/test_timing_channel_truth.py"
+  },
+  "preconditions": {
+    "benchmark_root": "/home/mingo/s003-two-arm-20261208",
+    "benchmark_root_absent": true,
+    "scratch_free_bytes": 40495857664,
+    "required_free_bytes": 5368709120,
+    "repo_root_verified": "/home/mingo/mingo-step1-essential",
+    "path_config": "/home/mingo/e004-task2-essential-20261207/DATAFLOW_PATHS_CONFIG.yaml",
+    "path_config_sha256": "62014c7272265e9133b03d24ded27089cb129cbac6b629420af74a639f0c50f2",
+    "production_environment_overrides_present": false,
+    "all_step_entrypoints_exist": true,
+    "tot_calibration_exists": true,
+    "tot_calibration_path": "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/ANCILLARY/CALIBRATIONS_AND_LUTS/TOT_TO_CHARGE_CAL/tot_to_charge_calibration.csv",
+    "tot_calibration_sha256": "87cc1abd4f0a5271008fdb5febda78b87f499f31d43596438045d6957e7cda2a",
+    "station_dictionary_path": "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY",
+    "station_dictionary_exists": false,
+    "tracked_station_dictionary_files": 0,
+    "step0_explicitly_fails_if_station_root_missing": true,
+    "blocker_source": "PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/STEP_0/step_0_setup_to_blank.py:903"
+  },
+  "generation": {
+    "driver_invoked": false,
+    "exit_status": null,
+    "outputs_created": false,
+    "simulation_rows": null,
+    "dat_files": [],
+    "sidecars": [],
+    "parameter_indexes": [],
+    "numerical_comparisons": null
+  },
+  "source_test_config_modified": false,
+  "production_or_main_modified": false,
+  "report": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/S003_G_GENERATION_VALIDATION.md",
+  "input_hash_log": "/home/mingo/s003-generation-validation-20261208/input_hashes.log",
+  "next_responsible_agent": "ChatGPT"
+}
