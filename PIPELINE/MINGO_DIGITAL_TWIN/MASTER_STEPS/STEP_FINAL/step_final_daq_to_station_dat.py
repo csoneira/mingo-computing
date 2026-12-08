@@ -1564,6 +1564,7 @@ def main() -> None:
     output_dir = Path(cfg.get("output_dir", "../../SIMULATION_OUTPUTS/SIMULATED_DATA"))
     if not output_dir.is_absolute():
         output_dir = Path(__file__).resolve().parent / output_dir
+    resolve_isolated_final_paths(cfg, output_dir, config_path, runtime_path)
     ensure_dir(output_dir)
     journal = output_dir / ".step-final-publication.json"
     with (output_dir / ".step-final-publication.lock").open("a") as lock:
@@ -1572,18 +1573,64 @@ def main() -> None:
         _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, cfg, output_dir, journal)
 
 
+def resolve_isolated_final_paths(cfg, output_dir, config_path, runtime_path):
+    """Use only a declared external workspace for experimental STEP_FINAL I/O.
+
+    Default production behavior is unchanged when isolated_workspace is absent.
+    In isolated mode all paths must be explicit, absolute and contained.
+    """
+    value = cfg.get("isolated_workspace")
+    if value is None:
+        return (SIMULATED_DATA_DIR_DEFAULT, SIMULATED_DATA_FILES_DIR_DEFAULT,
+                STATIONS_STEP1_DIR_DEFAULT, SIM_IMPORT_HISTORY_DEFAULT)
+    root = Path(value)
+    if not root.is_absolute() or not root.is_dir():
+        raise ValueError("isolated_workspace must be an existing absolute directory")
+    root = root.resolve()
+    repo = REPO_ROOT.resolve()
+    if root == repo or repo in root.parents or root in repo.parents:
+        raise ValueError("Isolated STEP_FINAL workspace must be separate from checkout")
+    if STRUCTURED_LOG_ENABLED:
+        raise ValueError("Set SIM_STRUCTURED_LOGS_ENABLED=0 in isolated mode")
+    if not parse_bool(cfg.get("write_sidecars"), True) or parse_bool(cfg.get("registry_enabled"), True):
+        raise ValueError("Isolated STEP_FINAL requires sidecars and disabled registry")
+    if cfg.get("input_collect") != "baseline_only" or cfg.get("param_mesh_mismatch_strategy") != "skip":
+        raise ValueError("Isolated STEP_FINAL requires baseline-only and exact mesh match")
+    for value in (config_path, runtime_path, output_dir, cfg.get("input_dir"),
+                  cfg.get("output_dir"), cfg.get("param_mesh_dir"), cfg.get("sidecar_output_dir")):
+        if value is None or not Path(value).is_absolute() or root not in Path(value).resolve().parents:
+            raise ValueError(f"STEP_FINAL path outside isolated workspace: {value}")
+    for value in (output_dir/"FILES", output_dir/".step-final-publication.json",
+                  output_dir/".step-final-publication.lock", output_dir/"step_final_simulation_params.csv"):
+        if root not in value.resolve().parents:
+            raise ValueError(f"STEP_FINAL publication path outside workspace: {value}")
+    # Deliberately absent, local input history and station queues for this
+    # benchmark. Do not consult the lifetime production identity registry.
+    station = root/"isolated-empty-station-step1"
+    history = root/"isolated-empty-import-history.csv"
+    if station.exists() or history.exists() or station.is_symlink() or history.is_symlink():
+        raise ValueError("Isolated empty history/queue paths must be absent")
+    return output_dir, output_dir/"FILES", station, history
+
+
 def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, cfg, output_dir, journal):
+    simulated_root, simulated_files, station_step1, import_history = resolve_isolated_final_paths(
+        cfg, output_dir, config_path, runtime_path)
     backpressure_config_path = Path(args.backpressure_config).expanduser()
     if not backpressure_config_path.is_absolute():
         backpressure_config_path = (Path(__file__).resolve().parent / backpressure_config_path).resolve()
-    threshold, threshold_source = resolve_backpressure_threshold(
-        args.backpressure_threshold,
-        backpressure_config_path,
-    )
+    if cfg.get("isolated_workspace") is not None:
+        if not args.ignore_backpressure or args.backpressure_threshold != 0:
+            raise ValueError("Isolated STEP_FINAL requires --ignore-backpressure --backpressure-threshold 0")
+        threshold, threshold_source = 0, "isolated_workspace"
+    else:
+        threshold, threshold_source = resolve_backpressure_threshold(
+            args.backpressure_threshold, backpressure_config_path,
+        )
     backpressure_snapshot = build_pending_backpressure_snapshot(
-        SIMULATED_DATA_DIR_DEFAULT,
-        SIMULATED_DATA_FILES_DIR_DEFAULT,
-        STATIONS_STEP1_DIR_DEFAULT,
+        simulated_root,
+        simulated_files,
+        station_step1,
     )
 
     if args.ignore_backpressure:
@@ -1666,10 +1713,10 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
         f"Sidecar output: enabled={write_sidecars}, directory={sidecar_output_dir}"
     )
     import_history_high_watermark = load_import_history_high_watermark(
-        SIM_IMPORT_HISTORY_DEFAULT
+        import_history
     )
     import_history_output_names = load_import_history_output_names(
-        SIM_IMPORT_HISTORY_DEFAULT
+        import_history
     )
     if import_history_high_watermark is not None:
         history_param_set_id, history_param_date = import_history_high_watermark
@@ -2500,9 +2547,9 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
         processed_sim_runs += 1
         if threshold > 0 and not args.ignore_backpressure:
             mid_snapshot = build_pending_backpressure_snapshot(
-                SIMULATED_DATA_DIR_DEFAULT,
-                SIMULATED_DATA_FILES_DIR_DEFAULT,
-                STATIONS_STEP1_DIR_DEFAULT,
+                simulated_root,
+                simulated_files,
+                station_step1,
             )
             if mid_snapshot["pending_total"] >= threshold:
                 _log_warn(
