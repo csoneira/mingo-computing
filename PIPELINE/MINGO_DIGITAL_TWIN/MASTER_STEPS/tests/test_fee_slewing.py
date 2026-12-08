@@ -28,3 +28,18 @@ def test_invalid_config():
     for cfg in ({**CFG,"slope_ns":.6},{**CFG,"pivot_tot_ns":60.},{"model":"unknown"}):
         with pytest.raises(ValueError):
             resolve_slewing(cfg)
+
+
+def test_empirical_configuration_matches_s001():
+    from pathlib import Path
+    import yaml
+    path = Path(__file__).resolve().parents[1] / "STEP_8/config_step_8_physics.yaml"
+    model = resolve_slewing(yaml.safe_load(path.read_text())["slewing"])
+    assert model["slope_ns"] == pytest.approx(-0.45037310693542)
+    assert model["pivot_tot_ns"] == pytest.approx(11.775317978612794)
+    assert model["min_tot_ns"] == 0.
+    assert model["max_tot_ns"] == pytest.approx(54.51674041353878)
+    q = np.array([2., 5., 10., 20., 50., 100.])
+    t = np.full(q.shape, -130.)
+    expected = -0.45037310693542 * np.log((1+np.minimum(q,54.51674041353878))/12.775317978612794)
+    np.testing.assert_allclose(slew_delay(q,q,t,t,model), expected, atol=1e-14)
