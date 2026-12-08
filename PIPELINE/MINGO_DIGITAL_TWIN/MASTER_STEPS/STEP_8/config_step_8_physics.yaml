@@ -22,5 +22,14 @@ qback_offsets:
   - [88, 90, 92, 94]
   - [89, 91, 93, 95]
 
+# Controlled representative response, experimental branch only.
+# Set model: none (remove remaining keys) for the no-slewing control.
+slewing:
+  model: strip_common_log1p_tot_v1
+  slope_ns: -0.6
+  pivot_tot_ns: 10.0
+  min_tot_ns: 0.0
+  max_tot_ns: 50.0
+
 # Variable (to loop on)
 step_8_id: "001"

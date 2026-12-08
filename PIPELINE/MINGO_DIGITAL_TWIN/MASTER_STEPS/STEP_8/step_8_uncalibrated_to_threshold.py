@@ -27,6 +27,7 @@ sys.path.append(str(ROOT_DIR / "MASTER_STEPS"))
 sys.path.append(str(REPO_ROOT))
 
 from STEP_SHARED.sim_utils_io import sim_run_has_data
+from STEP_SHARED.sim_fee_slewing import apply_slewing, resolve_slewing
 from STEP_SHARED.sim_utils import (
     ensure_dir,
     find_latest_data_path,
@@ -378,7 +379,9 @@ def main() -> None:
         raise ValueError("Resolved charge threshold in ns must be finite and nonnegative.")
     qfront_offsets = cfg.get("qfront_offsets", [[0, 0, 0, 0]] * 4)
     qback_offsets = cfg.get("qback_offsets", [[0, 0, 0, 0]] * 4)
+    slewing=resolve_slewing(cfg.get("slewing"))
     physics_cfg.update(
+        slewing=slewing,
         charge_conversion_model=charge_conversion_model,
         resolved_charge_threshold_ns=threshold,
         t_fee_sigma_ns=t_fee_sigma_ns,
@@ -517,6 +520,7 @@ def main() -> None:
                     rng,
                 )
                 out_chunk = apply_threshold(out_chunk, threshold)
+                out_chunk = apply_slewing(out_chunk, slewing)
                 out_chunk = apply_charge_offsets(out_chunk, qfront_offsets, qback_offsets)
                 yield prune_step8(out_chunk)
 
@@ -553,6 +557,7 @@ def main() -> None:
             rng,
         )
         out = apply_threshold(out, threshold)
+        out = apply_slewing(out, slewing)
         out = apply_charge_offsets(out, qfront_offsets, qback_offsets)
         out = prune_step8(out)
         out_path = sim_run_dir / f"{out_stem}.{output_format}"

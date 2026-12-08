@@ -14,6 +14,8 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.tot_char
     TotChargeCalibration,
 )
 
+from PIPELINE.MINGO_DIGITAL_TWIN.MASTER_STEPS.STEP_SHARED.sim_fee_slewing import resolve_slewing, slew_delay
+
 from .common_io import StepArtifact, load_frame
 from .common_report import RESULT_COLUMNS, ResultBuilder
 
@@ -24,7 +26,7 @@ def _plot(delta_t: np.ndarray, expected_q: np.ndarray, observed_q: np.ndarray, p
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
     if delta_t.size:
         axes[0].hist(delta_t, bins=100, color="steelblue", alpha=0.8)
-    axes[0].set_title("STEP8-STEP7 time deltas")
+    axes[0].set_title("STEP8-STEP7 timing residuals after known slew")
 
     if expected_q.size and observed_q.size:
         n = min(expected_q.size, observed_q.size)
@@ -141,6 +143,7 @@ def run(
     qfront_offsets = np.asarray(cfg.get("qfront_offsets", [[0] * 4] * 4), dtype=float)
     qback_offsets = np.asarray(cfg.get("qback_offsets", [[0] * 4] * 4), dtype=float)
 
+    slewing=resolve_slewing(cfg.get("slewing"))
     delta_t_list: list[np.ndarray] = []
     expected_q_collect: list[np.ndarray] = []
     observed_q_collect: list[np.ndarray] = []
@@ -151,6 +154,15 @@ def run(
 
     for i in range(1, 5):
         for j in range(1, 5):
+            delay=np.zeros(len(merged),dtype=float)
+            if slewing["model"]!="none":
+                qf=merged[f"Q_front_{i}_s{j}_8"].to_numpy(dtype=float)
+                qb=merged[f"Q_back_{i}_s{j}_8"].to_numpy(dtype=float)
+                qf=np.where(qf!=0,qf-qfront_offsets[i-1,j-1],0.)
+                qb=np.where(qb!=0,qb-qback_offsets[i-1,j-1],0.)
+                tf=merged[f"T_front_{i}_s{j}_8"].to_numpy(dtype=float)
+                tb=merged[f"T_back_{i}_s{j}_8"].to_numpy(dtype=float)
+                delay=slew_delay(qf,qb,tf,tb,slewing)
             for side in ("front", "back"):
                 t8 = f"T_{side}_{i}_s{j}_8"
                 t7 = f"T_{side}_{i}_s{j}_7"
@@ -161,7 +173,7 @@ def run(
                     v7 = merged[t7].to_numpy(dtype=float)
                     mask = np.isfinite(v8) & np.isfinite(v7)
                     if mask.any():
-                        delta_t_list.append(v8[mask] - v7[mask])
+                        delta_t_list.append(v8[mask] - v7[mask] - delay[mask])
 
                 if q8 not in merged.columns or q7 not in merged.columns:
                     continue
@@ -239,7 +251,7 @@ def run(
 
     if delta_t.size > 100:
         obs_std = float(np.std(delta_t, ddof=1))
-        rel = abs(obs_std - t_fee_sigma) / t_fee_sigma if t_fee_sigma > 0 else np.inf
+        rel = abs(obs_std - t_fee_sigma) / t_fee_sigma if t_fee_sigma > 0 else (0.0 if obs_std <= 1e-10 else np.inf)
         status = "PASS" if rel <= 0.2 else ("WARN" if rel <= 0.4 else "FAIL")
         rb.add(
             test_id="step8_timing_jitter_rms",
