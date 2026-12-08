@@ -2,6 +2,12 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
+## Latest execution handover — 2026-12-08 (Local Codex, L-001 + S-003 preflight)
+
+Started clean and synchronized at `5b255fbea2cc8e3885ab2ab40738c878e22142f5` on `rewrite/step1-essential`; `git fetch origin` and `git merge --ff-only origin/rewrite/step1-essential` exited 0. L-001 compilation, six focused test suites (**96 passed**), byte-identical scratch FITTED_LAKE publication and Task 5 receiver/gate boundary validation all exited 0. Machine evidence and exact scratch paths/hashes are in [L-001/S-003 report](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/L001_S003_PREFLIGHT_VALIDATION.md) and [JSON evidence](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/L001_S003_PREFLIGHT_EVIDENCE.json).
+
+S-003 read-only preflight completed; a controlled replay could not start because no verified STEP-6 chunk input exists in the checkout or bounded retained scratch roots. STEP_FINAL side-effect paths and generated `mi00…` / sidecar event identity behavior were inspected and documented. No simulation or Tasks 0–5 were run; no source/tests/config/data/production/main changed. The packet is closed as **EXECUTED with S-003 replay BLOCKED by missing input**. Next actor: **CHATGPT**, to review receiver evidence and isolation findings, then provide a real STEP-6 artifact or a separate authorized generation packet.
+
 ## Current checkpoint — 2026-12-08 (ChatGPT, L-001 fitted lake and common-charge simulation truth)
 
 S-002 EXECUTED at reviewed bf0babe80ed2a23c180af50831bb3bace7361b27. 45 tests passed, curve and parameter publication/hash fixtures and channel algebra passed. No simulation replay. Rounded benchmark remains -0.5 ns/log unit, pivot 12 ns, clip [0,54.51674041353878] ns; do not repeat S-001/S-002. PR #5 remains OPEN on separate operational branch, no listed CI on rewrite.
@@ -10,9 +16,11 @@ L-001 implemented: essential_fitted_lake.py strictly validates the ungated 276-c
 
 Simulation truth correction: timing_channel_truth.py now evaluates actual fitted centered slew on a common charge grid, and compares effective additive constants A_i=C_i-S_fit_i(Qref), regauged to A_ref=0. Raw C includes sample-mean slew and is not a pure cable equivalent with slewing enabled. Missing fits are explicitly reported rather than called measured zero slopes. Known injected model comes from recorded STEP 8 lineage; unknown STEP 8 is rejected. Two new algebra tests for exact centered response and absent fit. Code checkpoint a88b10c73a7b3d1fe0e9f055f741b2b509591d02. No Python tests or real files executed by ChatGPT; no production or main modifications. Full Task 5 orchestration still untested; no claim that downstream gated publication is compatible yet.
 
-## Active Codex execution packet — L-001 + S-003 preflight
+## Archived Codex execution packet — L-001 + S-003 preflight
 
-**Status: READY. Next actor: LOCAL CODEX.** Applicable to a88b10c73a7b3d1fe0e9f055f741b2b509591d02 and documentation-only descendants. Safely synchronize per AGENTS.md. Bounded scratch lake publication/receiver gate validation and simulation preflight; no production writes, full Task 5 invocation, prior-task replay, simulation generation or source/test/config repair. One thread, same venv, PYTHONPATH="$PWD". Capture raw logs under /home/mingo/l001-fitted-lake-20261208 (create only parent, not scratch lake output).
+**Status: EXECUTED. L-001 PASS; S-003 preflight complete, replay blocked by missing STEP-6 input and STEP_FINAL isolation requirements. Next actor: CHATGPT.** Applicable to a88b10c73a7b3d1fe0e9f055f741b2b509591d02 and documentation-only descendants. Execution report and machine evidence are linked in the latest handover above. Do not repeat this packet or attempt simulation/Tasks 0–5 without a new packet.
+
+Original packet scope for audit history: scratch lake publication/receiver gate validation and read-only simulation preflight; no production writes, full Task 5 invocation, prior-task replay, simulation generation or source/test/config repair.
 
 1. Compile essential_fitted_lake.py, test_essential_fitted_lake.py, actual STEP_2/TASK_5/script_5_fit_to_gated.py, DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/timing_channel_truth.py and test_timing_channel_truth.py. Run one-thread pytest on shared tests/test_essential_fitted_lake.py, tests/test_essential_task4.py, tests/test_essential_task3_boundary.py, tests/test_reconstruction_audit.py, STEP_2/TASK_5/tests/test_strip_topology_gates.py and DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/test_timing_channel_truth.py (shared and stage paths under PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS). If any compile/test fails, stop L-001 replay and report exact traceback; no repairs. Independent step 4 remains authorized.
 2. Verify saved E-009 Task 4 parquet SHA-256 0cb450f5971aa9ce3c7712b6bfae6dcfe29542710b1708589d41693336043457 and manifest fe8237a3ebaf72b7970d47a5a597dec05405eedfebdc3a3cb2347b95c42b164a. Use only saved product, no reconstruction replay. Execute:
