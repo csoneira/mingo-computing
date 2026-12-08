@@ -5,6 +5,7 @@ Task 5 may derive its legacy working topology labels, never infer occupancy
 from charge or replace inactive PRE magnitudes with zero.
 """
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -185,47 +186,123 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def publish_scratch_fitted_lake(source, scratch_root):
-    """Publish a single immutable acquisition into a new isolated lake.
+SCRATCH_MARKER = ".essential-fitted-scratch.json"
+SCRATCH_LOCK = ".essential-fitted-scratch.lock"
+CHECKOUT = Path(__file__).resolve().parents[5]
 
-    Stage the manifest before exposing the parquet; never overwrite a lake
-    or consume the source. This is a scratch fixture, not a production mover.
-    """
+
+def _external_root(root):
+    root = Path(root)
+    if root.is_symlink():
+        raise ValueError("Scratch root must not be a symlink")
+    root = root.resolve()
+    if root == CHECKOUT or CHECKOUT in root.parents or root in CHECKOUT.parents:
+        raise ValueError("Scratch lake must be separate from repository")
+    return root
+
+
+def _scratch_identity(station):
+    if station not in ("0", "1", "2", "3", "4"):
+        raise ValueError("Invalid scratch station")
+    return {"contract": "essential-fitted-scratch-v1",
+            "station": station, "checkout": str(CHECKOUT)}
+
+
+def require_scratch_lake(root, station):
+    """Only explicitly initialized experimental lakes may receive appends."""
+    root = _external_root(root)
+    lake, marker, lock = root/"FITTED_LAKE", root/SCRATCH_MARKER, root/SCRATCH_LOCK
+    if not root.is_dir() or not lake.is_dir() or not marker.is_file() or not lock.is_file():
+        raise ValueError("Require an initialized experimental scratch lake")
+    if any(p.is_symlink() for p in (lake, marker, lock)):
+        raise ValueError("Scratch lake paths must not be symlinks")
+    if json.loads(marker.read_text(encoding="utf-8")) != _scratch_identity(station):
+        raise ValueError("Scratch lake station or checkout mismatch")
+    return root, lake, lock
+
+
+def _check_lake_entries(lake, station):
+    """Fail closed on an incomplete or foreign acquisition; never repair it."""
+    parquet = {p.stem for p in lake.glob("fitted_*.parquet")}
+    manifests = {p.name.removesuffix(".complete.json") for p in lake.glob("fitted_*.complete.json")}
+    if parquet != manifests:
+        raise ValueError("Incomplete scratch publication; explicit review required")
+    if any(not p.is_file() or p.is_symlink() for p in lake.iterdir()):
+        raise ValueError("Invalid scratch lake entry")
+    if any(not name.startswith(f"fitted_mi0{station}") for name in parquet):
+        raise ValueError("Foreign station in scratch lake")
+
+
+def _validated_source(source):
     source = Path(source).resolve(strict=True)
-    scratch_root = Path(scratch_root).resolve()
-    checkout = Path(__file__).resolve().parents[5]
-    if scratch_root == checkout or checkout in scratch_root.parents:
-        raise ValueError("Scratch lake must be outside repository")
-    if scratch_root.exists():
-        raise FileExistsError(scratch_root)
     manifest_path = fitted_manifest_path(source)
     hashes = (sha256_file(source),sha256_file(manifest_path))
-    validate_fitted_product(source)
+    _, manifest = validate_fitted_product(source)
     if hashes != (sha256_file(source),sha256_file(manifest_path)):
         raise ValueError("Fitted input changed during validation")
-    scratch_root.mkdir(parents=False,exist_ok=False)
-    lake = scratch_root/"FITTED_LAKE"
-    lake.mkdir()
-    target = lake/source.name
-    with tempfile.TemporaryDirectory(dir=scratch_root) as tmp:
-        staged = Path(tmp)/source.name
-        staged_manifest = Path(tmp)/"complete.json"
-        shutil.copyfile(source,staged)
-        shutil.copyfile(manifest_path,staged_manifest)
-        if hashes != (sha256_file(staged),sha256_file(staged_manifest)) or hashes != (sha256_file(source),sha256_file(manifest_path)):
-            raise ValueError("Fitted source changed during copy")
-        # Hard-link publication is atomic and refuses an existing destination.
-        os.link(staged_manifest,lake/f"{source.stem}.complete.json")
-        os.link(staged,target)
-    return target
+    return source, manifest_path, hashes, manifest["config"]["station"]
+
+
+def _publish_validated_source(source, manifest_path, hashes, root, station):
+    root,lake,lock = require_scratch_lake(root,station)
+    # Serialize writers using this scratch protocol; no overwrite even if
+    # another process ignores the lock. A crash may leave an orphan manifest.
+    with os.fdopen(os.open(lock,os.O_RDWR|os.O_NOFOLLOW),"r+") as stream:
+        fcntl.flock(stream,fcntl.LOCK_EX)
+        require_scratch_lake(root,station)
+        _check_lake_entries(lake,station)
+        target = lake/source.name
+        target_manifest = lake/f"{source.stem}.complete.json"
+        if target.exists() or target_manifest.exists():
+            raise FileExistsError(target)
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            staged = Path(tmp)/source.name
+            staged_manifest = Path(tmp)/"complete.json"
+            shutil.copyfile(source,staged)
+            shutil.copyfile(manifest_path,staged_manifest)
+            if hashes != (sha256_file(staged),sha256_file(staged_manifest)) or hashes != (sha256_file(source),sha256_file(manifest_path)):
+                raise ValueError("Fitted source changed during copy")
+            # Publish the manifest first. Readers never see a newly exposed
+            # parquet without its manifest. Interrupted pairs are rejected,
+            # not overwritten or repaired automatically.
+            os.link(staged_manifest,target_manifest)
+            os.link(staged,target)
+        return target
+
+
+def publish_scratch_fitted_lake(source, scratch_root):
+    """Initialize a fresh experimental station lake and publish its first acquisition."""
+    root = _external_root(scratch_root)
+    if root.exists():
+        raise FileExistsError(root)
+    source,manifest_path,hashes,station = _validated_source(source)
+    root.mkdir(parents=False,exist_ok=False)
+    (root/"FITTED_LAKE").mkdir()
+    with (root/SCRATCH_MARKER).open("x",encoding="utf-8") as stream:
+        json.dump(_scratch_identity(station),stream,sort_keys=True)
+        stream.write("\n")
+    (root/SCRATCH_LOCK).touch(exist_ok=False)
+    return _publish_validated_source(source,manifest_path,hashes,root,station)
+
+
+def append_scratch_fitted_lake(source,scratch_root):
+    """Append a different acquisition to an initialized scratch lake.
+
+    Names are immutable acquisition keys; even identical duplicates fail.
+    No production directories, old unmarked lakes, or cross-station appends.
+    """
+    source,manifest_path,hashes,station = _validated_source(source)
+    return _publish_validated_source(source,manifest_path,hashes,scratch_root,station)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source",type=Path,required=True)
     parser.add_argument("--scratch-root",type=Path,required=True)
+    parser.add_argument("--append",action="store_true",help="Append to an initialized experimental lake")
     args = parser.parse_args()
-    print(publish_scratch_fitted_lake(args.source,args.scratch_root))
+    publisher = append_scratch_fitted_lake if args.append else publish_scratch_fitted_lake
+    print(publisher(args.source,args.scratch_root))
 
 
 if __name__ == "__main__":
