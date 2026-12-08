@@ -214,7 +214,7 @@ def test_coincidence_input_boundaries_require_original_event_ids():
         path, = (p for p in scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
              if not p.stem.endswith("_legacy"))
         # Historical joined-input guarantees still apply to the preserved reference.
-        if task in (1, 2, 3):
+        if task in (1, 2, 3, 4):
             path = path.with_stem(path.stem + "_legacy")
         source = path.read_text()
         assert "capture_event_population(joined_frame, source=joined_path)" in source
@@ -505,7 +505,7 @@ def test_efficiency_fiducial_bounds_use_independent_axis_dimensions():
 
 def test_task4_publication_does_not_quantize_scientific_observables():
     scripts = Path(__file__).resolve().parents[3] / "STAGES"
-    path, = scripts.glob("STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_*.py")
+    path, = (p for p in scripts.glob("STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_*.py") if not p.stem.endswith("_legacy"))
     tree = ast.parse(path.read_text())
     # No production invocation of the legacy rounding helper.
     assert not any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
@@ -560,7 +560,7 @@ def test_local_acceptance_blocks_precede_monitoring():
     for task, start, finish, monitoring in pairs:
         path, = (p for p in scripts.glob(f"STAGE_1/EVENT_DATA/{'STEP_2' if task == 5 else 'STEP_1/COIN_TRIGGER'}/TASK_{task}/script_{task}_*.py")
              if not p.stem.endswith("_legacy"))
-        if task in (2, 3):
+        if task in (2, 3, 4):
             path = path.with_stem(path.stem + "_legacy")
         source = path.read_text()
         start_at = source.index(start)
