@@ -1,0 +1,369 @@
+{
+  "packet": "S-002",
+  "status": "EXECUTED",
+  "next_actor": "CHATGPT",
+  "branch": "rewrite/step1-essential",
+  "starting_revision": "78e5218ffc695e18e5c6e01c1a62880d9fbdb928",
+  "code_checkpoint": "2bc3316573041e5aaa724c2e71bf51e29e750c9e",
+  "final_revision": "documentation-only handover commit; exact commit is reported in the pushed branch history and response",
+  "scope": "Focused helper/publication compile and tests, independent signed slewing response and known offset algebra, read-only interface inventory using only validated E-009 Task 4 product. No full simulation, Task 0\u20135 replay, production write, offload, simulation mesh operation or main change.",
+  "github_status": {
+    "rewrite_branch_prs": [],
+    "pr_5": {
+      "state": "OPEN",
+      "head": "fix/task2-calibration-contract",
+      "url": "https://github.com/csoneira/mingo-computing/pull/5"
+    },
+    "rewrite_branch_recent_runs": []
+  },
+  "commands": [
+    {
+      "command": "git status --short --branch; git fetch origin; git merge --ff-only origin/rewrite/step1-essential",
+      "exit_status": 0,
+      "result": "clean; fast-forward from 27ea292 to 78e5218"
+    },
+    {
+      "command": "/home/mingo/mingo-computing/.venv/bin/python -m py_compile PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/STEP_8/step_8_uncalibrated_to_threshold.py PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/STEP_SHARED/sim_fee_slewing.py PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/STEP_FINAL/step_final_daq_to_station_dat.py PIPELINE/MINGO_DIGITAL_TWIN/VALIDATION/validators/validate_step8_fee.py PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/tests/test_fee_slewing.py PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/tests/test_step_final_publication.py DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/timing_channel_truth.py DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/test_timing_channel_truth.py",
+      "exit_status": 0,
+      "log": "/home/mingo/s002-rounded-slewing-20261208/logs/py_compile.log"
+    },
+    {
+      "command": "PYTHONPATH=\"$PWD\" OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -m pytest -q PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/tests/test_fee_slewing.py PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/tests/test_step_final_publication.py PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/tests/test_simulation_rate_decomposition.py DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/test_timing_channel_truth.py",
+      "exit_status": 0,
+      "result": "45 passed in 1.61 s",
+      "log": "/home/mingo/s002-rounded-slewing-20261208/logs/pytest.log"
+    },
+    {
+      "command": "/home/mingo/mingo-computing/.venv/bin/python -u /home/mingo/s002-rounded-slewing-20261208/independent_checks.py",
+      "exit_status": 1,
+      "result": "scratch checker assertion conflated Task 4 NaN empty-event charge with Task 5 zero expected charge; traceback retained",
+      "log": "/home/mingo/s002-rounded-slewing-20261208/logs/independent_checks.log"
+    },
+    {
+      "command": "/home/mingo/mingo-computing/.venv/bin/python -u /home/mingo/s002-rounded-slewing-20261208/independent_checks.py (scratch-only corrected aggregation)",
+      "exit_status": 0,
+      "result": "finite charge rows exact; 82 empty-plane NaN/zero convention mismatches recorded",
+      "log": "/home/mingo/s002-rounded-slewing-20261208/logs/independent_checks_retry.log"
+    },
+    {
+      "command": "read-only sha256sum of validated Task 4 product and manifest",
+      "exit_status": 0,
+      "result": "both match E-009 validation hashes"
+    },
+    {
+      "command": "read-only rg/source inspection of Task 4 writer, Step 2 FITTED_LAKE selector, Task 5 gate inputs, activity/charge/exposure/selftrigger consumers and zero-sentinel references",
+      "exit_status": 0,
+      "result": "bounded sources enumerated in report; Task 5/offload not executed"
+    }
+  ],
+  "test_result": {
+    "suite_count": 4,
+    "passed": 45,
+    "failed": 0,
+    "errors": 0,
+    "warnings": 0,
+    "duration_seconds": 1.61,
+    "log": "/home/mingo/s002-rounded-slewing-20261208/logs/pytest.log"
+  },
+  "compiled_sources": {
+    "PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/STEP_8/step_8_uncalibrated_to_threshold.py": "c453ac2fa50bfba23ada8742914844c83960f2d0d24398fcac5179393d690d80",
+    "PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/STEP_8/config_step_8_physics.yaml": "dece3bed96f6cf244800556a9ec17713f30fe7772287526f049bc3c56d4de30c",
+    "PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/STEP_SHARED/sim_fee_slewing.py": "85e4e57e8daa9781602ce54120a78ebd1e288dc85184d59a4642534ce83bd680",
+    "PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/STEP_FINAL/step_final_daq_to_station_dat.py": "8880854e8c54e86f202ebd2df855ddab0a793efe007f17633251a504b9765aa3",
+    "PIPELINE/MINGO_DIGITAL_TWIN/VALIDATION/validators/validate_step8_fee.py": "c4f2802506a60a23874d25cd2936b44265d5745f8b3ac9549795a6458f12c649",
+    "PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/tests/test_fee_slewing.py": "0c7e58922ec66284ab00d3990a791a2831325ce975e200d837769501c6eb5953",
+    "PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/tests/test_step_final_publication.py": "0002382b467cac7085fc187324b0057c36b5f516c1cf7051702ba2c24a9d2e28",
+    "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/timing_channel_truth.py": "a45e7cc21c72efa450799bba4bb2ea42311d7b66f6c716294bc3655e7dc13acc",
+    "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/test_timing_channel_truth.py": "493f7902be8ae06d8c63e3ebd609b8f8206e8b7613d851ff41770db0a466dc5b"
+  },
+  "independent_results": {
+    "slewing": {
+      "config_path": "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_DIGITAL_TWIN/MASTER_STEPS/STEP_8/config_step_8_physics.yaml",
+      "config_sha256": "dece3bed96f6cf244800556a9ec17713f30fe7772287526f049bc3c56d4de30c",
+      "parameters": {
+        "model": "strip_common_log1p_tot_v1",
+        "slope_ns": -0.5,
+        "max_tot_ns": 54.51674041353878,
+        "pivot_tot_ns": 12.0,
+        "min_tot_ns": 0.0
+      },
+      "curve_q_ns": [
+        2.0,
+        5.0,
+        12.0,
+        20.0,
+        50.0,
+        100.0
+      ],
+      "clipped_q_ns": [
+        2.0,
+        5.0,
+        12.0,
+        20.0,
+        50.0,
+        54.51674041353878
+      ],
+      "delay_ns": [
+        0.7331685343967136,
+        0.3865949441167409,
+        -0.0,
+        -0.23978654013094314,
+        -0.6834381376313945,
+        -0.7258676234413597
+      ],
+      "formula": "slope_ns * (ln(1+clip(Q,min,max)) - ln(1+pivot))",
+      "Tdif_invariant": true,
+      "asymmetric_endpoint_charge_mean_tot_ns": 25.0,
+      "endpoint_common_delta_ns": -0.3465735902799736,
+      "physical_parameter_hashes": {
+        "enabled": "4e8d793a1cbc87d47f81aabccf899e657fc8ced1efb416999c2514c3c78b80bb",
+        "slope": "240da35dfd0c5fe51765214a63e96c2111c08cd3a021f59b973fa412258f53e0",
+        "pivot": "cb285661d13eee940382c878de6a4d0c8fd4a52226ad16d6ba54399b2c9d9be5",
+        "domain": "b3b82913683103dc6c3f75b700113de9579bee9824cac6cc94bca784302c8614",
+        "disabled": "14ca319b606cd978bfba2e673ae1670983dd33f23142e766fe4a294a3bf7b5d5"
+      },
+      "all_hashes_distinct": true,
+      "final_parameter_index_fields": {
+        "fee_slewing_model": "strip_common_log1p_tot_v1",
+        "fee_slewing_slope_ns": -0.5,
+        "fee_slewing_pivot_tot_ns": 12.0,
+        "fee_slewing_min_tot_ns": 0.0,
+        "fee_slewing_max_tot_ns": 54.51674041353878
+      },
+      "unknown_lineage_fields_all_null": true,
+      "disabled_lineage_fields": {
+        "fee_slewing_model": "none",
+        "fee_slewing_slope_ns": 0.0,
+        "fee_slewing_pivot_tot_ns": null,
+        "fee_slewing_min_tot_ns": null,
+        "fee_slewing_max_tot_ns": null
+      }
+    },
+    "known_channel_offset_fixture": {
+      "reference_tsum_ns": -130.5,
+      "tsum_offset_ns": [
+        [
+          0.0,
+          -2.0,
+          -4.0,
+          -5.0
+        ],
+        [
+          -2.0,
+          -3.0,
+          -4.5,
+          -6.0
+        ],
+        [
+          -2.0,
+          -4.0,
+          -5.5,
+          -7.0
+        ],
+        [
+          -4.0,
+          -5.0,
+          -6.5,
+          -8.0
+        ]
+      ],
+      "tdif_offset_ns": [
+        [
+          -0.5,
+          -0.5,
+          -0.5,
+          -1.5
+        ],
+        [
+          0.5,
+          -0.5,
+          -1.0,
+          -1.5
+        ],
+        [
+          -0.5,
+          -0.5,
+          -1.0,
+          -1.5
+        ],
+        [
+          0.5,
+          -0.5,
+          -1.0,
+          -1.5
+        ]
+      ],
+      "all_32_channel_error_max_abs_ns": 0.0,
+      "calibration_gauge": "P1s1=0",
+      "connected_components": 1,
+      "actual_simulation_calibration_claimed": false
+    },
+    "fitted_lake_read_only_inventory": {
+      "product_path": "/home/mingo/e009-task4-essential-20261208/output/fitted_mi0126317171353.parquet",
+      "product_sha256": "0cb450f5971aa9ce3c7712b6bfae6dcfe29542710b1708589d41693336043457",
+      "manifest_path": "/home/mingo/e009-task4-essential-20261208/output/complete.json",
+      "manifest_sha256": "fe8237a3ebaf72b7970d47a5a597dec05405eedfebdc3a3cb2347b95c42b164a",
+      "shape": [
+        12137,
+        276
+      ],
+      "task5_required_masks": {
+        "pos_strip_activity": {
+          "present": true,
+          "dtype": "uint16"
+        },
+        "pos_strip_activity_in_accepted_planes": {
+          "present": false,
+          "recoverable_from": [
+            "pos_strip_activity",
+            "pos_plane_activity"
+          ],
+          "derived_nonzero_events": 12055
+        },
+        "pos_plane_activity": {
+          "present": true,
+          "dtype": "uint8"
+        },
+        "pos_event_activity": {
+          "present": true,
+          "dtype": "uint8"
+        },
+        "tt_task4_fit": {
+          "present": false,
+          "recoverable_from": "plane_topology(pos_plane_activity, bits_per_plane=1)",
+          "derived_counts": {
+            "0": 82,
+            "1": 458,
+            "2": 1279,
+            "3": 1092,
+            "4": 666,
+            "12": 2013,
+            "13": 619,
+            "14": 110,
+            "23": 1696,
+            "24": 214,
+            "34": 1036,
+            "123": 1351,
+            "124": 211,
+            "134": 277,
+            "234": 550,
+            "1234": 483
+          }
+        }
+      },
+      "event_charge_present": true,
+      "finite_charge_values_match_accepted_plane_sum": true,
+      "event_charge_nonfinite_convention_mismatches": 82,
+      "event_charge_exact_finite_mismatches": 0,
+      "event_charge_nonfinite_mismatch_examples": [
+        {
+          "row": 169,
+          "stored": null,
+          "receiver_expected": 0.0,
+          "pos_plane_activity": 0
+        },
+        {
+          "row": 257,
+          "stored": null,
+          "receiver_expected": 0.0,
+          "pos_plane_activity": 0
+        },
+        {
+          "row": 393,
+          "stored": null,
+          "receiver_expected": 0.0,
+          "pos_plane_activity": 0
+        },
+        {
+          "row": 799,
+          "stored": null,
+          "receiver_expected": 0.0,
+          "pos_plane_activity": 0
+        },
+        {
+          "row": 1016,
+          "stored": null,
+          "receiver_expected": 0.0,
+          "pos_plane_activity": 0
+        }
+      ],
+      "track_state_columns": {
+        "track_fit_eligible": {
+          "present": true,
+          "dtype": "bool"
+        },
+        "track_fit_attempted": {
+          "present": true,
+          "dtype": "bool"
+        },
+        "track_fit_successful": {
+          "present": true,
+          "dtype": "bool"
+        },
+        "track_fit_accepted": {
+          "present": true,
+          "dtype": "bool"
+        }
+      },
+      "event_fit_columns_present": {
+        "x": true,
+        "y": true,
+        "xp": true,
+        "yp": true,
+        "s": true,
+        "t0": true,
+        "theta": true,
+        "phi": true,
+        "x_err": true,
+        "y_err": true,
+        "s_err": true,
+        "t0_err": true,
+        "theta_err": true,
+        "phi_err": true
+      },
+      "exposure": {
+        "start_utc_present": true,
+        "end_utc_present": true,
+        "basis_present": true,
+        "intervals_utc": [
+          [
+            "2026-11-13T17:13:52+00:00",
+            "2026-11-13T17:29:48+00:00"
+          ]
+        ],
+        "is_measured_live_time": false
+      },
+      "selftrigger_dependency": "Task 5 calls require_current_shared_selftrigger; for selftrigger_ basename, shared Task 0 generation-state marker must exist. This tested product is coincidence; no self-trigger validation performed.",
+      "strip_charge_legacy_alias_count": 0,
+      "raw_endpoint_columns_present": 64,
+      "task5_gate_config_expressions": 6,
+      "task5_run_or_offload": false
+    }
+  },
+  "task4_product": {
+    "path": "/home/mingo/e009-task4-essential-20261208/output/fitted_mi0126317171353.parquet",
+    "sha256": "0cb450f5971aa9ce3c7712b6bfae6dcfe29542710b1708589d41693336043457",
+    "manifest_path": "/home/mingo/e009-task4-essential-20261208/output/complete.json",
+    "manifest_sha256": "fe8237a3ebaf72b7970d47a5a597dec05405eedfebdc3a3cb2347b95c42b164a"
+  },
+  "task5_interface_findings": {
+    "required_masks": "validate_task5_activity in reconstruction_activity.py requires pos_strip_activity, pos_strip_activity_in_accepted_planes, pos_plane_activity, pos_event_activity and tt_task4_fit.",
+    "missing_deterministic_fields": {
+      "pos_strip_activity_in_accepted_planes": "derive using strip activity masked by accepted plane activity",
+      "tt_task4_fit": "derive plane topology from pos_plane_activity"
+    },
+    "charge_semantics": "82 zero-plane rows have NaN stored event_charge while accepted_plane_event_charge returns 0.0; finite 12,055 rows match exactly. Task 5 allclose check with equal_nan=True will reject these 82 rows.",
+    "other_data": "all 64 raw endpoint Q/T fields, all 4 track_fit state booleans, short event fit fields, event identity, plane charges and exposure attributes are present.",
+    "legacy_strip_qsum_aliases": "16 pN_sN_qsum columns absent; normal topology path derives effective mask and channel combination audit uses raw endpoint Q/T. No alias equivalence asserted.",
+    "exposure": "recorded intervals present; acquisition_exposure_is_measured_live_time=false.",
+    "selftrigger": "requires Task 0 shared generation marker for selftrigger-prefixed inputs; not exercised by coincidence product.",
+    "zero_sentinel": "topology fallback and channel-combination support use nonzero charge/time sentinels; all-component zero field is diagnostic and unused as selector; inactive gated topology 0 is disambiguated by pos_event_activity."
+  },
+  "full_simulation_executed": false,
+  "task5_executed": false,
+  "offload_executed": false,
+  "production_write": false,
+  "source_or_test_modifications_by_codex": false,
+  "scratch_directory": "/home/mingo/s002-rounded-slewing-20261208",
+  "execution_outcome": "completed_with_interface_limitations"
+}
