@@ -2,7 +2,23 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
-## Latest checkpoint — 2026-12-08 (Local Codex, E-009/S-001)
+## Current checkpoint — 2026-12-08 (ChatGPT, E-009-R Task 4 retry)
+
+Reviewed E-009/S-001 full report and aggregate evidence at 2b23de257cd94388a664213ae00170ee76ac2ea6. S-001 is complete with limitation: 1034 independent latest fit executions, 16,544 valid strip fits, all negative; no tracked nominal-HV cohort, 708 untracked executions, 580 without timely HV match, archived metadata absent. Adopt mixed-cohort equal-strip median as a **representative empirical simulation benchmark**, not a nominal-HV or independent electronics measurement. Slope -0.45037310693542 ns/log unit, pivot 11.775317978612794 ns, clipping interval [0,54.51674041353878] ns. E-006-G single corrected-geometry acquisition median -0.401844 ns/log unit supports order of magnitude. Model values at 2/5/10/20/50 ns: 0.652547, 0.340372, 0.067385, -0.223839, -0.623456 ns. Staged STEP 8 config and configuration regression updated on staging/simulation-timing-truth at verified 312671e5a9cd3bffcf4ea8ebad0a68747e1f7656. No simulation runtime validation yet; zero-slew control preserved. Do not repeat metadata analysis or vary curve parameters. Simulation closure follows Task 4.
+
+E-009 compile passed; 143 passed, one failed and 16 fixture errors, all in TASK_4/tests/test_task4_fit_closure.py due to legacy AST normalization and inline move/write expectations. Retargeted both historical source references to byte-identical archived script, preserving assertions. Added two essential publication cases to same suite: actual Parquet write via injected writer, completion marker only after success, failed write has no marker, source unchanged. Code checkpoint 826810d449fd42e7e1668b6a7bb1399df8314cc2; no reconstruction algorithm, config, or other tests changed. New tests not executed by ChatGPT. PR #5 remains OPEN on separate operational branch, no listed CI at E-009. No Task 4 product yet, no production operations.
+
+## Active Codex execution packet — E-009-R
+
+**Status: READY. Next actor: LOCAL CODEX.** Applicable to 826810d449fd42e7e1668b6a7bb1399df8314cc2 and documentation-only descendants on rewrite/step1-essential. Safely synchronize per AGENTS.md. Repeat **only section B, steps 1–5 of the archived E-009 packet below**, using the corrected Task 4 fit-closure suite. Do not repeat S-001 or execute simulation. Include TASK_4/tests/test_task4_fit_closure.py in compilation and exact 17-suite pytest argv from E009_S001_VALIDATION_EVIDENCE.json; expected 162 tests if collection unchanged (160 prior collected + two publication cases). Capture raw compile/test/replay/verifier logs in scratch, not just transcribed excerpts. Existing E-009 Task 4 scratch output was not created; use original prescribed fresh output if absent. All input hashes, one replay, independent product checks, lake consumer audit and one matched slowness comparison remain mandatory. No source/test/config repair or reruns after failures. Preserve successful artifacts and report specific blockers; commit/push report/evidence and CONTINUATION only, next actor CHATGPT. No prior-task replay, simulation generation, production offload or main changes. If a valid fitted product exists but consumer audit reveals incompatibility, record it separately from numerical validation; no compatibility aliases or production lake writes.
+
+## ChatGPT reasoning queue
+
+Review E-009-R, complete ungated FITTED_LAKE interface and consumer compatibility. Then integrate staged empirical FEE slew and gauge-aware truth diagnostic, validate helper/STEP 8 and perform simple zero-slew versus empirical-slew simulation closure. No broad scans or S-001 repeat. No production publication until authorized.
+
+## Archived E-009/S-001 checkpoint
+
+## Previous checkpoint — 2026-12-08 (Local Codex, E-009/S-001)
 
 Started clean at `b9809ed0db15c00e88204daba7e7b905c3b3175d` on `rewrite/step1-essential`; `git fetch origin` and `git merge --ff-only origin/rewrite/step1-essential` both succeeded, remote was already up to date. Preserved `stash@{0}`; no worktree mutation outside documentation. Code checkpoint remains `a3c1fd78e097e86a93dc389d4ffc828016a5594b`.
 
@@ -22,7 +38,7 @@ Reviewed E-008-R evidence at 315c371edfe6bc4da944df7440c106b6477f6305: 128 passe
 
 User also explicitly requests empirically representative slewing, not chosen coefficient/pivot. Activated S-001 metadata analysis below, transferred exact instructions from staging/simulation-timing-truth 33ace945ac6b695a11994a8ed136dc5005e89349. Keep simulation code staged, no simulation run or configuration changes now. One freely fitted shape parameter per strip in existing degree-1 centered signed-log basis; pivot is a sample-derived constant or chosen common time reference, not a second freely fitted parameter. Use consistent mean endpoint ToT before pedestals, and empirical slope/domain. S-001 is independent of Task 4 runtime success.
 
-## Active Codex execution packet — E-009 + S-001
+## Archived Codex execution packet — E-009 + S-001 (B reused by E-009-R)
 
 **Status: BLOCKED. Next actor: CHATGPT.** S-001 is EXECUTED_WITH_LIMITATION; E-009 stopped at its prescribed test gate. Detailed results and strict aggregate evidence are in [E-009/S-001 report](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E009_S001_VALIDATION.md) and [machine evidence](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E009_S001_VALIDATION_EVIDENCE.json). No source/test/config changes or reconstruction replay occurred. ChatGPT must review the S-001 cohort limits and stale Task 4 AST/layout expectations before issuing a replacement packet. Applicable code checkpoint remains a3c1fd78e097e86a93dc389d4ffc828016a5594b and documentation-only descendants. Safely synchronize per AGENTS.md. Two bounded subtasks in one handover; run S-001 first so the user gets the requested metadata result, then Task 4. A blocker in either does not authorize source repair or prevent the independent subtask. No production writes, main changes, simulation generation, or prior-task replay. Source/test/config changes prohibited. Temporary analytical scripts for S-001 and artifact verification may be written outside the repo; commit only report, aggregate evidence and CONTINUATION.
 
