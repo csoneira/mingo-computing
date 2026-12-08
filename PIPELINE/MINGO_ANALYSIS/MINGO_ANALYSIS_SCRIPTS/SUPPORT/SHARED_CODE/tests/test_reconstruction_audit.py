@@ -614,12 +614,67 @@ def test_task3_missing_streamer_threshold_is_not_inactive_detector_metadata():
     store = load_function(3, "store_task3_charge_topology_metadata")
     frame = pd.DataFrame({"pos_plane_activity": np.array([1, 0], dtype=np.uint8)})
     metadata = {}
-    store(metadata, frame, None, None, None, None, None, None, None)
+    store(metadata, frame, None, None, None, None, None, None, None, denominator_seconds=None)
     assert metadata == {
         "charge_topology_total_events": 2,
         "charge_topology_streamer_threshold_qsum": "",
         "charge_topology_unclassified_event_count": 2,
     }
+
+
+
+@pytest.mark.parametrize("exposure", [10.0, None, 0.0, -1.0, np.nan, np.inf])
+def test_task3_charge_topology_rates_require_recorded_exposure(exposure):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
+        add_normalized_count_metadata,
+        prune_redundant_count_metadata,
+    )
+
+    # No timestamp columns: rate calculation must use the supplied exposure
+    # and must not infer a second denominator from selected event timestamps.
+    frame = pd.DataFrame(index=[20, 40, 90])
+    codes = pd.Series(["1111", "2000", "0000"], index=frame.index)
+    digits = {
+        plane: np.array([int(code[plane - 1]) for code in codes], dtype=np.int8)
+        for plane in range(1, 5)
+    }
+    reference = pd.Series([1234, 1, 0], index=frame.index, dtype="Int64")
+    invalid = pd.Series([1234, 0, 0], index=frame.index, dtype="Int64")
+    excluded = pd.Series([1234, pd.NA, 0], index=frame.index, dtype="Int64")
+    store = load_function(
+        3, "store_task3_charge_topology_metadata",
+        compute_empirical_efficiency_from_tt_counts=lambda counts: {},
+    )
+    metadata = {}
+    store(
+        metadata, frame, codes, digits, reference, reference, invalid, excluded,
+        100.0, denominator_seconds=exposure,
+    )
+    assert metadata["charge_topology_code_1111_count"] == 1
+    assert metadata["charge_topology_any_streamer_count"] == 1
+    assert metadata["charge_topology_plane_2_streamer_count"] == 0
+    assert metadata["charge_topology_streamer_plane_multiplicity_0_count"] == 2
+
+    valid = exposure is not None and np.isfinite(exposure) and exposure > 0
+    if valid:
+        assert metadata["charge_topology_code_1111_rate_hz"] == 0.1
+        assert metadata["charge_topology_global_rate_hz_without_streamers"] == 0.2
+        assert metadata["charge_topology_plane_2_streamer_rate_hz"] == 0.0
+        assert metadata["charge_topology_excluded_rate_hz_streamer_as_invalid_no_transference"] == 0.1
+    else:
+        assert not any("rate_hz" in key for key in metadata)
+
+    # Exercise the actual downstream generic publication transformations.
+    add_normalized_count_metadata(metadata, exposure if valid else 0, log_fn=lambda *_: None)
+    prune_redundant_count_metadata(metadata, log_fn=lambda *_: None)
+    if valid:
+        assert metadata["charge_topology_code_1111_rate_hz"] == 0.1
+        assert "charge_topology_code_1111_count" not in metadata
+    else:
+        assert metadata["charge_topology_code_1111_count"] == 1
+        assert metadata["charge_topology_any_streamer_count"] == 1
+        assert metadata["charge_topology_plane_2_streamer_count"] == 0
+        assert not any("rate_hz" in key for key in metadata)
 
 
 def test_legacy_plane_charge_topology_alias_is_distinct_from_strip_pattern():

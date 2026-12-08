@@ -876,7 +876,10 @@ def store_task3_charge_topology_metadata(
     tt_streamer_as_invalid: pd.Series,
     tt_streamer_as_invalid_no_transference: pd.Series,
     streamer_threshold: float | None,
+    *,
+    denominator_seconds: float | None,
 ) -> None:
+    """Store classification counts and rates using the recorded acquisition exposure."""
     total_events = int(len(df))
     metadata["charge_topology_total_events"] = total_events
     metadata["charge_topology_streamer_threshold_qsum"] = (
@@ -890,11 +893,16 @@ def store_task3_charge_topology_metadata(
         return
     metadata["charge_topology_unclassified_event_count"] = 0
 
-    phase_meta = build_events_per_second_metadata(df)
     try:
-        denominator_seconds = float(phase_meta.get("events_per_second_total_seconds", 0) or 0)
+        exposure = float(denominator_seconds)
     except (TypeError, ValueError):
-        denominator_seconds = 0.0
+        exposure = np.nan
+
+    def store_rate(key: str, count: int) -> None:
+        # An unknown exposure is not a measured zero rate. In particular,
+        # do not create a rate key that would cause count pruning.
+        if np.isfinite(exposure) and exposure > 0:
+            metadata[key] = round(count / exposure, 6)
 
     topology_counts = topology_codes.value_counts()
     for topology_code, count in topology_counts.items():
@@ -902,7 +910,7 @@ def store_task3_charge_topology_metadata(
         count_int = int(count)
         metadata[f"{key_base}_count"] = count_int
         metadata[f"{key_base}_fraction"] = round(count_int / total_events, 6) if total_events > 0 else ""
-        metadata[f"{key_base}_rate_hz"] = round(count_int / denominator_seconds, 6) if denominator_seconds > 0 else 0.0
+        store_rate(f"{key_base}_rate_hz", count_int)
 
     any_streamer = np.zeros(total_events, dtype=bool)
     streamer_plane_multiplicity = np.zeros(total_events, dtype=int)
@@ -929,24 +937,18 @@ def store_task3_charge_topology_metadata(
             metric_base = f"charge_topology_plane_{plane}_{state_name}"
             metadata[f"{metric_base}_count"] = state_count
             metadata[f"{metric_base}_fraction"] = round(state_count / total_events, 6) if total_events > 0 else ""
-            metadata[f"{metric_base}_rate_hz"] = round(state_count / denominator_seconds, 6) if denominator_seconds > 0 else 0.0
+            store_rate(f"{metric_base}_rate_hz", state_count)
 
     any_streamer_count = int(np.count_nonzero(any_streamer))
     metadata["charge_topology_any_streamer_count"] = any_streamer_count
     metadata["charge_topology_any_streamer_fraction"] = (
         round(any_streamer_count / total_events, 6) if total_events > 0 else ""
     )
-    metadata["charge_topology_any_streamer_rate_hz"] = (
-        round(any_streamer_count / denominator_seconds, 6) if denominator_seconds > 0 else 0.0
-    )
+    store_rate("charge_topology_any_streamer_rate_hz", any_streamer_count)
 
     streamer_free_count = total_events - any_streamer_count
-    metadata["charge_topology_global_rate_hz_with_streamers"] = (
-        round(any_streamer_count / denominator_seconds, 6) if denominator_seconds > 0 else 0.0
-    )
-    metadata["charge_topology_global_rate_hz_without_streamers"] = (
-        round(streamer_free_count / denominator_seconds, 6) if denominator_seconds > 0 else 0.0
-    )
+    store_rate("charge_topology_global_rate_hz_with_streamers", any_streamer_count)
+    store_rate("charge_topology_global_rate_hz_without_streamers", streamer_free_count)
 
     tt_reference_series = pd.to_numeric(tt_reference, errors="coerce").astype("Int64")
     subset_specs = (
@@ -958,9 +960,7 @@ def store_task3_charge_topology_metadata(
         subset_tt_counts = subset_tt_series.value_counts()
         n_four_subset = int(subset_tt_counts.get(1234, 0))
         metadata[f"charge_topology_tt_1234_count_{subset_name}"] = n_four_subset
-        metadata[f"charge_topology_tt_1234_rate_hz_{subset_name}"] = (
-            round(n_four_subset / denominator_seconds, 6) if denominator_seconds > 0 else 0.0
-        )
+        store_rate(f"charge_topology_tt_1234_rate_hz_{subset_name}", n_four_subset)
 
         per_plane_efficiency_subset = compute_empirical_efficiency_from_tt_counts(subset_tt_counts)
         for plane in range(1, 5):
@@ -976,9 +976,7 @@ def store_task3_charge_topology_metadata(
                 round(float(eff_error), 6) if np.isfinite(eff_error) else ""
             )
             metadata[f"charge_topology_tt_{tt_missing}_count_{subset_name}_plane_{plane}"] = int(n_three)
-            metadata[f"charge_topology_tt_{tt_missing}_rate_hz_{subset_name}_plane_{plane}"] = (
-                round(int(n_three) / denominator_seconds, 6) if denominator_seconds > 0 else 0.0
-            )
+            store_rate(f"charge_topology_tt_{tt_missing}_rate_hz_{subset_name}_plane_{plane}", int(n_three))
 
     for multiplicity in range(0, 5):
         multiplicity_count = int(np.count_nonzero(streamer_plane_multiplicity == multiplicity))
@@ -987,9 +985,7 @@ def store_task3_charge_topology_metadata(
         metadata[f"{metric_base}_fraction"] = (
             round(multiplicity_count / total_events, 6) if total_events > 0 else ""
         )
-        metadata[f"{metric_base}_rate_hz"] = (
-            round(multiplicity_count / denominator_seconds, 6) if denominator_seconds > 0 else 0.0
-        )
+        store_rate(f"{metric_base}_rate_hz", multiplicity_count)
 
     policy_specs = (
         ("streamer_as_avalanche", tt_streamer_as_avalanche),
@@ -1002,15 +998,11 @@ def store_task3_charge_topology_metadata(
         metadata[f"charge_topology_excluded_fraction_{policy_name}"] = (
             round(excluded_count / total_events, 6) if total_events > 0 else ""
         )
-        metadata[f"charge_topology_excluded_rate_hz_{policy_name}"] = (
-            round(excluded_count / denominator_seconds, 6) if denominator_seconds > 0 else 0.0
-        )
+        store_rate(f"charge_topology_excluded_rate_hz_{policy_name}", excluded_count)
         tt_counts = tt_series.value_counts()
         n_four = int(tt_counts.get(1234, 0))
         metadata[f"charge_topology_tt_1234_count_{policy_name}"] = n_four
-        metadata[f"charge_topology_tt_1234_rate_hz_{policy_name}"] = (
-            round(n_four / denominator_seconds, 6) if denominator_seconds > 0 else 0.0
-        )
+        store_rate(f"charge_topology_tt_1234_rate_hz_{policy_name}", n_four)
 
         per_plane_efficiency = compute_empirical_efficiency_from_tt_counts(tt_counts)
         for plane in range(1, 5):
@@ -1026,9 +1018,7 @@ def store_task3_charge_topology_metadata(
                 round(float(eff_error), 6) if np.isfinite(eff_error) else ""
             )
             metadata[f"charge_topology_tt_{tt_missing}_count_{policy_name}_plane_{plane}"] = int(n_three)
-            metadata[f"charge_topology_tt_{tt_missing}_rate_hz_{policy_name}_plane_{plane}"] = (
-                round(int(n_three) / denominator_seconds, 6) if denominator_seconds > 0 else 0.0
-            )
+            store_rate(f"charge_topology_tt_{tt_missing}_rate_hz_{policy_name}_plane_{plane}", int(n_three))
 
 def detect_streamer_threshold(
     df: pd.DataFrame,
@@ -6802,6 +6792,7 @@ store_task3_charge_topology_metadata(
     task3_topology_tt_streamer_as_invalid,
     task3_topology_tt_streamer_as_invalid_no_transference,
     task3_streamer_threshold,
+    denominator_seconds=global_variables["events_per_second_total_seconds"],
 )
 ensure_global_count_keys(("tt_task2_cal", "tt_task3_list", "transferred_task3_cal_to_list"))
 add_normalized_count_metadata(
