@@ -22,5 +22,16 @@ qback_offsets:
   - [88, 90, 92, 94]
   - [89, 91, 93, 95]
 
+# Empirical mixed-cohort MINGO01 Task 2 benchmark (S-001, 2026-12-08).
+# User-selected rounded benchmark from 1034 fit executions, 16 strips each.
+# Not a nominal-HV measurement.
+# Set model: none (remove remaining keys) for the no-slewing control.
+slewing:
+  model: strip_common_log1p_tot_v1
+  slope_ns: -0.5
+  pivot_tot_ns: 12.0
+  min_tot_ns: 0.0
+  max_tot_ns: 54.51674041353878
+
 # Variable (to loop on)
 step_8_id: "001"
