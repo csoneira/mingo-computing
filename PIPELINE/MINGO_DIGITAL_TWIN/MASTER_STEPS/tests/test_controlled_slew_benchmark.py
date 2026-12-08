@@ -7,11 +7,11 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
-from STEP_0 import step_0_setup_to_blank as setup
 
 MASTER=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(MASTER))
 import controlled_slew_benchmark as benchmark
+from STEP_0 import step_0_setup_to_blank as setup
 from STEP_FINAL import step_final_daq_to_station_dat as final
 
 
