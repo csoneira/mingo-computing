@@ -1,0 +1,459 @@
+{
+  "analysis_output": {
+    "bytes": 41612,
+    "exact_float32_serialized_endpoint_match": true,
+    "input_count": 9,
+    "input_sha256": {
+      "/home/mingo/s003-geometry-truth-20261208/no_slew/task2/calibrated_mi0000001000000.parquet": "8fe386bd7fbe181b066b31ed7a79cb26a03a8d4f4502959edf4b4e3175d4c2a0",
+      "/home/mingo/s003-geometry-truth-20261208/no_slew/task2/complete.json": "70788bf176cba9730691c465bd8f0cd8351ddceaca0627c6133fe0313264b40e",
+      "/home/mingo/s003-geometry-truth-20261208/rounded_slew/task2/calibrated_mi0000001000000.parquet": "f92f4885d6a1aa34c9c5dba4f5ba3695ef441b73fcff8fab76ac62cc75fafae5",
+      "/home/mingo/s003-geometry-truth-20261208/rounded_slew/task2/complete.json": "c003d3797b70252f93ca8e18e4ae64974cb1865fc28eb7d3cf79ce8e18b467db",
+      "/home/mingo/s003-two-arm-20261208/generation_completed.json": "1774e1b5d204881a35d11e0004e8a0911c3c542f14e026109c4a9478d8f5dd33",
+      "/home/mingo/s003-two-arm-20261208/no_slew/FINAL/FILES_SIDECARS/sidecar_mi0000001000000.parquet": "389ff0243136d34073ec7f6555183495ec6dce2413ecfedc1c602fcafe8d0a9b",
+      "/home/mingo/s003-two-arm-20261208/no_slew/STEP_10_TO_FINAL/SIM_RUN_001_001_001_001_001_001_001_001_001_001/.step_10_chunks-7yonzxml/part_0000.pkl": "81f3eaddf182afa2018f88ccd9723e8083c42c6cea2150a7642c5f072203d5cc",
+      "/home/mingo/s003-two-arm-20261208/rounded_slew/FINAL/FILES_SIDECARS/sidecar_mi0000001000000.parquet": "db6a2fa3d248708f7370ed0b67bf05cb5979d04b0ff0068a9583cdb3c50ddf08",
+      "/home/mingo/s003-two-arm-20261208/rounded_slew/STEP_10_TO_FINAL/SIM_RUN_001_001_001_001_001_001_001_001_001_001/.step_10_chunks-jb2otox4/part_0000.pkl": "f91036ff436ac162b419c2fbc8bfe236334526cf9e4e165e66874c9d2998ca9e"
+    },
+    "original_calibration_and_applied_Tsum_reproduced": true,
+    "path": "/home/mingo/s004-slew-identification-retry-20261208/identification.json",
+    "sha256": "31ece5b21fa213eabcad8af3c8dd3cd72714101fcbd31264d265d7d0312472ae"
+  },
+  "branch": "rewrite/step1-essential",
+  "charge_coordinate_rounding_error_ns": {
+    "max_abs": 7.058755824118634e-05,
+    "mean": 5.370437717685194e-08,
+    "n": 86889,
+    "rms": 2.0946277793617207e-05
+  },
+  "code_checkpoint": "d616503904635b51d01486c2f17f3057bba0dbd2",
+  "coordinate_slope_attribution": {
+    "estimated_signed_log": {
+      "ideal_injected_joint": {
+        "pair_residual_ns": {
+          "max_abs": 0.7286985427769841,
+          "mean": -1.5650298186313888e-05,
+          "n": 129994,
+          "rms": 0.13874541793362696
+        },
+        "rank": 31,
+        "slope_error_ns_per_log": {
+          "max_abs": 0.16293967048261948,
+          "mean": 0.11452113083046328,
+          "n": 16,
+          "rms": 0.11888639894588299
+        }
+      },
+      "measured_joint": {
+        "pair_residual_ns": {
+          "max_abs": 0.7286779230079163,
+          "mean": -1.559444699547626e-05,
+          "n": 129994,
+          "rms": 0.13874530312905461
+        },
+        "rank": 31,
+        "slope_error_ns_per_log": {
+          "max_abs": 0.16293944781196662,
+          "mean": 0.11452126798682438,
+          "n": 16,
+          "rms": 0.11888649307248485
+        }
+      },
+      "measured_sequential_centered": {
+        "pair_residual_ns": {
+          "max_abs": 0.7385855633965989,
+          "mean": 0.002822310578148728,
+          "n": 129994,
+          "rms": 0.1398381892798199
+        },
+        "rank": 16,
+        "slope_error_ns_per_log": {
+          "max_abs": 0.16330017852738588,
+          "mean": 0.11475519894801346,
+          "n": 16,
+          "rms": 0.11914688036791958
+        }
+      }
+    },
+    "true_log_clipped": {
+      "ideal_injected_joint": {
+        "pair_residual_ns": {
+          "max_abs": 3.552713678800501e-15,
+          "mean": -4.246940528514427e-17,
+          "n": 129994,
+          "rms": 7.00691663187862e-16
+        },
+        "rank": 31,
+        "slope_error_ns_per_log": {
+          "max_abs": 9.992007221626409e-16,
+          "mean": 9.71445146547012e-17,
+          "n": 16,
+          "rms": 5.034405433428661e-16
+        }
+      },
+      "measured_joint": {
+        "pair_residual_ns": {
+          "max_abs": 0.00017394589797592452,
+          "mean": 5.637247930694728e-08,
+          "n": 129994,
+          "rms": 4.1861428332595844e-05
+        },
+        "rank": 31,
+        "slope_error_ns_per_log": {
+          "max_abs": 9.334503717761677e-07,
+          "mean": 1.801408907840807e-07,
+          "n": 16,
+          "rms": 4.50149068891565e-07
+        }
+      },
+      "measured_sequential_centered": {
+        "pair_residual_ns": {
+          "max_abs": 0.05590598687794879,
+          "mean": 0.0024881294272631467,
+          "n": 129994,
+          "rms": 0.01818040087400301
+        },
+        "rank": 16,
+        "slope_error_ns_per_log": {
+          "max_abs": 0.0017210967168572178,
+          "mean": 0.0003347370018964395,
+          "n": 16,
+          "rms": 0.0006087455116300859
+        }
+      }
+    },
+    "true_log_unclipped": {
+      "ideal_injected_joint": {
+        "pair_residual_ns": {
+          "max_abs": 0.8694314638834149,
+          "mean": -4.83010253620027e-05,
+          "n": 129994,
+          "rms": 0.15443426849539063
+        },
+        "rank": 31,
+        "slope_error_ns_per_log": {
+          "max_abs": 0.1010424061055325,
+          "mean": 0.07632759490638485,
+          "n": 16,
+          "rms": 0.07716749661395624
+        }
+      },
+      "measured_joint": {
+        "pair_residual_ns": {
+          "max_abs": 0.8694092794241728,
+          "mean": -4.824526977860986e-05,
+          "n": 129994,
+          "rms": 0.15443421142278932
+        },
+        "rank": 31,
+        "slope_error_ns_per_log": {
+          "max_abs": 0.10104273979562267,
+          "mean": 0.07632773751131561,
+          "n": 16,
+          "rms": 0.0771676450459073
+        }
+      },
+      "measured_sequential_centered": {
+        "pair_residual_ns": {
+          "max_abs": 0.8928667217352391,
+          "mean": 0.003247657837982787,
+          "n": 129994,
+          "rms": 0.15544988092930476
+        },
+        "rank": 16,
+        "slope_error_ns_per_log": {
+          "max_abs": 0.10176974934688304,
+          "mean": 0.07660154711889167,
+          "n": 16,
+          "rms": 0.0774712835756832
+        }
+      }
+    }
+  },
+  "interpretation": "Joint fit with nuisance constants is a diagnostic only; not an authorized production estimator. True charge uses recorded simulation offsets. Fixed support, no reconstruction reruns or new simulation.",
+  "logs": {
+    "compile.log": "ed163d69a09ddc0ffcbdf126a42d5745a93449fa7a39354788e948b7ac795c04",
+    "diagnostic.log": "ed163d69a09ddc0ffcbdf126a42d5745a93449fa7a39354788e948b7ac795c04",
+    "tests.log": "981b69e93d1528e86b76442661df3f0e6391a7fba40ed1e0af0d55cb5176ee74"
+  },
+  "mean_endpoint_pedestal_displacement": {
+    "no_slew": {
+      "curve_errors_ns": {
+        "12.0": {
+          "common_true_charge_domain_count": 16,
+          "error": {
+            "max_abs": 0.0,
+            "mean": 0.0,
+            "n": 16,
+            "rms": 0.0
+          },
+          "injected_ns": 0.0
+        },
+        "2.0": {
+          "common_true_charge_domain_count": 16,
+          "error": {
+            "max_abs": 0.02566861730951351,
+            "mean": -0.0010087105503435235,
+            "n": 16,
+            "rms": 0.013475398418684548
+          },
+          "injected_ns": 0.0
+        },
+        "20.0": {
+          "common_true_charge_domain_count": 16,
+          "error": {
+            "max_abs": 0.008016217915192279,
+            "mean": 0.00018659946693245515,
+            "n": 16,
+            "rms": 0.003958496659654689
+          },
+          "injected_ns": 0.0
+        },
+        "5.0": {
+          "common_true_charge_domain_count": 16,
+          "error": {
+            "max_abs": 0.013207943714094221,
+            "mean": -0.0003790788239592036,
+            "n": 16,
+            "rms": 0.006658249032793547
+          },
+          "injected_ns": 0.0
+        },
+        "50.0": {
+          "common_true_charge_domain_count": 16,
+          "error": {
+            "max_abs": 0.022679170780716407,
+            "mean": 0.0004938259876962872,
+            "n": 16,
+            "rms": 0.01113628437960719
+          },
+          "injected_ns": 0.0
+        }
+      },
+      "effective_offsets_at_physical_charge": {
+        "all_32_channel_errors": {},
+        "components": {
+          "back_relative_ns": {},
+          "front_relative_ns": {},
+          "tdif_offset_ns": {},
+          "tsum_offset_ns": {}
+        }
+      },
+      "mean_endpoint_pedestal_displacement_ns": {
+        "max_abs": 2.06930355048209,
+        "mean": 0.9353987593096309,
+        "n": 16,
+        "rms": 1.1619580119645754
+      },
+      "pedestal_matrix_ns": [
+        [
+          1.634654214605007,
+          1.7382401737612057,
+          0.41981825164999975,
+          0.38023095230000337
+        ],
+        [
+          1.9134635061897711,
+          1.8733275465605743,
+          0.4092763875500012,
+          0.3787243598500041
+        ],
+        [
+          2.06930355048209,
+          1.6724046883554422,
+          0.41721754905000097,
+          0.3801016692000019
+        ],
+        [
+          0.4453687427499986,
+          0.4502129931999974,
+          0.4062512939499996,
+          0.37778426949999755
+        ]
+      ]
+    },
+    "rounded_slew": {
+      "curve_errors_ns": {
+        "12.0": {
+          "common_true_charge_domain_count": 16,
+          "error": {
+            "max_abs": 0.0,
+            "mean": 0.0,
+            "n": 16,
+            "rms": 0.0
+          },
+          "injected_ns": -0.0
+        },
+        "2.0": {
+          "common_true_charge_domain_count": 16,
+          "error": {
+            "max_abs": 0.13587857890825972,
+            "mean": -0.038337831604226116,
+            "n": 16,
+            "rms": 0.07645311104360686
+          },
+          "injected_ns": 0.7331685343967136
+        },
+        "20.0": {
+          "common_true_charge_domain_count": 16,
+          "error": {
+            "max_abs": 0.058763821710500874,
+            "mean": 0.04432162843097258,
+            "n": 16,
+            "rms": 0.04539308900152601
+          },
+          "injected_ns": -0.23978654013094314
+        },
+        "5.0": {
+          "common_true_charge_domain_count": 16,
+          "error": {
+            "max_abs": 0.07925295532237442,
+            "mean": -0.052031322398607416,
+            "n": 16,
+            "rms": 0.05306235606694856
+          },
+          "injected_ns": 0.3865949441167409
+        },
+        "50.0": {
+          "common_true_charge_domain_count": 16,
+          "error": {
+            "max_abs": 0.1894150920488606,
+            "mean": 0.13649299345887336,
+            "n": 16,
+            "rms": 0.1406491333705074
+          },
+          "injected_ns": -0.6834381376313945
+        }
+      },
+      "effective_offsets_at_physical_charge": {
+        "all_32_channel_errors": {},
+        "components": {
+          "back_relative_ns": {},
+          "front_relative_ns": {},
+          "tdif_offset_ns": {},
+          "tsum_offset_ns": {}
+        }
+      },
+      "mean_endpoint_pedestal_displacement_ns": {
+        "max_abs": 2.06930355048209,
+        "mean": 0.9353987593096309,
+        "n": 16,
+        "rms": 1.1619580119645754
+      },
+      "pedestal_matrix_ns": [
+        [
+          1.634654214605007,
+          1.7382401737612057,
+          0.41981825164999975,
+          0.38023095230000337
+        ],
+        [
+          1.9134635061897711,
+          1.8733275465605743,
+          0.4092763875500012,
+          0.3787243598500041
+        ],
+        [
+          2.06930355048209,
+          1.6724046883554422,
+          0.41721754905000097,
+          0.3801016692000019
+        ],
+        [
+          0.4453687427499986,
+          0.4502129931999974,
+          0.4062512939499996,
+          0.37778426949999755
+        ]
+      ]
+    }
+  },
+  "next_actor": "CHATGPT",
+  "packet": "S-004-R",
+  "packet_code_checkpoint": "89c76abab1944ad7b391cc5a28e11479c57ef3ed",
+  "paired_support": {
+    "clipped_fraction": 0.15564685978662432,
+    "clipped_instances": 13524,
+    "matched_pair_rows": 129994,
+    "matched_strip_instances": 86889
+  },
+  "pinned_environment": {
+    "DATAFLOW_PATHS_CONFIG": "/home/mingo/e004-task2-essential-20261207/DATAFLOW_PATHS_CONFIG.yaml",
+    "dataflow_sha256": "62014c7272265e9133b03d24ded27089cb129cbac6b629420af74a639f0c50f2",
+    "python": "/home/mingo/mingo-computing/.venv/bin/python",
+    "threads": 1
+  },
+  "production_coefficient_difference_rounded_minus_no_slew_ns_per_log": {
+    "max_abs": 0.4245367345493339,
+    "mean": -0.3852264719346948,
+    "per_strip": {
+      "P1s1": -0.3510638211028558,
+      "P1s2": -0.34968298283698,
+      "P1s3": -0.41514905059527646,
+      "P1s4": -0.3948031069601952,
+      "P2s1": -0.33724652785041476,
+      "P2s2": -0.3445966307819239,
+      "P2s3": -0.41360502165441304,
+      "P2s4": -0.4109264257839144,
+      "P3s1": -0.3366994226626655,
+      "P3s2": -0.3554744720832919,
+      "P3s3": -0.41583924499976993,
+      "P3s4": -0.3878977418973089,
+      "P4s1": -0.3993471041200771,
+      "P4s2": -0.41986084939109597,
+      "P4s3": -0.4245367345493339,
+      "P4s4": -0.4068944136855994
+    },
+    "rms": 0.3865573376739806
+  },
+  "scientific_limits": [
+    "Single generated realization; no independent holdout.",
+    "Diagnostic joint fits are not production estimators.",
+    "True injected ToT/pedestal coordinates are used only for simulation attribution and do not authorize replacing experimental pedestal estimates.",
+    "No generation, reconstruction, production calibration, source/test/config changes, or main operations occurred."
+  ],
+  "serialization": {
+    "exact_float32_serialized_endpoint_match": true,
+    "original_guard_error_ns": {
+      "max_abs": 0.00010550278094556553,
+      "mean": 1.3069504290333683e-07,
+      "n": 86889,
+      "rms": 2.9604173193956955e-05
+    },
+    "original_guard_exceedances": 1,
+    "pre_serialization_endpoint_error_ns": {
+      "max_abs": 4.8405723873656825e-14,
+      "mean": 1.1129957391959729e-16,
+      "n": 173778,
+      "rms": 7.672708268823701e-15
+    },
+    "serialized_charge_error_ns": {
+      "max_abs": 5.567439154674503e-05,
+      "mean": 5.00165142711948e-08,
+      "n": 86889,
+      "rms": 2.0587936410249076e-05
+    },
+    "serialized_response_error_ns": {
+      "max_abs": 0.000104939669915316,
+      "mean": 1.2413686475962815e-07,
+      "n": 86889,
+      "rms": 2.9562944521774604e-05
+    }
+  },
+  "source_sha256": {
+    "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/S004_slew_identification.py": "c84f765b42bafd973b52e969b0d914b56f8161f6f0b343d68ee3862911970a50",
+    "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/test_S004_slew_identification.py": "edc1127b9378ca43e6fbb4a6d9eb30bf80aa441e794bb8e3ad55e98019fea923"
+  },
+  "starting_revision": "d616503904635b51d01486c2f17f3057bba0dbd2",
+  "status": "EXECUTED",
+  "synchronized_from": "41085a3d918abc1f0ff550f11c376d134a4df590",
+  "validation": {
+    "compile_exit_status": 0,
+    "compile_log": "/home/mingo/s004-slew-identification-retry-20261208/compile.log",
+    "diagnostic_command": "DATAFLOW_PATHS_CONFIG=/home/mingo/e004-task2-essential-20261207/DATAFLOW_PATHS_CONFIG.yaml PYTHONPATH=$PWD OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -u DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/S004_slew_identification.py --output /home/mingo/s004-slew-identification-retry-20261208/identification.json",
+    "diagnostic_exit_status": 0,
+    "diagnostic_log": "/home/mingo/s004-slew-identification-retry-20261208/diagnostic.log",
+    "pytest_exit_status": 0,
+    "pytest_log": "/home/mingo/s004-slew-identification-retry-20261208/tests.log",
+    "pytest_result": "3 passed in 1.14s"
+  }
+}
