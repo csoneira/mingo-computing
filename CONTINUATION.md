@@ -2,6 +2,12 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
+## Staged simulation timing truth investigation — 2026-12-08
+
+**STAGED, NOT READY.** User asks why simulated slowness did not expose historical incorrect Task 2 Y geometry and requests per-channel offset truth validation. STEP 7 already injects 32 independent signed endpoint offsets; exact Task 2 D/C and relative front/back gauge transformation implemented in read-only diagnostic at 6410811cc0de345e13a55a188e81e59da9e3eb24. See [simulation timing truth report](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/SIMULATION_TIMING_CHANNEL_TRUTH.md). Four algebra tests implemented, not yet executed. Historical reports already show broad slowness discrepancies and residual Task 2 timing-gradient errors, but not a geometry-only attribution. No simulation or local acquisition executed. Do not modify or interrupt active E-008, Task 3/4 completion remains first priority. Transfer report/diagnostic at next appropriate ChatGPT handover and authorize bounded simulation truth validation separately.
+
+## Historical active checkpoint (not authorization on this staging branch)
+
 ## Current checkpoint — 2026-12-08 (ChatGPT, E-008 essential Task 3)
 
 E-007-H EXECUTED, latest reviewed handover 6d64d229ce7839d9941c081e32eb89e1e73d7f44. Full-sample timing models reproduced with zero Tsum array discrepancy; held-out residual widths mixed, no intrinsic CRT gain established. Independent variance decomposition of E-006-G accepted pair evidence (17,011 instances): holding old calibrated times fixed, old/new TOF pooled std 535.450/525.021 ps; within-pair std 518.396/518.381 ps; between-pair centroid std 134.060/83.235 ps. Geometry bias std within/between 6.525/88.002 ps: 99.45% of variance is between strip-pair centroids. This explains modest width effects despite meaningful calibration bias. User now explicitly prioritizes Task 3 validation, then Task 4, then matched slowness comparison. No further timing-only replays or geometry scans for now.
