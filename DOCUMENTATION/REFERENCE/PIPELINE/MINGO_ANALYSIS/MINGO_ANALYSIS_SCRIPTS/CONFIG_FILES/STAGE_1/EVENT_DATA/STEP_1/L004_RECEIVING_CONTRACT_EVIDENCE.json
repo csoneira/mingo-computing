@@ -1,0 +1,324 @@
+{
+  "branch": "rewrite/step1-essential",
+  "channel_reference": {
+    "accepted_pos_matches_clean_summary_exactly": true,
+    "changed_joint_count_cells": 70,
+    "channel_labels": [
+      "P1S1F",
+      "P1S1B",
+      "P1S2F",
+      "P1S2B",
+      "P1S3F",
+      "P1S3B",
+      "P1S4F",
+      "P1S4B",
+      "P2S1F",
+      "P2S1B",
+      "P2S2F",
+      "P2S2B",
+      "P2S3F",
+      "P2S3B",
+      "P2S4F",
+      "P2S4B",
+      "P3S1F",
+      "P3S1B",
+      "P3S2F",
+      "P3S2B",
+      "P3S3F",
+      "P3S3B",
+      "P3S4F",
+      "P3S4B",
+      "P4S1F",
+      "P4S1B",
+      "P4S2F",
+      "P4S2B",
+      "P4S3F",
+      "P4S3B",
+      "P4S4F",
+      "P4S4B"
+    ],
+    "events_with_any_single_measurement_channel": 5,
+    "independent_q_and_t_equals_pre_channel_activity": true,
+    "integer_32x32_matrix_sha256_canonical_json": {
+      "accepted_pos": "50a9364805bbd8ea112c9d411c580b0ae28a858d0553da96ff63add33e0e57bd",
+      "candidate_pre_q_and_t": "e974a309f1d5e963c28dd0d82eacd54515d4fcf83ab5fcc219a62aa5858ea19d",
+      "raw_q_or_t": "604a3b60525cdf8ba71b8734b993a528315a3cba7fe2ecfb95e956d464d334f1"
+    },
+    "maximum_joint_count_cell_delta": 2,
+    "raw_matches_topology_summary_exactly": true,
+    "raw_or_minus_candidate_and_diagonal_by_channel": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "raw_or_minus_candidate_and_joint_count_delta_sum": 73,
+    "reference_source": "uint64 pos_column_activity; independently decoded Q/T pairs in CHANNEL_KEYS physical bit order then reordered to plane-strip-endpoint labels",
+    "single_measurement_channel_instances": 9
+  },
+  "code_and_test_sha256": {
+    "stage1_step2_activation.py": "e8a88f1b4d747d86513f801b057f49e6b6294dcf490dd6f1ecaba5a6dd224389",
+    "test_stage1_step2_derived.py": "6d46250e4b4eebb2887eb66d4876cfd73dff4e450e00bbe376655c6a9ed0f379"
+  },
+  "compile": {
+    "argv": [
+      "/home/mingo/mingo-computing/.venv/bin/python",
+      "-m",
+      "py_compile",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/stage1_step2_activation.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_stage1_step2_derived.py"
+    ],
+    "exit_status": 0,
+    "log": "/home/mingo/l004-fitted-reader-validation-20261208/compile.log",
+    "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "e009r_baseline": {
+    "manifest": "/home/mingo/e009-task4-essential-20261208/output/complete.json",
+    "manifest_sha256_before_and_after": "fe8237a3ebaf72b7970d47a5a597dec05405eedfebdc3a3cb2347b95c42b164a",
+    "path": "/home/mingo/e009-task4-essential-20261208/output/fitted_mi0126317171353.parquet",
+    "sha256_before_and_after": "0cb450f5971aa9ce3c7712b6bfae6dcfe29542710b1708589d41693336043457"
+  },
+  "e009r_fit_counts_match": true,
+  "efficiency_check": {
+    "available": false,
+    "legacy_efficiency_not_run": true,
+    "method": "summarize_acquisition(frame, basename, family='efficiency')",
+    "no_context_fabricated": true,
+    "reason": "missing_recorded_task4_efficiency_context"
+  },
+  "ending_code_revision": "d511b687bb04de6255aeef31e7aa1b6af0d881fd",
+  "fit_counts": {
+    "track_fit_accepted": 8560,
+    "track_fit_attempted": 8560,
+    "track_fit_eligible": 8560,
+    "track_fit_successful": 8560
+  },
+  "focused_test": {
+    "argv": [
+      "/home/mingo/mingo-computing/.venv/bin/python",
+      "-m",
+      "pytest",
+      "-q",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_stage1_step2_derived.py"
+    ],
+    "environment": {
+      "BLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "PYTHONPATH": "$PWD"
+    },
+    "exit_status": 0,
+    "log": "/home/mingo/l004-fitted-reader-validation-20261208/focused_tests.log",
+    "log_sha256": "e5664d64303f9216a471e687c89839fa803af82540b1f6dbd048a2c928921264",
+    "result": "7 passed in 0.73s"
+  },
+  "initial_helper_error": {
+    "captured_transcript": "/home/mingo/l004-fitted-reader-validation-20261208/receiving_validation_initial_failure.txt",
+    "cause": "A verifier-only channel-label construction assertion swapped strip and endpoint order; failure occurred before any analysis function was called.",
+    "corrected_validation_ran_once": true,
+    "exit_status": 1,
+    "transcript_sha256": "9a33363235123df45055bdf7a82f429eb20695c69de8669bd0cebd074216d431"
+  },
+  "next_actor": "CHATGPT",
+  "packet": "L-004",
+  "product": {
+    "input_generation": "d3ef055297df48d6998797a387116b3a",
+    "manifest": "/home/mingo/l003-append-lake-validation-20261208/real_station1/FITTED_LAKE/fitted_mi0126317171353.complete.json",
+    "manifest_sha256_before_and_after": "f6acd6839d9b4666600a87d9049221c7c6dff1d1fc2fdc01593d2159fac967fa",
+    "path": "/home/mingo/l003-append-lake-validation-20261208/real_station1/FITTED_LAKE/fitted_mi0126317171353.parquet",
+    "sha256_before_and_after": "65e66ebc004ab12e810dd616270879d280ded9e227a47f67b9720b835fa1bae9",
+    "shape": [
+      12137,
+      276
+    ],
+    "task4_generation": "0e15f0fab9f14e3b912df1a8c5893a4e",
+    "validated_by": "validate_fitted_product"
+  },
+  "receiving_code_checkpoint": "d511b687bb04de6255aeef31e7aa1b6af0d881fd",
+  "remaining_limitations": [
+    "The fitted artifact alone does not include the full resolved Task 2 configuration; retain the upstream completion lineage for independent reconstruction.",
+    "Task 7 efficiency remains unavailable without recorded Task 4 efficiency context.",
+    "No complete Task 5\u20137, self-trigger, or production cutover validation was performed."
+  ],
+  "retained_task2_calibration": {
+    "coefficient_pedestal_and_offset_values_exported": false,
+    "fields": [
+      "arithmetic",
+      "charge_difference_convention",
+      "fit_support_policy",
+      "missing_polynomial_policy",
+      "pedestal_fit",
+      "qb_pedestal",
+      "qf_pedestal",
+      "qfb_coefficients",
+      "qfb_fit",
+      "qtdif_coefficients",
+      "qtdif_fit",
+      "slewing_fit",
+      "slewing_model",
+      "tdif_fit",
+      "tdif_offset_ns",
+      "tsum_fit",
+      "tsum_offset_ns"
+    ],
+    "fit_record_entries": {
+      "pedestal_fit": 32,
+      "qfb_coefficients_and_fit": 16,
+      "qtdif_coefficients_and_fit": 16,
+      "slewing_fit": 4,
+      "tdif_fit": 16,
+      "tsum_fit": 3
+    },
+    "policies": {
+      "arithmetic": "float64_calibration",
+      "charge_difference_convention": "back_minus_front",
+      "fit_support_policy": "complete_strip_mask",
+      "missing_polynomial_policy": "explicit_reference_skip"
+    },
+    "slewing_model": {
+      "charge_coordinate": "signed_log1p(Q_sum)",
+      "degree": 1,
+      "residual_column": "delta_t_corrected"
+    }
+  },
+  "scientific_discrepancies": [],
+  "selected_column_reader": {
+    "argv": [
+      "/home/mingo/mingo-computing/.venv/bin/python",
+      "-u",
+      "/home/mingo/l004-fitted-reader-validation-20261208/verify_receiving_contract.py"
+    ],
+    "destination": "/home/mingo/l004-fitted-reader-validation-20261208/derived/topology.json",
+    "destination_sha256": "8819f7914253e768a6b80795f85786585f2c364620e41da181c75448e921f3aa",
+    "environment": {
+      "BLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "PYTHONPATH": "$PWD"
+    },
+    "exact_full_frame_numerical_summary_match": true,
+    "excluded_publication_identity_fields": [
+      "schema_version",
+      "analysis_revision",
+      "source_file",
+      "source_signature",
+      "characterization_family",
+      "filename_base"
+    ],
+    "exit_status": 0,
+    "method": "process_acquisition(source, destination, analysis_revision('topology'), family='topology')"
+  },
+  "source_hashes_unchanged": true,
+  "starting_handover_revision": "74fbd1c6853bdb9bbd0be3c1fa45e36ad092238e",
+  "status": "EXECUTED",
+  "task2_geometry": {
+    "c_mm_ns": 299.792458,
+    "configuration": "17",
+    "source": "run_configuration",
+    "source_sha256": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
+    "task3_and_task4_geometry_equal": true,
+    "tdiff_to_x": 199.86163876659748,
+    "y_mm": [
+      [
+        -113.5,
+        -49.5,
+        14.5,
+        96.0
+      ],
+      [
+        -96.0,
+        -14.5,
+        49.5,
+        113.5
+      ],
+      [
+        -113.5,
+        -49.5,
+        14.5,
+        96.0
+      ],
+      [
+        -96.0,
+        -14.5,
+        49.5,
+        113.5
+      ]
+    ],
+    "z_mm": [
+      0.0,
+      90.0,
+      190.0,
+      420.0
+    ]
+  },
+  "task2_resolved_config_metadata": {
+    "code_commit_id": "2243104dbedeb3a88e5654cb163787f9d362a748",
+    "complete_resolved_task2_config_in_fitted_attrs": false,
+    "config_snapshot_id": "",
+    "effective_config_sha256": "6fe81c1be80832bd5649e0bad0953c8c132ca4e35d90beecaf198d70d8d8622e",
+    "script_sha256": "907a59210aed460908c6582b618620f99bc04f65a7a773936bb785ae911a23f4",
+    "task0_mapping_and_bounds_in_fitted_attrs": true,
+    "task2_config_source_hashes_in_fitted_attrs": false,
+    "task3_resolved_config_in_fitted_attrs": true,
+    "task4_resolved_config_in_fitted_attrs": true
+  },
+  "topology_conservation": {
+    "event_count": 12137,
+    "migration_matrix_totals": {
+      "pre_channel__pos_channel": 12137,
+      "pre_column__pos_column": 12137,
+      "pre_plane__pos_plane": 12137,
+      "pre_strip__pos_strip": 12137,
+      "tt_task0_raw__tt_task1_clean": 12137,
+      "tt_task1_clean__tt_task2_cal": 12137,
+      "tt_task2_cal__tt_task3_list": 12137,
+      "tt_task3_list__tt_task4_fit": 12137,
+      "tt_task4_fit__tt_task4_accepted": 12137
+    },
+    "plane_count_totals": {
+      "tt_task0_raw": 12137,
+      "tt_task1_clean": 12137,
+      "tt_task2_cal": 12137,
+      "tt_task3_list": 12137,
+      "tt_task4_accepted": 12137,
+      "tt_task4_fit": 12137
+    }
+  },
+  "verifier": {
+    "path": "/home/mingo/l004-fitted-reader-validation-20261208/verify_receiving_contract.py",
+    "sanitized_aggregate_log": "/home/mingo/l004-fitted-reader-validation-20261208/receiving_validation.log",
+    "sanitized_aggregate_log_sha256": "b82ba0e75e84663d03dccd32f35d0398cf3ec98e34fab0da8553d8682c673c5b",
+    "sha256": "3b8b96ff96d8f50a35c786ad4b5d2556ee2552e4a2f24a44c404c4ccbb3d2167",
+    "successful_exit_status": 0
+  }
+}
