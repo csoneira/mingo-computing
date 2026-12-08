@@ -9,7 +9,8 @@ import numpy as np
 import yaml
 from scipy.constants import c
 
-from .step1_shared import resolve_step1_effective_task_config, y_pos
+from .step1_shared import resolve_step1_effective_task_config
+from .essential_geometry import DIGITAL_TWIN_INTERSTRIP_GAP_MM, transverse_strip_geometry
 from .task2_calibration_support import CALIBRATION_MODES, resolve_station_mode
 from .essential_strip import STRIP_COMPONENTS, _relation_bounds, _range
 
@@ -133,10 +134,9 @@ def load_config(directory,station):
     tfit=flow["t_sum"]["fit_mask"]
     gate=river["working_sample"]["final_calibrated_strip_gate"]
     wide,narrow=float(config["wide_strip"]),float(config["narrow_strip"])
-    if min(wide,narrow)<=0 or not np.isfinite([wide,narrow]).all():
-        raise ValueError("Invalid strip widths")
-    y1=y_pos(np.array([wide,wide,wide,narrow])).tolist()
-    y2=y_pos(np.array([narrow,wide,wide,wide])).tolist()
+    centers, _ = transverse_strip_geometry(
+        narrow_mm=narrow, wide_mm=wide, gap_mm=DIGITAL_TWIN_INTERSTRIP_GAP_MM,
+    )
     c_mm_ns=c/1e6
     hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in required+[plot_params] if p.is_file()}
     return {
@@ -171,7 +171,7 @@ def load_config(directory,station):
         "post_tdif":post("t_dif","tdif_abs_max"),
         "post_qtdif":post("q_tdif","qdif_abs_max"),
         "post_tsum":post("t_sum","tsum_left","tsum_right"),
-        "geometry_constants":{"y_mm":[y1,y2,y1,y2],"c_mm_ns":c_mm_ns,
+        "geometry_constants":{"y_mm":centers.tolist(),"c_mm_ns":c_mm_ns,
                               "tdiff_to_x":float(config["strip_speed_factor_of_c"])*c_mm_ns},
         "gate_limits":{k:_window(gate["limits"][k],"min","max") for k in STRIP_COMPONENTS} if _enabled(gate) else None,
         "relation_limits":_relation_limits(config),
