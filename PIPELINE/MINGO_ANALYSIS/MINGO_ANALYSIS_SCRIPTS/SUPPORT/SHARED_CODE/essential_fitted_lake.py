@@ -125,11 +125,17 @@ def validate_fitted_frame(frame, basename):
     return geometry
 
 
-def prepare_task5_fitted_input(frame, basename):
+def prepare_task5_fitted_input(frame, basename, *, source_path=None):
     """Materialize only receiver-local topology columns on essential input."""
     if not is_essential_fitted(frame):
         return frame  # existing legacy validation still applies in Task 5
-    validate_fitted_frame(frame, basename)
+    if source_path is None:
+        validate_fitted_frame(frame, basename)
+    else:
+        source = Path(source_path)
+        if source.name != f"fitted_{basename}.parquet":
+            raise ValueError("Fitted source filename mismatch")
+        validate_fitted_manifest(frame, source)
     out = frame.copy()
     strips = out.pos_strip_activity.to_numpy()
     planes = out.pos_plane_activity.to_numpy()
@@ -139,13 +145,19 @@ def prepare_task5_fitted_input(frame, basename):
     return out
 
 
-def validate_fitted_product(source):
+def fitted_manifest_path(source):
+    source = Path(source)
+    if source.parent.name == "FITTED_LAKE":
+        return source.with_suffix(".complete.json")
+    return source.parent/"complete.json"
+
+
+def validate_fitted_manifest(data, source):
     source = Path(source)
     if source.suffix != ".parquet" or not source.stem.startswith("fitted_"):
         raise ValueError("Require fitted_<acquisition>.parquet")
     basename = source.stem.removeprefix("fitted_")
-    manifest = json.loads((source.parent/"complete.json").read_text(encoding="utf-8"))
-    data = pd.read_parquet(source)
+    manifest = json.loads(fitted_manifest_path(source).read_text(encoding="utf-8"))
     geometry = validate_fitted_frame(data, basename)
     stamps = data.attrs["reconstruction_provenance"]
     if (manifest.get("task") != 4 or manifest.get("output") != source.name
@@ -157,12 +169,20 @@ def validate_fitted_product(source):
         or manifest.get("geometry") != geometry
         or manifest.get("config") != data.attrs["essential_task4_config"]):
         raise ValueError("Fitted completion manifest mismatch")
-    return data, manifest
+    return manifest
+
+
+def validate_fitted_product(source):
+    data = pd.read_parquet(source)
+    return data, validate_fitted_manifest(data, source)
 
 
 def sha256_file(path):
+    digest = hashlib.sha256()
     with Path(path).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def publish_scratch_fitted_lake(source, scratch_root):
@@ -178,7 +198,7 @@ def publish_scratch_fitted_lake(source, scratch_root):
         raise ValueError("Scratch lake must be outside repository")
     if scratch_root.exists():
         raise FileExistsError(scratch_root)
-    manifest_path = source.parent/"complete.json"
+    manifest_path = fitted_manifest_path(source)
     hashes = (sha256_file(source),sha256_file(manifest_path))
     validate_fitted_product(source)
     if hashes != (sha256_file(source),sha256_file(manifest_path)):

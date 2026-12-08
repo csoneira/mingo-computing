@@ -1631,7 +1631,7 @@ for joined_record in joined_input_records:
     stages = joined_frame.attrs.get("reconstruction_provenance", {})
     if not stages.get("4", {}).get("generation_id") or "5" in stages:
         raise ValueError("Gating requires an ungated Task 4 generation, not a Task 5 product")
-    joined_frame = prepare_task5_fitted_input(joined_frame, joined_record["basename_no_ext"])
+    joined_frame = prepare_task5_fitted_input(joined_frame, joined_record["basename_no_ext"], source_path=joined_path)
     joined_frame.attrs["task5_gate_context"] = task5_gate_context
     if len(joined_input_records) == 1 and no_accepted_channel_input(joined_frame, 5):
         inactive_basename = joined_record["basename_no_ext"]

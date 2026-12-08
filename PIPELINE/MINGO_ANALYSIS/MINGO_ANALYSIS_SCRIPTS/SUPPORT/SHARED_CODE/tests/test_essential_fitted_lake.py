@@ -2,6 +2,9 @@
 import copy
 import hashlib
 import json
+import importlib.util
+from pathlib import Path
+import yaml
 
 import numpy as np
 import pandas as pd
@@ -118,6 +121,11 @@ def test_scratch_publication_exact_and_no_overwrite(fitted,tmp_path):
     assert target==scratch/"FITTED_LAKE"/source.name
     assert sha256_file(target)==sha256_file(source)
     assert sha256_file(target.with_suffix(".complete.json"))==sha256_file(source_manifest)
+    lake_frame,lake_manifest=validate_fitted_product(target)
+    pd.testing.assert_frame_equal(lake_frame,frame,check_exact=True)
+    assert lake_manifest==manifest
+    receiver=prepare_task5_fitted_input(lake_frame,BASENAME,source_path=target)
+    assert receiver.tt_task4_fit.tolist()==[13,4,0]
     with pytest.raises(FileExistsError):
         publish_scratch_fitted_lake(source,scratch)
     assert source.is_file() and source_manifest.is_file()
@@ -127,3 +135,23 @@ def test_scratch_publication_exact_and_no_overwrite(fitted,tmp_path):
     with pytest.raises(ValueError,match="manifest mismatch"):
         publish_scratch_fitted_lake(source,tmp_path/"bad")
     assert not (tmp_path/"bad").exists()
+
+
+def test_real_gate_expressions_on_receiver_only_topology(fitted):
+    frame,_=fitted
+    received=prepare_task5_fitted_input(frame,BASENAME)
+    scripts=Path(__file__).resolve().parents[3]
+    task=scripts/"STAGES/STAGE_1/EVENT_DATA/STEP_2/TASK_5"
+    spec=importlib.util.spec_from_file_location("task5_gate_analysis",task/"analysis_functions.py")
+    analysis=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(analysis)
+    working=analysis.add_task5_strip_topology_gate_columns(received)
+    config=yaml.safe_load((scripts/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_2/TASK_5/config_gates_task_5.yaml").read_text())
+    for name,gate in config["gates"].items():
+        expected=[True,True,False]
+        if name=="all_events":
+            expected=[True,True,True]
+        elif name=="any_plane_has_nonadjacent_strips":
+            expected=[False,False,False]
+        assert working.eval(gate["expression"],engine="python").tolist()==expected
+    pd.testing.assert_frame_equal(working.iloc[:,:276],frame,check_exact=True)
