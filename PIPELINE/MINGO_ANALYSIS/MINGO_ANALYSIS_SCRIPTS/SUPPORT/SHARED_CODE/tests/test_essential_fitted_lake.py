@@ -1,0 +1,129 @@
+"""Fitted lake preserves the scientific product; receiver derives topology."""
+import copy
+import hashlib
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import (
+    expected_task5_event_charge, prepare_task5_fitted_input, publish_scratch_fitted_lake,
+    validate_fitted_frame, validate_fitted_product, sha256_file,
+)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task3_boundary import validate_task2, PLANE_SCHEMA
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task4_boundary import EVENT_SCHEMA
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_reconstruction import CONTRACT
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import ACTIVITY_SCHEMA
+from test_essential_task3_boundary import fixture, entry as entry3
+from test_essential_task4 import entry as entry4
+
+BASENAME="mi0126317171353"
+
+
+def digest(config,geometry):
+    return hashlib.sha256(json.dumps({**config,"geometry":geometry},sort_keys=True,default=str).encode()).hexdigest()
+
+
+@pytest.fixture
+def fitted():
+    data,m2=fixture()
+    # Use the actual configured scale, rather than the idealized 2/3 fixture.
+    scale=.666666667*m2["geometry"]["c_mm_ns"]
+    m2["geometry"]["tdiff_to_x"]=scale
+    m2["config"]["geometry_constants"]["tdiff_to_x"]=scale
+    data.attrs["task2_geometry"]=copy.deepcopy(m2["geometry"])
+    data.attrs["reconstruction_provenance"]["2"]["effective_config_sha256"]=digest(m2["config"],m2["geometry"])
+    geometry=validate_task2(data,m2,BASENAME,"1")
+    t3=entry3()
+    cfg3=t3.load_config(t3.DEFAULT_CONFIG,"1")
+    listed=t3.reconstruct_planes(data,cfg3,geometry,BASENAME)
+    listed.attrs["reconstruction_provenance"]={**listed.attrs["reconstruction_provenance"],
+        "3":{"generation_id":"g3","effective_config_sha256":digest(cfg3,geometry)}}
+    listed.attrs.update(task3_geometry=geometry,essential_task3_config=cfg3,essential_task3_magnitude_schema=PLANE_SCHEMA)
+    t4=entry4()
+    cfg4=t4.load_config(t4.DEFAULT_CONFIG,"1",geometry)
+    out=t4.reconstruct_events(listed,cfg4,geometry)
+    out.attrs["reconstruction_provenance"]={**out.attrs["reconstruction_provenance"],
+        "4":{"generation_id":"g4","effective_config_sha256":digest(cfg4,geometry)}}
+    out.attrs.update(task4_geometry=geometry,essential_task4_config=cfg4,
+        essential_task4_magnitude_schema=EVENT_SCHEMA,slowness_units="ns/mm")
+    manifest={"task":4,"output":f"fitted_{BASENAME}.parquet","contract":CONTRACT,
+        "activity_schema":ACTIVITY_SCHEMA,"magnitude_schema":EVENT_SCHEMA,
+        "generation_id":"g4","upstream_generation_id":"g3","rows":{"coincidence":len(out)},
+        "config":cfg4,"geometry":geometry}
+    return out,manifest
+
+
+def test_receiver_derives_only_two_fields(fitted):
+    frame,manifest=fitted
+    assert validate_fitted_frame(frame,BASENAME)==manifest["geometry"]
+    out=prepare_task5_fitted_input(frame,BASENAME)
+    assert frame.shape==(3,276) and out.shape==(3,278)
+    pd.testing.assert_frame_equal(out.iloc[:,:276],frame,check_exact=True)
+    assert out.attrs==frame.attrs
+    assert out.tt_task4_fit.tolist()==[13,4,0]
+    assert out.pos_strip_activity_in_accepted_planes.tolist()==[0x0101,0x8000,0]
+    np.testing.assert_array_equal(expected_task5_event_charge(out),[30.,25.,np.nan])
+    assert out.pos_event_activity.tolist()==[1,1,0]
+    assert not out.track_fit_eligible.iloc[1]
+    assert "gate_mask" not in frame and "tt_task4_fit" not in frame
+
+
+@pytest.mark.parametrize("kind,match",[
+    ("charge","event_charge"),("mask","acceptance mismatch"),
+    ("fit","Track acceptance"),("config","configuration hash"),
+    ("identity","duplicate event_id"),("gated","ungated"),
+])
+def test_bad_fitted_product_rejected(fitted,kind,match):
+    frame,_=fitted
+    if kind=="charge":
+        frame.loc[2,"event_charge"]=0.
+    elif kind=="mask":
+        frame.loc[2,"pos_event_activity"]=np.uint8(1)
+    elif kind=="fit":
+        frame.loc[1,"track_fit_accepted"]=True
+    elif kind=="config":
+        frame.attrs["reconstruction_provenance"]["4"]["effective_config_sha256"]="wrong"
+    elif kind=="identity":
+        frame.loc[1,"event_id"]=frame.loc[0,"event_id"]
+    elif kind=="gated":
+        frame.attrs["reconstruction_provenance"]["5"]={"generation_id":"g5"}
+    with pytest.raises(ValueError,match=match):
+        prepare_task5_fitted_input(frame,BASENAME)
+
+
+def test_legacy_empty_charge_contract_unchanged():
+    frame=pd.DataFrame({"pos_plane_activity":np.array([0,1],dtype=np.uint8),
+        **{f"p{p}_qsum":[0.,float(p)] for p in range(1,5)}})
+    assert prepare_task5_fitted_input(frame,BASENAME) is frame
+    np.testing.assert_array_equal(expected_task5_event_charge(frame),[0.,1.])
+    frame.attrs["essential_task4_magnitude_schema"]=EVENT_SCHEMA
+    with pytest.raises(ValueError,match="incomplete"):
+        prepare_task5_fitted_input(frame,BASENAME)
+
+
+def test_scratch_publication_exact_and_no_overwrite(fitted,tmp_path):
+    frame,manifest=fitted
+    source_dir=tmp_path/"source"
+    source_dir.mkdir()
+    source=source_dir/manifest["output"]
+    source_manifest=source_dir/"complete.json"
+    frame.to_parquet(source,index=False)
+    source_manifest.write_text(json.dumps(manifest),encoding="utf-8")
+    decoded,_=validate_fitted_product(source)
+    pd.testing.assert_frame_equal(decoded,frame,check_exact=True)
+    scratch=tmp_path/"new"
+    target=publish_scratch_fitted_lake(source,scratch)
+    assert target==scratch/"FITTED_LAKE"/source.name
+    assert sha256_file(target)==sha256_file(source)
+    assert sha256_file(target.with_suffix(".complete.json"))==sha256_file(source_manifest)
+    with pytest.raises(FileExistsError):
+        publish_scratch_fitted_lake(source,scratch)
+    assert source.is_file() and source_manifest.is_file()
+    bad=copy.deepcopy(manifest)
+    bad["generation_id"]="wrong"
+    source_manifest.write_text(json.dumps(bad))
+    with pytest.raises(ValueError,match="manifest mismatch"):
+        publish_scratch_fitted_lake(source,tmp_path/"bad")
+    assert not (tmp_path/"bad").exists()
