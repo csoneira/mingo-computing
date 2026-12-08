@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import json
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -74,3 +75,29 @@ def test_manifest_validation_rejects_external_chunks(tmp_path):
     path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError,match="outside expected run"):
         benchmark.validate_manifest(tmp_path,7)
+
+
+def test_step10_match_proves_known_shift_and_rejects_unpaired_noise(tmp_path):
+    cfg=benchmark.read_config(8,"physics")
+    a=pd.DataFrame({"event_id":[1,2],"daq_jitter_ns":[.1,.2]})
+    b=a.copy()
+    for p in range(1,5):
+        for strip in range(1,5):
+            f,bk=cfg["qfront_offsets"][p-1][strip-1],cfg["qback_offsets"][p-1][strip-1]
+            for frame in (a,b):
+                frame[f"Q_front_{p}_s{strip}"]=[2.+f,0.]
+                frame[f"Q_back_{p}_s{strip}"]=[4.+bk,0.]
+            for prefix in ("T_front","T_back"):
+                name=f"{prefix}_{p}_s{strip}"
+                a[name]=[-130.,np.nan]
+                b[name]=[-130.-.5*np.log(4/13),np.nan]
+    pa,pb=tmp_path/"a.pkl",tmp_path/"b.pkl"
+    a.to_pickle(pa);b.to_pickle(pb)
+    sa,sb=({"chunks":[str(p)],"row_count":2} for p in (pa,pb))
+    result=benchmark.compare_step10_chunks(sa,sb)
+    assert result["complete_strip_instances"]==16
+    assert result["max_abs_injected_response_error_ns"]<1e-12
+    b.loc[0,"T_front_1_s1"]+=.01
+    b.to_pickle(pb)
+    with pytest.raises(AssertionError):
+        benchmark.compare_step10_chunks(sa,sb)

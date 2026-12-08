@@ -137,6 +137,45 @@ def read_ids(stage):
     return ids
 
 
+def compare_step10_chunks(first,second):
+    """Prove matched noise realization, charge, truth and injected time response."""
+    if len(first["chunks"])!=len(second["chunks"]):
+        raise ValueError("STEP 10 chunk counts differ")
+    offsets=read_config(8,"physics")
+    max_error=0.; active_count=0; row_count=0
+    for p0,p1 in zip(first["chunks"],second["chunks"]):
+        a,b=pd.read_pickle(p0),pd.read_pickle(p1)
+        if list(a.columns)!=list(b.columns):
+            raise ValueError("STEP 10 arm schemas differ")
+        fixed=[name for name in a if not name.startswith(("T_front_","T_back_"))]
+        pd.testing.assert_frame_equal(a[fixed],b[fixed],check_exact=True)
+        for p in range(1,5):
+            for strip in range(1,5):
+                tf,tb,qf,qb=(f"{key}_{p}_s{strip}" for key in ("T_front","T_back","Q_front","Q_back"))
+                f,g=a[qf].to_numpy(dtype=float),a[qb].to_numpy(dtype=float)
+                f=np.where(f!=0,f-offsets["qfront_offsets"][p-1][strip-1],0.)
+                g=np.where(g!=0,g-offsets["qback_offsets"][p-1][strip-1],0.)
+                ftime,btime=a[tf].to_numpy(dtype=float),a[tb].to_numpy(dtype=float)
+                active=np.isfinite(f)&np.isfinite(g)&(f>0)&(g>0)&np.isfinite(ftime)&np.isfinite(btime)
+                expected=np.zeros(len(a))
+                q=np.clip((f[active]+g[active])/2,0.,ROUNDED["max_tot_ns"])
+                expected[active]=-.5*np.log((1+q)/13)
+                active_count+=int(active.sum())
+                for key in (tf,tb):
+                    av,bv=a[key].to_numpy(dtype=float),b[key].to_numpy(dtype=float)
+                    np.testing.assert_array_equal(np.isfinite(av),np.isfinite(bv))
+                    finite=np.isfinite(av)
+                    error=(bv[finite]-av[finite])-expected[finite]
+                    if len(error):
+                        max_error=max(max_error,float(np.max(np.abs(error))))
+                        np.testing.assert_allclose(error,0,rtol=0,atol=1e-10)
+        row_count+=len(a)
+    if row_count!=first["row_count"] or row_count!=second["row_count"] or active_count==0:
+        raise ValueError("Invalid common STEP 10 timing support")
+    return {"rows":row_count,"complete_strip_instances":active_count,
+            "non_timing_columns_exact":True,"max_abs_injected_response_error_ns":max_error}
+
+
 def run(root):
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
     if get_repo_root().resolve()!=REPO.resolve():
@@ -223,6 +262,7 @@ def run(root):
         raise ValueError("Shared simulation input or mesh changed across arms")
     first,second=(read_ids(result["arms"][arm]["10"]) for arm in ("no_slew","rounded_slew"))
     np.testing.assert_array_equal(first,second)
+    result["matched_step10_response"]=compare_step10_chunks(result["arms"]["no_slew"]["10"],result["arms"]["rounded_slew"]["10"])
     target=min(len(first),50000)
     if target<12000:
         raise ValueError(f"Insufficient common STEP 10 rows: {target}; do not generate again")
@@ -249,6 +289,12 @@ def run(root):
         physics=truth.attrs["effective_upstream_physics"]
         if physics["STEP_7"]["tfront_offsets"]!=read_config(7,"physics")["tfront_offsets"] or physics["STEP_7"]["tback_offsets"]!=read_config(7,"physics")["tback_offsets"]:
             raise ValueError("Unexpected injected channel offsets")
+        np.testing.assert_array_equal(table[[f"z_p{k}" for k in range(1,5)]].iloc[0].to_numpy(dtype=float),Z_MM)
+        for p in range(1,5):
+            intervals=np.asarray(physics["STEP_4"]["readout_geometry_mm"]["planes"][str(p)]["strip_y_bounds_mm"],dtype=float)
+            np.testing.assert_array_equal(intervals[:,1]-intervals[:,0],[63.,63.,63.,98.] if p%2 else [98.,63.,63.,63.])
+            np.testing.assert_array_equal(intervals[1:,0]-intervals[:-1,1],[1.,1.,1.])
+            np.testing.assert_array_equal(intervals.mean(axis=1),[-113.5,-49.5,14.5,96.] if p%2 else [-96.,-14.5,49.5,113.5])
         if not np.isfinite(truth[["X_gen","Y_gen","Theta_gen","Phi_gen"]].to_numpy(dtype=float)).all():
             raise ValueError("Missing or nonfinite generated trajectory truth")
         with dat.open() as stream:
