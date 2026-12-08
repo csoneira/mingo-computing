@@ -1,0 +1,267 @@
+{
+  "branch": "rewrite/step1-essential",
+  "commands": {
+    "compile": {
+      "command": "/home/mingo/mingo-computing/.venv/bin/python -m py_compile PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list_legacy.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_plane.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_config.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_boundary.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_plane.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task3_boundary.py DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E008_task3_compare.py",
+      "exit_status": 0
+    },
+    "focused_tests": {
+      "command": "OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -m pytest -q PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_calibration.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_timing.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_flow.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_boundary.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task2_strip_sequence.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_raw_activation.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_reconstruction.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_step1_runtime_final_plot_split.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_geometry.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_plane.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task3_boundary.py",
+      "duration_seconds": 6.78,
+      "exit_status": 0,
+      "failed": 0,
+      "passed": 128,
+      "warnings": [
+        "2 SciPy OptimizeWarning covariance could not be estimated warnings in test_full_numeric_chain_with_known_offsets_and_slewing"
+      ]
+    },
+    "github_actions": {
+      "branch_runs": [],
+      "status": "No listed runs for rewrite/step1-essential."
+    },
+    "independent_verifier": {
+      "command": "PYTHONPATH=\"$PWD\" OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E008_task3_compare.py --baseline /home/mingo/e005-task2-visible-calibration-20261207/output/calibrated_mi0126317171353.parquet --candidate /home/mingo/e006-g-y-geometry-20261208/output/calibrated_mi0126317171353.parquet --listed /home/mingo/e008-task3-essential-20261208/output/listed_mi0126317171353.parquet --output /home/mingo/e008-task3-essential-20261208/plane_comparison.json",
+      "exit_status": 0,
+      "run_count": 1
+    },
+    "legacy_blob_verification": {
+      "exit_status": 0,
+      "git_blob": "747e9033b647f2a63ded33bc1e22dbbe0089621b",
+      "matches_original": true
+    },
+    "pr5": {
+      "head_branch": "fix/task2-calibration-contract",
+      "head_sha": "6aae60c071fdeeef80882ca8a766b11fa6f398f4",
+      "state": "OPEN",
+      "url": "https://github.com/csoneira/mingo-computing/pull/5"
+    },
+    "reference_scan": {
+      "command": "rg -n --hidden --glob '!.git/**' 'script_3_cal_to_list(_legacy)?\\.py|script_3_cal_to_list' .",
+      "exit_status": 0,
+      "summary": "No newly unresolved active consumer. The retargeted reconstruction audit helpers use archived Task 3; canonical name consumers are guide/offload and boundary/runtime tests."
+    },
+    "task3_replay": {
+      "command": "DATAFLOW_PATHS_CONFIG=/home/mingo/e004-task2-essential-20261207/DATAFLOW_PATHS_CONFIG.yaml OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py 1 --input-file /home/mingo/e006-g-y-geometry-20261208/output/calibrated_mi0126317171353.parquet --output-dir /home/mingo/e008-task3-essential-20261208/output",
+      "exit_status": 0,
+      "run_count": 1
+    }
+  },
+  "next_responsible_agent": "CHATGPT",
+  "packet": "E-008-R",
+  "paths": {
+    "baseline_manifest": "/home/mingo/e005-task2-visible-calibration-20261207/output/complete.json",
+    "baseline_parquet": "/home/mingo/e005-task2-visible-calibration-20261207/output/calibrated_mi0126317171353.parquet",
+    "candidate_manifest": "/home/mingo/e006-g-y-geometry-20261208/output/complete.json",
+    "candidate_parquet": "/home/mingo/e006-g-y-geometry-20261208/output/calibrated_mi0126317171353.parquet",
+    "task3_manifest": "/home/mingo/e008-task3-essential-20261208/output/complete.json",
+    "task3_output": "/home/mingo/e008-task3-essential-20261208/output/listed_mi0126317171353.parquet",
+    "task3_replay_log": "/home/mingo/e008-task3-essential-20261208/task3.log",
+    "verifier_log": "/home/mingo/e008-task3-essential-20261208/verifier.log",
+    "verifier_result": "/home/mingo/e008-task3-essential-20261208/plane_comparison.json"
+  },
+  "result": {
+    "accepted_pair_checks": 15753,
+    "accepted_relation_violations": 0,
+    "hashes": {
+      "/home/mingo/e005-task2-visible-calibration-20261207/output/calibrated_mi0126317171353.parquet": "fee2567f6c9f92cda3ff409abf8e3bec57e21af3486f8b998d95ea28170cff84",
+      "/home/mingo/e005-task2-visible-calibration-20261207/output/complete.json": "9ba85f634cb04cb7404c9a87169367887b719fd2006463fa0c86e7e66b5af6fb",
+      "/home/mingo/e006-g-y-geometry-20261208/output/calibrated_mi0126317171353.parquet": "33c87e84a3f1d3109b6b460013ad0e87c65cc50787d8dc5283f8b5489a080fd8",
+      "/home/mingo/e006-g-y-geometry-20261208/output/complete.json": "f4cd481136ad01d5825e204bf7086482bfbd0ad6f137217ec526e112ebb3382c",
+      "/home/mingo/e008-task3-essential-20261208/output/complete.json": "9e7957a582ed2ef11bdde9361a4dde469240091dd6314a017694ea8a1f05774a",
+      "/home/mingo/e008-task3-essential-20261208/output/listed_mi0126317171353.parquet": "0d00e0471030874a15c8087a7b017323df70cd87aa800a37b5c0a0110b192bb1"
+    },
+    "inherited_160_exact": true,
+    "max_abs_reference_delta_by_component": {
+      "qdif": 0.0,
+      "qsum": 0.0,
+      "tdif": 0.0,
+      "tsum": 0.0,
+      "xpos": 0.0,
+      "ypos": 0.0
+    },
+    "non_timing_magnitudes_identical": true,
+    "old_vs_corrected_timing_only_plane_deltas_ps": {
+      "1": {
+        "abs_max_ps": 0.0,
+        "abs_p95_ps": 0.0,
+        "central68_halfwidth_ps": 0.0,
+        "mean_ps": 0.0,
+        "median_ps": 0.0,
+        "n": 5524,
+        "rms_ps": 0.0,
+        "std_ps": 0.0
+      },
+      "2": {
+        "abs_max_ps": 67.56505005019164,
+        "abs_p95_ps": 58.694065662754724,
+        "central68_halfwidth_ps": 24.272032576679408,
+        "mean_ps": -16.774189657910906,
+        "median_ps": 0.0,
+        "n": 7799,
+        "rms_ps": 28.505666569256594,
+        "std_ps": 23.04776752481827
+      },
+      "3": {
+        "abs_max_ps": 88.60764457652692,
+        "abs_p95_ps": 83.11211659460226,
+        "central68_halfwidth_ps": 34.544780296286035,
+        "mean_ps": -30.703050786445235,
+        "median_ps": -24.843378165073204,
+        "n": 7104,
+        "rms_ps": 41.53901510452481,
+        "std_ps": 27.97878568235056
+      },
+      "4": {
+        "abs_max_ps": 116.31421862102798,
+        "abs_p95_ps": 102.83223159350497,
+        "central68_halfwidth_ps": 33.155442363729435,
+        "mean_ps": -35.231636300819424,
+        "median_ps": -30.298029000583426,
+        "n": 3548,
+        "rms_ps": 49.48674618787131,
+        "std_ps": 34.75154459631369
+      }
+    },
+    "pos_bits": 23970,
+    "pos_multiplicity": [
+      82,
+      3495,
+      5688,
+      2389,
+      483
+    ],
+    "pre_bits": 23975,
+    "pre_multiplicity": [
+      82,
+      3491,
+      5691,
+      2390,
+      483
+    ],
+    "scope": "Matched plane PRE timing differences, both with corrected geometry. No Task 4 fit or slowness estimate.",
+    "shape": [
+      12137,
+      188
+    ]
+  },
+  "scope_limits": [
+    "One Station 1 coincidence acquisition only.",
+    "Independent scalar reference shares the event-keyed deterministic uniform function; it is not an independent RNG proof.",
+    "Timing deltas compare E-005 and E-006-G timing in memory under corrected geometry; they are shifts, not timing-resolution evidence.",
+    "No Task 4 detector/track or slowness estimate.",
+    "No Task 2 replay, historical Task 3, production publication, main modification or deployment."
+  ],
+  "sha256": {
+    "/home/mingo/e005-task2-visible-calibration-20261207/output/calibrated_mi0126317171353.parquet": "fee2567f6c9f92cda3ff409abf8e3bec57e21af3486f8b998d95ea28170cff84",
+    "/home/mingo/e005-task2-visible-calibration-20261207/output/complete.json": "9ba85f634cb04cb7404c9a87169367887b719fd2006463fa0c86e7e66b5af6fb",
+    "/home/mingo/e006-g-y-geometry-20261208/output/calibrated_mi0126317171353.parquet": "33c87e84a3f1d3109b6b460013ad0e87c65cc50787d8dc5283f8b5489a080fd8",
+    "/home/mingo/e006-g-y-geometry-20261208/output/complete.json": "f4cd481136ad01d5825e204bf7086482bfbd0ad6f137217ec526e112ebb3382c",
+    "/home/mingo/e008-task3-essential-20261208/output/complete.json": "9e7957a582ed2ef11bdde9361a4dde469240091dd6314a017694ea8a1f05774a",
+    "/home/mingo/e008-task3-essential-20261208/output/listed_mi0126317171353.parquet": "0d00e0471030874a15c8087a7b017323df70cd87aa800a37b5c0a0110b192bb1",
+    "/home/mingo/e008-task3-essential-20261208/plane_comparison.json": "3061810ea5b6947c66be7cc865a5f1e94acb881f833fd0237adce3191b53fdda",
+    "/home/mingo/e008-task3-essential-20261208/task3.log": "28c7e78defc025bfc8fe27ea0ef952cdd9f23682580c4819c050022fc3e1d321",
+    "/home/mingo/e008-task3-essential-20261208/verifier.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/E008_task3_compare.py": "e260b997d71e8646d4d8c6de5eb2523949d92f2835b658b94a9079105e27f91a",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py": "6b3fee706ce0442d20ed89b511de6652a51db4ba781876079301abfb368455ca",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list_legacy.py": "b778fa7a25dc15d5cad899b6d1d01b808caee24e34614d3e674d98a41e48e212",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_plane.py": "648158de420c63f74eab8b269add476c51d52ffc26c0fa152956f6d305c98928",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_boundary.py": "e9a8998e1ee7eb4d0aa3199d4732c5fd99238ab6d458581f2f30860a5ba476d6",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_config.py": "a84176779e88ddb86b93e01cc1be8edc8aac84c1fe9dcd8ab16b6fe5bc514a8e",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task3_boundary.py": "f6e9a60e068525c8ed9ba5bf42179d6e19d5d79727dba763d617c69ed73fa312",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_audit.py": "261855fc5c756fde27d89f6284708452d4bc940eef3d3daf037e4890026fad2c"
+  },
+  "status": "EXECUTED",
+  "synchronization": {
+    "applicable_code_checkpoint": "a762d8b2e33ff5df61b3f25dd66f05677fcc8a8d",
+    "fast_forward_only": true,
+    "starting_revision": "dd4ff923d55147385a4d987709f30ff36862e6e1",
+    "stash_preserved": "stash@{0}: On main: preserve unrelated workspace changes during docs push",
+    "synchronized_head": "02f148f5b5495919a60c818449058022a0af9562",
+    "worktree_clean_before_validation": true
+  },
+  "task3_output_summary": {
+    "accepted_pair_checks": 15753,
+    "accepted_relation_violations": 0,
+    "hashes": {
+      "/home/mingo/e005-task2-visible-calibration-20261207/output/calibrated_mi0126317171353.parquet": "fee2567f6c9f92cda3ff409abf8e3bec57e21af3486f8b998d95ea28170cff84",
+      "/home/mingo/e005-task2-visible-calibration-20261207/output/complete.json": "9ba85f634cb04cb7404c9a87169367887b719fd2006463fa0c86e7e66b5af6fb",
+      "/home/mingo/e006-g-y-geometry-20261208/output/calibrated_mi0126317171353.parquet": "33c87e84a3f1d3109b6b460013ad0e87c65cc50787d8dc5283f8b5489a080fd8",
+      "/home/mingo/e006-g-y-geometry-20261208/output/complete.json": "f4cd481136ad01d5825e204bf7086482bfbd0ad6f137217ec526e112ebb3382c",
+      "/home/mingo/e008-task3-essential-20261208/output/complete.json": "9e7957a582ed2ef11bdde9361a4dde469240091dd6314a017694ea8a1f05774a",
+      "/home/mingo/e008-task3-essential-20261208/output/listed_mi0126317171353.parquet": "0d00e0471030874a15c8087a7b017323df70cd87aa800a37b5c0a0110b192bb1"
+    },
+    "inherited_160_exact": true,
+    "max_abs_reference_delta_by_component": {
+      "qdif": 0.0,
+      "qsum": 0.0,
+      "tdif": 0.0,
+      "tsum": 0.0,
+      "xpos": 0.0,
+      "ypos": 0.0
+    },
+    "non_timing_magnitudes_identical": true,
+    "old_vs_corrected_timing_only_plane_deltas_ps": {
+      "1": {
+        "abs_max_ps": 0.0,
+        "abs_p95_ps": 0.0,
+        "central68_halfwidth_ps": 0.0,
+        "mean_ps": 0.0,
+        "median_ps": 0.0,
+        "n": 5524,
+        "rms_ps": 0.0,
+        "std_ps": 0.0
+      },
+      "2": {
+        "abs_max_ps": 67.56505005019164,
+        "abs_p95_ps": 58.694065662754724,
+        "central68_halfwidth_ps": 24.272032576679408,
+        "mean_ps": -16.774189657910906,
+        "median_ps": 0.0,
+        "n": 7799,
+        "rms_ps": 28.505666569256594,
+        "std_ps": 23.04776752481827
+      },
+      "3": {
+        "abs_max_ps": 88.60764457652692,
+        "abs_p95_ps": 83.11211659460226,
+        "central68_halfwidth_ps": 34.544780296286035,
+        "mean_ps": -30.703050786445235,
+        "median_ps": -24.843378165073204,
+        "n": 7104,
+        "rms_ps": 41.53901510452481,
+        "std_ps": 27.97878568235056
+      },
+      "4": {
+        "abs_max_ps": 116.31421862102798,
+        "abs_p95_ps": 102.83223159350497,
+        "central68_halfwidth_ps": 33.155442363729435,
+        "mean_ps": -35.231636300819424,
+        "median_ps": -30.298029000583426,
+        "n": 3548,
+        "rms_ps": 49.48674618787131,
+        "std_ps": 34.75154459631369
+      }
+    },
+    "pos_bits": 23970,
+    "pos_multiplicity": [
+      82,
+      3495,
+      5688,
+      2389,
+      483
+    ],
+    "pre_bits": 23975,
+    "pre_multiplicity": [
+      82,
+      3491,
+      5691,
+      2390,
+      483
+    ],
+    "scope": "Matched plane PRE timing differences, both with corrected geometry. No Task 4 fit or slowness estimate.",
+    "shape": [
+      12137,
+      188
+    ]
+  }
+}
