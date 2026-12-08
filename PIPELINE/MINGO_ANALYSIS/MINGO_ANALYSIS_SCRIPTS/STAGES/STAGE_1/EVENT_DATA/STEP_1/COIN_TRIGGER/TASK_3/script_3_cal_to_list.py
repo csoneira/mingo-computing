@@ -6770,7 +6770,7 @@ print(f"Metadata (pattern) CSV updated at: {metadata_pattern_csv_path}")
 # Specific metadata ------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
-global_variables.update(build_events_per_second_metadata(working_df, exposure_intervals=recorded_exposure))
+global_variables.update(filter_events_per_second_meta)
 tot_charge_calibration = TotChargeCalibration.from_csv(
     default_tot_charge_calibration_path(get_repo_root())
 )
