@@ -2,6 +2,10 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
+## Staged user-directed release-readiness priority (not execution authority)
+
+User requests automated cron operation through FITTED_LAKE, complete inventory of legacy functionality/information losses, and transitive shared-module quality audit after S005-H. See DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/STEP1_RELEASE_READINESS.md. Verified old guide invokes new CLIs without mandatory source/destination: current cron integration is not ready. Preserve active S005-H, integrate after its actual remote handover. No production changes.
+
 ## Current checkpoint — 2026-12-08 (ChatGPT, S-005-H histogram and P12 localization)
 
 Reviewed S-005 EXECUTED at 35cd824b17be60d11640d8528f43b85c54f5d2a1. Compile, 3 tests, prescribed read-only fitted-lake analysis and final reference parity all passed; six input hashes unchanged. Helper-only angle-coordinate/schema/count lookup errors corrected without relaxing tolerance. User asks inspect histograms and problematic contributions to the mean, focus exclusively through fitted lake; no Task4 or other processing. PR5 OPEN separate operational branch, no listed rewrite CI. Detailed review: DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/S005_HISTOGRAM_FOLLOWUP.md.
