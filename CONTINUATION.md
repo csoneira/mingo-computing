@@ -12,6 +12,10 @@ Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) i
 
 Simple calibration truth comparison: for no slew, expect recovered D=(B-F)/2 and additive C=M_ref-M, within estimator uncertainty; fit slew should be statistically compatible with zero (not exact finite-sample zero). For enabled slew, compare slope in compatible charge coordinate; the fitted mean-centered response differs by an additive constant from the injected fixed pivot, so compare combined C minus fitted slew at common charge, not raw C alone. The absolute cable reference remains gauge-dependent. Do not silently interpret fitted slew in measured ToT as a physical endpoint charge model. Use same acquisition-bound STEP 7 and STEP 8 lineage; no present-YAML fallback. Preserve no-slew and slew controls as separate physics hashes. Integrate and validate after Task 3/4, no broad parameter sweep. Source: PIPELINE/MINGO_COMPARISONS/MINGO_DATA_VS_DATA/task2_hv_slewing_response/README.md.
 
+## Queued empirical slewing metadata task S-001 — 2026-12-08
+
+User requests actual population median curve from Task 2 calibration metadata rather than provisional -0.6. See [S-001 metadata execution packet](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/S001_EMPIRICAL_SLEWING_MEDIAN.md). QUEUED, not active while E-008-R runs. Next ChatGPT-owned handover must transfer/activate this bounded read-only packet (may be combined with independent Task 4 preflight, without changing replay). Do not use provisional curve for production or simulation validation until the metadata-derived proposal is reviewed. No source modifications in this checkpoint.
+
 ## Historical active checkpoint (not authorization on this staging branch)
 
 ## Current checkpoint — 2026-12-08 (ChatGPT, E-008 essential Task 3)
