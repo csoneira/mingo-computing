@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from E006_y_geometry_compare import read_product
+from PIPELINE.MINGO_DIGITAL_TWIN.MASTER_STEPS.STEP_SHARED.sim_fee_slewing import resolve_slewing
 
 
 def _matrix(value,name):
@@ -65,6 +66,68 @@ def compare_offsets(front,back,calibration):
             "all_32_channel_errors":stats(np.stack((errors["front_relative_ns"],errors["back_relative_ns"])))}
 
 
+def compare_slewing_and_reference_offsets(front,back,calibration,step8_config,outside_domain_mode):
+    """Compare applied response and effective constant at one common charge.
+
+    The Task 2 fitted response is centered per strip, unlike the injected
+    common fixed pivot. Remove that arbitrary reference difference before
+    interpreting the calibrated constant as a channel-equivalent delay.
+    """
+    if not isinstance(step8_config,dict):
+        raise ValueError("Missing acquisition-bound STEP 8 physics")
+    injected=resolve_slewing(step8_config.get("slewing"))
+    ref=float(injected.get("pivot_tot_ns",12.))
+    grid=np.array(sorted(set((2.,5.,12.,20.,50.,ref))),dtype=float)
+    coord=np.log1p(grid)
+    target=np.zeros(len(grid))
+    if injected["model"]!="none":
+        target=injected["slope_ns"]*(np.log1p(np.clip(grid,injected["min_tot_ns"],injected["max_tot_ns"]))-np.log1p(ref))
+    model=calibration.get("slewing_model") or {}
+    if outside_domain_mode not in ("clip","skip"):
+        raise ValueError("Unknown slew application policy")
+    if model and (model["degree"]!=1 or model["charge_coordinate"]!="signed_log1p(Q_sum)"):
+        raise ValueError("Require degree-one signed-log slew for this benchmark")
+    coefficients=model.get("coefficients",{})
+    means=model.get("basis_means",{})
+    domains=model.get("domains",{})
+    labels=[f"P{p}s{s}" for p in range(1,5) for s in range(1,5)]
+    if set(coefficients)-set(labels) or set(means)!=set(coefficients) or set(domains)!=set(coefficients):
+        raise ValueError("Invalid fitted slew labels")
+    applied=np.zeros((16,len(grid)))
+    support=np.zeros_like(applied,dtype=bool)
+    slopes={}
+    for i,label in enumerate(labels):
+        if label not in coefficients:
+            continue
+        a=np.asarray(coefficients[label],dtype=float)
+        m=float(means[label].get("1",means[label].get(1)))
+        lo,hi=(float(domains[label][k]) for k in ("min","max"))
+        if a.shape!=(1,) or not np.isfinite([a[0],m,lo,hi]).all() or lo>hi:
+            raise ValueError("Invalid fitted slew model")
+        slopes[label]=float(a[0])
+        support[i]=(coord>=lo)&(coord<=hi)
+        applied[i]=a[0]*(np.clip(coord,lo,hi)-m)
+        if outside_domain_mode=="skip":
+            applied[i,~support[i]]=0.
+    pivot_index=int(np.flatnonzero(grid==ref)[0])
+    normalized=applied-applied[:,pivot_index,None]
+    effective=_matrix(calibration["tsum_offset_ns"],"Tsum")-applied[:,pivot_index].reshape(4,4)
+    effective-=effective[0,0]
+    corrected={**calibration,"tsum_offset_ns":effective.tolist()}
+    report=compare_offsets(front,back,corrected)
+    return {"injected_model":injected,"reference_tot_ns":ref,"fitted_model_status":calibration.get("slewing_fit",{}),
+        "fitted_slopes_ns":slopes,"missing_fit_labels":[k for k in labels if k not in slopes],
+        "slope_error_ns":{k:v-injected.get("slope_ns",0.) for k,v in slopes.items()},
+        "curve":[{"q_ns":float(q),"injected_relative_ns":float(target[j]),
+                  "applied_relative_ns":dict(zip(labels,normalized[:,j].tolist())),
+                  "fitted_domain_labels":int(support[:,j].sum()),
+                  "common_reference_domain_labels":int((support[:,j]&support[:,pivot_index]).sum()),
+                  "applied_relative_error":stats(normalized[:,j]-target[j])}
+                 for j,q in enumerate(grid)],
+        "effective_offsets_at_common_charge":report,
+        "interpretation":"Effective correction C - applied S at one common charge, regauged to P1s1. Missing fits mean zero applied correction, not a measured zero slope. Compare only supported charge and distinguish fitted/model discrepancies from calibration estimator bias."}
+
+
 def compare_product(frame,manifest,sidecar,basename):
     if manifest["config"]["station"]!="0" or not basename.startswith("mi00"):
         raise ValueError("Require a simulated station-0 acquisition")
@@ -89,6 +152,10 @@ def compare_product(frame,manifest,sidecar,basename):
         raise ValueError("Missing acquisition-bound STEP 7 physics; do not assume defaults")
     stage=physics["STEP_7"]
     result=compare_offsets(stage["tfront_offsets"],stage["tback_offsets"],manifest["calibration"])
+    result["common_charge_comparison"]=compare_slewing_and_reference_offsets(
+        stage["tfront_offsets"],stage["tback_offsets"],manifest["calibration"],
+        physics.get("STEP_8"),manifest["config"]["outside_domain_mode"])
+    result["raw_constant_interpretation"]="Raw Tsum constants may include sample-mean slew; use common_charge_comparison for cable-equivalent offsets."
     result.update(acquisition=basename,param_hash=param_hash,rows=len(frame),
         truth_rows=len(sidecar),geometry=geometry,
         injected_front_ns=stage["tfront_offsets"],injected_back_ns=stage["tback_offsets"],
