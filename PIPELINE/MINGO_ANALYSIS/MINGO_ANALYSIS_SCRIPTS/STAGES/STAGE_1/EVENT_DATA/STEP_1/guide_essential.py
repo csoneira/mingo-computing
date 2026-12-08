@@ -152,7 +152,7 @@ def choose_work(root,station):
     # The inbox is a ready queue: producers must atomically rename completed
     # DATs into it. Never select files still being written.
     ready=sorted(p for p in (root/"inbox").iterdir()
-                 if p.is_file() and not p.is_symlink() and station_matches_file(p.name,station))
+                 if p.is_file() and not p.is_symlink() and p.suffix==".dat" and station_matches_file(p.name,station))
     if not ready:
         return None
     source=ready[0]
@@ -234,7 +234,8 @@ def process_one(root,station,run_config,simulation_registry,execute=run_task):
     # The lake is the durable analysis product; never delete from it.
     write_json(work/"complete.json",{"acquisition":basename,"source_sha256":source_hash,
         "generations":[m["generation_id"] for m in manifests],
-        "fitted_sha256":sha256_file(target)})
+        "fitted_sha256":sha256_file(target),"working_path":str(work),
+        "archive_path":str(root/"completed"/basename)})
     completed=root/"completed"/basename
     if completed.exists():
         raise FileExistsError(completed)
