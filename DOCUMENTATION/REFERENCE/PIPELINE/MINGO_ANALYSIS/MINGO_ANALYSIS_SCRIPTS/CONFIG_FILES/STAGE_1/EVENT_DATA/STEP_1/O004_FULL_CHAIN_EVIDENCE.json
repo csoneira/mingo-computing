@@ -1,0 +1,349 @@
+{
+  "batch": {
+    "acquisitions": {
+      "mi0126317171353": {
+        "accepted_detector_events": 12055,
+        "accepted_tracks": 8560,
+        "acquisition_manifest_sha256": "f1de4a536152e8b235b89d183edc08ccfd396bcbafcc17be78ef94771eb546ef",
+        "calibration_geometry_configuration": "17",
+        "calibration_geometry_selection_reason": "exact_overlap_latest_start",
+        "calibration_geometry_source": "run_configuration",
+        "calibration_json_sha256": "4786229711cdff4267743247e745c8a4f34d539ea524d336813601bb37e83fd9",
+        "effective_config_sha256": {
+          "0": "8d9bf121b09100751bdf213c03140f81eb4cfa327b716e33e177f752445ccb22",
+          "1": "a48dc3750d9cdcacbcaf5a471cdb082b851db28bfff1f0c9b7ab2afd9ee2fea9",
+          "2": "6fe81c1be80832bd5649e0bad0953c8c132ca4e35d90beecaf198d70d8d8622e",
+          "3": "52b9ee6f98b572a655c2166641876eb657f4d92248d86a77cf18e922b72867d2",
+          "4": "f52301585faaafcdf4ca68e55813a2dec3f6f12d08bb235240a91068886201e1"
+        },
+        "fitted_manifest_sha256": "ca5116762ca49bc52e0de2ca0aa858a7cab809b4cb085ad420339b9892b7dd46",
+        "fitted_path": "/home/mingo/o004-essential-batch-20261209/station1/lake/FITTED_LAKE/fitted_mi0126317171353.parquet",
+        "fitted_sha256": "7462d6d575a58da9b50f8fb90481321322d211c93480e4d95d19c78ba38a97b3",
+        "shape": [
+          12137,
+          276
+        ],
+        "source_manifest": {
+          "acquisition": "mi0126317171353",
+          "source_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+          "station": "1"
+        },
+        "source_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+        "stage_lineage": [
+          {
+            "generation_id": "140a32c9cd8d49338766566ed20ca1ab",
+            "input_relative": "completed/mi0126317171353/mi0126317171353.dat",
+            "input_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+            "manifest_relative": "completed/mi0126317171353/task0/complete.json",
+            "manifest_sha256": "7b13faf8cd8ceca8736ef0cb77300c773f185ba2727e34ce4b4486a1b05889f3",
+            "task": 0,
+            "upstream_generation_id": null
+          },
+          {
+            "generation_id": "fe702075d46d48298e28ffdfb0e9ce53",
+            "input_relative": "completed/mi0126317171353/task0/raw_mi0126317171353.parquet",
+            "input_sha256": "87acb0f764f708823d4d07e6becc9c0bac77c2123aa32b94e21bb283100da1ae",
+            "manifest_relative": "completed/mi0126317171353/task1/complete.json",
+            "manifest_sha256": "2e6423ce677bc8715d9b9129b565ae54f9282445ecd8c5a2fe71c13496cbf5ef",
+            "task": 1,
+            "upstream_generation_id": "140a32c9cd8d49338766566ed20ca1ab"
+          },
+          {
+            "generation_id": "72963aa9b5b8409598a240274e12057f",
+            "input_relative": "completed/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+            "input_sha256": "7a817a73ef3d9c23ae7af80cd82313203a28e8d97de833ada4ac33df81226942",
+            "manifest_relative": "completed/mi0126317171353/task2/complete.json",
+            "manifest_sha256": "83444fec3c02a257a2ae938045838babc7f74d3423bd0ef5dd4859876352a5dd",
+            "task": 2,
+            "upstream_generation_id": "fe702075d46d48298e28ffdfb0e9ce53"
+          },
+          {
+            "generation_id": "44efdb0709614bf3835ce7896779706c",
+            "input_relative": "completed/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+            "input_sha256": "0f1ed93b034b7fb25c39d89c0663f94908211d3375500c48231accdc6bbbbace",
+            "manifest_relative": "completed/mi0126317171353/task3/complete.json",
+            "manifest_sha256": "73d9d99896540dcaa7c592456c469799a43675ad74428952aaa166d8e6b2f911",
+            "task": 3,
+            "upstream_generation_id": "72963aa9b5b8409598a240274e12057f"
+          },
+          {
+            "generation_id": "384162e2cd1a455eb65bba3c215296bc",
+            "input_relative": "completed/mi0126317171353/task3/listed_mi0126317171353.parquet",
+            "input_sha256": "8cee79cd7a6e1bc74d77e3ad419ed9ba042c7fe39345b4432ccca3a89a40fe71",
+            "manifest_relative": "lake/FITTED_LAKE/fitted_mi0126317171353.complete.json",
+            "manifest_sha256": "ca5116762ca49bc52e0de2ca0aa858a7cab809b4cb085ad420339b9892b7dd46",
+            "task": 4,
+            "upstream_generation_id": "44efdb0709614bf3835ce7896779706c"
+          }
+        ],
+        "task0_parse": {
+          "read_lines": 66484,
+          "valid_lines": 66484
+        },
+        "task0_rows": {
+          "auxiliary": 0,
+          "coincidence": 12137,
+          "selftrigger": 54347
+        }
+      },
+      "mi0126317172949": {
+        "accepted_detector_events": 37985,
+        "accepted_tracks": 26987,
+        "acquisition_manifest_sha256": "4403784b896a414c8c3c6546771fa708bf4720a247a43909694f920df21e8839",
+        "calibration_geometry_configuration": "17",
+        "calibration_geometry_selection_reason": "exact_overlap_latest_start",
+        "calibration_geometry_source": "run_configuration",
+        "calibration_json_sha256": "a5e21f2ca4dcdec0dffcd5e29c42699dd6e168c1b91340e1512555d299d586e0",
+        "effective_config_sha256": {
+          "0": "8d9bf121b09100751bdf213c03140f81eb4cfa327b716e33e177f752445ccb22",
+          "1": "a48dc3750d9cdcacbcaf5a471cdb082b851db28bfff1f0c9b7ab2afd9ee2fea9",
+          "2": "6fe81c1be80832bd5649e0bad0953c8c132ca4e35d90beecaf198d70d8d8622e",
+          "3": "52b9ee6f98b572a655c2166641876eb657f4d92248d86a77cf18e922b72867d2",
+          "4": "f52301585faaafcdf4ca68e55813a2dec3f6f12d08bb235240a91068886201e1"
+        },
+        "fitted_manifest_sha256": "8fcac39fdf42839d3d56045d62bbc6304613250db8795ce404a79dc216fab895",
+        "fitted_path": "/home/mingo/o004-essential-batch-20261209/station1/lake/FITTED_LAKE/fitted_mi0126317172949.parquet",
+        "fitted_sha256": "361ee47a8c5e13b437a63db33caecf4f47c2a1e08a470d53c6f00ff6b0f0e8ad",
+        "shape": [
+          38299,
+          276
+        ],
+        "source_manifest": {
+          "acquisition": "mi0126317172949",
+          "source_sha256": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+          "station": "1"
+        },
+        "source_sha256": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+        "stage_lineage": [
+          {
+            "generation_id": "20d566fac07948e88025f10fdbc38bee",
+            "input_relative": "completed/mi0126317172949/mi0126317172949.dat",
+            "input_sha256": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+            "manifest_relative": "completed/mi0126317172949/task0/complete.json",
+            "manifest_sha256": "a2a1af167833102abe7cdd5bc30f5602bab1a8e9b31ce1424e8b64a8fa32a07a",
+            "task": 0,
+            "upstream_generation_id": null
+          },
+          {
+            "generation_id": "ba590d1847034c71a108269a57f5313d",
+            "input_relative": "completed/mi0126317172949/task0/raw_mi0126317172949.parquet",
+            "input_sha256": "2e111c8612501b380c0461997db9c7a3101240d12b0871ec05a8e657e747d0f1",
+            "manifest_relative": "completed/mi0126317172949/task1/complete.json",
+            "manifest_sha256": "e8454b91dd3378383b90bfa249f22ae928b32fdf14606542e7b8aa1c8f3fd5d3",
+            "task": 1,
+            "upstream_generation_id": "20d566fac07948e88025f10fdbc38bee"
+          },
+          {
+            "generation_id": "7b0a5317b1204739a1939fe675370954",
+            "input_relative": "completed/mi0126317172949/task1/cleaned_mi0126317172949.parquet",
+            "input_sha256": "bf5aad3cc940aa23e1c98a54352ee6942944e78528d9472e856224d741bc77cb",
+            "manifest_relative": "completed/mi0126317172949/task2/complete.json",
+            "manifest_sha256": "a240519b970ee0dfc58b53ae30d12cc19a7b9a7909139ae0e6b618b2e88c8ad7",
+            "task": 2,
+            "upstream_generation_id": "ba590d1847034c71a108269a57f5313d"
+          },
+          {
+            "generation_id": "30c74b1517ba4995aad9db3dddd07f4c",
+            "input_relative": "completed/mi0126317172949/task2/calibrated_mi0126317172949.parquet",
+            "input_sha256": "08dc1078bc055deccc3008fdc7a60721ca644b898658c349de01c01707224683",
+            "manifest_relative": "completed/mi0126317172949/task3/complete.json",
+            "manifest_sha256": "5b8f144b392f4ed7c3833d96e7d793e76c10d2feadd25a31478d85efd5c67c3f",
+            "task": 3,
+            "upstream_generation_id": "7b0a5317b1204739a1939fe675370954"
+          },
+          {
+            "generation_id": "363f919d994a4cd78fba6cfd1b4ecc30",
+            "input_relative": "completed/mi0126317172949/task3/listed_mi0126317172949.parquet",
+            "input_sha256": "837c62debef01cb1e01e2a44027fcaf826ea0109ef478802a76f730595ba8af3",
+            "manifest_relative": "lake/FITTED_LAKE/fitted_mi0126317172949.complete.json",
+            "manifest_sha256": "8fcac39fdf42839d3d56045d62bbc6304613250db8795ce404a79dc216fab895",
+            "task": 4,
+            "upstream_generation_id": "30c74b1517ba4995aad9db3dddd07f4c"
+          }
+        ],
+        "task0_parse": {
+          "read_lines": 57642,
+          "valid_lines": 57642
+        },
+        "task0_rows": {
+          "auxiliary": 0,
+          "coincidence": 38299,
+          "selftrigger": 19343
+        }
+      }
+    },
+    "archive_verifier_passed_for_both": true,
+    "batch_elapsed_seconds": 31.28,
+    "batch_exit_status": 0,
+    "batch_order": [
+      "mi0126317171353",
+      "mi0126317172949"
+    ],
+    "first_acquisition_exact_vs_o003": true,
+    "first_raw_partitions_exact_vs_o003": true,
+    "fitted_lake_no_extra_files": true,
+    "generation_ids_pairwise_distinct": true,
+    "inbox_empty": true,
+    "metadata_five_csvs_exactly_two_rows": true,
+    "metadata_no_extra_files": true,
+    "pinned_hashes": {
+      "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
+      "/home/mingo/e001-task0-replay-20261207/input/mi0126317171353.dat": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+      "/home/mingo/mingo-second-followup.um5emr/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_0_TO_1/mi0126317172949.dat": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+      "/home/mingo/o003-essential-dependencies-20261209/station1/lake/FITTED_LAKE/fitted_mi0126317171353.complete.json": "6b5b86e3807faaff0ee9770f8be3610dfd583a8d874e5ff62fae9f28f3c273ac",
+      "/home/mingo/o003-essential-dependencies-20261209/station1/lake/FITTED_LAKE/fitted_mi0126317171353.parquet": "8a4167603812993e71593774ce3e0cb1ae53f1fed01134a643011393e67793a4"
+    },
+    "working_empty": true
+  },
+  "branch_ci_runs": 0,
+  "cli_help": {
+    "command": "clean env -i from /tmp invoking absolute guide_essential.py --help",
+    "result": "--max-files appears, integer default 1; no legacy CLI or additional metadata options"
+  },
+  "code_checkpoint": "3e5d66ab4661671a87ed0b41d591eaba1ce81d10",
+  "compile_exit_status": 0,
+  "docs_descendant": "511ebcc55fa0b345f644fac478bfcd2569332492",
+  "effective_config_hashes_equal_to_o003_by_acquisition": {
+    "mi0126317171353": {
+      "0": true,
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+    },
+    "mi0126317172949": {
+      "0": true,
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true
+    }
+  },
+  "empty_inbox_repeat": {
+    "elapsed_seconds": 0.54,
+    "exit_status": 0,
+    "hashes_unchanged": true,
+    "log": "/home/mingo/o004-essential-batch-20261209/noop.log",
+    "snapshot_file_count": 41
+  },
+  "first_published_product_not_live_observed_between_batch_members": true,
+  "focused_test_duration_seconds": 8.77,
+  "focused_test_exit_status": 0,
+  "focused_tests_passed": 68,
+  "helper_notes": [
+    "An initial clean-env pytest invocation contained a duplicated path component and exited 4 with no tests; the corrected packet suite passed 68.",
+    "An initial station_matches_file probe lacked PYTHONPATH and raised ModuleNotFoundError; rerun with checkout PYTHONPATH passed.",
+    "Candidate preflight helper first treated the CSV presentation header as the field header, then passed timezone-aware timestamps to a naive-date resolver. Using the documented second header row and UTC-naive values, the real resolver selected conf17 with exact_overlap_latest_start.",
+    "The first batch evidence verifier compared Task0 Parquet partition names directly with manifest row keys; corrected name mapping passed with no acceptance or source change."
+  ],
+  "incorrect_test_path_attempt": {
+    "exit_status": 4,
+    "reason": "accidental duplicated MINGO_ANALYSIS path component; corrected exact invocation then passed",
+    "tests_run": 0
+  },
+  "independent_second_single_replay": {
+    "accepted_detector_events": 37985,
+    "accepted_tracks": 26987,
+    "acquisition": "mi0126317172949",
+    "archive_verifier_passed_for_both": true,
+    "attrs_equal_except_reconstruction_provenance": true,
+    "batch_candidate": "/home/mingo/o004-essential-batch-20261209/station1/lake/FITTED_LAKE/fitted_mi0126317172949.parquet",
+    "batch_elapsed_seconds": 31.28,
+    "batch_sha256": "361ee47a8c5e13b437a63db33caecf4f47c2a1e08a470d53c6f00ff6b0f0e8ad",
+    "effective_config_sha256_equal": true,
+    "fitted_decoded_exact_equal": true,
+    "independent_candidate": "/home/mingo/o004-essential-batch-20261209/second-single/station1/lake/FITTED_LAKE/fitted_mi0126317172949.parquet",
+    "independent_elapsed_seconds": 20.9,
+    "independent_sha256": "cbbc843a9523454a947a599b43904632cda4859a983fb44e80c5b7f7b2805154",
+    "shape": [
+      38299,
+      276
+    ],
+    "task0_all_three_partitions_decoded_exact_equal": true,
+    "task0_partition_rows": {
+      "auxiliary": 0,
+      "coincidence": 38299,
+      "selftrigger": 19343
+    },
+    "task2_calibration_config_geometry_exact_equal": true,
+    "task_manifest_configs_equal": true
+  },
+  "main_or_production_modified": false,
+  "native_config_objects_equal_to_o003_by_acquisition": {
+    "mi0126317171353": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "mi0126317172949": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "pinned_hashes_after_validation": {
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
+    "/home/mingo/e001-task0-replay-20261207/input/mi0126317171353.dat": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+    "/home/mingo/mingo-second-followup.um5emr/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_0_TO_1/mi0126317172949.dat": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+    "/home/mingo/o003-essential-dependencies-20261209/station1/lake/FITTED_LAKE/fitted_mi0126317171353.complete.json": "6b5b86e3807faaff0ee9770f8be3610dfd583a8d874e5ff62fae9f28f3c273ac",
+    "/home/mingo/o003-essential-dependencies-20261209/station1/lake/FITTED_LAKE/fitted_mi0126317171353.parquet": "8a4167603812993e71593774ce3e0cb1ae53f1fed01134a643011393e67793a4"
+  },
+  "pr5_state": "OPEN on separate fix/task2-calibration-contract branch",
+  "real_duplicate_delivery": {
+    "duplicate_inbox_file_preserved": true,
+    "duplicate_input_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+    "elapsed_seconds": 0.57,
+    "error": "FileExistsError: Acquisition already published or incomplete: mi0126317171353.dat",
+    "exit_status": 1,
+    "log": "/home/mingo/o004-essential-batch-20261209/duplicate.log",
+    "prior_product_metadata_archive_hashes_unchanged": true,
+    "rejected_before_claim": true,
+    "source_acquisition": "mi0126317171353"
+  },
+  "second_input_preflight": {
+    "acquisition": "mi0126317172949",
+    "actual_interval_utc": [
+      [
+        "2026-11-13T17:29:48+00:00",
+        "2026-11-13T18:17:23+00:00"
+      ]
+    ],
+    "configuration_selection_reason": "exact_overlap_latest_start",
+    "covering_station1_configuration": "17",
+    "distinct_acquisition_ids": true,
+    "distinct_content_sha256": true,
+    "documented_provenance_report": "/home/mingo/mingo-second-followup.um5emr/DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/RECONSTRUCTION_REPLAY_2026_12_06.md",
+    "known_acquisition": "mi0126317171353",
+    "known_source_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+    "matching_run_dictionary_path": "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv",
+    "matching_run_dictionary_sha256": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
+    "overlapping_configuration_rows": [
+      "15",
+      "17"
+    ],
+    "prior_recorded_rows": 38299,
+    "prior_trigger_population": "coincidence",
+    "same_candidate_hash_in_isolated_replay_snapshots": {
+      "/home/mingo/mingo-dec6-joined-false.JTKGBW/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_0_TO_1/mi0126317172949.dat": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+      "/home/mingo/mingo-dec6-joined-true.R8i3Po/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_0_TO_1/mi0126317172949.dat": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+      "/home/mingo/mingo-dec6-second-after.wxnATa/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_0_TO_1/mi0126317172949.dat": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+      "/home/mingo/mingo-dec6-second-before.PNbI9J/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_0_TO_1/mi0126317172949.dat": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0"
+    },
+    "selected_source": "/home/mingo/mingo-second-followup.um5emr/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_0_TO_1/mi0126317172949.dat",
+    "selected_z_mm": [
+      0.0,
+      90.0,
+      190.0,
+      420.0
+    ],
+    "source_sha256": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+    "source_size_bytes": 39602778,
+    "station_filename_match": true
+  },
+  "static_inventory": "not rerun per packet; only guide imports unchanged; core-suite fresh-interpreter probe passed",
+  "synthetic_tests_cover_first_acquisition_immutability_and_failure_restart": true
+}
