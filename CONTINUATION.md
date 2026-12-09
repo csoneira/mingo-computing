@@ -1,6 +1,6 @@
 # MINGO current handover
 
-**2026-12-09 — ChatGPT. P-004 test fixture corrected; P-004R READY. P-002 cleanup not active; R-003 paused. Next actor: LOCAL CODEX, only after user initiates.**
+**2026-12-09 — Local Codex. P-004R EXECUTED; P-002 cleanup not active; R-003 paused. Next actor: CHATGPT for review.**
 
 Branch `rewrite/step1-essential`; code checkpoint `29e04401bb25b3764a557bbcf59bb1c4994becbd`. Previous handover `52f97766bd58685990d4395119a8ff33ef4e92d1`: P003 bash syntax passed, 18 tests passed in 0.15s, no warnings. Main `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4`, PR5 open unchanged at `c44b8cee314b2a20190a1332365e27cda946ad21`; no new CI statuses/workflows. See AGENTS.md. Previous P001/P002 exact manifest authorization and blocked preflight, plus original R003 command, preserved at 1f45ee53793500ba9af0ccc3659d567d552a6a6c:CONTINUATION.md; P003 contract at 52f97766bd58685990d4395119a8ff33ef4e92d1:CONTINUATION.md. No rereading historical full audit unless needed.
 
@@ -22,20 +22,11 @@ Codex handover 64a0e1eac0a83f7931153d3c17550fbb1289b2cc: bash syntax passed; 22 
 
 Prepared separate main-based candidate `review/legacy-retention-hotfix` at e8107e4bc7aeed8aad0a4d909327eba3d03e50b2, one commit ahead of actual main, exactly seven maintenance/test paths (tracker, realtime, retirement library, two test files, physical bring script, simulation ingestion). Verified five existing files identical on main and rewrite before P003. No scientific rewrite or unrelated files copied. This is a review candidate, not deployment authority; tests pending. Main and PR5 unchanged; no CI result on rewrite. No new worktree required. Do not execute or switch production checkout.
 
-## P-004R — READY
+## P-004R validation — EXECUTED
 
-Rerun the same single focused pytest invocation on the isolated rewrite with the corrected fixture; no plot, reconstruction, storage scan, new worktree, code changes or production access. Target <3 min, stop/report by 5 min. Safe synchronization as AGENTS. Commands:
+Starting revision `8e9f43a3be326f03821cbbc9020cab2d05d8d975`; corrected fixture checkpoint `04f52f7e13d6c9066cb340a5e64b97386d828833` was an ancestor (exit 0). Authorized command `timeout 60s /home/mingo/mingo-computing/.venv/bin/python -m pytest -q CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/tests/test_file_flow_tracker.py CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/tests/test_retire_legacy_archives.py` passed: **24 passed in 0.16s**, exit 0, no warnings or traceback shown. Approximate command session duration: under 1 second.
 
-```bash
-set -euo pipefail
-cd /home/mingo/mingo-step1-essential
-PY=/home/mingo/mingo-computing/.venv/bin/python
-D=CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER
-git merge-base --is-ancestor 04f52f7e13d6c9066cb340a5e64b97386d828833 HEAD
-timeout 60s "$PY" -m pytest -q "$D/tests/test_file_flow_tracker.py" "$D/tests/test_retire_legacy_archives.py"
-```
-
-Expected 24 tests (one additional parametrization); report actual exit/count/time, warnings, overall session duration and any failure. Prior shell syntax passed and no shell changes since. Verify hotfix candidate file blob IDs match the tested seven files using git diff --name-only and git ls-tree at the two commits if remote candidate fetched; no second test run. Mark EXECUTED/BLOCKED, next CHATGPT, commit/push once, verify, stop.
+Review candidate commit `e8107e4bc7aeed8aad0a4d909327eba3d03e50b2` was compared with main `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4`: `git diff --name-only` listed exactly seven maintenance/test paths, and each candidate path blob matched `HEAD` (tested rewrite) by `git rev-parse <commit>:<path>`; all seven comparisons matched. No second test invocation, source changes, production access, retention invocation, storage scan, plot or reconstruction. P-002 remains blocked; this validation does not authorize deployment or deletion. Next actor: CHATGPT for review.
 
 ## Next ChatGPT (not execution authority)
 
