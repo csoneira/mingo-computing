@@ -177,6 +177,17 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     np.testing.assert_array_equal(validate_row_fitted(fitted,basename,listed=listed.iloc[::-1],science=science.iloc[::-1]),[0.,90.,190.,420.])
     with pytest.raises(ValueError,match="population mismatch"):
         validate_row_fitted(fitted,basename,listed=listed.iloc[:-1],science=science)
+    bad=science.copy()
+    bad.loc[0,"event_id"]=bad.loc[1,"event_id"]
+    with pytest.raises(ValueError,match="duplicate event_id"):
+        validate_row_fitted(fitted,basename,science=bad)
+    bad=fitted.copy()
+    bad.loc[0,"track_ndf"]=-1.
+    with pytest.raises(ValueError,match="track acceptance or quality"):
+        validate_row_fitted(bad,basename)
+    # A superseded or malformed public compact product must never route to legacy.
+    with pytest.raises(ValueError,match="Invalid compact fitted column schema"):
+        prepare_task5_fitted_input(fitted.drop(columns=["p1_zpos"]),basename)
     with pytest.raises(ValueError,match="Task5 consumer migration"):
         prepare_task5_fitted_input(fitted,basename,source_path=fitted_path)
     assert "tt_task4_fit" not in fitted

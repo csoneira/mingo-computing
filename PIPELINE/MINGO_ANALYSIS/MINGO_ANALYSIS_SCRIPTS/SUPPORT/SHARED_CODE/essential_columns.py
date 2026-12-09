@@ -5,9 +5,9 @@ file boundary translates them to one public activity family, without aliases.
 """
 from .reconstruction_activity import MEASUREMENT_COLUMNS
 from .raw_activation import WIDTHS, LEVELS
+from .essential_geometry import Z_COLUMNS as Z
 
 IDENTITY = ("event_id","datetime","acquisition_type","param_hash")
-from .essential_geometry import Z_COLUMNS as Z
 STRIPS = tuple(f"p{p}_s{s}_{k}_cal" for p in range(1,5) for s in range(1,5)
                for k in ("qsum","qdif","tsum","tdif"))
 PLANES = tuple(f"p{p}_{k}" for p in range(1,5)
