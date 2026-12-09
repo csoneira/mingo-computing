@@ -49,14 +49,22 @@ def test_retention_receipts_protect_newest_and_explicit_dependencies(tmp_path):
     assert len(ledger.with_suffix(".journal.jsonl").read_text().splitlines()) == 2
 
 
-def test_unapproved_or_changed_source_never_removed(tmp_path):
+@pytest.mark.parametrize("promoted_to_newest", [False, True])
+def test_unapproved_or_changed_source_never_removed(tmp_path, promoted_to_newest):
     stations, runtime, lake, files, candidates = fixture(tmp_path)
     with pytest.raises(PermissionError):
         retire.retire_archives(1, stations, runtime, candidates, protected_basenames=set())
     files[0].write_bytes(b"PAR1differentPAR1")
+    # Separate identity mismatch from retention precedence. A normal write
+    # updates mtime, moving the original oldest file into the newest 100.
+    # Preserve its original mtime in the first case to test changed size alone.
+    stamp = files[-1].stat().st_mtime_ns + 1_000_000_000 if promoted_to_newest else candidates[0]["mtime_ns"]
+    os.utime(files[0], ns=(stamp, stamp))
     result = retire.retire_archives(1, stations, runtime, candidates[:1],
             protected_basenames=set(), exclusive_maintenance_confirmed=True)
-    assert not result["retired"] and result["skipped"][files[0].name] == "identity_changed_or_missing"
+    expected = "retained_or_protected" if promoted_to_newest else "identity_changed_or_missing"
+    assert not result["retired"] and result["skipped"][files[0].name] == expected
+    assert files[0].read_bytes() == b"PAR1differentPAR1"
     assert all(path.exists() for path in files)
     assert not (runtime/"RETENTION").exists()
 
