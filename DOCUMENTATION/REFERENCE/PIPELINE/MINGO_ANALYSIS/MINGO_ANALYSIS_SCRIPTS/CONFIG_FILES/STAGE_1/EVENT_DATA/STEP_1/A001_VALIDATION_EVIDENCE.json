@@ -56,6 +56,47 @@
       "log": "/home/mingo/a001-ancillary-20261209/logs/pytest.log",
       "passed": 8,
       "warnings": 0
+    },
+    {
+      "argv": [
+        "/home/mingo/mingo-computing/.venv/bin/python",
+        "-m",
+        "py_compile",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/ANCILLARY/completed.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/ANCILLARY/test_ancillary.py"
+      ],
+      "environment": {
+        "BLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "MPLBACKEND": "Agg",
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1"
+      },
+      "exit_status": 0,
+      "log": "/home/mingo/a001-fix-rerun-20261209/logs/py_compile.log"
+    },
+    {
+      "argv": [
+        "/home/mingo/mingo-computing/.venv/bin/python",
+        "-u",
+        "-m",
+        "pytest",
+        "-q",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/ANCILLARY/test_ancillary.py"
+      ],
+      "duration_seconds": 20.8,
+      "environment": {
+        "BLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "MPLBACKEND": "Agg",
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1"
+      },
+      "exit_status": 0,
+      "failed": 0,
+      "log": "/home/mingo/a001-fix-rerun-20261209/logs/pytest.log",
+      "passed": 16,
+      "warnings": 0
     }
   ],
   "diagnosis": "CompletedAcquisition.__init__ reuses its task parameter in the for task,prefix loop over PREFIXES; afterward task is 4. allowed_products consequently resolves to fitted/fitted_science for every scope, including task=None. This causes the seven failures above.",
@@ -71,22 +112,7 @@
     "test_paired_observables_require_identical_cleaned_input"
   ],
   "next_responsible_agent": "CHATGPT",
-  "output_root": "/home/mingo/a001-ancillary-20261209",
-  "packet": "A-001",
-  "remaining": [
-    "ChatGPT corrects the allowlist defect and issues a replacement READY packet.",
-    "Then rerun ancillary tests first; only on success proceed with pinned J006 hash checks, per-task plots and allowed independent-B calibration comparison."
-  ],
-  "report": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/A001_VALIDATION_REPORT.md",
-  "repository": "csoneira/mingo-computing",
-  "repository_diff_since_j006": "Only supplied ancillary modules/tests and design/continuation documentation; no Task0\u20134 scripts, guide, numerical kernels, or tracked reconstruction configurations changed.",
-  "revisions": {
-    "ancillary_code_checkpoint": "68e2b561553fd7f7b88b5e1e7aa4066591746a85",
-    "final_dispatch_descendant": "530ada69252575e315ee931fec5910dd310719ea",
-    "starting_local_before_sync": "69b39a107c4137facd98e71bff59bf890e6e3c06",
-    "synchronized_head": "530ada69252575e315ee931fec5910dd310719ea"
-  },
-  "scope_stopped": {
+  "original_stop_scope": {
     "calibration_comparison_executed": false,
     "independent_B_reconstruction_executed": false,
     "j006_roots_hashed_pre_post": false,
@@ -96,11 +122,36 @@
     "source_or_test_repairs": false,
     "task_clis_executed": false
   },
+  "output_root": "/home/mingo/a001-ancillary-20261209",
+  "packet": "A-001",
+  "remaining": [
+    "ChatGPT reviews code commit a3b58abd01d17d2b4647700db5c822801f69795b and issues replacement READY packet.",
+    "On replacement packet, proceed with pinned J006 hash checks, per-task plots and allowed independent-B calibration comparison; these were not executed here."
+  ],
+  "repair": {
+    "change": "Renamed CompletedAcquisition.__init__ registration-loop variable from task to task_index so requested scope remains available for allowed_products selection.",
+    "code_commit": "a3b58abd01d17d2b4647700db5c822801f69795b",
+    "regression_test": "test_completed_acquisition_product_scopes checks allowed product sets for task 0-4 and task=None.",
+    "repair_occurred_after_initial_stop": true,
+    "scientific_reconstruction_or_calibration_changed": false,
+    "source_or_test_repairs_authorized_by_user": true
+  },
+  "report": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/A001_VALIDATION_REPORT.md",
+  "repository": "csoneira/mingo-computing",
+  "repository_diff_since_j006": "Only supplied ancillary modules/tests and design/continuation documentation; no Task0\u20134 scripts, guide, numerical kernels, or tracked reconstruction configurations changed.",
+  "revisions": {
+    "ancillary_code_checkpoint": "68e2b561553fd7f7b88b5e1e7aa4066591746a85",
+    "code_fix": "a3b58abd01d17d2b4647700db5c822801f69795b",
+    "final_dispatch_descendant": "530ada69252575e315ee931fec5910dd310719ea",
+    "starting_before_fix": "038ffb10c4937ffe71974d69a0b99f007128c0ab",
+    "starting_local_before_sync": "69b39a107c4137facd98e71bff59bf890e6e3c06",
+    "synchronized_head": "530ada69252575e315ee931fec5910dd310719ea"
+  },
   "stash": {
     "entry": "stash@{0}: On main: preserve unrelated workspace changes during docs push",
     "modified_or_dropped": false
   },
-  "status": "BLOCKED",
+  "status": "BLOCKED_PENDING_CHATGPT_REVIEW_AND_REISSUE",
   "sync": {
     "fetch_exit_status": 0,
     "ff_only_exit_status": 0,

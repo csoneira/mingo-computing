@@ -45,3 +45,12 @@ This is an actual ancillary runtime failure, not a command/path issue. Local Cod
 The J-006 checkout remains unchanged; the diff since that handover contains only the supplied ancillary modules/tests and documentation. No tracked code/config/test changes were made in this execution. The stash is preserved. No CI result was produced for A-001. PR #5, `main`, production data, and cron were not touched.
 
 A-001 is **BLOCKED** pending ChatGPT’s source correction and a replacement READY packet for the remaining validation. The rerun must start with the ancillary compile/test stage; only after that passes should it continue to immutable input checks, plot CLI validations, and the explicitly permitted independent-B calibration comparison. See the machine-readable record in `A001_VALIDATION_EVIDENCE.json`.
+
+
+## Follow-up correction and regression rerun
+
+At the user's request, the variable-shadowing defect was corrected in code commit `a3b58abd01d17d2b4647700db5c822801f69795b`. The registration loop now uses `task_index`, leaving the constructor's requested `task` scope intact. A regression test asserts allowed product sets for Tasks 0–4 and the unscoped calibration-comparison view. No scientific reconstruction, calibration, acceptance, or production code changed.
+
+From `/home/mingo/mingo-step1-essential`, using `/home/mingo/mingo-computing/.venv/bin/python`, the changed Python files compiled with exit **0**. The complete focused ancillary suite passed: **16 passed in 20.80 s**, exit **0**, no warnings. Exact logs: `/home/mingo/a001-fix-rerun-20261209/logs/py_compile.log` and `/home/mingo/a001-fix-rerun-20261209/logs/pytest.log`. The earlier 7-fail/8-pass result remains recorded above as the original defect reproduction.
+
+The real J-006 ancillary plots, immutable-input hash checks, independent-B reconstruction, and calibration comparison remain unexecuted. They require ChatGPT to review the code fix and issue a replacement READY packet. Thus the original A-001 execution is handed back as **BLOCKED pending ChatGPT review/reissue**, with its initial software-test blocker now corrected. No CI result is claimed.
