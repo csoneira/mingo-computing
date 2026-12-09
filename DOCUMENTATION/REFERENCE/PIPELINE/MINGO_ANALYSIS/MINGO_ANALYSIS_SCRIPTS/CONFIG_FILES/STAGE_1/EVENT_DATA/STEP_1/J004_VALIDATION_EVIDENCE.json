@@ -1,0 +1,61 @@
+{
+  "packet": "J-004",
+  "status": "BLOCKED",
+  "next_responsible_agent": "ChatGPT",
+  "branch": "rewrite/step1-essential",
+  "starting_revision": "30814433a7ccfaeee9e07fd13f17d3a6a78679b0",
+  "synchronized_validation_revision": "33557e6b59cd69a65d5828699d7fe907fa20d8ed",
+  "final_source_revision": "33557e6b59cd69a65d5828699d7fe907fa20d8ed",
+  "worktree_clean_before_sync": true,
+  "sync": {
+    "command": "git fetch origin && git merge --ff-only origin/rewrite/step1-essential",
+    "result": "fast-forward",
+    "exit_status": 0,
+    "remote_ahead_commits": 6
+  },
+  "operations": [
+    {
+      "name": "changed_python_compile",
+      "command": "git diff --name-only -z 47e90a99f95b4bd4e93d8be9e3e247ca329b85bd 1663a4a8541634b24016b1f5c60fd539f01eafe8 -- '*.py' | xargs -0 /home/mingo/mingo-computing/.venv/bin/python -m py_compile",
+      "exit_status": 0,
+      "result": "passed"
+    },
+    {
+      "name": "focused_regression_suite",
+      "command": "set -o pipefail; env OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -u -m pytest -q PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/test_guide_essential.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_core_modules.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_reconstruction.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_step1_raw_parser.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_acquisition_exposure.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_channel.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_plane.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task4.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_fitted_lake.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task2_strip_sequence.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_calibration.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_timing.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_flow.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_boundary.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_joined_task2.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task3_boundary.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_physical_configuration.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_columns.py 2>&1 | tee /home/mingo/j004-compact-schema-20261209/logs/focused_pytest.log",
+      "exit_status": 4,
+      "collected_tests": 0,
+      "result": "blocked_before_collection",
+      "diagnostic": "Incorrect guide-test path in command: CONFIG_FILES/STAGE_1 was used; tracked path is STAGES/STAGE_1. pytest reported file or directory not found. Command was not retried per packet."
+    }
+  ],
+  "actual_result_summary": {
+    "compiled_python": "passed",
+    "tests": "0 collected; command exited 4 before collection",
+    "real_reconstruction": "not run",
+    "numerical_comparisons": "none",
+    "timing_resolution_claim": "none"
+  },
+  "pinned_artifacts_checked_after_failure": [
+    {
+      "path": "/home/mingo/o004-essential-batch-20261209/station1/completed/mi0126317171353/mi0126317171353.dat",
+      "sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a"
+    },
+    {
+      "path": "/home/mingo/o004-essential-batch-20261209/station1/completed/mi0126317172949/mi0126317172949.dat",
+      "sha256": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0"
+    },
+    {
+      "path": "/home/mingo/mingo-c003-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv",
+      "sha256": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23"
+    }
+  ],
+  "artifact_check_limitation": "Hashes were checked once after failure; no before/after immutability comparison was performed.",
+  "output_root": "/home/mingo/j004-compact-schema-20261209",
+  "pytest_log": "/home/mingo/j004-compact-schema-20261209/logs/focused_pytest.log",
+  "reconstruction_outputs": [],
+  "source_tests_configuration_modified": false,
+  "production_cron_main_modified": false,
+  "blocker": "Path error in focused-suite invocation; packet requires stop after first unexpected failure and no automatic retry.",
+  "report": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/J004_VALIDATION_REPORT.md"
+}
