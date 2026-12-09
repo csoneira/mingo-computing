@@ -288,6 +288,9 @@ def load_retirement_receipts(station: int, stations_root: Path, runtime_root: Pa
     its successful removal under exclusive maintenance ownership.
     """
     ledger = runtime_root / "RETENTION" / f"MINGO{station:02d}.json"
+    pending = ledger.with_suffix(".pending.json")
+    if pending.exists() or pending.is_symlink():
+        raise RuntimeError(f"Unreconciled retirement transaction: {pending}")
     try:
         info = ledger.lstat()
     except FileNotFoundError:
@@ -797,6 +800,7 @@ def rebuild_processed_list_from_lake(
     root: Path,
     *,
     stations_root: Path = STATIONS_ROOT,
+    runtime_root: Path = RUNTIME_ROOT,
 ) -> int:
     """Refresh the legacy processed list by scanning only the Parquet Lake.
 
@@ -811,6 +815,9 @@ def rebuild_processed_list_from_lake(
         / "EVENT_DATA"
         / "PARQUET_LAKE"
     )
+    pending = runtime_root / "RETENTION" / f"MINGO{station:02d}.pending.json"
+    if pending.exists() or pending.is_symlink():
+        raise RuntimeError(f"Unreconciled retirement transaction: {pending}")
     rows: list[dict[str, object]] = []
     for path in iter_regular_files(lake):
         base = basename_from_text(path.name)
@@ -936,6 +943,7 @@ def run(
                     station,
                     processed_root,
                     stations_root=stations_root,
+                    runtime_root=runtime_root,
                 )
                 for station in stations
             )

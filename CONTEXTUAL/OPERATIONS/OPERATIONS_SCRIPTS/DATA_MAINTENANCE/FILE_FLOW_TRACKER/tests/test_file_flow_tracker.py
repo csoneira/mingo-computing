@@ -391,6 +391,12 @@ if [[ "$mode" == active ]]; then active_reprocessing_basenames[mi0126001000000]=
             if mode == "active":
                 assert "receipt revocation" in result.stderr
     ledger.unlink()
+    pending = ledger.with_suffix(".pending.json")
+    pending.touch()
+    result = subprocess.run(["bash", "-c", prefix + block + suffix, "fixture",
+                             str(tmp_path), "invalid"], capture_output=True, text=True, timeout=5)
+    assert result.returncode == 1 and not result.stdout
+    pending.unlink()
     result = subprocess.run(["bash", "-c", prefix + block + suffix, "fixture",
                              str(tmp_path), "invalid"], capture_output=True, text=True, timeout=5)
     assert result.returncode == 0

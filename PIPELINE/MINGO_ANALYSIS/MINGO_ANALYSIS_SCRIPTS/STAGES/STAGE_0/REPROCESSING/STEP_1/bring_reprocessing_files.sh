@@ -838,7 +838,8 @@ fi
 # including force/QA/operator requests. Invalid receipt files fail closed.
 retention_dir="${REPO_ROOT}/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/FILE_FLOW_TRACKER/RETENTION"
 retention_ledger="${retention_dir}/MINGO0${station}.json"
-if [[ -e "$retention_ledger" || -L "$retention_ledger" ]]; then
+retention_pending="${retention_dir}/MINGO0${station}.pending.json"
+if [[ -e "$retention_ledger" || -L "$retention_ledger" || -e "$retention_pending" || -L "$retention_pending" ]]; then
   retention_tracker="${REPO_ROOT}/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/file_flow_tracker.py"
   if ! retired_output=$(python3 "$retention_tracker" --retired-basenames-only --stations "$station"); then
     log_warn "Unable to validate historical retirement receipts; refusing acquisition selection."
