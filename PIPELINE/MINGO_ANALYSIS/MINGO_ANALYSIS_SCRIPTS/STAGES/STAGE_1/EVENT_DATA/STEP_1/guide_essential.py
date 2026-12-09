@@ -12,7 +12,6 @@ import csv
 from datetime import datetime, timezone
 import fcntl
 import json
-import math
 import os
 from pathlib import Path
 import subprocess
@@ -34,6 +33,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
     sha256_file, checked_input_sha256,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import load_join_policy
 
 NAMES=("script_0_acq_to_raw","script_1_raw_to_clean","script_2_clean_to_cal",
        "script_3_cal_to_list","script_4_list_to_fit")
@@ -41,20 +41,6 @@ PREFIX=("raw","cleaned","calibrated","listed","fitted")
 MARKER=".essential-step1.json"
 STATUS_FIELDS=("acquisition","execution_date","completion_fraction")
 STEP1_CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/config_step_1.yaml"
-
-
-def load_join_policy(path):
-    """Read the single Step 1 grouping policy, independent of batch size."""
-    config=yaml.safe_load(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(config,dict):
-        raise ValueError("Require Step 1 YAML mapping")
-    count=config.get("joined_analysis_files")
-    hours=config.get("joined_analysis_time_tolerance_hours")
-    if type(count) is not int or count < 1:
-        raise ValueError("joined_analysis_files must be a positive integer")
-    if type(hours) not in (int,float) or not math.isfinite(hours) or hours <= 0:
-        raise ValueError("joined_analysis_time_tolerance_hours must be finite and positive")
-    return count,float(hours)
 
 
 def utc_now():

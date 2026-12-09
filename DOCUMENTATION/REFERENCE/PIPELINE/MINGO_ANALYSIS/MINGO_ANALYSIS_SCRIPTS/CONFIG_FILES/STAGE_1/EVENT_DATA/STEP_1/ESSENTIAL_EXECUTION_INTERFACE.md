@@ -34,8 +34,16 @@ by the essential numerical configuration loaders.
 
 **Current implementation boundary:** the guide validates this central policy.
 Count 1 retains the validated independent path. Count greater than 1 is
-rejected before any acquisition is claimed; joint calibration/reconstruction
-is not yet implemented. Initialization alone is permitted for a valid policy.
+rejected by the guide before any acquisition is claimed; automatic joined
+scheduling is not yet implemented. Explicit experimental Task 2 can accept
+repeated --input-file and corresponding --output-dir pairs with a central
+--step1-config policy, fit once and preserve each acquisition's own output.
+It requires validated guide-layout originals and Task0/1 artifacts, compatible
+geometry/run configuration and effective upstream settings, actual UTC span,
+distinct identities and no overlapping intervals beyond a shared boundary
+second with distinct measured coincidence records. This is scratch-only and
+does not yet implement group restart. Initialization alone is permitted for
+a valid policy.
 Changing the time tolerance does not currently change independent processing.
 The eventual joined implementation must preserve each original source and
 event identity, per-acquisition products, and calibration/lineage metadata.

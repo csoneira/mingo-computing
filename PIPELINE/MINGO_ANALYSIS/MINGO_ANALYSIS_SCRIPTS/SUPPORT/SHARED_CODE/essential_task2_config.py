@@ -1,7 +1,7 @@
 """Resolve only the current essential Task 2 numerical configuration.
 
 Initial scope: all five calibration families in make mode, strip-local slewing,
-single acquisition. Unsupported modes fail explicitly, never fall back.
+independent or explicitly joined acquisition support. Unsupported modes fail explicitly, never fall back.
 """
 import hashlib
 from pathlib import Path
