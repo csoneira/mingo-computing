@@ -1,0 +1,90 @@
+{
+  "figures": [
+    {
+      "acquisition": "mi0126317171353",
+      "dimensions_px": [
+        2080,
+        1560
+      ],
+      "export_bytes": 258124,
+      "exported_sha256": "183afd1e4176f68ee2a92d9db2edb794556a8d4103cd09aabc7b125da72a534c",
+      "family": "raw_endpoint_charge.png",
+      "generating_commit": "a66b1a369d42291c5be7cd6eb447b2932b80f0a8",
+      "git_path": "DIAGNOSTIC_EVIDENCE/20261209/A001R/task0_raw_endpoint_charge.png",
+      "local_source_path": "/home/mingo/a001-real-data-20261209/DIAGNOSTICS/independent/TASK_0/mi0126317171353/raw_endpoint_charge.png",
+      "original_sha256": "183afd1e4176f68ee2a92d9db2edb794556a8d4103cd09aabc7b125da72a534c",
+      "rescaled": false,
+      "station": "1",
+      "task": 0
+    },
+    {
+      "acquisition": "mi0126317171353",
+      "dimensions_px": [
+        2600,
+        1300
+      ],
+      "export_bytes": 362521,
+      "exported_sha256": "ef4cdc64616835e3fcdb5f61df1789a367f3feb452e148b1465b696653e9700b",
+      "family": "channel_q.png",
+      "generating_commit": "a66b1a369d42291c5be7cd6eb447b2932b80f0a8",
+      "git_path": "DIAGNOSTIC_EVIDENCE/20261209/A001R/task1_channel_q.png",
+      "local_source_path": "/home/mingo/a001-real-data-20261209/DIAGNOSTICS/independent/TASK_1/mi0126317171353/channel_q.png",
+      "original_sha256": "ef4cdc64616835e3fcdb5f61df1789a367f3feb452e148b1465b696653e9700b",
+      "rescaled": false,
+      "station": "1",
+      "task": 1
+    },
+    {
+      "acquisition": "mi0126317171353",
+      "dimensions_px": [
+        1950,
+        1430
+      ],
+      "export_bytes": 256298,
+      "exported_sha256": "753e78f2174104f4da47edbc374a50dccb4b812d59270a309125c629943f8a5e",
+      "family": "strip_qsum.png",
+      "generating_commit": "a66b1a369d42291c5be7cd6eb447b2932b80f0a8",
+      "git_path": "DIAGNOSTIC_EVIDENCE/20261209/A001R/task2_strip_qsum.png",
+      "local_source_path": "/home/mingo/a001-real-data-20261209/DIAGNOSTICS/independent/TASK_2/mi0126317171353/strip_qsum.png",
+      "original_sha256": "753e78f2174104f4da47edbc374a50dccb4b812d59270a309125c629943f8a5e",
+      "rescaled": false,
+      "station": "1",
+      "task": 2
+    },
+    {
+      "acquisition": "mi0126317171353",
+      "dimensions_px": [
+        2080,
+        910
+      ],
+      "export_bytes": 154678,
+      "exported_sha256": "4809766c9c1dcb6c3277ff5c564007f3837853373dfb00881c8ac6d568423435",
+      "family": "plane_charge_and_hit_maps.png",
+      "generating_commit": "a66b1a369d42291c5be7cd6eb447b2932b80f0a8",
+      "git_path": "DIAGNOSTIC_EVIDENCE/20261209/A001R/task3_plane_charge_and_hit_maps.png",
+      "local_source_path": "/home/mingo/a001-real-data-20261209/DIAGNOSTICS/independent/TASK_3/mi0126317171353/plane_charge_and_hit_maps.png",
+      "original_sha256": "4809766c9c1dcb6c3277ff5c564007f3837853373dfb00881c8ac6d568423435",
+      "rescaled": false,
+      "station": "1",
+      "task": 3
+    },
+    {
+      "acquisition": "mi0126317171353",
+      "dimensions_px": [
+        1950,
+        1170
+      ],
+      "export_bytes": 160752,
+      "exported_sha256": "94e656aeaa82a74b0c0f4a08f9b9fd8d0dfe588bb2181ecfa2c8013ce35a82d9",
+      "family": "timtrack_ext_res.png",
+      "generating_commit": "a66b1a369d42291c5be7cd6eb447b2932b80f0a8",
+      "git_path": "DIAGNOSTIC_EVIDENCE/20261209/A001R/task4_timtrack_ext_res.png",
+      "local_source_path": "/home/mingo/a001-real-data-20261209/DIAGNOSTICS/independent/TASK_4/mi0126317171353/timtrack_ext_res.png",
+      "original_sha256": "94e656aeaa82a74b0c0f4a08f9b9fd8d0dfe588bb2181ecfa2c8013ce35a82d9",
+      "rescaled": false,
+      "station": "1",
+      "task": 4
+    }
+  ],
+  "packet": "A-001R"
+}
