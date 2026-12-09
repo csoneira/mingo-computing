@@ -15,11 +15,14 @@ import stat
 import sys
 import tempfile
 
+import pandas as pd
+
 CHECKOUT=next(p.parent for p in Path(__file__).resolve().parents if p.name=="PIPELINE")
 if str(CHECKOUT) not in sys.path:
     sys.path.insert(0,str(CHECKOUT))
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.STEP_1 import guide_essential as guide
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
 
 
 def _signature(info,*,ctime=True):
@@ -75,7 +78,21 @@ def _copy_sealed(stream,inbox,source,initial):
     return temporary
 
 
-def deliver_sealed_dat(source,root,station,minimum_free_bytes):
+def validate_delivery_configuration(source,station,run_config,simulation_registry):
+    """Check acquisition identity/configuration before claiming any source."""
+    if station=="0":
+        if simulation_registry is None or run_config is not None:
+            raise ValueError("Station 0 requires only --simulation-registry")
+        simulation_geometry(Path(simulation_registry),source.stem,dat_path=source)
+    else:
+        if run_config is None or simulation_registry is not None:
+            raise ValueError("Physical station requires only --run-config")
+        table=pd.read_csv(run_config,skiprows=1)
+        if not guide.compatible_run_group(table,[source.stem],station):
+            raise ValueError("Incompatible acquisition run configuration")
+
+
+def deliver_sealed_dat(source,root,station,minimum_free_bytes,*,run_config=None,simulation_registry=None):
     """Return ready destination, or raise without overwriting existing bytes.
 
     A shared writer lock serializes delivery and guide claims. The source must
@@ -106,6 +123,8 @@ def deliver_sealed_dat(source,root,station,minimum_free_bytes):
             initial=os.fstat(stream.fileno())
             if not stat.S_ISREG(initial.st_mode) or initial.st_size<=0:
                 raise ValueError("Require nonempty regular sealed DAT")
+            _check_source(source,stream.fileno(),initial)
+            validate_delivery_configuration(source,station,run_config,simulation_registry)
             _check_source(source,stream.fileno(),initial)
             same=_same_device(initial,target.parent)
             guide.require_free_space(target.parent,minimum_free_bytes,0 if same else initial.st_size)
@@ -147,10 +166,14 @@ def main():
     parser.add_argument("--station",choices=("0","1","2"),required=True)
     parser.add_argument("--root",type=Path,required=True)
     parser.add_argument("--minimum-free-bytes",type=int,required=True)
+    config=parser.add_mutually_exclusive_group(required=True)
+    config.add_argument("--run-config",type=Path)
+    config.add_argument("--simulation-registry",type=Path)
     parser.add_argument("--confirm-exclusive-source",action="store_true",required=True,
                         help="Confirm closed source, no competing owner and reconciled legacy identities")
     args=parser.parse_args()
-    print(deliver_sealed_dat(args.sealed_dat,args.root,args.station,args.minimum_free_bytes),flush=True)
+    print(deliver_sealed_dat(args.sealed_dat,args.root,args.station,args.minimum_free_bytes,
+                             run_config=args.run_config,simulation_registry=args.simulation_registry),flush=True)
 
 
 if __name__=="__main__":

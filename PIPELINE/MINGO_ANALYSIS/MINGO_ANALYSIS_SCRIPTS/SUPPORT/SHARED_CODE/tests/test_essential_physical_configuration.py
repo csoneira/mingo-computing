@@ -50,3 +50,21 @@ def test_station2_wiring_uses_same_filename_configuration(tmp_path):
             a,b=(f"p4_s{s}_{end}_{quantity}" for s in (3,4))
             assert mapped[a].iloc[0]==expected[b].iloc[0]
             assert mapped[b].iloc[0]==expected[a].iloc[0]
+
+
+def test_simulation_filename_and_dat_header_must_agree(tmp_path):
+    name="mi0026317171353"
+    source=tmp_path/(name+".dat")
+    registry=tmp_path/"registry.csv"
+    pd.DataFrame({"file_name":[source.name],"param_hash":["abc"],
+                  **{f"z_plane_{i}":[v] for i,v in enumerate([0.,90.,190.,420.],1)}}).to_csv(registry,index=False)
+    for header in ("# param_hash=abc\n","1 2 3\n"):
+        source.write_text(header)
+        _,identity=simulation_geometry(registry,name,dat_path=source)
+        assert identity=="abc"
+    source.write_text("# param_hash=wrong\n")
+    with pytest.raises(ValueError,match="DAT/hash conflict"):
+        simulation_geometry(registry,name,dat_path=source)
+    source.write_text("# param_hash=\n")
+    with pytest.raises(ValueError,match="Empty simulation"):
+        simulation_geometry(registry,name,dat_path=source)

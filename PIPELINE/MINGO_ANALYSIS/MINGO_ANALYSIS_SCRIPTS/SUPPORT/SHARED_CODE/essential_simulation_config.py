@@ -20,12 +20,18 @@ def simulation_geometry(registry,name,*,param_hash=None,dat_path=None):
             if param_hash and recorded!=param_hash:
                 raise ValueError("Simulation configuration file/hash conflict")
             param_hash=recorded
-    if not param_hash and dat_path is not None:
-        # Only needed for old inputs not indexed by filename in the registry.
+    if dat_path is not None:
+        # When present, a recorded DAT hash is independent identity evidence,
+        # even if the registry already resolved the acquisition by filename.
         with dat_path.open("r",encoding="ascii") as stream:
             header=stream.readline().strip()
         if header.startswith("# param_hash="):
-            param_hash=header.split("=",1)[1].strip()
+            recorded=header.split("=",1)[1].strip()
+            if not recorded:
+                raise ValueError("Empty simulation DAT parameter identity")
+            if param_hash and recorded!=param_hash:
+                raise ValueError("Simulation configuration DAT/hash conflict")
+            param_hash=recorded
     if not param_hash:
         raise ValueError("Missing simulation parameter identity")
     matches=table.loc[table["param_hash"].eq(param_hash),columns].drop_duplicates()
