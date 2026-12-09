@@ -80,8 +80,9 @@ def retire_archives(station, stations_root, runtime_root, candidates, *,
     ledger = folder / f"MINGO{station:02d}.json"
     pending = ledger.with_suffix(".pending.json")
     journal = ledger.with_suffix(".journal.jsonl")
+    completed_plan = ledger.with_suffix(".plan.json")
     # This one-time operation does not append to/replace prior receipts.
-    if receipts or any(path.exists() or path.is_symlink() for path in (ledger, pending, journal)):
+    if receipts or any(path.exists() or path.is_symlink() for path in (ledger, pending, journal, completed_plan)):
         raise RuntimeError("Prior retirement state requires operator review")
     if folder.is_symlink():
         raise ValueError("Symlink retirement directory")
@@ -142,28 +143,35 @@ def retire_archives(station, stations_root, runtime_root, candidates, *,
             log.flush()
             os.fsync(log.fileno())
             sync_directory(folder)
-            for entry in planned:
-                name = Path(entry["path"]).name
-                info = os.stat(name, dir_fd=lake_fd, follow_symlinks=False)
-                if not regular_matches(info, entry):
-                    raise RuntimeError(f"Candidate changed after preflight: {name}")
-                os.unlink(name, dir_fd=lake_fd)
-                receipt = {key: entry[key] for key in ("device", "inode", "size", "mtime_ns")}
-                receipt.update(filename=name, status="retired", retired_at_utc=utc_now(),
-                               allocated_bytes=info.st_blocks*512)
-                retired.append(receipt)
-                log.write(json.dumps(receipt, sort_keys=True) + "\n")
+            try:
+                for entry in planned:
+                    name = Path(entry["path"]).name
+                    info = os.stat(name, dir_fd=lake_fd, follow_symlinks=False)
+                    if not regular_matches(info, entry):
+                        raise RuntimeError(f"Candidate changed after preflight: {name}")
+                    os.unlink(name, dir_fd=lake_fd)
+                    receipt = {key: entry[key] for key in ("device", "inode", "size", "mtime_ns")}
+                    receipt.update(filename=name, status="retired", retired_at_utc=utc_now(),
+                                   allocated_bytes=info.st_blocks*512)
+                    retired.append(receipt)
+                    log.write(json.dumps(receipt, sort_keys=True) + "\n")
+                    log.flush()
+            finally:
+                # Preserve observed progress on ordinary exceptions as well.
+                # A crash can still leave an incomplete journal; the pending
+                # plan then requires manual reconciliation before any resume.
+                os.fsync(lake_fd)
                 log.flush()
-            # Batch durability: the pending plan is authoritative during a
-            # crash; the journal tail may be incomplete until this barrier.
-            os.fsync(lake_fd)
-            os.fsync(log.fileno())
+                os.fsync(log.fileno())
         temporary = ledger.with_suffix(".publish.tmp")
         write_new_json(temporary, {"version": 1, "station": station,
                                    "lake_root": str(lake), "archives": retired})
         os.link(temporary, ledger, follow_symlinks=False)
         sync_directory(folder)
         temporary.unlink()
+        # Retain the original durable plan as audit evidence.
+        os.link(pending, completed_plan, follow_symlinks=False)
+        sync_directory(folder)
         pending.unlink()
         sync_directory(folder)
         return {"retired": retired, "skipped": skipped, "ledger": str(ledger)}

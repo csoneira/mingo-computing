@@ -45,6 +45,7 @@ def test_retention_receipts_protect_newest_and_explicit_dependencies(tmp_path):
     assert set(receipts) == {tracker.basename_from_text(files[i].name) for i in (0, 2)}
     ledger = Path(result["ledger"])
     assert not ledger.with_suffix(".pending.json").exists()
+    assert len(json.loads(ledger.with_suffix(".plan.json").read_text())["planned"]) == 2
     assert len(ledger.with_suffix(".journal.jsonl").read_text().splitlines()) == 2
 
 
