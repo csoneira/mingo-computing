@@ -27,6 +27,9 @@ STEP1_CONFIG=CONFIG/"config_step_1.yaml"
 NAMES=("script_0_acq_to_raw","script_1_raw_to_clean","script_2_clean_to_cal",
        "script_3_cal_to_list","script_4_list_to_fit")
 STATUS_FIELDS=("acquisition","execution_date","completion_fraction")
+TASK_LAKE=Path("lake/PARQUET_LAKE")
+PUBLISHING=".publishing"
+
 
 
 def prepare_root(root,station,initialize=False):
@@ -36,8 +39,9 @@ def prepare_root(root,station,initialize=False):
     root=Path(root).resolve()
     if root==CHECKOUT or root in CHECKOUT.parents or CHECKOUT in root.parents:
         raise ValueError("Require external isolated station root")
-    marker=root/f".essential-step1-v2-station-{station}"
-    dirs=("inbox","working","completed","metadata","lake/FITTED_LAKE")
+    marker=root/f".essential-step1-v3-station-{station}"
+    dirs=("inbox","working","completed","metadata",
+          *(TASK_LAKE/f"TASK_{task}" for task in range(5)))
     if initialize:
         root.mkdir(exist_ok=False)
         for name in dirs:
@@ -45,9 +49,91 @@ def prepare_root(root,station,initialize=False):
         marker.touch(exist_ok=False)
     if not marker.is_file() or marker.is_symlink():
         raise ValueError("Require explicitly initialized isolated station root")
-    if any(not (root/name).is_dir() or (root/name).is_symlink() for name in (*dirs,"lake")):
+    if any(not (root/name).is_dir() or (root/name).is_symlink() for name in (*dirs,"lake",TASK_LAKE)):
         raise ValueError("Invalid station directory")
     return root
+
+
+def task_lake_products(root,name):
+    """The seven expected immutable scientific files for one acquisition."""
+    for task,prefix in enumerate(PREFIXES):
+        prefixes=(prefix,"selftrigger_raw","auxiliary") if task==0 else (prefix,)
+        for product in prefixes:
+            filename=f"{product}_{name}.parquet"
+            yield (Path(f"task{task}")/filename,
+                   root/TASK_LAKE/f"TASK_{task}"/filename)
+
+
+def require_regular_file(path):
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError(f"Missing or invalid completed product: {path}")
+
+
+def validate_completed_lake(root,station):
+    """Detect orphaned or altered links using names and inode identity only.
+
+    Run once per invocation under the existing station lock, not per group.
+    No Parquet, original acquisition or metadata contents are read.
+    """
+    if any((root/"working").iterdir()):
+        raise RuntimeError("Interrupted processing present; explicit review required")
+    expected=set()
+    for archive in (root/"completed").iterdir():
+        if archive.is_symlink() or not archive.is_dir() or not station_matches_file(archive.name+".dat",station):
+            raise RuntimeError(f"Invalid completed acquisition: {archive}")
+        acquisition_timestamp(archive.name,station)
+        require_regular_file(archive/f"{archive.name}.dat")
+        for relative,target in task_lake_products(root,archive.name):
+            source=archive/relative
+            if source.parent.is_symlink():
+                raise RuntimeError(f"Invalid completed task directory: {source.parent}")
+            require_regular_file(source)
+            require_regular_file(target)
+            if not source.samefile(target):
+                raise RuntimeError(f"Completed product and lake link differ: {target}")
+            expected.add(target)
+    actual={entry for task in range(5)
+            for entry in (root/TASK_LAKE/f"TASK_{task}").iterdir()}
+    if actual!=expected:
+        raise RuntimeError("Orphan task lake product; explicit review required")
+
+
+def publish_completed_group(root,works):
+    """Preflight every file, archive all members, then link their exact bytes.
+
+    The empty working-directory guard survives a crash between archive
+    renames and links. Its removal is the final successful operation. This
+    is fail-closed restart detection, not a multi-file atomic transaction.
+    """
+    archives=[]
+    links=[]
+    for work in works:
+        completed=root/"completed"/work.name
+        if completed.exists() or completed.is_symlink():
+            raise FileExistsError(completed)
+        if work.stat().st_dev!=completed.parent.stat().st_dev:
+            raise OSError("Working and completed directories must share a filesystem")
+        require_regular_file(work/f"{work.name}.dat")
+        archives.append((work,completed))
+        for relative,target in task_lake_products(root,work.name):
+            source=work/relative
+            if source.parent.is_symlink():
+                raise RuntimeError(f"Invalid working task directory: {source.parent}")
+            require_regular_file(source)
+            if target.exists() or target.is_symlink():
+                raise FileExistsError(target)
+            if source.stat().st_dev!=target.parent.stat().st_dev:
+                raise OSError("Completed products and task lake must share a filesystem")
+            links.append((completed/relative,target))
+    guard=root/"working"/PUBLISHING
+    guard.mkdir()
+    for work,completed in archives:
+        work.rename(completed)
+    for source,target in links:
+        os.link(source,target)
+    guard.rmdir()
+    # Preserve the guide's one returned fitted path per acquisition.
+    return [root/TASK_LAKE/"TASK_4"/f"fitted_{work.name}.parquet" for work in works]
 
 
 def record_status(root,task,name,date,fraction):
@@ -85,8 +171,8 @@ def choose_group(root,station,count,hours,limit,run_table=None):
         group.append(source)
     for source in group:
         name=source.stem
-        targets=(root/"completed"/name,root/"lake/FITTED_LAKE"/f"fitted_{name}.parquet",
-                 root/"metadata"/f"calibration_{name}.json")
+        targets=(root/"completed"/name,root/"metadata"/f"calibration_{name}.json",
+                 *(target for _,target in task_lake_products(root,name)))
         if any(path.exists() or path.is_symlink() for path in targets):
             raise FileExistsError(f"Acquisition already published or interrupted: {name}")
     return group
@@ -149,19 +235,7 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
                 raise
             for work in batch:
                 record_status(root,task,work.name,date,1.)
-    # Same-filesystem, no-overwrite publication; no second Parquet load/copy.
-    # No automatic group restart: partial publication remains for review.
-    targets=[]
-    for work in works:
-        target=root/"lake/FITTED_LAKE"/f"fitted_{work.name}.parquet"
-        os.link(inputs[work.name],target)
-        targets.append(target)
-    for work in works:
-        completed=root/"completed"/work.name
-        if completed.exists() or completed.is_symlink():
-            raise FileExistsError(completed)
-        work.rename(completed)
-    return targets
+    return publish_completed_group(root,works)
 
 
 def process_ready(root,station,run_config,registry,max_files=None,*,step1_config=STEP1_CONFIG,
@@ -172,6 +246,7 @@ def process_ready(root,station,run_config,registry,max_files=None,*,step1_config
         raise ValueError("--max-files must be positive")
     if station=="0" and count>1:
         raise ValueError("Joined simulation calibration not yet validated")
+    validate_completed_lake(root,station)
     table=pd.read_csv(run_config,skiprows=1) if count>1 else None
     while remaining:
         group=choose_group(root,station,count,hours,remaining,table)
