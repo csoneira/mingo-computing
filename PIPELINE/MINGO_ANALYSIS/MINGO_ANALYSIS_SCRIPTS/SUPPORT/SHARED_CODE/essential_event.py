@@ -9,12 +9,14 @@ from .task4_fit_state import track_fit_state
 CORE=("x","y","theta","phi","s","t0")
 
 
-def accepted_plane_inputs(frame,pos,pre):
+def accepted_plane_inputs(frame,pos,pre, *, track_only=False):
     """Boundary materializes constituent values; event PRE remains authoritative."""
     active=plane_support(pos,len(frame))
     if pre.dtype!=np.uint8 or pre.shape!=(len(frame),) or not np.array_equal(pre,active.any(axis=1).astype(np.uint8)):
         raise ValueError("Event PRE disagrees with accepted planes")
-    values=frame[list(PLANE_COLUMNS)].to_numpy(dtype=float).reshape(len(frame),4,6)
+    names=(tuple(f"p{p}_{k}" for p in range(1,5) for k in ("qsum","tsum","xpos","ypos"))
+           if track_only else PLANE_COLUMNS)
+    values=frame[list(names)].to_numpy(dtype=float).reshape(len(frame),4,4 if track_only else 6)
     if not np.isfinite(values[active]).all() or np.any(values[...,0][active]<=0):
         raise ValueError("Invalid accepted plane magnitudes")
     return np.where(active[...,None],values,np.nan),active

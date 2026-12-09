@@ -348,7 +348,7 @@ def run_timtrack_batch(
     return working_df, current_timtrack_iterations, _prof
 
 
-def combine_task4_fits(working_df, detached_attempted, current_timtrack_iterations):
+def combine_task4_fits(working_df, detached_attempted, current_timtrack_iterations, *, combine_residuals=True):
     """Combine valid current-run fits, including circular azimuth and residuals."""
     # Combine estimates only when the corresponding method returned a valid fit.
     combined_core_vars = ("x", "y", "theta", "phi", "s", "t0")
@@ -382,7 +382,7 @@ def combine_task4_fits(working_df, detached_attempted, current_timtrack_iteratio
         ("ext_res_ystr", "det_ext_res_ystr_", "tim_ext_res_ystr_"),
         ("ext_res_tsum", "det_ext_res_tsum_", "tim_ext_res_tsum_"),
         ("ext_res_tdif", "det_ext_res_tdif_", "tim_ext_res_tdif_"),]
-    for base, det_prefix, tim_prefix in residual_sets:
+    for base, det_prefix, tim_prefix in (residual_sets if combine_residuals else ()):
         for p in range(1, 5):
             det_col = f"{det_prefix}{p}"
             tim_col = f"{tim_prefix}{p}"
