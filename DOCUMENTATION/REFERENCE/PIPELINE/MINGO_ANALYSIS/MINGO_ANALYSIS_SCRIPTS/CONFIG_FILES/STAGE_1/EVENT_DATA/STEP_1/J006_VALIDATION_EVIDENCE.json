@@ -1,0 +1,1913 @@
+{
+  "branch": "rewrite/step1-essential",
+  "compilation": {
+    "command": "git diff --name-only -z 341ae8a90509873245672c2f674bc5d9ef6624b1 b1b2c1e98c07cd297da1bc58b7245d5c4c0dc3bc -- '*.py' | xargs -0 /home/mingo/mingo-computing/.venv/bin/python -m py_compile",
+    "exit_status": 0,
+    "log": "/home/mingo/j006-task-local-lake-20261209/logs/compile.log"
+  },
+  "compressed_storage_measurements": {
+    "independent": {
+      "mi0126317171353": {
+        "task0_primary": {
+          "delta_bytes": -60540,
+          "j005_bytes": 1214606,
+          "j006_bytes": 1154066
+        },
+        "task1_primary": {
+          "delta_bytes": -163300,
+          "j005_bytes": 1319531,
+          "j006_bytes": 1156231
+        },
+        "task2_primary": {
+          "delta_bytes": -245979,
+          "j005_bytes": 1655271,
+          "j006_bytes": 1409292
+        },
+        "task3_primary": {
+          "delta_bytes": -298802,
+          "j005_bytes": 1099968,
+          "j006_bytes": 801166
+        },
+        "task4_primary": {
+          "delta_bytes": -620778,
+          "j005_bytes": 1961256,
+          "j006_bytes": 1340478
+        },
+        "task4_primary_plus_science": {
+          "delta_bytes": -205651,
+          "j005_primary_bytes": 1961256,
+          "j006_bytes": 1755605
+        },
+        "task4_science_sidecar": {
+          "j005_sidecar_bytes": 0,
+          "j006_bytes": 415127,
+          "note": "J-005 stored science fields in the primary fitted Parquet"
+        }
+      }
+    },
+    "joint": {
+      "mi0126317171353": {
+        "task0_primary": {
+          "delta_bytes": -60540,
+          "j005_bytes": 1214606,
+          "j006_bytes": 1154066
+        },
+        "task1_primary": {
+          "delta_bytes": -163300,
+          "j005_bytes": 1319531,
+          "j006_bytes": 1156231
+        },
+        "task2_primary": {
+          "delta_bytes": -245980,
+          "j005_bytes": 1671391,
+          "j006_bytes": 1425411
+        },
+        "task3_primary": {
+          "delta_bytes": -298836,
+          "j005_bytes": 1098248,
+          "j006_bytes": 799412
+        },
+        "task4_primary": {
+          "delta_bytes": -617888,
+          "j005_bytes": 1953793,
+          "j006_bytes": 1335905
+        },
+        "task4_primary_plus_science": {
+          "delta_bytes": -206325,
+          "j005_primary_bytes": 1953793,
+          "j006_bytes": 1747468
+        },
+        "task4_science_sidecar": {
+          "j005_sidecar_bytes": 0,
+          "j006_bytes": 411563,
+          "note": "J-005 stored science fields in the primary fitted Parquet"
+        }
+      },
+      "mi0126317172949": {
+        "task0_primary": {
+          "delta_bytes": -170310,
+          "j005_bytes": 3371236,
+          "j006_bytes": 3200926
+        },
+        "task1_primary": {
+          "delta_bytes": -454593,
+          "j005_bytes": 3668118,
+          "j006_bytes": 3213525
+        },
+        "task2_primary": {
+          "delta_bytes": -689902,
+          "j005_bytes": 5092626,
+          "j006_bytes": 4402724
+        },
+        "task3_primary": {
+          "delta_bytes": -847208,
+          "j005_bytes": 3323483,
+          "j006_bytes": 2476275
+        },
+        "task4_primary": {
+          "delta_bytes": -1845707,
+          "j005_bytes": 6014466,
+          "j006_bytes": 4168759
+        },
+        "task4_primary_plus_science": {
+          "delta_bytes": -555359,
+          "j005_primary_bytes": 6014466,
+          "j006_bytes": 5459107
+        },
+        "task4_science_sidecar": {
+          "j005_sidecar_bytes": 0,
+          "j006_bytes": 1290348,
+          "note": "J-005 stored science fields in the primary fitted Parquet"
+        }
+      }
+    },
+    "retained": {
+      "mi0126317171353": {
+        "science_retention_overhead": {
+          "default_bytes": 415127,
+          "delta_bytes": 87855,
+          "full_bytes": 502982
+        },
+        "task0_primary": {
+          "delta_bytes": -60540,
+          "j005_bytes": 1214606,
+          "j006_bytes": 1154066
+        },
+        "task0_retention_overhead": {
+          "default_bytes": 1154066,
+          "delta_bytes": 0,
+          "full_bytes": 1154066
+        },
+        "task1_primary": {
+          "delta_bytes": -163300,
+          "j005_bytes": 1319531,
+          "j006_bytes": 1156231
+        },
+        "task1_retention_overhead": {
+          "default_bytes": 1156231,
+          "delta_bytes": 0,
+          "full_bytes": 1156231
+        },
+        "task2_primary": {
+          "delta_bytes": -245987,
+          "j005_bytes": 2692641,
+          "j006_bytes": 2446654
+        },
+        "task2_retention_overhead": {
+          "default_bytes": 1409292,
+          "delta_bytes": 1037362,
+          "full_bytes": 2446654
+        },
+        "task3_primary": {
+          "delta_bytes": -298845,
+          "j005_bytes": 3449968,
+          "j006_bytes": 3151123
+        },
+        "task3_retention_overhead": {
+          "default_bytes": 801166,
+          "delta_bytes": 2349957,
+          "full_bytes": 3151123
+        },
+        "task4_primary": {
+          "delta_bytes": -708686,
+          "j005_bytes": 4399127,
+          "j006_bytes": 3690441
+        },
+        "task4_primary_plus_science": {
+          "delta_bytes": -205704,
+          "j005_primary_bytes": 4399127,
+          "j006_bytes": 4193423
+        },
+        "task4_primary_plus_science_retention_overhead": {
+          "default_bytes": 1755605,
+          "delta_bytes": 2437818,
+          "full_bytes": 4193423
+        },
+        "task4_retention_overhead": {
+          "default_bytes": 1340478,
+          "delta_bytes": 2349963,
+          "full_bytes": 3690441
+        },
+        "task4_science_sidecar": {
+          "j005_sidecar_bytes": 0,
+          "j006_bytes": 502982,
+          "note": "J-005 stored science fields in the primary fitted Parquet"
+        }
+      }
+    }
+  },
+  "consumer_reference_inventory": {
+    "command": "git grep -n -E 'essential_columns|validate_row_fitted|read_coincidence|Z_COLUMNS|FITTED_LAKE' HEAD -- PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1 PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE",
+    "exit_status": 0,
+    "finding": "Essential schema and reader references are confined to the new Step 1 task path/shared helpers/tests. Existing Step 2 guide/driver/metadata consumers still reference the historical STAGE_1_PRODUCTS/EVENT_DATA/FITTED_LAKE path; their migration remains a separate production blocker.",
+    "log": "/home/mingo/j006-task-local-lake-20261209/logs/consumer_references.log",
+    "output_lines_including_status": 57
+  },
+  "file_open_traces": {
+    "independent": {
+      "acquisition_dat_reads": [
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/mi0126317171353.dat"
+      ],
+      "calibration_json_write_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/calibration_mi0126317171353.json"
+      ],
+      "completed_or_lake_content_reads": [],
+      "no_archived_or_lake_parquet_reads": true,
+      "no_status_or_calibration_json_reads": true,
+      "read_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/completed",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/inbox",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_0",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_1",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_2",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_3",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_4",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_4/SCIENCE",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/mi0126317171353.dat",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task0/raw_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task3/listed_mi0126317171353.parquet"
+      ],
+      "status_csv_write_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/task_0.csv",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/task_1.csv",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/task_2.csv",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/task_3.csv",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/task_4.csv"
+      ],
+      "status_or_calibration_metadata_reads": [],
+      "successful_hardlink_syscalls": 8,
+      "successful_open_calls_under_root": 51,
+      "trace": "/home/mingo/j006-task-local-lake-20261209/logs/independent_A_file_open.strace",
+      "trace_lines": 25449,
+      "unique_root_paths_opened": 29,
+      "working_parquet_inputs": [
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task0/raw_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task3/listed_mi0126317171353.parquet"
+      ],
+      "write_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/.step1.lock",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/calibration_mi0126317171353.json",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/task_0.csv",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/task_1.csv",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/task_2.csv",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/task_3.csv",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/metadata/task_4.csv",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task0/.auxiliary_mi0126317171353.l7x8oi_9.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task0/.raw_mi0126317171353.2hma7ic9.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task0/.selftrigger_raw_mi0126317171353.xbazdpod.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task1/.cleaned_mi0126317171353._u9uxnpy.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task2/.calibrated_mi0126317171353.5yi8mpeh.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task3/.listed_mi0126317171353.h7z6zivq.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task4/.fitted_mi0126317171353.6qwtkz_0.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1/working/mi0126317171353/task4/.fitted_science_mi0126317171353.9rsazy_n.parquet"
+      ]
+    },
+    "joint": {
+      "acquisition_dat_reads": [
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/mi0126317171353.dat",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/mi0126317172949.dat"
+      ],
+      "calibration_json_write_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/calibration_mi0126317171353.json",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/calibration_mi0126317172949.json"
+      ],
+      "completed_or_lake_content_reads": [],
+      "no_archived_or_lake_parquet_reads": true,
+      "no_status_or_calibration_json_reads": true,
+      "read_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/inbox",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_0",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_1",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_2",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_3",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_4",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_4/SCIENCE",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/mi0126317171353.dat",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task0/raw_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task3/listed_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/mi0126317172949.dat",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task0/raw_mi0126317172949.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task1/cleaned_mi0126317172949.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task2/calibrated_mi0126317172949.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task3/listed_mi0126317172949.parquet"
+      ],
+      "status_csv_write_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/task_0.csv",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/task_1.csv",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/task_2.csv",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/task_3.csv",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/task_4.csv"
+      ],
+      "status_or_calibration_metadata_reads": [],
+      "successful_hardlink_syscalls": 16,
+      "successful_open_calls_under_root": 91,
+      "trace": "/home/mingo/j006-task-local-lake-20261209/logs/joint_AB_file_open.strace",
+      "trace_lines": 41356,
+      "unique_root_paths_opened": 43,
+      "working_parquet_inputs": [
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task0/raw_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task3/listed_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task0/raw_mi0126317172949.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task1/cleaned_mi0126317172949.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task2/calibrated_mi0126317172949.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task3/listed_mi0126317172949.parquet"
+      ],
+      "write_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/.step1.lock",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/calibration_mi0126317171353.json",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/calibration_mi0126317172949.json",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/task_0.csv",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/task_1.csv",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/task_2.csv",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/task_3.csv",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/metadata/task_4.csv",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task0/.auxiliary_mi0126317171353.qqqjvs9y.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task0/.raw_mi0126317171353.ncbz9zws.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task0/.selftrigger_raw_mi0126317171353.th20r4nm.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task1/.cleaned_mi0126317171353.kj5n36sx.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task2/.calibrated_mi0126317171353.lbxo4svb.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task3/.listed_mi0126317171353.w5x9wxra.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task4/.fitted_mi0126317171353.ah03y6mv.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317171353/task4/.fitted_science_mi0126317171353.2hlr5p57.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task0/.auxiliary_mi0126317172949.20b_s_og.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task0/.raw_mi0126317172949.g5hg_c5i.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task0/.selftrigger_raw_mi0126317172949.e0kqnchc.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task1/.cleaned_mi0126317172949.biactht3.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task2/.calibrated_mi0126317172949.h3dbdp6m.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task3/.listed_mi0126317172949.5ozdux_f.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task4/.fitted_mi0126317172949.4oz565v5.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1/working/mi0126317172949/task4/.fitted_science_mi0126317172949.xsymwn70.parquet"
+      ]
+    },
+    "retained": {
+      "acquisition_dat_reads": [
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/mi0126317171353.dat"
+      ],
+      "calibration_json_write_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/calibration_mi0126317171353.json"
+      ],
+      "completed_or_lake_content_reads": [],
+      "no_archived_or_lake_parquet_reads": true,
+      "no_status_or_calibration_json_reads": true,
+      "read_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/completed",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/inbox",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_0",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_1",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_2",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_3",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_4",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_4/SCIENCE",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/mi0126317171353.dat",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task0/raw_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task3/listed_mi0126317171353.parquet"
+      ],
+      "status_csv_write_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/task_0.csv",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/task_1.csv",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/task_2.csv",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/task_3.csv",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/task_4.csv"
+      ],
+      "status_or_calibration_metadata_reads": [],
+      "successful_hardlink_syscalls": 8,
+      "successful_open_calls_under_root": 51,
+      "trace": "/home/mingo/j006-task-local-lake-20261209/logs/retained_A_file_open.strace",
+      "trace_lines": 25449,
+      "unique_root_paths_opened": 29,
+      "working_parquet_inputs": [
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task0/raw_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task3/listed_mi0126317171353.parquet"
+      ],
+      "write_paths": [
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/.step1.lock",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/calibration_mi0126317171353.json",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/task_0.csv",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/task_1.csv",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/task_2.csv",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/task_3.csv",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/metadata/task_4.csv",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task0/.auxiliary_mi0126317171353.w_37d32u.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task0/.raw_mi0126317171353.ylyykock.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task0/.selftrigger_raw_mi0126317171353.r26ioolt.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task1/.cleaned_mi0126317171353.j1fkzkk5.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task2/.calibrated_mi0126317171353.shcnb_w7.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task3/.listed_mi0126317171353.etc6stea.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task4/.fitted_mi0126317171353.i51qspok.parquet",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1/working/mi0126317171353/task4/.fitted_science_mi0126317171353.wtl6i2uv.parquet"
+      ]
+    }
+  },
+  "focused_tests": {
+    "command": "env OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 /home/mingo/mingo-computing/.venv/bin/python -u -m pytest -q <test_paths array in this evidence>",
+    "command_argv": [
+      "/home/mingo/mingo-computing/.venv/bin/python",
+      "-u",
+      "-m",
+      "pytest",
+      "-q",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/test_guide_essential.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_core_modules.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_reconstruction.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_step1_raw_parser.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_acquisition_exposure.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_channel.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_plane.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task4.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_fitted_lake.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task2_strip_sequence.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_calibration.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_timing.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_flow.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_boundary.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_joined_task2.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task3_boundary.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_physical_configuration.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_columns.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task4_timtrack.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task4_fit_batches.py"
+    ],
+    "duration_seconds": 10.18,
+    "environment": {
+      "BLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1"
+    },
+    "exit_status": 0,
+    "failed": 0,
+    "log": "/home/mingo/j006-task-local-lake-20261209/logs/focused_pytest.log",
+    "passed": 172,
+    "test_paths": [
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/test_guide_essential.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_core_modules.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_reconstruction.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_step1_raw_parser.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_acquisition_exposure.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_channel.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_plane.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task4.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_fitted_lake.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task2_strip_sequence.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_calibration.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_timing.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_flow.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_boundary.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_joined_task2.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task3_boundary.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_physical_configuration.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_columns.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task4_timtrack.py",
+      "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task4_fit_batches.py"
+    ],
+    "test_paths_verified_tracked": 21,
+    "warning_summary": {
+      "numpy_timedelta_deprecations": 13,
+      "scipy_covariance_optimization_warnings": 2
+    },
+    "warnings": 15
+  },
+  "full_retention_A": {
+    "calibration_record_exact_to_j005": true,
+    "default_projection_exact_by_task": {
+      "0": {
+        "default_projection_exact": true,
+        "rows": 12137,
+        "width": 71
+      },
+      "1": {
+        "default_projection_exact": true,
+        "rows": 12137,
+        "width": 71
+      },
+      "2": {
+        "default_projection_exact": true,
+        "rows": 12137,
+        "width": 139
+      },
+      "3": {
+        "default_projection_exact": true,
+        "rows": 12137,
+        "width": 155
+      },
+      "4": {
+        "default_projection_exact": true,
+        "rows": 12137,
+        "width": 164
+      }
+    },
+    "duration_seconds": 11.807697,
+    "forbidden_columns_absent": true,
+    "lake_links": [
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/retained/station1/completed/mi0126317171353/task0/raw_mi0126317171353.parquet",
+        "bytes": 1154066,
+        "lake": "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_0/raw_mi0126317171353.parquet",
+        "same_device_inode": true
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/retained/station1/completed/mi0126317171353/task0/selftrigger_raw_mi0126317171353.parquet",
+        "bytes": 1626027,
+        "lake": "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_0/selftrigger_raw_mi0126317171353.parquet",
+        "same_device_inode": true
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/retained/station1/completed/mi0126317171353/task0/auxiliary_mi0126317171353.parquet",
+        "bytes": 32246,
+        "lake": "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_0/auxiliary_mi0126317171353.parquet",
+        "same_device_inode": true
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/retained/station1/completed/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+        "bytes": 1156231,
+        "lake": "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_1/cleaned_mi0126317171353.parquet",
+        "same_device_inode": true
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/retained/station1/completed/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+        "bytes": 2446654,
+        "lake": "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_2/calibrated_mi0126317171353.parquet",
+        "same_device_inode": true
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/retained/station1/completed/mi0126317171353/task3/listed_mi0126317171353.parquet",
+        "bytes": 3151123,
+        "lake": "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_3/listed_mi0126317171353.parquet",
+        "same_device_inode": true
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/retained/station1/completed/mi0126317171353/task4/fitted_mi0126317171353.parquet",
+        "bytes": 3690441,
+        "lake": "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_4/fitted_mi0126317171353.parquet",
+        "same_device_inode": true
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/retained/station1/completed/mi0126317171353/task4/fitted_science_mi0126317171353.parquet",
+        "bytes": 502982,
+        "lake": "/home/mingo/j006-task-local-lake-20261209/retained/station1/lake/PARQUET_LAKE/TASK_4/SCIENCE/fitted_science_mi0126317171353.parquet",
+        "same_device_inode": true
+      }
+    ],
+    "optional_expired_values_exact": {
+      "2": {
+        "exact": true,
+        "fields": 64,
+        "source_task": 1
+      },
+      "3": {
+        "exact": true,
+        "fields": 128,
+        "source_task": 2
+      },
+      "4": {
+        "exact": true,
+        "fields": 128,
+        "source_task": 3
+      }
+    },
+    "primary_widths": [
+      71,
+      71,
+      139,
+      155,
+      164
+    ],
+    "run_exit_status": 0,
+    "science_shape": [
+      12137,
+      28
+    ],
+    "sidecar_residuals_exact_to_default": true,
+    "status_metadata": {
+      "task_0.csv": {
+        "fractions": [
+          0.0,
+          1.0
+        ],
+        "rows": 2
+      },
+      "task_1.csv": {
+        "fractions": [
+          0.0,
+          1.0
+        ],
+        "rows": 2
+      },
+      "task_2.csv": {
+        "fractions": [
+          0.0,
+          1.0
+        ],
+        "rows": 2
+      },
+      "task_3.csv": {
+        "fractions": [
+          0.0,
+          1.0
+        ],
+        "rows": 2
+      },
+      "task_4.csv": {
+        "fractions": [
+          0.0,
+          1.0
+        ],
+        "rows": 2
+      }
+    },
+    "storage_bytes": {
+      "0": {
+        "default_j006_bytes": 1154066,
+        "full_bytes": 1154066,
+        "full_minus_j005_bytes": -60540,
+        "j005_full_bytes": 1214606,
+        "retention_delta_bytes": 0
+      },
+      "1": {
+        "default_j006_bytes": 1156231,
+        "full_bytes": 1156231,
+        "full_minus_j005_bytes": -163300,
+        "j005_full_bytes": 1319531,
+        "retention_delta_bytes": 0
+      },
+      "2": {
+        "default_j006_bytes": 1409292,
+        "full_bytes": 2446654,
+        "full_minus_j005_bytes": -245987,
+        "j005_full_bytes": 2692641,
+        "retention_delta_bytes": 1037362
+      },
+      "3": {
+        "default_j006_bytes": 801166,
+        "full_bytes": 3151123,
+        "full_minus_j005_bytes": -298845,
+        "j005_full_bytes": 3449968,
+        "retention_delta_bytes": 2349957
+      },
+      "4": {
+        "default_j006_bytes": 1340478,
+        "full_bytes": 3690441,
+        "full_minus_j005_bytes": -708686,
+        "j005_full_bytes": 4399127,
+        "retention_delta_bytes": 2349963
+      }
+    },
+    "three_ancillary_diagnostics_exact_to_j005_retained": true
+  },
+  "independent_A": {
+    "acquisition": "mi0126317171353",
+    "calibration_payload_exact_to_j005": true,
+    "exact_retained_comparisons": {
+      "0": {
+        "exact_retained_columns": 71,
+        "excluded_new_quality": []
+      },
+      "1": {
+        "exact_retained_columns": 71,
+        "excluded_new_quality": []
+      },
+      "2": {
+        "exact_retained_columns": 75,
+        "excluded_new_quality": []
+      },
+      "3": {
+        "exact_retained_columns": 27,
+        "excluded_new_quality": []
+      },
+      "4": {
+        "exact_retained_columns": 34,
+        "excluded_new_quality": [
+          "track_chi2",
+          "track_ndf"
+        ]
+      }
+    },
+    "geometry_z_mm": [
+      0.0,
+      90.0,
+      190.0,
+      420.0
+    ],
+    "lake_links": [
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/independent/station1/completed/mi0126317171353/task0/raw_mi0126317171353.parquet",
+        "lake": "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_0/raw_mi0126317171353.parquet",
+        "same_device_inode": true,
+        "size": 1154066
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/independent/station1/completed/mi0126317171353/task0/selftrigger_raw_mi0126317171353.parquet",
+        "lake": "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_0/selftrigger_raw_mi0126317171353.parquet",
+        "same_device_inode": true,
+        "size": 1626027
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/independent/station1/completed/mi0126317171353/task0/auxiliary_mi0126317171353.parquet",
+        "lake": "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_0/auxiliary_mi0126317171353.parquet",
+        "same_device_inode": true,
+        "size": 32246
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/independent/station1/completed/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+        "lake": "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_1/cleaned_mi0126317171353.parquet",
+        "same_device_inode": true,
+        "size": 1156231
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/independent/station1/completed/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+        "lake": "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_2/calibrated_mi0126317171353.parquet",
+        "same_device_inode": true,
+        "size": 1409292
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/independent/station1/completed/mi0126317171353/task3/listed_mi0126317171353.parquet",
+        "lake": "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_3/listed_mi0126317171353.parquet",
+        "same_device_inode": true,
+        "size": 801166
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/independent/station1/completed/mi0126317171353/task4/fitted_mi0126317171353.parquet",
+        "lake": "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_4/fitted_mi0126317171353.parquet",
+        "same_device_inode": true,
+        "size": 1340478
+      },
+      {
+        "archive": "/home/mingo/j006-task-local-lake-20261209/independent/station1/completed/mi0126317171353/task4/fitted_science_mi0126317171353.parquet",
+        "lake": "/home/mingo/j006-task-local-lake-20261209/independent/station1/lake/PARQUET_LAKE/TASK_4/SCIENCE/fitted_science_mi0126317171353.parquet",
+        "same_device_inode": true,
+        "size": 415127
+      }
+    ],
+    "local_masks": {
+      "0": {
+        "dtype": "uint64",
+        "local_pre_and_filter_equals_pos": true,
+        "rows": 12137
+      },
+      "1": {
+        "dtype": "uint32",
+        "local_pre_and_filter_equals_pos": true,
+        "rows": 12137
+      },
+      "2": {
+        "dtype": "uint16",
+        "local_pre_and_filter_equals_pos": true,
+        "rows": 12137
+      },
+      "3": {
+        "dtype": "uint8",
+        "local_pre_and_filter_equals_pos": true,
+        "rows": 12137
+      },
+      "4": {
+        "dtype": "uint8",
+        "local_pre_and_filter_equals_pos": true,
+        "rows": 12137
+      }
+    },
+    "new_attrs_absent": true,
+    "previous_pos_to_next_pre": [
+      {
+        "dtype": "uint32",
+        "exact": true,
+        "from_task": 0,
+        "to_task": 1
+      },
+      {
+        "dtype": "uint16",
+        "exact": true,
+        "from_task": 1,
+        "to_task": 2
+      },
+      {
+        "dtype": "uint8",
+        "exact": true,
+        "from_task": 2,
+        "to_task": 3
+      },
+      {
+        "dtype": "uint8",
+        "exact": true,
+        "from_task": 3,
+        "to_task": 4
+      }
+    ],
+    "primary_widths": [
+      71,
+      71,
+      75,
+      27,
+      36
+    ],
+    "quality": {
+      "fit_method": "both",
+      "fixed_speed": false,
+      "lenx_mm": 300.0,
+      "max_abs_chi2_error": 0.0,
+      "max_abs_ndf_error": 0.0,
+      "population_preserved_acceptance": 8560,
+      "ss_ns_per_mm": 0.00500346142547055,
+      "successful_but_rejected_finite_quality": 0,
+      "successful_tracks": 8560,
+      "time_offset_ns": 0.7505192138205825,
+      "unsuccessful_nan_both": 3577,
+      "weights_mm_ns": {
+        "sigma_t": 0.35,
+        "sigma_x": 14.98962290749481,
+        "sigma_y": 25.0
+      }
+    },
+    "recovered_forward_projections": [
+      {
+        "dtype": "uint32",
+        "exact": true,
+        "owner_task": 0,
+        "reference_field": "activity_64bit_pre_to_32bit"
+      },
+      {
+        "dtype": "uint16",
+        "exact": true,
+        "owner_task": 0,
+        "reference_field": "activity_64bit_pre_to_16bit"
+      },
+      {
+        "dtype": "uint8",
+        "exact": true,
+        "owner_task": 0,
+        "reference_field": "activity_64bit_pre_to_4bit"
+      },
+      {
+        "dtype": "uint8",
+        "exact": true,
+        "owner_task": 0,
+        "reference_field": "activity_64bit_pre_to_1bit"
+      },
+      {
+        "dtype": "uint16",
+        "exact": true,
+        "owner_task": 1,
+        "reference_field": "activity_32bit_pre_to_16bit"
+      },
+      {
+        "dtype": "uint8",
+        "exact": true,
+        "owner_task": 1,
+        "reference_field": "activity_32bit_pre_to_4bit"
+      },
+      {
+        "dtype": "uint8",
+        "exact": true,
+        "owner_task": 1,
+        "reference_field": "activity_32bit_pre_to_1bit"
+      },
+      {
+        "dtype": "uint8",
+        "exact": true,
+        "owner_task": 2,
+        "reference_field": "activity_16bit_pre_to_4bit"
+      },
+      {
+        "dtype": "uint8",
+        "exact": true,
+        "owner_task": 2,
+        "reference_field": "activity_16bit_pre_to_1bit"
+      },
+      {
+        "dtype": "uint8",
+        "exact": true,
+        "owner_task": 3,
+        "reference_field": "activity_4bit_pre_to_1bit"
+      }
+    ],
+    "root": "/home/mingo/j006-task-local-lake-20261209/independent/station1",
+    "row_counts": {
+      "0": 12137,
+      "1": 12137,
+      "2": 12137,
+      "3": 12137,
+      "4": 12137
+    },
+    "run_duration_seconds": 11.21477,
+    "run_exit_status": 0,
+    "science_exact_residual_columns": 24,
+    "science_shape": [
+      12137,
+      25
+    ],
+    "status_metadata": {
+      "task_0.csv": {
+        "fractions": [
+          0.0,
+          1.0
+        ],
+        "rows": 2
+      },
+      "task_1.csv": {
+        "fractions": [
+          0.0,
+          1.0
+        ],
+        "rows": 2
+      },
+      "task_2.csv": {
+        "fractions": [
+          0.0,
+          1.0
+        ],
+        "rows": 2
+      },
+      "task_3.csv": {
+        "fractions": [
+          0.0,
+          1.0
+        ],
+        "rows": 2
+      },
+      "task_4.csv": {
+        "fractions": [
+          0.0,
+          1.0
+        ],
+        "rows": 2
+      }
+    },
+    "storage_bytes": {
+      "0": {
+        "delta_bytes": -60540,
+        "j005_bytes": 1214606,
+        "new_bytes": 1154066
+      },
+      "1": {
+        "delta_bytes": -163300,
+        "j005_bytes": 1319531,
+        "new_bytes": 1156231
+      },
+      "2": {
+        "delta_bytes": -245979,
+        "j005_bytes": 1655271,
+        "new_bytes": 1409292
+      },
+      "3": {
+        "delta_bytes": -298802,
+        "j005_bytes": 1099968,
+        "new_bytes": 801166
+      },
+      "4": {
+        "delta_bytes": -620778,
+        "j005_bytes": 1961256,
+        "new_bytes": 1340478
+      }
+    },
+    "task0_partitions": {
+      "auxiliary": {
+        "columns": 71,
+        "exact": true,
+        "rows": 0
+      },
+      "raw": {
+        "columns": 71,
+        "exact": true,
+        "rows": 12137
+      },
+      "selftrigger_raw": {
+        "columns": 71,
+        "exact": true,
+        "rows": 54347
+      }
+    }
+  },
+  "joint_AB": {
+    "acquisitions": {
+      "mi0126317171353": {
+        "calibration_record_exact_to_j005": true,
+        "exact_retained_comparisons": {
+          "0": {
+            "exact_retained_columns": 71,
+            "excluded_new_quality": []
+          },
+          "1": {
+            "exact_retained_columns": 71,
+            "excluded_new_quality": []
+          },
+          "2": {
+            "exact_retained_columns": 75,
+            "excluded_new_quality": []
+          },
+          "3": {
+            "exact_retained_columns": 27,
+            "excluded_new_quality": []
+          },
+          "4": {
+            "exact_retained_columns": 34,
+            "excluded_new_quality": [
+              "track_chi2",
+              "track_ndf"
+            ]
+          }
+        },
+        "lake_links": [
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317171353/task0/raw_mi0126317171353.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_0/raw_mi0126317171353.parquet",
+            "same_device_inode": true,
+            "size": 1154066
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317171353/task0/selftrigger_raw_mi0126317171353.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_0/selftrigger_raw_mi0126317171353.parquet",
+            "same_device_inode": true,
+            "size": 1626027
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317171353/task0/auxiliary_mi0126317171353.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_0/auxiliary_mi0126317171353.parquet",
+            "same_device_inode": true,
+            "size": 32246
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_1/cleaned_mi0126317171353.parquet",
+            "same_device_inode": true,
+            "size": 1156231
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_2/calibrated_mi0126317171353.parquet",
+            "same_device_inode": true,
+            "size": 1425411
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317171353/task3/listed_mi0126317171353.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_3/listed_mi0126317171353.parquet",
+            "same_device_inode": true,
+            "size": 799412
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317171353/task4/fitted_mi0126317171353.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_4/fitted_mi0126317171353.parquet",
+            "same_device_inode": true,
+            "size": 1335905
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317171353/task4/fitted_science_mi0126317171353.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_4/SCIENCE/fitted_science_mi0126317171353.parquet",
+            "same_device_inode": true,
+            "size": 411563
+          }
+        ],
+        "local_masks": {
+          "0": {
+            "fields": [
+              "activity_64bit_pre",
+              "activity_64bit_filter",
+              "activity_64bit_pos"
+            ],
+            "local_PRE_AND_FILTER_equals_POS": true
+          },
+          "1": {
+            "fields": [
+              "activity_32bit_pre",
+              "activity_32bit_filter",
+              "activity_32bit_pos"
+            ],
+            "local_PRE_AND_FILTER_equals_POS": true
+          },
+          "2": {
+            "fields": [
+              "activity_16bit_pre",
+              "activity_16bit_filter",
+              "activity_16bit_pos"
+            ],
+            "local_PRE_AND_FILTER_equals_POS": true
+          },
+          "3": {
+            "fields": [
+              "activity_4bit_pre",
+              "activity_4bit_filter",
+              "activity_4bit_pos"
+            ],
+            "local_PRE_AND_FILTER_equals_POS": true
+          },
+          "4": {
+            "fields": [
+              "activity_1bit_pre",
+              "activity_1bit_filter",
+              "activity_1bit_pos"
+            ],
+            "local_PRE_AND_FILTER_equals_POS": true
+          }
+        },
+        "previous_POS_to_next_PRE": [
+          {
+            "exact": true,
+            "from": 0,
+            "to": 1
+          },
+          {
+            "exact": true,
+            "from": 1,
+            "to": 2
+          },
+          {
+            "exact": true,
+            "from": 2,
+            "to": 3
+          },
+          {
+            "exact": true,
+            "from": 3,
+            "to": 4
+          }
+        ],
+        "quality": {
+          "detector_accepted": 12052,
+          "fit_method": "both",
+          "fixed_speed": false,
+          "max_abs_chi2_error": 0.0,
+          "max_abs_ndf_error": 0.0,
+          "successful_but_rejected_finite_quality": 0,
+          "successful_tracks": 8524,
+          "time_offset_ns": 0.7505192138205825,
+          "track_accepted": 8524,
+          "unsuccessful_both_nan": 3613,
+          "weights": {
+            "sigma_t": 0.35,
+            "sigma_x": 14.98962290749481,
+            "sigma_y": 25.0
+          }
+        },
+        "recovered_forward_projection_count": 10,
+        "row_counts": {
+          "0": 12137,
+          "1": 12137,
+          "2": 12137,
+          "3": 12137,
+          "4": 12137
+        },
+        "science_shape": [
+          12137,
+          25
+        ],
+        "storage_bytes": {
+          "0": {
+            "j005_bytes": 3371236,
+            "new_bytes": 3200926
+          },
+          "1": {
+            "j005_bytes": 3668118,
+            "new_bytes": 3213525
+          },
+          "2": {
+            "j005_bytes": 5092626,
+            "new_bytes": 4402724
+          },
+          "3": {
+            "j005_bytes": 3323483,
+            "new_bytes": 2476275
+          },
+          "4": {
+            "j005_bytes": 6014466,
+            "new_bytes": 4168759
+          }
+        },
+        "task0_partitions": {
+          "auxiliary": {
+            "columns": 71,
+            "exact": true,
+            "rows": 0
+          },
+          "raw": {
+            "columns": 71,
+            "exact": true,
+            "rows": 12137
+          },
+          "selftrigger_raw": {
+            "columns": 71,
+            "exact": true,
+            "rows": 54347
+          }
+        },
+        "widths": [
+          71,
+          71,
+          75,
+          27,
+          36
+        ]
+      },
+      "mi0126317172949": {
+        "calibration_record_exact_to_j005": true,
+        "exact_retained_comparisons": {
+          "0": {
+            "exact_retained_columns": 71,
+            "excluded_new_quality": []
+          },
+          "1": {
+            "exact_retained_columns": 71,
+            "excluded_new_quality": []
+          },
+          "2": {
+            "exact_retained_columns": 75,
+            "excluded_new_quality": []
+          },
+          "3": {
+            "exact_retained_columns": 27,
+            "excluded_new_quality": []
+          },
+          "4": {
+            "exact_retained_columns": 34,
+            "excluded_new_quality": [
+              "track_chi2",
+              "track_ndf"
+            ]
+          }
+        },
+        "lake_links": [
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317172949/task0/raw_mi0126317172949.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_0/raw_mi0126317172949.parquet",
+            "same_device_inode": true,
+            "size": 3200926
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317172949/task0/selftrigger_raw_mi0126317172949.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_0/selftrigger_raw_mi0126317172949.parquet",
+            "same_device_inode": true,
+            "size": 673538
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317172949/task0/auxiliary_mi0126317172949.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_0/auxiliary_mi0126317172949.parquet",
+            "same_device_inode": true,
+            "size": 32246
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317172949/task1/cleaned_mi0126317172949.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_1/cleaned_mi0126317172949.parquet",
+            "same_device_inode": true,
+            "size": 3213525
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317172949/task2/calibrated_mi0126317172949.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_2/calibrated_mi0126317172949.parquet",
+            "same_device_inode": true,
+            "size": 4402724
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317172949/task3/listed_mi0126317172949.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_3/listed_mi0126317172949.parquet",
+            "same_device_inode": true,
+            "size": 2476275
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317172949/task4/fitted_mi0126317172949.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_4/fitted_mi0126317172949.parquet",
+            "same_device_inode": true,
+            "size": 4168759
+          },
+          {
+            "archive": "/home/mingo/j006-task-local-lake-20261209/joint/station1/completed/mi0126317172949/task4/fitted_science_mi0126317172949.parquet",
+            "lake": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_4/SCIENCE/fitted_science_mi0126317172949.parquet",
+            "same_device_inode": true,
+            "size": 1290348
+          }
+        ],
+        "local_masks": {
+          "0": {
+            "fields": [
+              "activity_64bit_pre",
+              "activity_64bit_filter",
+              "activity_64bit_pos"
+            ],
+            "local_PRE_AND_FILTER_equals_POS": true
+          },
+          "1": {
+            "fields": [
+              "activity_32bit_pre",
+              "activity_32bit_filter",
+              "activity_32bit_pos"
+            ],
+            "local_PRE_AND_FILTER_equals_POS": true
+          },
+          "2": {
+            "fields": [
+              "activity_16bit_pre",
+              "activity_16bit_filter",
+              "activity_16bit_pos"
+            ],
+            "local_PRE_AND_FILTER_equals_POS": true
+          },
+          "3": {
+            "fields": [
+              "activity_4bit_pre",
+              "activity_4bit_filter",
+              "activity_4bit_pos"
+            ],
+            "local_PRE_AND_FILTER_equals_POS": true
+          },
+          "4": {
+            "fields": [
+              "activity_1bit_pre",
+              "activity_1bit_filter",
+              "activity_1bit_pos"
+            ],
+            "local_PRE_AND_FILTER_equals_POS": true
+          }
+        },
+        "previous_POS_to_next_PRE": [
+          {
+            "exact": true,
+            "from": 0,
+            "to": 1
+          },
+          {
+            "exact": true,
+            "from": 1,
+            "to": 2
+          },
+          {
+            "exact": true,
+            "from": 2,
+            "to": 3
+          },
+          {
+            "exact": true,
+            "from": 3,
+            "to": 4
+          }
+        ],
+        "quality": {
+          "detector_accepted": 37987,
+          "fit_method": "both",
+          "fixed_speed": false,
+          "max_abs_chi2_error": 0.0,
+          "max_abs_ndf_error": 0.0,
+          "successful_but_rejected_finite_quality": 1,
+          "successful_tracks": 26987,
+          "time_offset_ns": 0.7505192138205825,
+          "track_accepted": 26986,
+          "unsuccessful_both_nan": 11312,
+          "weights": {
+            "sigma_t": 0.35,
+            "sigma_x": 14.98962290749481,
+            "sigma_y": 25.0
+          }
+        },
+        "recovered_forward_projection_count": 10,
+        "row_counts": {
+          "0": 38299,
+          "1": 38299,
+          "2": 38299,
+          "3": 38299,
+          "4": 38299
+        },
+        "science_shape": [
+          38299,
+          25
+        ],
+        "storage_bytes": {
+          "0": {
+            "j005_bytes": 3371236,
+            "new_bytes": 3200926
+          },
+          "1": {
+            "j005_bytes": 3668118,
+            "new_bytes": 3213525
+          },
+          "2": {
+            "j005_bytes": 5092626,
+            "new_bytes": 4402724
+          },
+          "3": {
+            "j005_bytes": 3323483,
+            "new_bytes": 2476275
+          },
+          "4": {
+            "j005_bytes": 6014466,
+            "new_bytes": 4168759
+          }
+        },
+        "task0_partitions": {
+          "auxiliary": {
+            "columns": 71,
+            "exact": true,
+            "rows": 0
+          },
+          "raw": {
+            "columns": 71,
+            "exact": true,
+            "rows": 38299
+          },
+          "selftrigger_raw": {
+            "columns": 71,
+            "exact": true,
+            "rows": 19343
+          }
+        },
+        "widths": [
+          71,
+          71,
+          75,
+          27,
+          36
+        ]
+      }
+    },
+    "duration_seconds": 27.51907,
+    "inbox_delivery_order": [
+      "mi0126317172949",
+      "mi0126317171353"
+    ],
+    "processed_order": [
+      "mi0126317171353",
+      "mi0126317172949"
+    ],
+    "run_exit_status": 0,
+    "status_metadata": {
+      "task_0.csv": {
+        "acquisitions": [
+          "mi0126317171353",
+          "mi0126317171353",
+          "mi0126317172949",
+          "mi0126317172949"
+        ],
+        "fractions": [
+          0.0,
+          1.0,
+          0.0,
+          1.0
+        ],
+        "rows": 4
+      },
+      "task_1.csv": {
+        "acquisitions": [
+          "mi0126317171353",
+          "mi0126317171353",
+          "mi0126317172949",
+          "mi0126317172949"
+        ],
+        "fractions": [
+          0.0,
+          1.0,
+          0.0,
+          1.0
+        ],
+        "rows": 4
+      },
+      "task_2.csv": {
+        "acquisitions": [
+          "mi0126317171353",
+          "mi0126317172949",
+          "mi0126317171353",
+          "mi0126317172949"
+        ],
+        "fractions": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "rows": 4
+      },
+      "task_3.csv": {
+        "acquisitions": [
+          "mi0126317171353",
+          "mi0126317171353",
+          "mi0126317172949",
+          "mi0126317172949"
+        ],
+        "fractions": [
+          0.0,
+          1.0,
+          0.0,
+          1.0
+        ],
+        "rows": 4
+      },
+      "task_4.csv": {
+        "acquisitions": [
+          "mi0126317171353",
+          "mi0126317171353",
+          "mi0126317172949",
+          "mi0126317172949"
+        ],
+        "fractions": [
+          0.0,
+          1.0,
+          0.0,
+          1.0
+        ],
+        "rows": 4
+      }
+    },
+    "task2_invocation_count": 1
+  },
+  "next_action": "ChatGPT scientific review of the task-local schema/publication and final-track quality evidence; no new local execution packet was prepared.",
+  "next_responsible_agent": "CHATGPT",
+  "packet": "J-006",
+  "pinned_inputs_and_integrity": {
+    "acquisition_A_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+    "acquisition_B_sha256": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+    "archived_originals_exact": true,
+    "comparison": "/home/mingo/j006-task-local-lake-20261209/pinned_immutability.json",
+    "details": [
+      {
+        "acquisition": "mi0126317171353",
+        "archived_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+        "raw_partitions": {
+          "auxiliary": 0,
+          "raw": 12137,
+          "selftrigger_raw": 54347
+        },
+        "run": "independent",
+        "source_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a"
+      },
+      {
+        "acquisition": "mi0126317171353",
+        "archived_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+        "raw_partitions": {
+          "auxiliary": 0,
+          "raw": 12137,
+          "selftrigger_raw": 54347
+        },
+        "run": "joint",
+        "source_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a"
+      },
+      {
+        "acquisition": "mi0126317172949",
+        "archived_sha256": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+        "raw_partitions": {
+          "auxiliary": 0,
+          "raw": 38299,
+          "selftrigger_raw": 19343
+        },
+        "run": "joint",
+        "source_sha256": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0"
+      },
+      {
+        "acquisition": "mi0126317171353",
+        "archived_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+        "raw_partitions": {
+          "auxiliary": 0,
+          "raw": 12137,
+          "selftrigger_raw": 54347
+        },
+        "run": "retained",
+        "source_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a"
+      }
+    ],
+    "external_and_reference_files_snapshotted": 96,
+    "external_and_reference_hashes_unchanged": true,
+    "post": "/home/mingo/j006-task-local-lake-20261209/pinned_post.json",
+    "pre": "/home/mingo/j006-task-local-lake-20261209/pinned_pre.json",
+    "run_dictionary_sha256": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
+    "tracked_step1_files_snapshotted": 208,
+    "tracked_step1_hashes_unchanged": true
+  },
+  "replay_commands": {
+    "atomic_input_delivery": "cp <pinned source DAT> <station_root>/inbox/.<basename>.dat.tmp && mv <temporary DAT> <station_root>/inbox/<basename>.dat; joint delivery order B then A",
+    "duplicate_probe_argv": [
+      "/usr/bin/env",
+      "-i",
+      "HOME=/home/mingo",
+      "PATH=/usr/bin:/bin",
+      "OPENBLAS_NUM_THREADS=1",
+      "BLAS_NUM_THREADS=1",
+      "MKL_NUM_THREADS=1",
+      "OMP_NUM_THREADS=1",
+      "MPLBACKEND=Agg",
+      "/home/mingo/mingo-computing/.venv/bin/python",
+      "-u",
+      "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py",
+      "-s",
+      "1",
+      "--root",
+      "/home/mingo/j006-task-local-lake-20261209/joint/station1",
+      "--run-config",
+      "/home/mingo/mingo-c003-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv",
+      "--step1-config",
+      "/home/mingo/j006-task-local-lake-20261209/config_step_1_joined.yaml",
+      "--max-files",
+      "2"
+    ],
+    "durations_seconds": {
+      "duplicate_probe": 0.40502,
+      "empty_repeat": 0.42503,
+      "independent_A": 11.21477,
+      "joint_AB": 27.51907,
+      "retained_A": 11.807697
+    },
+    "empty_repeat_argv": [
+      "/usr/bin/env",
+      "-i",
+      "HOME=/home/mingo",
+      "PATH=/usr/bin:/bin",
+      "OPENBLAS_NUM_THREADS=1",
+      "BLAS_NUM_THREADS=1",
+      "MKL_NUM_THREADS=1",
+      "OMP_NUM_THREADS=1",
+      "MPLBACKEND=Agg",
+      "/home/mingo/mingo-computing/.venv/bin/python",
+      "-u",
+      "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py",
+      "-s",
+      "1",
+      "--root",
+      "/home/mingo/j006-task-local-lake-20261209/joint/station1",
+      "--run-config",
+      "/home/mingo/mingo-c003-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv",
+      "--step1-config",
+      "/home/mingo/j006-task-local-lake-20261209/config_step_1_joined.yaml",
+      "--max-files",
+      "2"
+    ],
+    "exit_statuses": {
+      "duplicate_probe": 1,
+      "empty_repeat": 0,
+      "independent_A": 0,
+      "joint_AB": 0,
+      "retained_A": 0
+    },
+    "independent_A_argv": [
+      "/usr/bin/strace",
+      "-f",
+      "-e",
+      "trace=%file",
+      "-o",
+      "/home/mingo/j006-task-local-lake-20261209/logs/independent_A_file_open.strace",
+      "/usr/bin/env",
+      "-i",
+      "HOME=/home/mingo",
+      "PATH=/usr/bin:/bin",
+      "OPENBLAS_NUM_THREADS=1",
+      "BLAS_NUM_THREADS=1",
+      "MKL_NUM_THREADS=1",
+      "OMP_NUM_THREADS=1",
+      "MPLBACKEND=Agg",
+      "/home/mingo/mingo-computing/.venv/bin/python",
+      "-u",
+      "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py",
+      "-s",
+      "1",
+      "--root",
+      "/home/mingo/j006-task-local-lake-20261209/independent/station1",
+      "--run-config",
+      "/home/mingo/mingo-c003-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv"
+    ],
+    "initialize_argv": {
+      "independent_A": [
+        "/usr/bin/env",
+        "-i",
+        "HOME=/home/mingo",
+        "PATH=/usr/bin:/bin",
+        "OPENBLAS_NUM_THREADS=1",
+        "BLAS_NUM_THREADS=1",
+        "MKL_NUM_THREADS=1",
+        "OMP_NUM_THREADS=1",
+        "MPLBACKEND=Agg",
+        "/home/mingo/mingo-computing/.venv/bin/python",
+        "-u",
+        "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py",
+        "-s",
+        "1",
+        "--root",
+        "/home/mingo/j006-task-local-lake-20261209/independent/station1",
+        "--initialize"
+      ],
+      "joint_AB": [
+        "/usr/bin/env",
+        "-i",
+        "HOME=/home/mingo",
+        "PATH=/usr/bin:/bin",
+        "OPENBLAS_NUM_THREADS=1",
+        "BLAS_NUM_THREADS=1",
+        "MKL_NUM_THREADS=1",
+        "OMP_NUM_THREADS=1",
+        "MPLBACKEND=Agg",
+        "/home/mingo/mingo-computing/.venv/bin/python",
+        "-u",
+        "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py",
+        "-s",
+        "1",
+        "--root",
+        "/home/mingo/j006-task-local-lake-20261209/joint/station1",
+        "--initialize"
+      ],
+      "retained_A": [
+        "/usr/bin/env",
+        "-i",
+        "HOME=/home/mingo",
+        "PATH=/usr/bin:/bin",
+        "OPENBLAS_NUM_THREADS=1",
+        "BLAS_NUM_THREADS=1",
+        "MKL_NUM_THREADS=1",
+        "OMP_NUM_THREADS=1",
+        "MPLBACKEND=Agg",
+        "/home/mingo/mingo-computing/.venv/bin/python",
+        "-u",
+        "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py",
+        "-s",
+        "1",
+        "--root",
+        "/home/mingo/j006-task-local-lake-20261209/retained/station1",
+        "--initialize"
+      ]
+    },
+    "joint_AB_argv": [
+      "/usr/bin/strace",
+      "-f",
+      "-e",
+      "trace=%file",
+      "-o",
+      "/home/mingo/j006-task-local-lake-20261209/logs/joint_AB_file_open.strace",
+      "/usr/bin/env",
+      "-i",
+      "HOME=/home/mingo",
+      "PATH=/usr/bin:/bin",
+      "OPENBLAS_NUM_THREADS=1",
+      "BLAS_NUM_THREADS=1",
+      "MKL_NUM_THREADS=1",
+      "OMP_NUM_THREADS=1",
+      "MPLBACKEND=Agg",
+      "/home/mingo/mingo-computing/.venv/bin/python",
+      "-u",
+      "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py",
+      "-s",
+      "1",
+      "--root",
+      "/home/mingo/j006-task-local-lake-20261209/joint/station1",
+      "--run-config",
+      "/home/mingo/mingo-c003-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv",
+      "--step1-config",
+      "/home/mingo/j006-task-local-lake-20261209/config_step_1_joined.yaml",
+      "--max-files",
+      "2"
+    ],
+    "retained_A_argv": [
+      "/usr/bin/strace",
+      "-f",
+      "-e",
+      "trace=%file",
+      "-o",
+      "/home/mingo/j006-task-local-lake-20261209/logs/retained_A_file_open.strace",
+      "/usr/bin/env",
+      "-i",
+      "HOME=/home/mingo",
+      "PATH=/usr/bin:/bin",
+      "OPENBLAS_NUM_THREADS=1",
+      "BLAS_NUM_THREADS=1",
+      "MKL_NUM_THREADS=1",
+      "OMP_NUM_THREADS=1",
+      "MPLBACKEND=Agg",
+      "/home/mingo/mingo-computing/.venv/bin/python",
+      "-u",
+      "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py",
+      "-s",
+      "1",
+      "--root",
+      "/home/mingo/j006-task-local-lake-20261209/retained/station1",
+      "--run-config",
+      "/home/mingo/mingo-c003-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv",
+      "--step1-config",
+      "/home/mingo/j006-task-local-lake-20261209/config_step_1_retained.yaml"
+    ],
+    "source_dat_copy_map": {
+      "independent_A": {
+        "destination": "/home/mingo/j006-task-local-lake-20261209/independent/station1/inbox/mi0126317171353.dat",
+        "source": "/home/mingo/o004-essential-batch-20261209/station1/completed/mi0126317171353/mi0126317171353.dat"
+      },
+      "joint_delivery_order": [
+        "mi0126317172949",
+        "mi0126317171353"
+      ],
+      "retained_A": {
+        "destination": "/home/mingo/j006-task-local-lake-20261209/retained/station1/inbox/mi0126317171353.dat",
+        "source": "/home/mingo/o004-essential-batch-20261209/station1/completed/mi0126317171353/mi0126317171353.dat"
+      }
+    },
+    "working_directory": "/home/mingo/mingo-step1-essential"
+  },
+  "reports": {
+    "machine_evidence": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/J006_VALIDATION_EVIDENCE.json",
+    "markdown": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/J006_VALIDATION_REPORT.md"
+  },
+  "repository": "csoneira/mingo-computing",
+  "revisions": {
+    "final_handover_revision_pending_commit": "86aa3511615db4f8352d4aebaefba6f218d8bd35",
+    "starting_local_before_sync": "341ae8a90509873245672c2f674bc5d9ef6624b1",
+    "substantive_code_checkpoint": "b1b2c1e98c07cd297da1bc58b7245d5c4c0dc3bc",
+    "synchronized_remote_code_and_docs_checkpoint": "86aa3511615db4f8352d4aebaefba6f218d8bd35"
+  },
+  "scope_and_limitations": {
+    "calibration_reuse_disposition": "No repeated reuse replay: J005 exact file-mode reuse evidence and the focused regression suite are reused per J-006 packet; J006 did not alter calibration algorithm/configuration.",
+    "calibration_reuse_replay_in_j006": false,
+    "ci": "No PR is associated with rewrite/step1-essential and no J006 branch CI run was listed. PR #5 is on the independent fix/task2-calibration-contract branch with passing checks; not applicable to this checkpoint.",
+    "other_stations_or_simulation": false,
+    "production_data_or_live_cron_or_main_or_PR5_modified": false,
+    "remaining_production_blockers": [
+      "Task5/Step2 consumer migration to task-local primary plus explicit science sidecar joins",
+      "other-station and simulation validation",
+      "path/inode inventory scaling and multi-link publication durability review before deployment"
+    ],
+    "scientific_source_or_test_changes": false,
+    "task5_executed": false,
+    "tasks_executed": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "timing_resolution_improvement_claimed": false,
+    "trace_scope": "strace -f -e trace=%file; proves file opens/renames/links and object layout, not byte-level read/write syscall volumes. Same-device/inode checks independently verify the lake contains hard links rather than copies."
+  },
+  "standalone_row_fitted_validation": {
+    "independent": {
+      "duplicate_id_rejected": "mi0126317171353: duplicate event_id within acquisition. Reprocess from the acquisition artifact that preserves original event IDs.",
+      "explicit_join_validation": true,
+      "missing_id_rejected": "Cross-product event population mismatch",
+      "reordered_companions_aligned": true,
+      "rows": 12137,
+      "science_rows": 12137,
+      "unsupported_residual_rejected": "TimTrack residual outside accepted plane support",
+      "validated_z_mm": [
+        0.0,
+        90.0,
+        190.0,
+        420.0
+      ]
+    },
+    "joint_A": {
+      "explicit_join_validation": true,
+      "reordered_companions_aligned": true,
+      "rows": 12137,
+      "science_rows": 12137,
+      "validated_z_mm": [
+        0.0,
+        90.0,
+        190.0,
+        420.0
+      ]
+    },
+    "joint_B": {
+      "explicit_join_validation": true,
+      "reordered_companions_aligned": true,
+      "rows": 38299,
+      "science_rows": 38299,
+      "validated_z_mm": [
+        0.0,
+        90.0,
+        190.0,
+        420.0
+      ]
+    },
+    "retained": {
+      "explicit_join_validation": true,
+      "reordered_companions_aligned": true,
+      "rows": 12137,
+      "science_rows": 12137,
+      "validated_z_mm": [
+        0.0,
+        90.0,
+        190.0,
+        420.0
+      ]
+    }
+  },
+  "status": "EXECUTED",
+  "synchronization": {
+    "git_fetch_origin_exit_status": 0,
+    "git_merge_ff_only_exit_status": 0,
+    "git_status_before_sync": "clean",
+    "j006_code_checkpoint_is_ancestor": true,
+    "post_sync_worktree_clean_before_validation": true,
+    "remote_advanced_five_commits": true
+  },
+  "verifier_and_command_corrections": [
+    "Scratch parity verifier initially used the J006 intermediate projection key instead of J005 activity_<width>bit_pre_to_<target>bit; corrected mapping and all ten projections passed exactly.",
+    "Scratch raw-count expectation initially treated total raw events as the coincidence partition; actual raw partition is 12,137 (A) / 38,299 (B), with self-trigger 54,347 / 19,343 and auxiliary 0; corrected against the packet and measured Parquets.",
+    "Scratch checks initially looked for the nonpersisted Task4 forward PRE/POS in Task3 listed data; corrected to validate the receiver Task4 product and its predecessor relation.",
+    "Scratch status assertion initially assumed one group-wide 0/0 then 1/1 order for all tasks; actual Task2 reports both group starts/finishes while other tasks report each acquisition start/finish. Per-acquisition status sequence is exactly 0 then 1.",
+    "Trace parser initially counted read-only directory opens as Parquet content reads; corrected classification to content files. No completed/lake Parquet files or status/calibration CSV/JSON contents were opened for reading in any reconstruction trace.",
+    "One exploratory find command had incorrect escaped parentheses and was rerun correctly. These verifier/shell corrections changed no source, input, reference, or reconstruction output."
+  ],
+  "worktree": "/home/mingo/mingo-step1-essential"
+}
