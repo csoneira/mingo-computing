@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from .completed import CompletedAcquisition,IDENTITY,align,bit_support,masks,fresh_output
+from .completed import CompletedAcquisition,IDENTITY,align,bit_support,masks,fresh_output,acquisition_identity
 
 STRIPS=tuple(f"P{p}s{s}" for p in range(1,5) for s in range(1,5))
 DIRECT_PEDESTAL="three-strip minimum-charge crosstalk sigmoid"
@@ -55,7 +55,8 @@ def scalar_values(record):
                 direct=fit["source"]==DIRECT_PEDESTAL
             elif family=="tdif_offset_ns":
                 fit=c["tdif_fit"][key]
-                direct=True
+                # Median fallback here is estimated from this very sample, not a historical prior.
+                direct=fit["status"]!="empty" and fit["fit_n"]>0
             else:
                 direct=True
             result[family,key]={"value":float(a[p,s]),"direct":direct,
@@ -240,13 +241,17 @@ def run(single_views,pooled_views,history_views,output,configured=None):
         if r["acquisitions"]!=[name]:
             raise ValueError("Independent record does not represent exactly one acquisition")
     history=[]
-    seen=set(names)
+    seen={acquisition_identity(name) for name in names}
+    if len(seen)!=len(names):
+        raise ValueError("Ambiguous acquisition timestamps")
+    first=min(stamp for _,stamp in seen)
     for view in history_views:
         r=view.calibration()
         compatible(pooled,r)
-        if r["acquisitions"]!=[view.name] or view.name in seen:
-            raise ValueError("Historical records must be distinct, nonoverlapping independent fits")
-        seen.add(view.name)
+        identity=acquisition_identity(view.name)
+        if r["acquisitions"]!=[view.name] or identity in seen or identity[1]>=first:
+            raise ValueError("Historical records must be distinct earlier independent fits")
+        seen.add(identity)
         history.append(r)
     table=scalar_comparison(single,pooled,history,configured)
     table.to_csv(output/"scalar_parameters.csv",index=False)

@@ -97,19 +97,24 @@ def render(view,output):
     _activity(views,output)
     pre,_,pos=views[0]
     a,b=bit_support(pre,64),bit_support(pos,64)
-    fig,axes=plt.subplots(4,4,figsize=(16,12))
-    # Each plane/strip panel contains charge distributions from the two ends.
-    for j,key in enumerate(STRIPS):
-        ax=axes.flat[j]
-        for end in ("f","b"):
-            col=f"{key}_e{end}_q"
-            bit=MEASUREMENT_COLUMNS.index(col)
-            _hist(ax,raw.loc[a[:,bit],col],f"{end.upper()} PRE")
-            _hist(ax,raw.loc[b[:,bit],col],f"{end.upper()} POS")
-        ax.set_title(key)
-        ax.legend(fontsize=6)
-    fig.suptitle("Raw endpoint charge distributions")
-    _save(fig,output,"raw_endpoint_charge.png")
+    for var,description in (("q","charge"),("t","time")):
+        fig,axes=plt.subplots(4,4,figsize=(16,12))
+        for j,key in enumerate(STRIPS):
+            ax=axes.flat[j]
+            columns=[f"{key}_e{end}_{var}" for end in ("f","b")]
+            values=[raw.loc[a[:,MEASUREMENT_COLUMNS.index(col)],col].to_numpy(dtype=float) for col in columns]
+            combined=np.concatenate(values)
+            combined=combined[np.isfinite(combined)]
+            edges=np.histogram_bin_edges(combined,bins=60) if len(combined) else None
+            for end,col in zip(("f","b"),columns):
+                bit=MEASUREMENT_COLUMNS.index(col)
+                _hist(ax,raw.loc[a[:,bit],col],f"{end.upper()} PRE",edges)
+                _hist(ax,raw.loc[b[:,bit],col],f"{end.upper()} POS",edges)
+            ax.set_title(key)
+            if ax.has_data():
+                ax.legend(fontsize=6)
+        fig.suptitle(f"Raw endpoint {description} distributions")
+        _save(fig,output,f"raw_endpoint_{description}.png")
 
     strip_cols=tuple(f"{k}_{v}_cal" for k in STRIPS for v in ("qsum","qdif","tsum","tdif"))
     strips=align(raw,view.read("calibrated",strip_cols))
@@ -158,11 +163,18 @@ def render(view,output):
 
     fig,axes=plt.subplots(1,2,figsize=(12,4))
     n=b.sum(axis=1)
+    chi=fitted.loc[accepted,"track_chi2"].to_numpy(dtype=float)
+    chi=chi[np.isfinite(chi)]
+    positive=accepted&(fitted.track_ndf>0)
+    reduced=(fitted.loc[positive,"track_chi2"]/fitted.loc[positive,"track_ndf"]).to_numpy(dtype=float)
+    reduced=reduced[np.isfinite(reduced)]
+    chi_edges=np.histogram_bin_edges(chi,bins=60) if len(chi) else None
+    reduced_edges=np.histogram_bin_edges(reduced,bins=60) if len(reduced) else None
     for count in (2,3,4):
         subset=accepted&(n==count)
-        _hist(axes[0],fitted.loc[subset,"track_chi2"],f"{count} planes")
+        _hist(axes[0],fitted.loc[subset,"track_chi2"],f"{count} planes",chi_edges)
         valid=subset&(fitted.track_ndf>0)
-        _hist(axes[1],fitted.loc[valid,"track_chi2"]/fitted.loc[valid,"track_ndf"],f"{count} planes")
+        _hist(axes[1],fitted.loc[valid,"track_chi2"]/fitted.loc[valid,"track_ndf"],f"{count} planes",reduced_edges)
     axes[0].set_xlabel("Final weighted residual sum")
     axes[1].set_xlabel("Final chi2 / nominal NDF (>0)")
     for ax in axes:

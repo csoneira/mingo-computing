@@ -17,7 +17,7 @@ PREFIXES=("raw","cleaned","calibrated","listed","fitted")
 IDENTITY=("event_id","datetime","acquisition_type","param_hash")
 
 
-def acquisition_station(name):
+def acquisition_identity(name):
     m=re.fullmatch(r"mi0([0-4I])(\d{2})(\d{3})(\d{2})(\d{2})(\d{2})",name,re.I)
     if not m:
         raise ValueError(f"Invalid acquisition name: {name}")
@@ -25,7 +25,11 @@ def acquisition_station(name):
     stamp=datetime(2000+int(year),1,1,int(hour),int(minute),int(second))+timedelta(days=int(day)-1)
     if stamp.year!=2000+int(year):
         raise ValueError("Invalid acquisition day")
-    return "1" if station.upper()=="I" else station
+    return ("1" if station.upper()=="I" else station),stamp
+
+
+def acquisition_station(name):
+    return acquisition_identity(name)[0]
 
 
 def _regular(path,root):
@@ -44,7 +48,8 @@ def fresh_output(output,*inputs):
     if output.is_symlink():
         raise ValueError("Output must not be a symlink")
     output=output.resolve()
-    for source in inputs:
+    checkout=next(p.parent for p in Path(__file__).resolve().parents if p.name=="PIPELINE")
+    for source in (*inputs,checkout):
         source=Path(source).resolve()
         if output==source or output in source.parents or source in output.parents:
             raise ValueError("Output must be disjoint from all input roots")
