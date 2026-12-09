@@ -2,7 +2,7 @@
 
 ## Workflow (binding, 2026-12-09)
 
-Strictly sequential collaboration on `rewrite/step1-essential` in `/home/mingo/mingo-step1-essential`. ChatGPT leads scientific/architectural reasoning and implements substantive code and tests; local Codex executes the single active READY packet and reports results. A user request to continue resumes that packet, not earlier work. Never work concurrently or change the production checkout `/home/mingo/mingo-computing`. Keep main and PR5 separate until approved release integration.
+Strictly sequential collaboration on `rewrite/step1-essential` in `/home/mingo/mingo-step1-essential`. ChatGPT leads scientific/architectural reasoning and implements substantive code and tests; local Codex executes the single active READY packet and reports results. A user request to continue resumes that packet, not earlier work. Never work concurrently. Do not change the production checkout `/home/mingo/mingo-computing` except the explicit P-005 authorized maintenance hotfix/cleanup packet (no scientific rewrite installation). Keep the scientific rewrite and PR5 separate until approved release integration.
 
 At each turn read this short file and current [CONTINUATION.md](CONTINUATION.md) ONLY. Retrieve specific source/report sections if required by the packet; do not reread the entire audit history. Check Git status and fetch origin; fast-forward safely only on the correct clean branch; preserve stashes, dirty trees, unique commits. Stop unsafe divergence, no reset/force push. ChatGPT checks remote main/PR/CI at scientific handover; Codex need not repeat remote inventories on each small test packet. Before pushing use the actual remote state; verify resulting remote revision.
 
@@ -10,7 +10,7 @@ At each turn read this short file and current [CONTINUATION.md](CONTINUATION.md)
 
 READY = execute; EXECUTED = do not repeat; BLOCKED = factual obstacle and next ChatGPT; SUPERSEDED = follow replacement. No active READY packet means return control. Current explicit user instructions override older instructions.
 
-**No manual plots, plot-producing tests, PNG exports or new plotting features unless explicitly requested.** Preserve prior measured evidence. No live hourly scheduling, production jobs, deletion, cleanup, branch retirement, main merge, or deployment without separate authorization and verified prerequisites.
+**No manual plots, plot-producing tests, PNG exports or new plotting features unless explicitly requested.** Preserve prior measured evidence. No live hourly scheduling, production jobs, deletion, cleanup, branch retirement, main merge, or deployment without separate authorization and verified prerequisites. P-005 is a narrowly authorized exception for the already merged legacy maintenance hotfix, temporary competing-job pause, and the original approved legacy Parquet manifest subset only; all safety gates in current CONTINUATION remain binding.
 
 ## Frozen reconstruction and release contracts
 
@@ -23,6 +23,8 @@ Guide v3 external single-filesystem roots; eight archive/lake hard links per acq
 Step2 consumes completed Step1 products read-only by exact acquisition/event identity. Task5 independent gate bits (not reconstruction filtering), Task6 topology/activation and Task7 efficiency independent of gate selection; no inferred removed fields or invented exposure. Do not silently substitute compact products in legacy consumers. Ancillary plots independent, no feedback; Task4 topology mode may join only Task3 identity/masks as documented. No new reconstruction features except demonstrated release blockers and behavior-preserving maintenance.
 
 ## References (consult only relevant sections)
+
+- [Pre-production release checklist](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/PREPRODUCTION_RELEASE_CHECKLIST.md) (current gate status and branch preservation plan).
 
 - [Essential Step1 rewrite](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL_STEP1_REWRITE.md), [task lake design](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL_TASK_LAKE_DESIGN.md), [linear execution](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/LINEAR_RECONSTRUCTION_EXECUTION.md).
 - [Ancillary diagnostics](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL_ANCILLARY_DIAGNOSTICS.md), [correlation diagnostics](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL_CORRELATION_DIAGNOSTICS.md), [multistation](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL_MULTISTATION_DIAGNOSTICS.md).
