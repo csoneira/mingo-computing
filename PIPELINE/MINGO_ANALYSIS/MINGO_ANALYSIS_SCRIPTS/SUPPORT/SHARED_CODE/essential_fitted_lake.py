@@ -27,6 +27,7 @@ from .reconstruction_activity import (
     validate_task5_activity,
 )
 from .step1_shared import require_event_ids
+from .essential_artifact_identity import sha256_file
 
 
 def is_essential_fitted(frame):
@@ -176,14 +177,6 @@ def validate_fitted_manifest(data, source):
 def validate_fitted_product(source):
     data = pd.read_parquet(source)
     return data, validate_fitted_manifest(data, source)
-
-
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 SCRATCH_MARKER = ".essential-fitted-scratch.json"

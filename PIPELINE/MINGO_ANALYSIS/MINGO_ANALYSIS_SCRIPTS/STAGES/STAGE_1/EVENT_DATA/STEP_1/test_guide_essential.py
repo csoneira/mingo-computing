@@ -59,3 +59,87 @@ def test_empty_queue_and_wrong_station(tmp_path):
     root=guide.prepare_root(tmp_path/"station","1",True)
     (root/"inbox/mi0226317171353.dat").write_bytes(b"other station")
     assert guide.choose_work(root,"1") is None
+
+
+@pytest.mark.parametrize("tamper_earlier",[False,True])
+def test_archive_input_lineage_survives_rename_and_relocation(tmp_path, monkeypatch, tamper_earlier):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    dat=root/"inbox/mi0126317171353.dat"
+    dat.write_bytes(b"ready")
+    acquisition=dat.stem
+    calls=[]
+    def execute(argv):
+        task=guide.NAMES.index(Path(argv[1]).stem)
+        calls.append(task)
+        source=Path(argv[argv.index("--input-file")+1])
+        marker={"contract":guide.CONTRACT,"task":task,
+                "generation_id":f"g{task}","input":str(source),
+                "input_sha256":guide.sha256_file(source),"rows":{"coincidence":2},
+                "upstream_generation_id":f"g{task-1}",
+                "config":{},"geometry":{},"calibration":{}}
+        name=f"{guide.PREFIX[task]}_{acquisition}.parquet"
+        marker["output"]=name
+        if task<4:
+            directory=Path(argv[argv.index("--output-dir")+1])
+            directory.mkdir()
+            (directory/name).write_bytes(f"stage {task}".encode())
+            if task==0:
+                for prefix in ("selftrigger_raw","auxiliary"):
+                    (directory/f"{prefix}_{acquisition}.parquet").write_bytes(b"raw")
+            guide.write_json(directory/"complete.json",marker)
+        else:
+            directory=root/"lake/FITTED_LAKE"
+            directory.mkdir(parents=True)
+            target=directory/name
+            target.write_bytes(b"fitted")
+            guide.write_json(guide.fitted_manifest_path(target),marker)
+            if tamper_earlier:
+                (root/"working"/acquisition/"task1"/f"cleaned_{acquisition}.parquet").write_bytes(b"changed after consumption")
+
+    monkeypatch.setattr(guide,"require_scratch_lake",lambda *args: None)
+    monkeypatch.setattr(guide,"validate_fitted_product",
+        lambda target: (range(2),json.loads(guide.fitted_manifest_path(target).read_text())))
+    if tamper_earlier:
+        with pytest.raises(ValueError,match="input changed"):
+            guide.process_one(root,"1",None,None,execute=execute)
+        assert not list((root/"completed").iterdir())
+        assert not (root/"working"/acquisition/"complete.json").exists()
+        assert calls==list(range(5))
+        return
+    target=guide.process_one(root,"1",None,None,execute=execute)
+    assert calls==list(range(5))
+    assert target.is_file()
+    archive=root/"completed"/acquisition
+    inputs=guide.verify_archived_inputs(root,acquisition)
+    assert len(inputs)==5 and all(path.is_file() for path in inputs)
+    assert inputs[0]==archive/dat.name
+    assert inputs[-1]==archive/"task3"/f"listed_{acquisition}.parquet"
+    fitted_manifest=json.loads(guide.fitted_manifest_path(target).read_text())
+    assert not Path(fitted_manifest["input"]).exists()
+    assert fitted_manifest["input_sha256"]==guide.sha256_file(inputs[-1])
+    assert guide.process_one(root,"1",None,None,execute=execute) is None
+    assert calls==list(range(5))
+    moved=root.rename(tmp_path/"relocated")
+    resolved=guide.verify_archived_inputs(moved,acquisition)
+    assert resolved[-1].read_bytes()==b"stage 3"
+    resolved[-1].write_bytes(b"changed")
+    with pytest.raises(ValueError,match="input changed"):
+        guide.verify_archived_inputs(moved,acquisition)
+
+
+@pytest.mark.parametrize("recorded_hash",[None,"wrong"])
+def test_resume_rejects_unbound_or_changed_input(tmp_path, recorded_hash):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    dat=root/"inbox/mi0126317171353.dat"
+    dat.write_bytes(b"ready")
+    work=guide.choose_work(root,"1")
+    output=work/"task0"
+    output.mkdir()
+    guide.write_json(output/"complete.json",{"contract":guide.CONTRACT,
+        "input":str(work/dat.name),"input_sha256":recorded_hash})
+    def fail(argv):
+        pytest.fail("Existing unbound stage must not be re-executed")
+    with pytest.raises(ValueError,match="stage input content identity"):
+        guide.process_one(root,"1",None,None,execute=fail)
+    assert (work/dat.name).read_bytes()==b"ready"
+    assert not list((root/"completed").iterdir())

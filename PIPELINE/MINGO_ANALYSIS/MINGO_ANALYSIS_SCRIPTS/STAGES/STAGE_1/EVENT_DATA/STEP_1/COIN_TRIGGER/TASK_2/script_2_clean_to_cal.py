@@ -43,6 +43,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulate
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import ENVELOPE,acquisition_envelope
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_artifact_identity import (
+    sha256_file, checked_input_sha256,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,capture_event_population,reconstruction_input_metadata,
     stamp_reconstruction_artifact,validate_event_population,
@@ -139,7 +142,7 @@ def resolve_geometry(data,source,station,run_config,simulation_registry,constant
     return geometry,{**provenance,**geometry}
 
 
-def save_data(data,output,source,config,geometry_provenance,calibration):
+def save_data(data,output,source,config,geometry_provenance,calibration, *, input_sha256):
     inherited=reconstruction_input_metadata(data)
     inherited["task2_geometry"]=geometry_provenance
     inherited["essential_task2_calibration"]=calibration
@@ -152,7 +155,7 @@ def save_data(data,output,source,config,geometry_provenance,calibration):
     (output/"complete.json").write_text(json.dumps({
         "contract":CONTRACT,"activity_schema":ACTIVITY_SCHEMA,"task":2,
         "generation_id":generation,"upstream_generation_id":inherited["reconstruction_provenance"]["1"]["generation_id"],
-        "input":str(source),"output":target.name,"rows":{"coincidence":len(data)},
+        "input":str(source),"input_sha256":checked_input_sha256(source,input_sha256),"output":target.name,"rows":{"coincidence":len(data)},
         "config":config,"geometry":geometry_provenance,"calibration":calibration,
         "magnitude_schema":"calibrated-strip-pre-support-v1",
     },indent=2,allow_nan=False)+"\n",encoding="utf-8")
@@ -253,6 +256,7 @@ def main():
     parser.add_argument("--simulation-registry",type=Path)
     args=parser.parse_args()
     source=args.input_file.resolve(strict=True)
+    input_sha256 = sha256_file(source)
     output=args.output_dir.resolve()
     if get_repo_root().resolve()!=CHECKOUT.resolve():
         parser.error("Path configuration must identify this isolated checkout")
@@ -290,7 +294,7 @@ def main():
     data.attrs.update(inherited)
     validate_activity_patterns(data,2)
     validate_event_population(data,population,source=str(source))
-    save_data(data,output,source,config,geometry_provenance,calibration)
+    save_data(data,output,source,config,geometry_provenance,calibration, input_sha256=input_sha256)
     print(f"Essential Task 2: {len(data)} events saved to {output}")
 
 

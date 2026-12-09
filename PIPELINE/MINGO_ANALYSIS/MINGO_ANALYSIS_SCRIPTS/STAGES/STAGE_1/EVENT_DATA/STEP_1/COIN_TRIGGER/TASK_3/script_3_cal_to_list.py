@@ -30,6 +30,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task3_config import load_config
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_artifact_identity import (
+    sha256_file, checked_input_sha256,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
     atomic_write_parquet,capture_event_population,reconstruction_input_metadata,
     stamp_reconstruction_artifact,validate_event_population,
@@ -38,7 +41,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_sh
 DEFAULT_CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_3"
 
 
-def save_data(data,output,source,config,geometry):
+def save_data(data,output,source,config,geometry, *, input_sha256):
     inherited=reconstruction_input_metadata(data)
     inherited["task3_geometry"]=geometry
     inherited["essential_task3_magnitude_schema"]=PLANE_SCHEMA
@@ -51,7 +54,7 @@ def save_data(data,output,source,config,geometry):
     (output/"complete.json").write_text(json.dumps({
         "contract":CONTRACT,"activity_schema":ACTIVITY_SCHEMA,"task":3,
         "generation_id":generation,"upstream_generation_id":inherited["reconstruction_provenance"]["2"]["generation_id"],
-        "input":str(source),"output":target.name,"rows":{"coincidence":len(data)},
+        "input":str(source),"input_sha256":checked_input_sha256(source,input_sha256),"output":target.name,"rows":{"coincidence":len(data)},
         "config":config,"geometry":geometry,"magnitude_schema":PLANE_SCHEMA,
     },indent=2,allow_nan=False)+"\n",encoding="utf-8")
 
@@ -95,6 +98,7 @@ def main():
     parser.add_argument("--config-dir",type=Path,default=DEFAULT_CONFIG)
     args=parser.parse_args()
     source=args.input_file.resolve(strict=True)
+    input_sha256 = sha256_file(source)
     output=args.output_dir.resolve()
     if get_repo_root().resolve()!=CHECKOUT.resolve():
         parser.error("Path configuration must identify this isolated checkout")
@@ -112,7 +116,7 @@ def main():
     validate_activity_patterns(result,3)
     validate_event_population(result,population,source=str(source))
     output.mkdir(parents=True,exist_ok=False)
-    save_data(result,output,source,config,geometry)
+    save_data(result,output,source,config,geometry, input_sha256=input_sha256)
     print(f"Essential Task 3: {len(result)} events saved to {output}")
 
 

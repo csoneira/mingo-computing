@@ -40,6 +40,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_fi
     select_input_file_configuration,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_artifact_identity import (
+    sha256_file, checked_input_sha256,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import (
     resolve_simulated_z_positions,
 )
@@ -123,7 +126,7 @@ def load_data(source, output, config, station, run_config, simulation_registry):
     return frame, mapping, {"read_lines": read, "valid_lines": valid}
 
 
-def save_data(frame, output, source, config, mapping, parse_counts):
+def save_data(frame, output, source, config, mapping, parse_counts, *, input_sha256):
     inherited = reconstruction_input_metadata(frame)
     inherited["essential_reconstruction_contract"] = CONTRACT
     inherited["task0_mapping"] = mapping
@@ -158,7 +161,7 @@ def save_data(frame, output, source, config, mapping, parse_counts):
         raise RuntimeError("Acquisition partition changed event population")
     # Written last: only directories with this marker are complete experimental products.
     (output / "complete.json").write_text(json.dumps({
-        "contract": CONTRACT, "generation_id": generation, "input": str(source),
+        "contract": CONTRACT, "generation_id": generation, "input": str(source), "input_sha256": checked_input_sha256(source, input_sha256),
         "mapping": mapping, "config": config, "parse": parse_counts, "rows": counts,
         "activity_schema": ACTIVITY_SCHEMA,
     }, indent=2) + "\n", encoding="utf-8")
@@ -174,6 +177,7 @@ def main():
     parser.add_argument("--simulation-registry", type=Path)
     args = parser.parse_args()
     source = args.input_file.resolve(strict=True)
+    input_sha256 = sha256_file(source)
     output = args.output_dir.resolve()
     # The shared provenance helper must report the checkout actually executing.
     if get_repo_root().resolve() != CHECKOUT.resolve():
@@ -211,7 +215,7 @@ def main():
     validate_task0(data, config["measurement_bounds"])
     validate_activity_patterns(data, 0)
     validate_event_population(data, population, source=str(source))
-    save_data(data, output, source, config, mapping, parse_counts)
+    save_data(data, output, source, config, mapping, parse_counts, input_sha256=input_sha256)
     print(f"Essential Task 0: {len(data)} events saved to {output}")
 
 

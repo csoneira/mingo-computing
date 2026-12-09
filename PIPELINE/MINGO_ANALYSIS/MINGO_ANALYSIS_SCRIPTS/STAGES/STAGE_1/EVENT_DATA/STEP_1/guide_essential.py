@@ -24,9 +24,12 @@ sys.path.insert(0,str(CHECKOUT))
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_raw_mapping import station_matches_file
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import (
-    validate_fitted_product, sha256_file, require_scratch_lake,
+    validate_fitted_product, fitted_manifest_path, require_scratch_lake,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_reconstruction import CONTRACT
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_artifact_identity import (
+    sha256_file, checked_input_sha256,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
 
 NAMES=("script_0_acq_to_raw","script_1_raw_to_clean","script_2_clean_to_cal",
@@ -116,11 +119,13 @@ def prepare_root(root,station,initialize=False):
     return root
 
 
-def read_stage(directory,task,source,basename,previous):
+def read_stage(directory,task,source,basename,previous,input_sha256):
     marker=directory/"complete.json"
     data=json.loads(marker.read_text(encoding="utf-8"))
     if data["contract"]!=CONTRACT or Path(data["input"])!=source:
         raise ValueError("Wrong stage source or contract")
+    if data.get("input_sha256") != input_sha256:
+        raise ValueError("Missing or mismatched stage input content identity")
     output=directory/f"{PREFIX[task]}_{basename}.parquet"
     if not output.is_file():
         raise FileNotFoundError(output)
@@ -164,6 +169,61 @@ def choose_work(root,station):
     return work
 
 
+def archive_relative_path(root, work, path):
+    """Station-relative final path, while the acquisition is still working."""
+    if path.is_relative_to(work):
+        path = root/"completed"/work.name/path.relative_to(work)
+    return path.relative_to(root).as_posix()
+
+
+def verify_archived_inputs(root, acquisition):
+    """Resolve and verify all five consumed input files without historical paths.
+
+    The native completion manifests stay immutable. This reads the acquisition
+    completion record after the final rename, and also works on a relocated
+    copy of the complete station tree. No reconstruction or repair.
+    """
+    if Path(acquisition).name != acquisition or acquisition in ("", ".", ".."):
+        raise ValueError("Invalid acquisition name")
+    root = Path(root).resolve(strict=True)
+    archive = root/"completed"/acquisition
+    record = json.loads((archive/"complete.json").read_text(encoding="utf-8"))
+    return _verify_acquisition_inputs(root, archive, record)
+
+
+def _verify_acquisition_inputs(root, archive, record):
+    """Check the same lineage before archival and during read-only verification."""
+    acquisition = archive.name
+    if record["acquisition"] != acquisition or len(record["stages"]) != 5 or len(record["generations"]) != 5:
+        raise ValueError("Invalid acquisition completion record")
+    target = root/"lake/FITTED_LAKE"/f"fitted_{acquisition}.parquet"
+    source = archive/(acquisition+".dat")
+    inputs = []
+    for task, stage in enumerate(record["stages"]):
+        manifest = archive/f"task{task}"/"complete.json" if task < 4 else fitted_manifest_path(target)
+        if (stage["task"] != task
+                or stage["input_path"] != archive_relative_path(root,archive,source)
+                or stage["manifest_path"] != archive_relative_path(root,archive,manifest)):
+            raise ValueError("Invalid archived stage paths")
+        if any(path.resolve(strict=True) != path for path in (source, manifest)):
+            raise ValueError("Symlink in archived lineage")
+        checked_input_sha256(source, stage["input_sha256"])
+        checked_input_sha256(manifest, stage["manifest_sha256"])
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        if (data["contract"] != CONTRACT or data["generation_id"] != record["generations"][task]
+                or data.get("input_sha256") != stage["input_sha256"]
+                or (task and (data.get("task") != task
+                    or data.get("upstream_generation_id") != record["generations"][task-1]))):
+            raise ValueError("Invalid archived generation lineage")
+        inputs.append(source)
+        source = archive/f"task{task}"/f"{PREFIX[task]}_{acquisition}.parquet"
+    checked_input_sha256(inputs[0], record["source_sha256"])
+    if target.resolve(strict=True) != target:
+        raise ValueError("Symlink in fitted publication")
+    checked_input_sha256(target, record["fitted_sha256"])
+    return inputs
+
+
 def run_task(argv):
     subprocess.run(argv,cwd=CHECKOUT,check=True)
 
@@ -184,9 +244,11 @@ def process_one(root,station,run_config,simulation_registry,execute=run_task):
     else:
         write_json(identity,expected)
     manifests=[]
+    stages=[]
     previous=None
     for task in range(5):
         output=work/f"task{task}"
+        stage_input=source
         argv=[sys.executable,str(Path(__file__).parent/"COIN_TRIGGER"/f"TASK_{task}"/(NAMES[task]+".py")),
               station,"--input-file",str(source)]
         if task in (0,2):
@@ -196,13 +258,14 @@ def process_one(root,station,run_config,simulation_registry,execute=run_task):
                 argv+=["--simulation-registry",str(simulation_registry)]
         target=root/"lake/FITTED_LAKE"/f"fitted_{basename}.parquet"
         try:
+            input_sha256=sha256_file(stage_input)
             if task<4:
                 if not output.exists():
                     record_status(root,task,basename,0.,utc_now())
                     execute(argv+["--output-dir",str(output)])
                 # A partially written stage is not a valid input or a retry
                 # candidate. Preserve it for review instead of deleting it.
-                source,previous=read_stage(output,task,source,basename,previous)
+                source,previous=read_stage(output,task,source,basename,previous,input_sha256)
                 manifests.append(previous)
                 if task==2:
                     # Complete fitted constants plus actual application policy.
@@ -223,8 +286,16 @@ def process_one(root,station,run_config,simulation_registry,execute=run_task):
                         or len(fitted)!=previous["rows"]["coincidence"]):
                     raise ValueError("Fitted acquisition lineage mismatch")
                 manifests.append(meta)
-            if sha256_file(original)!=source_hash:
-                raise ValueError("Claimed source changed during processing")
+            checked_input_sha256(stage_input,input_sha256)
+            checked_input_sha256(original,source_hash)
+            if task==4 and meta.get("input_sha256")!=input_sha256:
+                raise ValueError("Missing or mismatched fitted input content identity")
+            marker=output/"complete.json" if task<4 else fitted_manifest_path(target)
+            stages.append({"task":task,
+                "input_path":archive_relative_path(root,work,stage_input),
+                "input_sha256":input_sha256,
+                "manifest_path":archive_relative_path(root,work,marker),
+                "manifest_sha256":sha256_file(marker)})
             record_status(root,task,basename,1.)
         except Exception:
             record_status(root,task,basename,-1.)
@@ -232,13 +303,16 @@ def process_one(root,station,run_config,simulation_registry,execute=run_task):
     # Keep original source, both other trigger partitions and all stage
     # manifests until a separately approved retention policy exists.
     # The lake is the durable analysis product; never delete from it.
-    write_json(work/"complete.json",{"acquisition":basename,"source_sha256":source_hash,
-        "generations":[m["generation_id"] for m in manifests],
-        "fitted_sha256":sha256_file(target),"working_path":str(work),
-        "archive_path":str(root/"completed"/basename)})
     completed=root/"completed"/basename
     if completed.exists():
         raise FileExistsError(completed)
+    record={"acquisition":basename,"source_sha256":source_hash,
+        "generations":[m["generation_id"] for m in manifests],
+        "stages":stages,
+        "fitted_sha256":sha256_file(target),"working_path":str(work),
+        "archive_path":str(completed)}
+    _verify_acquisition_inputs(root,work,record)
+    write_json(work/"complete.json",record)
     work.rename(completed)
     return target
 

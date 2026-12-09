@@ -142,6 +142,7 @@ def test_task4_direct_lake_publication_preserves_input(tmp_path,monkeypatch):
     expected.attrs={};actual.attrs={}
     pd.testing.assert_frame_equal(actual,expected,check_exact=True)
     assert manifest["input"]==str(source)
+    assert manifest["input_sha256"]==before[0]
     assert manifest["upstream_generation_id"]=="g3"
     assert [sha256_file(p) for p in (source,manifest_path)]==before
     assert not list(tmp_path.glob(".task4-staging-*"))
@@ -183,6 +184,7 @@ def test_task4_direct_lake_publication_preserves_input(tmp_path,monkeypatch):
     expected2.attrs={};actual2.attrs={}
     pd.testing.assert_frame_equal(actual2,expected2,check_exact=True)
     assert metadata2["input"]==str(source2)
+    assert metadata2["input_sha256"]==before2[0]
     assert metadata2["upstream_generation_id"]=="g3-second"
     assert sha256_file(target)==target_hash
     assert sha256_file(target.with_suffix(".complete.json"))==first_manifest_hash
@@ -195,14 +197,14 @@ def test_task4_failed_lake_publication_preserves_staging(tmp_path,monkeypatch):
     source=tmp_path/"listed_mi0126317171353.parquet"
     source.write_bytes(b"immutable input")
     scratch=tmp_path/"scratch"
-    def save(data,output,source,config,geometry):
+    def save(data,output,source,config,geometry,*,input_sha256):
         (output/"complete.json").write_text("staged")
     def fail(source,root):
         raise OSError("injected lake failure")
     monkeypatch.setattr(module,"save_data",save)
     monkeypatch.setattr(module,"publish_scratch_fitted_lake",fail)
     with pytest.raises(OSError,match="injected lake failure"):
-        module.save_to_scratch_lake(pd.DataFrame(),scratch,source,{}, {})
+        module.save_to_scratch_lake(pd.DataFrame(),scratch,source,{}, {},input_sha256=module.sha256_file(source))
     staging=list(tmp_path.glob(".task4-staging-*"))
     assert len(staging)==1 and (staging[0]/"complete.json").read_text()=="staged"
     assert not scratch.exists() and source.read_bytes()==b"immutable input"

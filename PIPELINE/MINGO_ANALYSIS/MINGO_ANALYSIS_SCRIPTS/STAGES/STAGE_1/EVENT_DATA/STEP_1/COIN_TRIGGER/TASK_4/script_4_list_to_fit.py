@@ -32,6 +32,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fi
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_kernels import calculate_angles
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_artifact_identity import (
+    sha256_file, checked_input_sha256,
+)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import (
     publish_scratch_fitted_lake,append_scratch_fitted_lake,require_scratch_lake,
 )
@@ -106,7 +109,7 @@ def reconstruct_events(data,config,geometry):
     return out
 
 
-def save_data(data,output,source,config,geometry):
+def save_data(data,output,source,config,geometry, *, input_sha256):
     inherited=reconstruction_input_metadata(data)
     inherited.update(task4_geometry=geometry,essential_task4_magnitude_schema=EVENT_SCHEMA,
         essential_task4_config=config,slowness_units="ns/mm",
@@ -119,12 +122,12 @@ def save_data(data,output,source,config,geometry):
     (output/"complete.json").write_text(json.dumps({
         "contract":CONTRACT,"activity_schema":ACTIVITY_SCHEMA,"task":4,
         "generation_id":generation,"upstream_generation_id":inherited["reconstruction_provenance"]["3"]["generation_id"],
-        "input":str(source),"output":target.name,"rows":{"coincidence":len(data)},
+        "input":str(source),"input_sha256":checked_input_sha256(source,input_sha256),"output":target.name,"rows":{"coincidence":len(data)},
         "config":config,"geometry":geometry,"magnitude_schema":EVENT_SCHEMA,
     },indent=2,allow_nan=False)+"\n",encoding="utf-8")
 
 
-def save_to_scratch_lake(data,root,source,config,geometry,*,append=False):
+def save_to_scratch_lake(data,root,source,config,geometry,*,input_sha256,append=False):
     """Task 4 owns its ungated publication; retain staging if publication fails."""
     root=Path(root).resolve()
     if append:
@@ -135,7 +138,7 @@ def save_to_scratch_lake(data,root,source,config,geometry,*,append=False):
         raise FileNotFoundError(root.parent)
     staging=Path(tempfile.mkdtemp(prefix=".task4-staging-",dir=root.parent))
     try:
-        save_data(data,staging,source,config,geometry)
+        save_data(data,staging,source,config,geometry,input_sha256=input_sha256)
         fitted=staging/f"fitted_{source.stem.removeprefix('listed_')}.parquet"
         publisher=append_scratch_fitted_lake if append else publish_scratch_fitted_lake
         target=publisher(fitted,root)
@@ -160,6 +163,7 @@ def main():
     parser.add_argument("--config-dir",type=Path,default=DEFAULT_CONFIG)
     args=parser.parse_args()
     source=args.input_file.resolve(strict=True)
+    input_sha256 = sha256_file(source)
     output=(args.output_dir or args.scratch_lake_root or args.append_scratch_lake_root).resolve()
     if get_repo_root().resolve()!=CHECKOUT.resolve():
         parser.error("Path configuration must identify this isolated checkout")
@@ -179,11 +183,11 @@ def main():
     validate_event_population(result,population,source=str(source))
     if args.scratch_lake_root is not None or args.append_scratch_lake_root is not None:
         target=save_to_scratch_lake(result,output,source,config,geometry,
-            append=args.append_scratch_lake_root is not None)
+            input_sha256=input_sha256, append=args.append_scratch_lake_root is not None)
         print(f"Essential Task 4: {len(result)} events published to {target}")
     else:
         output.mkdir(parents=True,exist_ok=False)
-        save_data(result,output,source,config,geometry)
+        save_data(result,output,source,config,geometry, input_sha256=input_sha256)
         print(f"Essential Task 4: {len(result)} events saved to {output}")
 
 
