@@ -1,0 +1,107 @@
+"""Scheduler policy tests with synthetic completed roots only."""
+import os
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from .plot_latest import latest_name,run,expected_files
+from .test_ancillary import _fixture,_hashes
+
+A="mi0126317171353"
+B="mi0126317172949"
+
+
+def station_root(parent,station):
+    root=parent/f"station{station}"
+    root.mkdir()
+    (root/f".essential-step1-v3-station-{station}").touch()
+    (root/"working").mkdir()
+    return root
+
+
+def stub(argv,**kwargs):
+    task=int(argv[2].rsplit("_",1)[1])
+    output=Path(argv[argv.index("--output")+1])
+    output.mkdir()
+    for name in expected_files(task):
+        (output/name).write_bytes(b"\x89PNG\r\n\x1a\nfixture" if name.endswith(".png") else b"fixture\n")
+
+
+def test_latest_by_filename_not_mtime(tmp_path):
+    root=station_root(tmp_path,"1")
+    paths=_fixture(root,A)
+    _fixture(root,B)
+    old=next(p for p in paths if p.name==f"fitted_{A}.parquet")
+    os.utime(old,(2000000000,2000000000))
+    assert latest_name(root,"1")==B
+
+
+@pytest.mark.parametrize("task",range(5))
+def test_three_station_scoped_dispatch_and_repeat(tmp_path,task):
+    roots={s:station_root(tmp_path,s) for s in ("0","1","2")}
+    paths=[p for s,root in roots.items() for p in _fixture(root,f"mi0{s}26317171353")]
+    before=_hashes(paths)
+    out=tmp_path/"plots"
+    out.mkdir()
+    calls=[]
+    def execute(argv,**kwargs):
+        calls.append(argv)
+        assert argv[2].endswith(f".plot_task_{task}")
+        assert kwargs["env"]["OMP_NUM_THREADS"]=="1"
+        stub(argv,**kwargs)
+    first=run(task,roots,out,execute=execute)
+    assert [r["status"] for r in first]==["rendered"]*3
+    assert len(calls)==3
+    again=run(task,roots,out,execute=execute)
+    assert [r["status"] for r in again]==["already_rendered"]*3
+    assert len(calls)==3
+    assert _hashes(paths)==before
+
+
+def test_failure_does_not_publish_or_block_other_station(tmp_path):
+    roots={s:station_root(tmp_path,s) for s in ("0","1","2")}
+    for s,root in roots.items():
+        _fixture(root,f"mi0{s}26317171353")
+    out=tmp_path/"plots"
+    out.mkdir()
+    def execute(argv,**kwargs):
+        if argv[argv.index("--root")+1]==str(roots["0"]):
+            stub(argv,**kwargs)
+            raise subprocess.CalledProcessError(1,argv)
+        stub(argv,**kwargs)
+    result=run(0,roots,out,execute=execute)
+    assert [r["status"] for r in result]==["error","rendered","rendered"]
+    assert not list((out/"mingo00/TASK_0").iterdir())
+    assert (out/"mingo01/TASK_0"/A).is_dir()
+
+
+def test_interrupted_publication_and_output_overlap(tmp_path):
+    root=station_root(tmp_path,"1")
+    _fixture(root,A)
+    (root/"working/.publishing").mkdir()
+    out=tmp_path/"plots"
+    out.mkdir()
+    result=run(0,{"1":root},out,execute=stub)
+    assert result[0]["status"]=="error"
+    assert not (out/"mingo01").exists()
+    with pytest.raises(ValueError,match="disjoint"):
+        run(0,{"1":root},root,execute=stub)
+
+
+def test_empty_lake(tmp_path):
+    root=station_root(tmp_path,"1")
+    (root/"lake/PARQUET_LAKE/TASK_4").mkdir(parents=True)
+    assert latest_name(root,"1") is None
+
+
+def test_missing_newest_companion_fails_closed(tmp_path):
+    root=station_root(tmp_path,"1")
+    _fixture(root,A)
+    paths=_fixture(root,B)
+    paths[-1].unlink()
+    out=tmp_path/"plots"
+    out.mkdir()
+    result=run(4,{"1":root},out,execute=stub)
+    assert result[0]["status"]=="error"
+    assert not (out/"mingo01").exists()
