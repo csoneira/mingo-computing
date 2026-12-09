@@ -348,3 +348,50 @@ def test_retired_newer_metadata_and_active_requests_require_review(tmp_path):
         assert tracker.repair_observation(obs, stations_root=stations, runtime_root=runtime,
                                           retry_errors=True, pending_prunes=prunes) == []
         assert prunes == {}
+
+
+def test_stage0_retirement_selection_guard_isolated(tmp_path):
+    """Execute only the new shell selection block, never the live producer."""
+    import subprocess
+    script = (MODULE_PATH.parents[5] / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS"
+              / "STAGES/STAGE_0/REPROCESSING/STEP_1/bring_reprocessing_files.sh").read_text()
+    start = script.index("# A retired scientific result is historical completion")
+    stop = script.index("declare -A processed_basenames=()", start)
+    block = script[start:stop]
+    ledger = tmp_path / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/FILE_FLOW_TRACKER/RETENTION/MINGO01.json"
+    ledger.parent.mkdir(parents=True)
+    ledger.touch()
+    prefix = r"""
+set -eo pipefail
+REPO_ROOT="$1"
+mode="$2"
+station=1
+requested_basename=""
+declare -A active_reprocessing_basenames=()
+declare -A qa_retry_basenames=()
+metadata_basenames=(mi0126001000000 mi0126002000000)
+log_warn() { printf '%s\n' "$*" >&2; }
+log_info() { :; }
+python3() {
+    if [[ "$mode" == invalid ]]; then return 1; fi
+    printf '%s\n' mi0126001000000
+}
+if [[ "$mode" == explicit ]]; then requested_basename=mi0126001000000; fi
+if [[ "$mode" == active ]]; then active_reprocessing_basenames[mi0126001000000]=1; fi
+"""
+    suffix = '\nprintf "%s\\n" "${metadata_basenames[@]}"\n'
+    for mode in ("normal", "active", "invalid", "explicit"):
+        result = subprocess.run(["bash", "-c", prefix + block + suffix, "fixture",
+                                 str(tmp_path), mode], capture_output=True, text=True, timeout=5)
+        if mode in ("invalid", "explicit"):
+            assert result.returncode == 1 and not result.stdout
+        else:
+            assert result.returncode == 0
+            assert result.stdout.splitlines() == ["mi0126002000000"]
+            if mode == "active":
+                assert "receipt revocation" in result.stderr
+    ledger.unlink()
+    result = subprocess.run(["bash", "-c", prefix + block + suffix, "fixture",
+                             str(tmp_path), "invalid"], capture_output=True, text=True, timeout=5)
+    assert result.returncode == 0
+    assert result.stdout.splitlines() == ["mi0126001000000", "mi0126002000000"]
