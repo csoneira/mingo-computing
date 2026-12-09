@@ -75,6 +75,23 @@ def _hashes(paths):
     return {p:hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 
 
+def test_completed_acquisition_product_scopes(tmp_path):
+    root=_root(tmp_path)
+    _fixture(root)
+    expected=(
+        {"raw","selftrigger_raw","auxiliary"},
+        {"cleaned"},
+        {"calibrated"},
+        {"listed"},
+        {"fitted","fitted_science"},
+    )
+    for task,products in enumerate(expected):
+        assert CompletedAcquisition(root,A,task=task).allowed_products==products
+    assert CompletedAcquisition(root,A).allowed_products=={
+        "raw","selftrigger_raw","auxiliary","cleaned","calibrated","listed","fitted","fitted_science"
+    }
+
+
 @pytest.mark.parametrize("task,module,products,figure",[
     (0,plot_task_0,{"raw"},"raw_endpoint_charge.png"),
     (1,plot_task_1,{"cleaned"},"channel_q.png"),

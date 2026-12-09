@@ -105,11 +105,11 @@ class CompletedAcquisition:
         self.signatures={}
         self._guard()
         lake=self.root/"lake/PARQUET_LAKE"
-        for task,prefix in enumerate(PREFIXES):
-            populations=(prefix,"selftrigger_raw","auxiliary") if task==0 else (prefix,)
+        for task_index,prefix in enumerate(PREFIXES):
+            populations=(prefix,"selftrigger_raw","auxiliary") if task_index==0 else (prefix,)
             for product in populations:
-                self._register(product,lake/f"TASK_{task}"/f"{product}_{name}.parquet",
-                               self.root/"completed"/name/f"task{task}"/f"{product}_{name}.parquet")
+                self._register(product,lake/f"TASK_{task_index}"/f"{product}_{name}.parquet",
+                               self.root/"completed"/name/f"task{task_index}"/f"{product}_{name}.parquet")
         self._register("fitted_science",lake/"TASK_4/SCIENCE"/f"fitted_science_{name}.parquet",
                        self.root/"completed"/name/"task4"/f"fitted_science_{name}.parquet")
         # Full group publication is checked via filesystem metadata only.
