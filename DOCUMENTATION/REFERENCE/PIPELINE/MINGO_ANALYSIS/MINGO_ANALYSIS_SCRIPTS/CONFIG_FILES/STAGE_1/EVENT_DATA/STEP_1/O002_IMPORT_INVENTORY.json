@@ -1,0 +1,3489 @@
+{
+  "entrypoints": [
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_0/script_0_acq_to_raw.py",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_1/script_1_raw_to_clean.py",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py"
+  ],
+  "total_unique_module_lines": 14040,
+  "modules": {
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_0/script_0_acq_to_raw.py": {
+      "lines": 227,
+      "functions": [
+        {
+          "name": "load_config",
+          "line": 63,
+          "lines": 8
+        },
+        {
+          "name": "_task0_configuration_time_bounds",
+          "line": 73,
+          "lines": 6
+        },
+        {
+          "name": "map_measurements",
+          "line": 81,
+          "lines": 27
+        },
+        {
+          "name": "load_data",
+          "line": 110,
+          "lines": 21
+        },
+        {
+          "name": "save_data",
+          "line": 133,
+          "lines": 39
+        },
+        {
+          "name": "main",
+          "line": 174,
+          "lines": 50
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_artifact_identity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_raw_mapping.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_reconstruction.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/input_file_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/raw_activation.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_activity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_artifact.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/simulated_data_utils.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/step1_shared.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "argparse",
+        "hashlib",
+        "json",
+        "math",
+        "pandas",
+        "pathlib",
+        "sys",
+        "uuid",
+        "yaml"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_1/script_1_raw_to_clean.py": {
+      "lines": 165,
+      "functions": [
+        {
+          "name": "load_config",
+          "line": 47,
+          "lines": 21
+        },
+        {
+          "name": "load_data",
+          "line": 70,
+          "lines": 29
+        },
+        {
+          "name": "save_data",
+          "line": 101,
+          "lines": 14
+        },
+        {
+          "name": "main",
+          "line": 117,
+          "lines": 45
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_artifact_identity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_channel.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_reconstruction.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/raw_activation.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_artifact.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "argparse",
+        "hashlib",
+        "json",
+        "numpy",
+        "pandas",
+        "pathlib",
+        "sys",
+        "uuid"
+      ],
+      "potential_unused_imports": [
+        {
+          "name": "np",
+          "line": 12
+        }
+      ],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py": {
+      "lines": 306,
+      "functions": [
+        {
+          "name": "load_data",
+          "line": 61,
+          "lines": 42
+        },
+        {
+          "name": "resolve_geometry",
+          "line": 105,
+          "lines": 42
+        },
+        {
+          "name": "save_data",
+          "line": 149,
+          "lines": 17
+        },
+        {
+          "name": "_post",
+          "line": 168,
+          "lines": 4
+        },
+        {
+          "name": "_coefficients",
+          "line": 174,
+          "lines": 2
+        },
+        {
+          "name": "reconstruct_strips",
+          "line": 178,
+          "lines": 73
+        },
+        {
+          "name": "main",
+          "line": 253,
+          "lines": 50
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_artifact_identity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_reconstruction.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip_calibration.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip_timing.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task2_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/input_file_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/raw_activation.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_artifact.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/simulated_data_utils.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "argparse",
+        "hashlib",
+        "json",
+        "numpy",
+        "pandas",
+        "pathlib",
+        "sys",
+        "uuid"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_3/script_3_cal_to_list.py": {
+      "lines": 127,
+      "functions": [
+        {
+          "name": "save_data",
+          "line": 47,
+          "lines": 16
+        },
+        {
+          "name": "reconstruct_planes",
+          "line": 65,
+          "lines": 29
+        },
+        {
+          "name": "main",
+          "line": 96,
+          "lines": 28
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_artifact_identity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_plane.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_reconstruction.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_boundary.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/raw_activation.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_artifact.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "argparse",
+        "json",
+        "numpy",
+        "pandas",
+        "pathlib",
+        "sys",
+        "uuid"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py": {
+      "lines": 198,
+      "functions": [
+        {
+          "name": "reconstruct_events",
+          "line": 60,
+          "lines": 53
+        },
+        {
+          "name": "save_data",
+          "line": 115,
+          "lines": 16
+        },
+        {
+          "name": "save_to_scratch_lake",
+          "line": 133,
+          "lines": 20
+        },
+        {
+          "name": "main",
+          "line": 155,
+          "lines": 40
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_artifact_identity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_event.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_fitted_lake.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_reconstruction.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task4_boundary.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task4_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/raw_activation.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_artifact.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task4_fit_batches.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task4_fit_kernels.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "argparse",
+        "json",
+        "numpy",
+        "pandas",
+        "pathlib",
+        "shutil",
+        "sys",
+        "tempfile",
+        "uuid"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py": {
+      "lines": 350,
+      "functions": [
+        {
+          "name": "utc_now",
+          "line": 42,
+          "lines": 2
+        },
+        {
+          "name": "atomic_text",
+          "line": 46,
+          "lines": 16
+        },
+        {
+          "name": "write_json",
+          "line": 64,
+          "lines": 5
+        },
+        {
+          "name": "record_status",
+          "line": 71,
+          "lines": 22
+        },
+        {
+          "name": "root_identity",
+          "line": 95,
+          "lines": 3
+        },
+        {
+          "name": "prepare_root",
+          "line": 100,
+          "lines": 20
+        },
+        {
+          "name": "read_stage",
+          "line": 122,
+          "lines": 22
+        },
+        {
+          "name": "choose_work",
+          "line": 146,
+          "lines": 24
+        },
+        {
+          "name": "archive_relative_path",
+          "line": 172,
+          "lines": 5
+        },
+        {
+          "name": "verify_archived_inputs",
+          "line": 179,
+          "lines": 13
+        },
+        {
+          "name": "_verify_acquisition_inputs",
+          "line": 194,
+          "lines": 31
+        },
+        {
+          "name": "run_task",
+          "line": 227,
+          "lines": 2
+        },
+        {
+          "name": "process_one",
+          "line": 231,
+          "lines": 87
+        },
+        {
+          "name": "main",
+          "line": 320,
+          "lines": 27
+        },
+        {
+          "name": "write",
+          "line": 65,
+          "lines": 3
+        },
+        {
+          "name": "write",
+          "line": 88,
+          "lines": 4
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_artifact_identity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_fitted_lake.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_raw_mapping.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_reconstruction.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "argparse",
+        "csv",
+        "datetime",
+        "fcntl",
+        "json",
+        "os",
+        "pathlib",
+        "subprocess",
+        "sys",
+        "tempfile"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/config_loader.py": {
+      "lines": 217,
+      "functions": [
+        {
+          "name": "_parse_value",
+          "line": 13,
+          "lines": 32
+        },
+        {
+          "name": "_resolve_reference_path",
+          "line": 47,
+          "lines": 46
+        },
+        {
+          "name": "load_parameter_overrides",
+          "line": 95,
+          "lines": 88
+        },
+        {
+          "name": "load_declared_parameter_names",
+          "line": 185,
+          "lines": 16
+        },
+        {
+          "name": "update_config_with_parameters",
+          "line": 203,
+          "lines": 15
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "ast",
+        "csv",
+        "pathlib",
+        "re",
+        "typing"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_artifact_identity.py": {
+      "lines": 18,
+      "functions": [
+        {
+          "name": "sha256_file",
+          "line": 6,
+          "lines": 6
+        },
+        {
+          "name": "checked_input_sha256",
+          "line": 14,
+          "lines": 5
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "hashlib",
+        "pathlib"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_channel.py": {
+      "lines": 96,
+      "functions": [
+        {
+          "name": "channel_relation",
+          "line": 12,
+          "lines": 6
+        },
+        {
+          "name": "validate_relation_limits",
+          "line": 20,
+          "lines": 10
+        },
+        {
+          "name": "channel_magnitudes",
+          "line": 32,
+          "lines": 13
+        },
+        {
+          "name": "channel_filter_mask",
+          "line": 47,
+          "lines": 50
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_activity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_vertex_cover.py"
+      ],
+      "external_or_unresolved_imports": [
+        "collections",
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_event.py": {
+      "lines": 53,
+      "functions": [
+        {
+          "name": "accepted_plane_inputs",
+          "line": 11,
+          "lines": 9
+        },
+        {
+          "name": "event_charge",
+          "line": 22,
+          "lines": 3
+        },
+        {
+          "name": "event_and_fit_conditions",
+          "line": 27,
+          "lines": 27
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_plane.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task4_boundary.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task4_fit_state.py"
+      ],
+      "external_or_unresolved_imports": [
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_fitted_lake.py": {
+      "lines": 305,
+      "functions": [
+        {
+          "name": "is_essential_fitted",
+          "line": 36,
+          "lines": 9
+        },
+        {
+          "name": "expected_task5_event_charge",
+          "line": 47,
+          "lines": 6
+        },
+        {
+          "name": "validate_fitted_frame",
+          "line": 55,
+          "lines": 76
+        },
+        {
+          "name": "prepare_task5_fitted_input",
+          "line": 133,
+          "lines": 18
+        },
+        {
+          "name": "fitted_manifest_path",
+          "line": 153,
+          "lines": 5
+        },
+        {
+          "name": "validate_fitted_manifest",
+          "line": 160,
+          "lines": 18
+        },
+        {
+          "name": "validate_fitted_product",
+          "line": 180,
+          "lines": 3
+        },
+        {
+          "name": "_external_root",
+          "line": 190,
+          "lines": 8
+        },
+        {
+          "name": "_scratch_identity",
+          "line": 200,
+          "lines": 5
+        },
+        {
+          "name": "require_scratch_lake",
+          "line": 207,
+          "lines": 11
+        },
+        {
+          "name": "_check_lake_entries",
+          "line": 220,
+          "lines": 10
+        },
+        {
+          "name": "_validated_source",
+          "line": 232,
+          "lines": 8
+        },
+        {
+          "name": "_publish_validated_source",
+          "line": 242,
+          "lines": 25
+        },
+        {
+          "name": "publish_scratch_fitted_lake",
+          "line": 269,
+          "lines": 13
+        },
+        {
+          "name": "append_scratch_fitted_lake",
+          "line": 284,
+          "lines": 8
+        },
+        {
+          "name": "main",
+          "line": 294,
+          "lines": 8
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_artifact_identity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_event.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_reconstruction.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_boundary.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task4_boundary.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/raw_activation.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_activity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_artifact.py"
+      ],
+      "external_or_unresolved_imports": [
+        "argparse",
+        "fcntl",
+        "hashlib",
+        "json",
+        "numpy",
+        "os",
+        "pandas",
+        "pathlib",
+        "shutil",
+        "tempfile"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_geometry.py": {
+      "lines": 27,
+      "functions": [
+        {
+          "name": "transverse_strip_geometry",
+          "line": 12,
+          "lines": 16
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_plane.py": {
+      "lines": 186,
+      "functions": [
+        {
+          "name": "plane_support",
+          "line": 21,
+          "lines": 7
+        },
+        {
+          "name": "accepted_strip_inputs",
+          "line": 30,
+          "lines": 12
+        },
+        {
+          "name": "_check_inputs",
+          "line": 44,
+          "lines": 10
+        },
+        {
+          "name": "aggregate_planes",
+          "line": 56,
+          "lines": 17
+        },
+        {
+          "name": "plane_positions",
+          "line": 75,
+          "lines": 37
+        },
+        {
+          "name": "reference_times",
+          "line": 114,
+          "lines": 11
+        },
+        {
+          "name": "_bounds",
+          "line": 127,
+          "lines": 7
+        },
+        {
+          "name": "plane_filter_mask",
+          "line": 136,
+          "lines": 51
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_activity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_numerics.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_vertex_cover.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task3_plane_observables.py"
+      ],
+      "external_or_unresolved_imports": [
+        "collections",
+        "numpy"
+      ],
+      "potential_unused_imports": [
+        {
+          "name": "project_activity",
+          "line": 10
+        }
+      ],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_raw_mapping.py": {
+      "lines": 40,
+      "functions": [
+        {
+          "name": "station_matches_file",
+          "line": 26,
+          "lines": 7
+        },
+        {
+          "name": "raw_channel_rename_map",
+          "line": 35,
+          "lines": 6
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "re"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_reconstruction.py": {
+      "lines": 64,
+      "functions": [
+        {
+          "name": "reconstruction_input_activity",
+          "line": 13,
+          "lines": 10
+        },
+        {
+          "name": "validate_measurement_bounds",
+          "line": 25,
+          "lines": 15
+        },
+        {
+          "name": "measurement_filter_mask",
+          "line": 42,
+          "lines": 9
+        },
+        {
+          "name": "validate_task0",
+          "line": 53,
+          "lines": 12
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_activity.py"
+      ],
+      "external_or_unresolved_imports": [
+        "collections.abc",
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip.py": {
+      "lines": 179,
+      "functions": [
+        {
+          "name": "strip_support",
+          "line": 17,
+          "lines": 5
+        },
+        {
+          "name": "strip_magnitudes",
+          "line": 24,
+          "lines": 23
+        },
+        {
+          "name": "_validate_values",
+          "line": 49,
+          "lines": 5
+        },
+        {
+          "name": "_offset_vector",
+          "line": 56,
+          "lines": 5
+        },
+        {
+          "name": "apply_strip_offsets",
+          "line": 63,
+          "lines": 17
+        },
+        {
+          "name": "_range",
+          "line": 82,
+          "lines": 5
+        },
+        {
+          "name": "_relation_bounds",
+          "line": 89,
+          "lines": 29
+        },
+        {
+          "name": "_interval_excess",
+          "line": 120,
+          "lines": 5
+        },
+        {
+          "name": "strip_filter_mask",
+          "line": 127,
+          "lines": 53
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_activity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_vertex_cover.py"
+      ],
+      "external_or_unresolved_imports": [
+        "collections",
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip_calibration.py": {
+      "lines": 212,
+      "functions": [
+        {
+          "name": "endpoints",
+          "line": 16,
+          "lines": 9
+        },
+        {
+          "name": "_pack",
+          "line": 27,
+          "lines": 3
+        },
+        {
+          "name": "_within",
+          "line": 32,
+          "lines": 3
+        },
+        {
+          "name": "charge_selection",
+          "line": 37,
+          "lines": 22
+        },
+        {
+          "name": "topology_rows",
+          "line": 61,
+          "lines": 20
+        },
+        {
+          "name": "main_calibration_support",
+          "line": 83,
+          "lines": 18
+        },
+        {
+          "name": "restrict_calibration_support",
+          "line": 103,
+          "lines": 7
+        },
+        {
+          "name": "estimate_pedestals",
+          "line": 112,
+          "lines": 35
+        },
+        {
+          "name": "estimate_tdif",
+          "line": 149,
+          "lines": 17
+        },
+        {
+          "name": "estimate_qdif_polynomials",
+          "line": 168,
+          "lines": 28
+        },
+        {
+          "name": "apply_qdif_polynomials",
+          "line": 198,
+          "lines": 15
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_activity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_calibration_estimators.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_charge_polynomial.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_pedestal_application.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_tdif.py"
+      ],
+      "external_or_unresolved_imports": [
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip_timing.py": {
+      "lines": 214,
+      "functions": [
+        {
+          "name": "timing_pairs",
+          "line": 25,
+          "lines": 36
+        },
+        {
+          "name": "_fit_pair_data",
+          "line": 63,
+          "lines": 8
+        },
+        {
+          "name": "estimate_tsum_offsets",
+          "line": 73,
+          "lines": 44
+        },
+        {
+          "name": "estimate_slewing",
+          "line": 119,
+          "lines": 53
+        },
+        {
+          "name": "apply_slewing",
+          "line": 174,
+          "lines": 41
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip_calibration.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/input_file_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_numerics.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_slewing.py"
+      ],
+      "external_or_unresolved_imports": [
+        "numpy",
+        "pandas"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task2_config.py": {
+      "lines": 178,
+      "functions": [
+        {
+          "name": "_mapping",
+          "line": 20,
+          "lines": 5
+        },
+        {
+          "name": "_resolve_station",
+          "line": 27,
+          "lines": 6
+        },
+        {
+          "name": "_enabled",
+          "line": 35,
+          "lines": 5
+        },
+        {
+          "name": "_window",
+          "line": 42,
+          "lines": 2
+        },
+        {
+          "name": "_symmetric",
+          "line": 46,
+          "lines": 5
+        },
+        {
+          "name": "_relation_limits",
+          "line": 53,
+          "lines": 26
+        },
+        {
+          "name": "load_config",
+          "line": 81,
+          "lines": 98
+        },
+        {
+          "name": "post",
+          "line": 127,
+          "lines": 5
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_geometry.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/step1_shared.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_calibration_support.py"
+      ],
+      "external_or_unresolved_imports": [
+        "hashlib",
+        "numpy",
+        "pathlib",
+        "scipy.constants",
+        "yaml"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_boundary.py": {
+      "lines": 132,
+      "functions": [
+        {
+          "name": "validate_geometry",
+          "line": 24,
+          "lines": 22
+        },
+        {
+          "name": "validate_task2",
+          "line": 48,
+          "lines": 75
+        },
+        {
+          "name": "load_data",
+          "line": 125,
+          "lines": 8
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_geometry.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_reconstruction.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_strip.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/input_file_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/raw_activation.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_artifact.py"
+      ],
+      "external_or_unresolved_imports": [
+        "hashlib",
+        "json",
+        "numpy",
+        "pandas",
+        "scipy.constants"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_config.py": {
+      "lines": 88,
+      "functions": [
+        {
+          "name": "_number",
+          "line": 11,
+          "lines": 9
+        },
+        {
+          "name": "_legacy_limit",
+          "line": 22,
+          "lines": 4
+        },
+        {
+          "name": "relation_limits",
+          "line": 28,
+          "lines": 33
+        },
+        {
+          "name": "load_config",
+          "line": 63,
+          "lines": 26
+        },
+        {
+          "name": "relation",
+          "line": 37,
+          "lines": 11
+        },
+        {
+          "name": "detector",
+          "line": 48,
+          "lines": 2
+        },
+        {
+          "name": "f",
+          "line": 38,
+          "lines": 2
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/step1_shared.py"
+      ],
+      "external_or_unresolved_imports": [
+        "hashlib",
+        "numpy",
+        "pathlib",
+        "yaml"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task4_boundary.py": {
+      "lines": 89,
+      "functions": [
+        {
+          "name": "validate_task3",
+          "line": 22,
+          "lines": 59
+        },
+        {
+          "name": "load_data",
+          "line": 83,
+          "lines": 7
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_plane.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_reconstruction.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_boundary.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/raw_activation.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_artifact.py"
+      ],
+      "external_or_unresolved_imports": [
+        "hashlib",
+        "json",
+        "numpy",
+        "pandas"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task4_config.py": {
+      "lines": 87,
+      "functions": [
+        {
+          "name": "load_config",
+          "line": 11,
+          "lines": 77
+        },
+        {
+          "name": "positive",
+          "line": 33,
+          "lines": 5
+        },
+        {
+          "name": "integer",
+          "line": 38,
+          "lines": 5
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/step1_shared.py"
+      ],
+      "external_or_unresolved_imports": [
+        "hashlib",
+        "numpy",
+        "pathlib",
+        "yaml"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/execution_provenance.py": {
+      "lines": 52,
+      "functions": [
+        {
+          "name": "code_commit_id",
+          "line": 12,
+          "lines": 15
+        },
+        {
+          "name": "config_snapshot_id",
+          "line": 29,
+          "lines": 17
+        },
+        {
+          "name": "execution_provenance",
+          "line": 48,
+          "lines": 5
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "functools",
+        "json",
+        "pathlib",
+        "subprocess"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/file_selection.py": {
+      "lines": 290,
+      "functions": [
+        {
+          "name": "_strip_order_suffixes",
+          "line": 34,
+          "lines": 7
+        },
+        {
+          "name": "_normalize_prefix",
+          "line": 43,
+          "lines": 6
+        },
+        {
+          "name": "_station_prefix",
+          "line": 51,
+          "lines": 6
+        },
+        {
+          "name": "newest_order_key",
+          "line": 59,
+          "lines": 11
+        },
+        {
+          "name": "select_latest_candidate",
+          "line": 72,
+          "lines": 15
+        },
+        {
+          "name": "filter_expected_artifact_names",
+          "line": 89,
+          "lines": 20
+        },
+        {
+          "name": "load_date_ranges_from_config",
+          "line": 111,
+          "lines": 14
+        },
+        {
+          "name": "load_date_range_from_config",
+          "line": 127,
+          "lines": 15
+        },
+        {
+          "name": "extract_run_datetime_from_name",
+          "line": 144,
+          "lines": 33
+        },
+        {
+          "name": "file_name_in_date_range",
+          "line": 179,
+          "lines": 7
+        },
+        {
+          "name": "file_name_in_any_date_range",
+          "line": 188,
+          "lines": 22
+        },
+        {
+          "name": "sync_unprocessed_with_date_range",
+          "line": 212,
+          "lines": 79
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/selection_config.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "datetime",
+        "os",
+        "re",
+        "shutil",
+        "typing"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/input_file_config.py": {
+      "lines": 132,
+      "functions": [
+        {
+          "name": "validate_detector_z",
+          "line": 19,
+          "lines": 6
+        },
+        {
+          "name": "select_closest_valid_z_configuration",
+          "line": 27,
+          "lines": 34
+        },
+        {
+          "name": "select_input_file_configuration",
+          "line": 63,
+          "lines": 70
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "dataclasses",
+        "numpy",
+        "pandas",
+        "typing"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py": {
+      "lines": 126,
+      "functions": [
+        {
+          "name": "discover_repo_root",
+          "line": 29,
+          "lines": 10
+        },
+        {
+          "name": "_discover_repo_root",
+          "line": 41,
+          "lines": 2
+        },
+        {
+          "name": "_resolve_config_path",
+          "line": 45,
+          "lines": 8
+        },
+        {
+          "name": "_read_yaml_mapping",
+          "line": 55,
+          "lines": 8
+        },
+        {
+          "name": "load_repo_paths",
+          "line": 66,
+          "lines": 25
+        },
+        {
+          "name": "get_home_path",
+          "line": 93,
+          "lines": 2
+        },
+        {
+          "name": "get_repo_root",
+          "line": 97,
+          "lines": 2
+        },
+        {
+          "name": "get_master_config_root",
+          "line": 101,
+          "lines": 2
+        },
+        {
+          "name": "resolve_home_path_from_config",
+          "line": 105,
+          "lines": 10
+        },
+        {
+          "name": "resolve_master_config_root_from_config",
+          "line": 117,
+          "lines": 10
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "dataclasses",
+        "functools",
+        "os",
+        "pathlib",
+        "typing",
+        "yaml"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/raw_activation.py": {
+      "lines": 51,
+      "functions": [
+        {
+          "name": "activity_columns",
+          "line": 11,
+          "lines": 11
+        },
+        {
+          "name": "activity_patterns",
+          "line": 24,
+          "lines": 16
+        },
+        {
+          "name": "validate_activity_patterns",
+          "line": 42,
+          "lines": 10
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_reconstruction.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_activity.py"
+      ],
+      "external_or_unresolved_imports": [
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_activity.py": {
+      "lines": 481,
+      "functions": [
+        {
+          "name": "measurement_activity",
+          "line": 22,
+          "lines": 6
+        },
+        {
+          "name": "plane_topology",
+          "line": 30,
+          "lines": 8
+        },
+        {
+          "name": "accepted_measurements",
+          "line": 40,
+          "lines": 8
+        },
+        {
+          "name": "channel_activity",
+          "line": 50,
+          "lines": 8
+        },
+        {
+          "name": "channel_pattern_strings",
+          "line": 60,
+          "lines": 10
+        },
+        {
+          "name": "accepted_channels",
+          "line": 72,
+          "lines": 11
+        },
+        {
+          "name": "strip_activity",
+          "line": 85,
+          "lines": 8
+        },
+        {
+          "name": "planes_from_strips",
+          "line": 95,
+          "lines": 5
+        },
+        {
+          "name": "strips_in_accepted_planes",
+          "line": 102,
+          "lines": 5
+        },
+        {
+          "name": "positive_calibrated_strip",
+          "line": 109,
+          "lines": 3
+        },
+        {
+          "name": "validate_task5_activity",
+          "line": 114,
+          "lines": 28
+        },
+        {
+          "name": "ensure_activity_topology",
+          "line": 144,
+          "lines": 12
+        },
+        {
+          "name": "materialize_task4_observables",
+          "line": 158,
+          "lines": 46
+        },
+        {
+          "name": "task4_compact_columns",
+          "line": 206,
+          "lines": 17
+        },
+        {
+          "name": "accepted_plane_event_charge",
+          "line": 225,
+          "lines": 13
+        },
+        {
+          "name": "channel_activity_flags",
+          "line": 240,
+          "lines": 4
+        },
+        {
+          "name": "validate_activity_transition",
+          "line": 246,
+          "lines": 52
+        },
+        {
+          "name": "measurement_safety_activity",
+          "line": 300,
+          "lines": 21
+        },
+        {
+          "name": "accepted_strip_plane_mean",
+          "line": 323,
+          "lines": 13
+        },
+        {
+          "name": "event_retention_metrics",
+          "line": 338,
+          "lines": 14
+        },
+        {
+          "name": "finalize_component_activity",
+          "line": 354,
+          "lines": 23
+        },
+        {
+          "name": "validate_component_topology",
+          "line": 379,
+          "lines": 14
+        },
+        {
+          "name": "eligible_component_pair",
+          "line": 395,
+          "lines": 4
+        },
+        {
+          "name": "raw_charge_activity",
+          "line": 401,
+          "lines": 3
+        },
+        {
+          "name": "any_endpoint_strip_activity",
+          "line": 406,
+          "lines": 8
+        },
+        {
+          "name": "project_activity",
+          "line": 416,
+          "lines": 25
+        },
+        {
+          "name": "reconstructible_strip_activity",
+          "line": 443,
+          "lines": 12
+        },
+        {
+          "name": "component_condition_mask",
+          "line": 457,
+          "lines": 25
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "numpy",
+        "pandas"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_artifact.py": {
+      "lines": 185,
+      "functions": [
+        {
+          "name": "atomic_write_parquet",
+          "line": 23,
+          "lines": 17
+        },
+        {
+          "name": "require_event_ids",
+          "line": 42,
+          "lines": 17
+        },
+        {
+          "name": "capture_event_population",
+          "line": 61,
+          "lines": 9
+        },
+        {
+          "name": "validate_event_population",
+          "line": 72,
+          "lines": 10
+        },
+        {
+          "name": "stamp_acquisition_exposure",
+          "line": 91,
+          "lines": 10
+        },
+        {
+          "name": "acquisition_exposure_intervals",
+          "line": 103,
+          "lines": 25
+        },
+        {
+          "name": "reconstruction_input_metadata",
+          "line": 130,
+          "lines": 10
+        },
+        {
+          "name": "stamp_reconstruction_artifact",
+          "line": 142,
+          "lines": 33
+        },
+        {
+          "name": "acquisition_envelope",
+          "line": 177,
+          "lines": 9
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/execution_provenance.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "hashlib",
+        "json",
+        "numpy",
+        "os",
+        "pandas",
+        "pathlib",
+        "tempfile",
+        "uuid"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_numerics.py": {
+      "lines": 186,
+      "functions": [
+        {
+          "name": "timing_graph_offsets",
+          "line": 10,
+          "lines": 41
+        },
+        {
+          "name": "gaussian_timing_fit",
+          "line": 53,
+          "lines": 12
+        },
+        {
+          "name": "summarize_equivalent_crt_ps",
+          "line": 67,
+          "lines": 18
+        },
+        {
+          "name": "validate_tsum_offset_matrix",
+          "line": 87,
+          "lines": 6
+        },
+        {
+          "name": "active_timing_strips",
+          "line": 95,
+          "lines": 2
+        },
+        {
+          "name": "aggregate_strip_times",
+          "line": 99,
+          "lines": 12
+        },
+        {
+          "name": "acquisition_event_uniform",
+          "line": 113,
+          "lines": 8
+        },
+        {
+          "name": "wilson_binomial_bounds",
+          "line": 123,
+          "lines": 14
+        },
+        {
+          "name": "resolve_complete_event_charge",
+          "line": 139,
+          "lines": 30
+        },
+        {
+          "name": "reference_plane_charge",
+          "line": 171,
+          "lines": 6
+        },
+        {
+          "name": "slopes_from_angles",
+          "line": 179,
+          "lines": 2
+        },
+        {
+          "name": "timing_truth_residuals",
+          "line": 183,
+          "lines": 4
+        },
+        {
+          "name": "consider",
+          "line": 150,
+          "lines": 7
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "hashlib",
+        "numpy",
+        "pandas",
+        "scipy.special"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_vertex_cover.py": {
+      "lines": 231,
+      "functions": [
+        {
+          "name": "select_exact_minimum_vertex_cover",
+          "line": 11,
+          "lines": 221
+        },
+        {
+          "name": "_iter_bits",
+          "line": 67,
+          "lines": 5
+        },
+        {
+          "name": "_vertex_remaining_score",
+          "line": 74,
+          "lines": 12
+        },
+        {
+          "name": "_pick_uncovered_edge",
+          "line": 88,
+          "lines": 25
+        },
+        {
+          "name": "_maximal_matching_lower_bound",
+          "line": 115,
+          "lines": 18
+        },
+        {
+          "name": "_greedy_cover_mask",
+          "line": 134,
+          "lines": 23
+        },
+        {
+          "name": "_cover_rank",
+          "line": 159,
+          "lines": 10
+        },
+        {
+          "name": "_can_cover",
+          "line": 171,
+          "lines": 13
+        },
+        {
+          "name": "_best_cover",
+          "line": 186,
+          "lines": 31
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "functools",
+        "math",
+        "typing"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reprocessing_utils.py": {
+      "lines": 370,
+      "functions": [
+        {
+          "name": "_normalize_legacy_station_prefix",
+          "line": 40,
+          "lines": 5
+        },
+        {
+          "name": "empty_qa_reprocessing_context",
+          "line": 47,
+          "lines": 7
+        },
+        {
+          "name": "_ordered_unique",
+          "line": 56,
+          "lines": 10
+        },
+        {
+          "name": "_flatten_semicolon_tokens",
+          "line": 68,
+          "lines": 8
+        },
+        {
+          "name": "canonical_processing_basename",
+          "line": 78,
+          "lines": 22
+        },
+        {
+          "name": "infer_station_number_from_processing_name",
+          "line": 102,
+          "lines": 11
+        },
+        {
+          "name": "_load_qa_retry_state_table",
+          "line": 116,
+          "lines": 21
+        },
+        {
+          "name": "load_qa_reprocessing_context_for_file",
+          "line": 139,
+          "lines": 54
+        },
+        {
+          "name": "load_active_qa_retry_basenames",
+          "line": 195,
+          "lines": 28
+        },
+        {
+          "name": "filter_filenames_by_qa_retry_basenames",
+          "line": 225,
+          "lines": 13
+        },
+        {
+          "name": "filter_filenames_other_than_qa_retry_basenames",
+          "line": 240,
+          "lines": 13
+        },
+        {
+          "name": "apply_qa_reprocessing_context",
+          "line": 255,
+          "lines": 12
+        },
+        {
+          "name": "_component_column_values",
+          "line": 269,
+          "lines": 41
+        },
+        {
+          "name": "get_reprocessing_value",
+          "line": 312,
+          "lines": 59
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/selection_config.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "collections.abc",
+        "functools",
+        "numpy",
+        "pandas",
+        "pathlib",
+        "typing"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/selection_config.py": {
+      "lines": 542,
+      "functions": [
+        {
+          "name": "load_yaml_mapping",
+          "line": 38,
+          "lines": 10
+        },
+        {
+          "name": "_normalize_datetime_value",
+          "line": 50,
+          "lines": 4
+        },
+        {
+          "name": "_parse_date_value",
+          "line": 56,
+          "lines": 44
+        },
+        {
+          "name": "_normalize_station_list",
+          "line": 102,
+          "lines": 35
+        },
+        {
+          "name": "_normalize_date_range",
+          "line": 139,
+          "lines": 9
+        },
+        {
+          "name": "_extract_range_stations",
+          "line": 150,
+          "lines": 6
+        },
+        {
+          "name": "_append_range",
+          "line": 158,
+          "lines": 13
+        },
+        {
+          "name": "_extract_event_markers_from_mapping",
+          "line": 173,
+          "lines": 37
+        },
+        {
+          "name": "_collect_ranges_from_node",
+          "line": 212,
+          "lines": 54
+        },
+        {
+          "name": "_dedupe_ranges",
+          "line": 268,
+          "lines": 9
+        },
+        {
+          "name": "_dedupe_station_ranges",
+          "line": 279,
+          "lines": 8
+        },
+        {
+          "name": "extract_selection",
+          "line": 289,
+          "lines": 17
+        },
+        {
+          "name": "extract_event_markers",
+          "line": 308,
+          "lines": 32
+        },
+        {
+          "name": "combine_local_selections",
+          "line": 342,
+          "lines": 17
+        },
+        {
+          "name": "load_master_selection",
+          "line": 361,
+          "lines": 4
+        },
+        {
+          "name": "load_master_event_markers",
+          "line": 367,
+          "lines": 8
+        },
+        {
+          "name": "resolve_selection_from_configs",
+          "line": 377,
+          "lines": 19
+        },
+        {
+          "name": "load_selection_for_paths",
+          "line": 398,
+          "lines": 7
+        },
+        {
+          "name": "station_is_selected",
+          "line": 407,
+          "lines": 7
+        },
+        {
+          "name": "parse_station_id",
+          "line": 416,
+          "lines": 29
+        },
+        {
+          "name": "date_filter_allowed_for_station",
+          "line": 447,
+          "lines": 5
+        },
+        {
+          "name": "effective_date_ranges_for_station",
+          "line": 454,
+          "lines": 22
+        },
+        {
+          "name": "date_in_ranges",
+          "line": 478,
+          "lines": 12
+        },
+        {
+          "name": "datetime_in_ranges",
+          "line": 492,
+          "lines": 11
+        },
+        {
+          "name": "format_datetime_bound_for_display",
+          "line": 505,
+          "lines": 9
+        },
+        {
+          "name": "format_date_range_for_display",
+          "line": 516,
+          "lines": 7
+        },
+        {
+          "name": "serialize_date_ranges_for_shell",
+          "line": 525,
+          "lines": 18
+        },
+        {
+          "name": "has_date_filters",
+          "line": 28,
+          "lines": 2
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "dataclasses",
+        "datetime",
+        "pathlib",
+        "re",
+        "typing",
+        "yaml"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/simulated_data_utils.py": {
+      "lines": 287,
+      "functions": [
+        {
+          "name": "_read_sim_params_csv_cached",
+          "line": 26,
+          "lines": 3
+        },
+        {
+          "name": "_load_sim_params_df",
+          "line": 31,
+          "lines": 6
+        },
+        {
+          "name": "_normalize_param_hash",
+          "line": 39,
+          "lines": 10
+        },
+        {
+          "name": "extract_param_hash_from_dat",
+          "line": 51,
+          "lines": 13
+        },
+        {
+          "name": "find_simulated_dat_path",
+          "line": 66,
+          "lines": 15
+        },
+        {
+          "name": "extract_param_hash_from_parquet",
+          "line": 83,
+          "lines": 24
+        },
+        {
+          "name": "load_simulated_z_positions",
+          "line": 109,
+          "lines": 22
+        },
+        {
+          "name": "load_simulated_efficiencies",
+          "line": 133,
+          "lines": 27
+        },
+        {
+          "name": "uniform_event_geometry",
+          "line": 162,
+          "lines": 26
+        },
+        {
+          "name": "load_simulated_z_positions_for_file",
+          "line": 190,
+          "lines": 27
+        },
+        {
+          "name": "resolve_simulated_z_positions",
+          "line": 219,
+          "lines": 69
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/input_file_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "functools",
+        "json",
+        "math",
+        "pandas",
+        "pathlib",
+        "pyarrow.parquet",
+        "typing"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/step1_shared.py": {
+      "lines": 3284,
+      "functions": [
+        {
+          "name": "validate_joined_event_populations",
+          "line": 57,
+          "lines": 15
+        },
+        {
+          "name": "align_event_values",
+          "line": 74,
+          "lines": 10
+        },
+        {
+          "name": "reject_production_row_limit",
+          "line": 86,
+          "lines": 7
+        },
+        {
+          "name": "task0_output_directory",
+          "line": 95,
+          "lines": 2
+        },
+        {
+          "name": "write_selftrigger_generation_state",
+          "line": 99,
+          "lines": 23
+        },
+        {
+          "name": "require_current_selftrigger_generation",
+          "line": 124,
+          "lines": 16
+        },
+        {
+          "name": "require_current_shared_selftrigger",
+          "line": 142,
+          "lines": 6
+        },
+        {
+          "name": "same_reconstruction_generation",
+          "line": 150,
+          "lines": 6
+        },
+        {
+          "name": "atomic_move_file",
+          "line": 158,
+          "lines": 34
+        },
+        {
+          "name": "filter_unprocessed_with_existing_outputs",
+          "line": 194,
+          "lines": 18
+        },
+        {
+          "name": "resolve_reprocessing_options",
+          "line": 214,
+          "lines": 9
+        },
+        {
+          "name": "raw_end_column",
+          "line": 309,
+          "lines": 7
+        },
+        {
+          "name": "strip_quantity_column",
+          "line": 318,
+          "lines": 2
+        },
+        {
+          "name": "plane_quantity_column",
+          "line": 322,
+          "lines": 2
+        },
+        {
+          "name": "build_step1_legacy_column_rename_map",
+          "line": 326,
+          "lines": 73
+        },
+        {
+          "name": "canonicalize_step1_columns",
+          "line": 419,
+          "lines": 74
+        },
+        {
+          "name": "add_topology_task1_channel",
+          "line": 495,
+          "lines": 23
+        },
+        {
+          "name": "add_topology_task1_column",
+          "line": 520,
+          "lines": 22
+        },
+        {
+          "name": "add_topology_task1_channel_qt",
+          "line": 544,
+          "lines": 24
+        },
+        {
+          "name": "add_topology_task2_strip",
+          "line": 570,
+          "lines": 52
+        },
+        {
+          "name": "add_topology_task3_plane",
+          "line": 624,
+          "lines": 10
+        },
+        {
+          "name": "_metadata_value_is_empty",
+          "line": 636,
+          "lines": 2
+        },
+        {
+          "name": "split_metadata_component_column",
+          "line": 640,
+          "lines": 8
+        },
+        {
+          "name": "_coerce_metadata_scalar",
+          "line": 650,
+          "lines": 8
+        },
+        {
+          "name": "_metadata_prefers_component_columns",
+          "line": 660,
+          "lines": 2
+        },
+        {
+          "name": "_parse_metadata_string_container",
+          "line": 664,
+          "lines": 33
+        },
+        {
+          "name": "_iter_normalized_metadata_items",
+          "line": 699,
+          "lines": 36
+        },
+        {
+          "name": "normalize_tt_label",
+          "line": 737,
+          "lines": 32
+        },
+        {
+          "name": "_normalize_metadata_tt_key",
+          "line": 771,
+          "lines": 14
+        },
+        {
+          "name": "_normalize_metadata_plane_key",
+          "line": 787,
+          "lines": 27
+        },
+        {
+          "name": "_normalize_metadata_fieldnames",
+          "line": 816,
+          "lines": 12
+        },
+        {
+          "name": "_is_entries_metric_key",
+          "line": 830,
+          "lines": 2
+        },
+        {
+          "name": "is_rate_histogram_metadata_column",
+          "line": 847,
+          "lines": 7
+        },
+        {
+          "name": "is_rate_histogram_file_column",
+          "line": 856,
+          "lines": 4
+        },
+        {
+          "name": "is_chi2_four_plane_metadata_column",
+          "line": 862,
+          "lines": 4
+        },
+        {
+          "name": "is_chi2_four_plane_file_column",
+          "line": 868,
+          "lines": 4
+        },
+        {
+          "name": "is_redundant_count_metadata_column",
+          "line": 874,
+          "lines": 10
+        },
+        {
+          "name": "is_activation_metadata_column",
+          "line": 886,
+          "lines": 18
+        },
+        {
+          "name": "is_specific_metadata_excluded_column",
+          "line": 906,
+          "lines": 8
+        },
+        {
+          "name": "extract_rate_histogram_metadata",
+          "line": 916,
+          "lines": 19
+        },
+        {
+          "name": "extract_chi2_four_plane_metadata",
+          "line": 937,
+          "lines": 19
+        },
+        {
+          "name": "is_trigger_type_metadata_column",
+          "line": 958,
+          "lines": 5
+        },
+        {
+          "name": "is_trigger_type_file_column",
+          "line": 965,
+          "lines": 11
+        },
+        {
+          "name": "extract_trigger_type_metadata",
+          "line": 978,
+          "lines": 22
+        },
+        {
+          "name": "_total_problematic_offender_series",
+          "line": 1002,
+          "lines": 21
+        },
+        {
+          "name": "add_trigger_type_total_offender_threshold_metadata",
+          "line": 1025,
+          "lines": 54
+        },
+        {
+          "name": "prune_redundant_count_metadata",
+          "line": 1081,
+          "lines": 32
+        },
+        {
+          "name": "build_step1_cli_parser",
+          "line": 1115,
+          "lines": 28
+        },
+        {
+          "name": "validate_step1_input_file_args",
+          "line": 1145,
+          "lines": 3
+        },
+        {
+          "name": "process_step1_raw_line",
+          "line": 1159,
+          "lines": 7
+        },
+        {
+          "name": "step1_raw_line_contains_malformed_numbers",
+          "line": 1168,
+          "lines": 2
+        },
+        {
+          "name": "step1_raw_values_have_valid_date",
+          "line": 1172,
+          "lines": 10
+        },
+        {
+          "name": "step1_raw_values_have_valid_timestamp",
+          "line": 1184,
+          "lines": 15
+        },
+        {
+          "name": "_normalize_step1_raw_line_for_numpy",
+          "line": 1201,
+          "lines": 9
+        },
+        {
+          "name": "_parse_step1_raw_line_fast",
+          "line": 1212,
+          "lines": 16
+        },
+        {
+          "name": "build_step1_raw_input_dataframe",
+          "line": 1230,
+          "lines": 92
+        },
+        {
+          "name": "build_step1_filtered_print",
+          "line": 1324,
+          "lines": 24
+        },
+        {
+          "name": "resolve_step1_station",
+          "line": 1350,
+          "lines": 20
+        },
+        {
+          "name": "apply_step1_task_parameter_overrides",
+          "line": 1372,
+          "lines": 34
+        },
+        {
+          "name": "apply_step1_optional_parameter_overrides",
+          "line": 1408,
+          "lines": 19
+        },
+        {
+          "name": "load_step1_filter_parameter_state",
+          "line": 1429,
+          "lines": 21
+        },
+        {
+          "name": "build_step1_task_config_paths",
+          "line": 1452,
+          "lines": 27
+        },
+        {
+          "name": "load_step1_task_config_bundle",
+          "line": 1481,
+          "lines": 40
+        },
+        {
+          "name": "resolve_step1_effective_task_config",
+          "line": 1523,
+          "lines": 53
+        },
+        {
+          "name": "coerce_positive_int_config",
+          "line": 1578,
+          "lines": 6
+        },
+        {
+          "name": "coerce_nonnegative_float_config",
+          "line": 1586,
+          "lines": 6
+        },
+        {
+          "name": "select_joined_analysis_file_names",
+          "line": 1594,
+          "lines": 63
+        },
+        {
+          "name": "replicate_joined_metadata_rows",
+          "line": 1659,
+          "lines": 69
+        },
+        {
+          "name": "_normalize_bool_setting",
+          "line": 1730,
+          "lines": 14
+        },
+        {
+          "name": "load_step1_metadata_output_overrides",
+          "line": 1747,
+          "lines": 27
+        },
+        {
+          "name": "load_step1_logging_output_overrides",
+          "line": 1777,
+          "lines": 23
+        },
+        {
+          "name": "step1_logging_enabled",
+          "line": 1802,
+          "lines": 9
+        },
+        {
+          "name": "infer_step1_metadata_type",
+          "line": 1813,
+          "lines": 15
+        },
+        {
+          "name": "should_write_step1_metadata",
+          "line": 1830,
+          "lines": 18
+        },
+        {
+          "name": "normalize_analysis_mode_value",
+          "line": 1850,
+          "lines": 20
+        },
+        {
+          "name": "_normalize_plot_mode",
+          "line": 1872,
+          "lines": 21
+        },
+        {
+          "name": "resolve_step1_plot_options",
+          "line": 1895,
+          "lines": 31
+        },
+        {
+          "name": "apply_step1_periodic_plot_gate",
+          "line": 1928,
+          "lines": 63
+        },
+        {
+          "name": "_normalize_step1_plot_catalog_status",
+          "line": 1996,
+          "lines": 14
+        },
+        {
+          "name": "load_step1_task_plot_catalog",
+          "line": 2012,
+          "lines": 66
+        },
+        {
+          "name": "step1_task_plot_enabled",
+          "line": 2080,
+          "lines": 24
+        },
+        {
+          "name": "sanitize_analysis_mode_rows",
+          "line": 2106,
+          "lines": 10
+        },
+        {
+          "name": "repair_metadata_file",
+          "line": 2118,
+          "lines": 33
+        },
+        {
+          "name": "_normalize_metadata_row",
+          "line": 2153,
+          "lines": 19
+        },
+        {
+          "name": "_load_existing_rows",
+          "line": 2174,
+          "lines": 6
+        },
+        {
+          "name": "_apply_preferred_field_order",
+          "line": 2182,
+          "lines": 17
+        },
+        {
+          "name": "_format_metadata_row",
+          "line": 2201,
+          "lines": 33
+        },
+        {
+          "name": "_metadata_size_label",
+          "line": 2236,
+          "lines": 2
+        },
+        {
+          "name": "_metadata_allows_full_scan",
+          "line": 2240,
+          "lines": 2
+        },
+        {
+          "name": "_summarize_metadata_keys",
+          "line": 2244,
+          "lines": 8
+        },
+        {
+          "name": "_append_metadata_row",
+          "line": 2254,
+          "lines": 13
+        },
+        {
+          "name": "_append_metadata_row_with_warning",
+          "line": 2269,
+          "lines": 39
+        },
+        {
+          "name": "_stream_expand_metadata_schema",
+          "line": 2310,
+          "lines": 65
+        },
+        {
+          "name": "_save_metadata_rewrite",
+          "line": 2377,
+          "lines": 114
+        },
+        {
+          "name": "_normalize_metadata_file_schema_locked",
+          "line": 2493,
+          "lines": 64
+        },
+        {
+          "name": "_metadata_operation_dir",
+          "line": 2559,
+          "lines": 2
+        },
+        {
+          "name": "_metadata_lock_path",
+          "line": 2563,
+          "lines": 2
+        },
+        {
+          "name": "normalize_metadata_file_schema",
+          "line": 2567,
+          "lines": 21
+        },
+        {
+          "name": "_legacy_filename_base_index_path",
+          "line": 2590,
+          "lines": 2
+        },
+        {
+          "name": "_filename_base_index_path",
+          "line": 2594,
+          "lines": 2
+        },
+        {
+          "name": "_load_filename_base_index",
+          "line": 2598,
+          "lines": 22
+        },
+        {
+          "name": "_write_filename_base_index",
+          "line": 2622,
+          "lines": 26
+        },
+        {
+          "name": "_filename_base_index_stamp_path",
+          "line": 2650,
+          "lines": 2
+        },
+        {
+          "name": "_sync_filename_base_index_from_csv",
+          "line": 2654,
+          "lines": 42
+        },
+        {
+          "name": "replace_metadata_csv_rows",
+          "line": 2698,
+          "lines": 28
+        },
+        {
+          "name": "_load_or_build_filename_base_index",
+          "line": 2728,
+          "lines": 35
+        },
+        {
+          "name": "_compose_drop_field_predicate",
+          "line": 2765,
+          "lines": 28
+        },
+        {
+          "name": "save_metadata",
+          "line": 2795,
+          "lines": 203
+        },
+        {
+          "name": "build_events_per_second_metadata",
+          "line": 3000,
+          "lines": 54
+        },
+        {
+          "name": "add_normalized_count_metadata",
+          "line": 3056,
+          "lines": 37
+        },
+        {
+          "name": "_normalize_tt_prefix",
+          "line": 3095,
+          "lines": 5
+        },
+        {
+          "name": "_extract_tt_rate_components",
+          "line": 3102,
+          "lines": 9
+        },
+        {
+          "name": "compute_global_rate_from_tt_rates",
+          "line": 3113,
+          "lines": 43
+        },
+        {
+          "name": "set_global_rate_from_tt_rates",
+          "line": 3158,
+          "lines": 19
+        },
+        {
+          "name": "load_itineraries_from_file",
+          "line": 3179,
+          "lines": 29
+        },
+        {
+          "name": "write_itineraries_to_file",
+          "line": 3210,
+          "lines": 13
+        },
+        {
+          "name": "ensure_plane_xpos_columns",
+          "line": 3225,
+          "lines": 52
+        },
+        {
+          "name": "y_pos",
+          "line": 3279,
+          "lines": 2
+        },
+        {
+          "name": "collect_columns",
+          "line": 3283,
+          "lines": 2
+        },
+        {
+          "name": "require_equal",
+          "line": 427,
+          "lines": 7
+        },
+        {
+          "name": "drop_equal_duplicates",
+          "line": 435,
+          "lines": 8
+        },
+        {
+          "name": "is_important_message",
+          "line": 1332,
+          "lines": 5
+        },
+        {
+          "name": "filtered_print",
+          "line": 1338,
+          "lines": 8
+        },
+        {
+          "name": "_apply_parameter_file",
+          "line": 1383,
+          "lines": 9
+        },
+        {
+          "name": "_rate_histogram_drop",
+          "line": 2771,
+          "lines": 2
+        },
+        {
+          "name": "_chi2_four_plane_drop",
+          "line": 2782,
+          "lines": 2
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/config_loader.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/execution_provenance.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/file_selection.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_activity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_artifact.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_vertex_cover.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reprocessing_utils.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/selection_config.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "argparse",
+        "array",
+        "ast",
+        "builtins",
+        "collections.abc",
+        "csv",
+        "datetime",
+        "fcntl",
+        "functools",
+        "json",
+        "math",
+        "numpy",
+        "os",
+        "pandas",
+        "pathlib",
+        "re",
+        "shutil",
+        "stat",
+        "tempfile",
+        "typing",
+        "yaml"
+      ],
+      "potential_unused_imports": [
+        {
+          "name": "ACQUISITION_EXPOSURE_COLUMNS",
+          "line": 48
+        },
+        {
+          "name": "atomic_write_parquet",
+          "line": 48
+        },
+        {
+          "name": "capture_event_population",
+          "line": 48
+        },
+        {
+          "name": "reconstruction_input_metadata",
+          "line": 48
+        },
+        {
+          "name": "stamp_acquisition_exposure",
+          "line": 48
+        },
+        {
+          "name": "stamp_reconstruction_artifact",
+          "line": 48
+        },
+        {
+          "name": "VertexKeyT",
+          "line": 54
+        },
+        {
+          "name": "select_exact_minimum_vertex_cover",
+          "line": 54
+        }
+      ],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_calibration_estimators.py": {
+      "lines": 713,
+      "functions": [
+        {
+          "name": "fit_tdif_top_hat_cdf",
+          "line": 18,
+          "lines": 60
+        },
+        {
+          "name": "fit_tdif_softplus_cdf",
+          "line": 80,
+          "lines": 87
+        },
+        {
+          "name": "compute_derivative_pedestal_metrics",
+          "line": 169,
+          "lines": 235
+        },
+        {
+          "name": "histogram_plateau_start",
+          "line": 406,
+          "lines": 26
+        },
+        {
+          "name": "compute_histogram_pedestal_offset",
+          "line": 434,
+          "lines": 31
+        },
+        {
+          "name": "fit_shifted_gamma_to_empirical_cdf",
+          "line": 467,
+          "lines": 178
+        },
+        {
+          "name": "fit_logistic_cdf_to_crosstalk_sample",
+          "line": 647,
+          "lines": 67
+        },
+        {
+          "name": "interval",
+          "line": 39,
+          "lines": 5
+        },
+        {
+          "name": "residual",
+          "line": 45,
+          "lines": 4
+        },
+        {
+          "name": "decode",
+          "line": 112,
+          "lines": 5
+        },
+        {
+          "name": "model_cdf",
+          "line": 118,
+          "lines": 5
+        },
+        {
+          "name": "residual",
+          "line": 124,
+          "lines": 2
+        },
+        {
+          "name": "model",
+          "line": 512,
+          "lines": 10
+        },
+        {
+          "name": "cdf",
+          "line": 675,
+          "lines": 3
+        },
+        {
+          "name": "rising_exponential",
+          "line": 329,
+          "lines": 5
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "math",
+        "numpy",
+        "scipy.ndimage",
+        "scipy.optimize",
+        "scipy.signal",
+        "scipy.special",
+        "typing",
+        "warnings"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_calibration_population.py": {
+      "lines": 544,
+      "functions": [
+        {
+          "name": "_task2_active_strip_matrix_from_raw",
+          "line": 13,
+          "lines": 22
+        },
+        {
+          "name": "_task2_active_strip_matrix_from_components",
+          "line": 37,
+          "lines": 17
+        },
+        {
+          "name": "_task2_plane_topology_labels_from_active",
+          "line": 56,
+          "lines": 12
+        },
+        {
+          "name": "_task2_active_plane_combination_labels",
+          "line": 70,
+          "lines": 20
+        },
+        {
+          "name": "_task2_exact_topology_mask_from_active",
+          "line": 92,
+          "lines": 27
+        },
+        {
+          "name": "_task2_plane_strip_qsum_from_raw",
+          "line": 121,
+          "lines": 15
+        },
+        {
+          "name": "_task2_validate_strip_topologies",
+          "line": 138,
+          "lines": 5
+        },
+        {
+          "name": "build_task2_initial_charge_gate_mask_from_raw",
+          "line": 145,
+          "lines": 36
+        },
+        {
+          "name": "apply_task2_sequential_charge_zeroing",
+          "line": 183,
+          "lines": 123
+        },
+        {
+          "name": "build_task2_exact_topology_mask",
+          "line": 308,
+          "lines": 23
+        },
+        {
+          "name": "build_task2_fit_mask",
+          "line": 333,
+          "lines": 16
+        },
+        {
+          "name": "build_task2_topology_charge_mask_from_raw",
+          "line": 351,
+          "lines": 82
+        },
+        {
+          "name": "build_task2_strict_calibration_mask_from_raw",
+          "line": 435,
+          "lines": 35
+        },
+        {
+          "name": "_parse_task2_calibration_plane_topologies",
+          "line": 472,
+          "lines": 46
+        },
+        {
+          "name": "_task2_strip_component_columns_map",
+          "line": 520,
+          "lines": 25
+        },
+        {
+          "name": "_raw_strip_columns",
+          "line": 195,
+          "lines": 7
+        },
+        {
+          "name": "_channel_matrix",
+          "line": 203,
+          "lines": 12
+        },
+        {
+          "name": "_strip_matrix",
+          "line": 216,
+          "lines": 4
+        },
+        {
+          "name": "_plane_matrix",
+          "line": 221,
+          "lines": 6
+        },
+        {
+          "name": "_prefer_cal",
+          "line": 526,
+          "lines": 7
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "collections.abc",
+        "numpy",
+        "pandas"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_calibration_support.py": {
+      "lines": 102,
+      "functions": [
+        {
+          "name": "resolve_station_mode",
+          "line": 17,
+          "lines": 16
+        },
+        {
+          "name": "assess_main_calibration_sample",
+          "line": 51,
+          "lines": 52
+        },
+        {
+          "name": "__init__",
+          "line": 38,
+          "lines": 11
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "json"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_charge_polynomial.py": {
+      "lines": 143,
+      "functions": [
+        {
+          "name": "polynomial",
+          "line": 16,
+          "lines": 2
+        },
+        {
+          "name": "_has_polynomial_support",
+          "line": 20,
+          "lines": 12
+        },
+        {
+          "name": "fit_charge_polynomial",
+          "line": 34,
+          "lines": 19
+        },
+        {
+          "name": "validate_polynomial_coefficients",
+          "line": 55,
+          "lines": 9
+        },
+        {
+          "name": "read_charge_polynomial",
+          "line": 66,
+          "lines": 35
+        },
+        {
+          "name": "apply_charge_polynomial",
+          "line": 103,
+          "lines": 31
+        },
+        {
+          "name": "apply_task2_qfb_correction",
+          "line": 136,
+          "lines": 3
+        },
+        {
+          "name": "apply_task2_qtdif_correction",
+          "line": 141,
+          "lines": 3
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_pedestal_application.py"
+      ],
+      "external_or_unresolved_imports": [
+        "json",
+        "numpy",
+        "pandas",
+        "scipy.optimize"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_pedestal_application.py": {
+      "lines": 137,
+      "functions": [
+        {
+          "name": "build_task2_active_strip_application_mask",
+          "line": 9,
+          "lines": 13
+        },
+        {
+          "name": "build_task2_application_mask",
+          "line": 23,
+          "lines": 13
+        },
+        {
+          "name": "apply_task2_charge_side_pedestals_to_components",
+          "line": 37,
+          "lines": 23
+        },
+        {
+          "name": "build_task2_strip_component_columns",
+          "line": 61,
+          "lines": 21
+        },
+        {
+          "name": "_successful_crosstalk_center",
+          "line": 83,
+          "lines": 8
+        },
+        {
+          "name": "_resolve_crosstalk_median_fallback",
+          "line": 92,
+          "lines": 26
+        },
+        {
+          "name": "_select_charge_pedestal_offset",
+          "line": 119,
+          "lines": 19
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_strip_filtering.py"
+      ],
+      "external_or_unresolved_imports": [
+        "numpy",
+        "pandas"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_slewing.py": {
+      "lines": 545,
+      "functions": [
+        {
+          "name": "validate_slewing_application_mode",
+          "line": 16,
+          "lines": 12
+        },
+        {
+          "name": "charge_coordinate",
+          "line": 30,
+          "lines": 5
+        },
+        {
+          "name": "inverse_charge_coordinate",
+          "line": 36,
+          "lines": 5
+        },
+        {
+          "name": "_evaluate_per_channel_polynomial_slewing",
+          "line": 42,
+          "lines": 60
+        },
+        {
+          "name": "_robust_slewing_width",
+          "line": 103,
+          "lines": 7
+        },
+        {
+          "name": "_print_per_channel_slewing_residual_validation",
+          "line": 111,
+          "lines": 36
+        },
+        {
+          "name": "fit_per_channel_polynomial_slewing_model",
+          "line": 148,
+          "lines": 276
+        },
+        {
+          "name": "apply_per_channel_polynomial_slewing_to_dataframe",
+          "line": 425,
+          "lines": 120
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_pedestal_application.py"
+      ],
+      "external_or_unresolved_imports": [
+        "collections",
+        "numpy",
+        "pandas"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_strip_filtering.py": {
+      "lines": 707,
+      "functions": [
+        {
+          "name": "_coerce_config_bool",
+          "line": 43,
+          "lines": 12
+        },
+        {
+          "name": "_task2_empty_strip_combination_relation_summary",
+          "line": 57,
+          "lines": 16
+        },
+        {
+          "name": "apply_task2_final_calibrated_strip_gate",
+          "line": 75,
+          "lines": 95
+        },
+        {
+          "name": "build_task2_combined_strip_pass_bits",
+          "line": 172,
+          "lines": 11
+        },
+        {
+          "name": "_task2_strip_order_key",
+          "line": 185,
+          "lines": 2
+        },
+        {
+          "name": "_task2_strip_relation_type",
+          "line": 189,
+          "lines": 9
+        },
+        {
+          "name": "_iter_task2_strip_relation_pairs",
+          "line": 200,
+          "lines": 8
+        },
+        {
+          "name": "apply_task2_unified_strip_combination_filter",
+          "line": 210,
+          "lines": 465
+        },
+        {
+          "name": "evaluate_local_strip_conditions",
+          "line": 677,
+          "lines": 21
+        },
+        {
+          "name": "publish_accepted_strip_observables",
+          "line": 700,
+          "lines": 8
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_activity.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_vertex_cover.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_calibration_population.py"
+      ],
+      "external_or_unresolved_imports": [
+        "collections.abc",
+        "numpy",
+        "pandas"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task2_tdif.py": {
+      "lines": 126,
+      "functions": [
+        {
+          "name": "estimate_tdif_offset",
+          "line": 10,
+          "lines": 60
+        },
+        {
+          "name": "measure_tdif_fwhm",
+          "line": 72,
+          "lines": 30
+        },
+        {
+          "name": "validate_tdif_offset_matrix",
+          "line": 104,
+          "lines": 23
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task3_plane_observables.py": {
+      "lines": 85,
+      "functions": [
+        {
+          "name": "aggregate_plane_observables",
+          "line": 8,
+          "lines": 22
+        },
+        {
+          "name": "reconstruct_plane_y",
+          "line": 32,
+          "lines": 29
+        },
+        {
+          "name": "reference_plane_times",
+          "line": 63,
+          "lines": 23
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_numerics.py"
+      ],
+      "external_or_unresolved_imports": [
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task4_fit_batches.py": {
+      "lines": 431,
+      "functions": [
+        {
+          "name": "run_detached_batch",
+          "line": 20,
+          "lines": 68
+        },
+        {
+          "name": "run_timtrack_batch",
+          "line": 90,
+          "lines": 259
+        },
+        {
+          "name": "combine_task4_fits",
+          "line": 351,
+          "lines": 81
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/reconstruction_numerics.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task4_fit_kernels.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task4_fit_state.py",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task4_timtrack.py"
+      ],
+      "external_or_unresolved_imports": [
+        "__future__",
+        "numpy",
+        "pandas",
+        "time",
+        "tqdm"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task4_fit_kernels.py": {
+      "lines": 524,
+      "functions": [
+        {
+          "name": "_detached_vectorized",
+          "line": 12,
+          "lines": 132
+        },
+        {
+          "name": "combine_fit_estimates",
+          "line": 146,
+          "lines": 15
+        },
+        {
+          "name": "timtrack_solution_converged",
+          "line": 163,
+          "lines": 5
+        },
+        {
+          "name": "fmahd",
+          "line": 170,
+          "lines": 21
+        },
+        {
+          "name": "_solve_scaled_normal_system",
+          "line": 192,
+          "lines": 39
+        },
+        {
+          "name": "solve_only",
+          "line": 233,
+          "lines": 2
+        },
+        {
+          "name": "solve_and_covdiag",
+          "line": 237,
+          "lines": 2
+        },
+        {
+          "name": "_accumulate_mk_va",
+          "line": 241,
+          "lines": 79
+        },
+        {
+          "name": "_build_mk_va_base",
+          "line": 321,
+          "lines": 42
+        },
+        {
+          "name": "_accumulate_mk_va_dynamic_g1",
+          "line": 364,
+          "lines": 53
+        },
+        {
+          "name": "_build_loo_single_step_system",
+          "line": 418,
+          "lines": 100
+        },
+        {
+          "name": "calculate_angles",
+          "line": 521,
+          "lines": 4
+        },
+        {
+          "name": "_batch_line_fit",
+          "line": 23,
+          "lines": 22
+        },
+        {
+          "name": "_batch_slowness",
+          "line": 46,
+          "lines": 19
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "math",
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task4_fit_state.py": {
+      "lines": 26,
+      "functions": [
+        {
+          "name": "track_fit_state",
+          "line": 6,
+          "lines": 6
+        },
+        {
+          "name": "valid_fit_methods",
+          "line": 14,
+          "lines": 13
+        }
+      ],
+      "imports": [],
+      "external_or_unresolved_imports": [
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    },
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task4_timtrack.py": {
+      "lines": 182,
+      "functions": [
+        {
+          "name": "initial_timtrack_parameters",
+          "line": 35,
+          "lines": 23
+        },
+        {
+          "name": "usable",
+          "line": 28,
+          "lines": 5
+        },
+        {
+          "name": "__init__",
+          "line": 63,
+          "lines": 13
+        },
+        {
+          "name": "_iterate",
+          "line": 77,
+          "lines": 12
+        },
+        {
+          "name": "fit",
+          "line": 90,
+          "lines": 16
+        },
+        {
+          "name": "leave_one_out",
+          "line": 107,
+          "lines": 42
+        },
+        {
+          "name": "residuals",
+          "line": 150,
+          "lines": 25
+        },
+        {
+          "name": "hidden_residuals",
+          "line": 176,
+          "lines": 7
+        },
+        {
+          "name": "build_system",
+          "line": 97,
+          "lines": 7
+        },
+        {
+          "name": "build_system",
+          "line": 135,
+          "lines": 12
+        }
+      ],
+      "imports": [
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/task4_fit_kernels.py"
+      ],
+      "external_or_unresolved_imports": [
+        "dataclasses",
+        "math",
+        "numpy"
+      ],
+      "potential_unused_imports": [],
+      "dynamic_import_or_exec_lines": []
+    }
+  },
+  "identical_function_body_candidates": [],
+  "limitations": "Static candidate closure only; unused-import findings may be reexports or dynamic uses. Identical bodies are not necessarily interchangeable; do not delete based on this report alone."
+}
