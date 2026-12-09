@@ -112,6 +112,12 @@ def deliver_sealed_dat(source,root,station,minimum_free_bytes,*,run_config=None,
         raise ValueError("Sealed source must be in a separate directory tree")
     if not source.parent.is_dir():
         raise ValueError("Require source directory")
+    # Never drain another essential station's inbox or archived DAT, even
+    # when it is on a different device and has a distinct station root.
+    if any((parent/f".essential-step1-v3-station-{s}").exists()
+           or (parent/f".essential-step1-v3-station-{s}").is_symlink()
+           for parent in source.parents for s in ("0","1","2","3","4")):
+        raise ValueError("Source belongs to an existing essential station root")
     with guide.station_lock(root) as acquired:
         if not acquired:
             raise BlockingIOError("Station writer busy; no acquisition delivered")
@@ -123,6 +129,8 @@ def deliver_sealed_dat(source,root,station,minimum_free_bytes,*,run_config=None,
             initial=os.fstat(stream.fileno())
             if not stat.S_ISREG(initial.st_mode) or initial.st_size<=0:
                 raise ValueError("Require nonempty regular sealed DAT")
+            if initial.st_nlink!=1:
+                raise ValueError("Require exclusively owned source with one hard link")
             _check_source(source,stream.fileno(),initial)
             validate_delivery_configuration(source,station,run_config,simulation_registry)
             _check_source(source,stream.fileno(),initial)

@@ -163,3 +163,24 @@ def test_simulation_header_conflict_refused_before_claim(tmp_path):
     target=ingest.deliver_sealed_dat(source,root,"0",1,simulation_registry=registry)
     assert target.read_text()=="# param_hash=expected\n"
     assert not source.exists()
+
+
+def test_source_from_another_v3_root_is_not_consumed(tmp_path):
+    root,source=fixture(tmp_path)
+    other=guide.prepare_root(tmp_path/"other","1",True)
+    prior=other/"inbox"/source.name
+    prior.write_bytes(b"existing queued acquisition")
+    with pytest.raises(ValueError,match="existing essential station root"):
+        ingest.deliver_sealed_dat(prior,root,"1",1,run_config=source.parent/"run.csv")
+    assert prior.read_bytes()==b"existing queued acquisition"
+    assert not list((root/"inbox").iterdir())
+
+
+def test_already_linked_source_refused(tmp_path):
+    root,source=fixture(tmp_path)
+    alias=source.parent/"preserved.dat"
+    os.link(source,alias)
+    with pytest.raises(ValueError,match="one hard link"):
+        deliver(source,root,"1",1)
+    assert source.samefile(alias)
+    assert not list((root/"inbox").iterdir())
