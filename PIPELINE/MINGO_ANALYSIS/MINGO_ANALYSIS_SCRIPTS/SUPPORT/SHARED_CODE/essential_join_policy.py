@@ -45,6 +45,8 @@ def ordered_join_members(members,count,hours):
     if (intervals[order[-1]][0]-intervals[order[0]][0]).total_seconds()>hours*3600:
         raise ValueError("Joint acquisition start-time span exceeds configured tolerance")
     for i,j in zip(order,order[1:]):
+        if intervals[i][0]==intervals[j][0]:
+            raise ValueError("Ambiguous equal acquisition start times")
         if intervals[i][1]>intervals[j][0]:
             raise ValueError("Overlapping acquisition intervals")
     return order

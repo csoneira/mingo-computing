@@ -287,7 +287,10 @@ def joined_member(source,data,input_sha256):
     m1=json.loads(marker1.read_text(encoding="utf-8"))
     stamps=data.attrs["reconstruction_provenance"]
     if (m0["contract"]!=CONTRACT or m0["generation_id"]!=stamps["0"]["generation_id"]
-            or m0["rows"]["coincidence"]!=len(data)):
+            or m0["rows"]["coincidence"]!=len(data)
+            or m0["mapping"]!=data.attrs["task0_mapping"]
+            or m1["generation_id"]!=stamps["1"]["generation_id"]
+            or m1["upstream_generation_id"]!=m0["generation_id"]):
         raise ValueError("Invalid joined Task 0 lineage")
     checked_input_sha256(original,m0["input_sha256"])
     checked_input_sha256(raw,m1["input_sha256"])
@@ -364,7 +367,9 @@ def run_joined(sources,outputs,station,config,run_config,policy_path):
     identities are never concatenated. Fail before any output for incompatible
     inputs. Guide scheduling and group-level restart are separate work.
     """
+    policy_hash=sha256_file(policy_path)
     count,hours=load_join_policy(policy_path)
+    checked_input_sha256(policy_path,policy_hash)
     if station=="0":
         raise ValueError("Joined simulation calibration not yet validated")
     if run_config is None:
@@ -379,13 +384,14 @@ def run_joined(sources,outputs,station,config,run_config,policy_path):
         if any(output in other.parents or other in output.parents for other in outputs if other!=output):
             raise ValueError("Joined outputs must not contain one another")
     run_hash=sha256_file(run_config)
-    policy_hash=sha256_file(policy_path)
     data=[]; hashes=[]; members=[]; geometries=[]; contexts=[]
     for source in sources:
         digest=sha256_file(source)
         frame=load_data(source,station)
         member=joined_member(source,frame,digest)
         geometry,geo=resolve_geometry(frame,source,station,run_config,None,config["geometry_constants"])
+        if geo["source_sha256"]!=run_hash:
+            raise ValueError("Run dictionary changed during joined geometry resolution")
         stamps=frame.attrs["reconstruction_provenance"]
         context={"geometry":geometry,"run_configuration":geo["configuration"],
                  "run_config_sha256":geo["source_sha256"],"mapping":frame.attrs["task0_mapping"],
@@ -410,7 +416,8 @@ def run_joined(sources,outputs,station,config,run_config,policy_path):
     group={"policy":{"joined_analysis_files":count,"joined_analysis_time_tolerance_hours":hours,
                      "source_sha256":policy_hash},
            "members":[members[i] for i in order],
-           "effective_config_sha256":hashlib.sha256(json.dumps(config,sort_keys=True,default=str).encode()).hexdigest()}
+           "effective_config_sha256":hashlib.sha256(json.dumps(config,sort_keys=True,default=str).encode()).hexdigest(),
+           "geometry":contexts[0]["geometry"],"run_config_sha256":run_hash}
     group["group_id"]=hashlib.sha256(json.dumps(group,sort_keys=True).encode()).hexdigest()
     calibration={**calibration,"joined_analysis":group}
     products={}

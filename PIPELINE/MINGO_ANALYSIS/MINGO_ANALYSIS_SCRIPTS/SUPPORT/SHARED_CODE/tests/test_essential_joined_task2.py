@@ -38,6 +38,8 @@ def test_join_duplicate_identity_rejected(key):
 def test_join_overlap_and_utc_validation():
     a=member(1,0,10)
     assert ordered_join_members([a,member(2,10,20)],2,2.)==[0,1]
+    with pytest.raises(ValueError,match="Ambiguous equal"):
+        ordered_join_members([member(1,0,0),member(2,0,1)],2,2.)
     with pytest.raises(ValueError,match="Overlapping"):
         ordered_join_members([a,member(2,9,20)],2,2.)
     b=member(2,100,110)
@@ -93,7 +95,7 @@ def test_joined_products_use_one_pooled_fit_and_preserve_local_ids(tmp_path,monk
     monkeypatch.setattr(task2,"load_data",lambda source,station:frames[sources.index(source)])
     monkeypatch.setattr(task2,"joined_member",lambda source,*args:records[sources.index(source)])
     monkeypatch.setattr(task2,"resolve_geometry",lambda *a:({"z_mm":[0,1,2,3]},
-        {"configuration":"17","source_sha256":"same"}))
+        {"configuration":"17","source_sha256":task2.sha256_file(run)}))
     monkeypatch.setattr(task2,"require_group_run_configuration",lambda *a:None)
     monkeypatch.setattr(task2,"strip_magnitudes",lambda frame,pre:np.zeros((len(pre),16,4)))
     monkeypatch.setattr(task2,"endpoints",lambda frame,pre:np.zeros((len(pre),16,2,2)))
@@ -120,3 +122,9 @@ def test_joined_products_use_one_pooled_fit_and_preserve_local_ids(tmp_path,monk
     assert saved[sources[1]][0].pos_strip_activity.tolist()==[3]
     assert saved[sources[0]][1]==saved[sources[1]][1]
     assert [m["acquisition"] for m in saved[sources[0]][1]["joined_analysis"]["members"]]==["a1","a0"]
+    # A geometry/mapping disagreement must fail before fitting or publishing.
+    incompatible=[tmp_path/"bad_a",tmp_path/"bad_b"]
+    frames[1].attrs["task0_mapping"]={"station":"2"}
+    with pytest.raises(ValueError,match="Incompatible joined"):
+        task2.run_joined(sources,incompatible,"1",{"geometry_constants":{}},run,policy)
+    assert len(calls)==1 and not any(path.exists() for path in incompatible)
