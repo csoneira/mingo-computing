@@ -1,0 +1,59 @@
+{
+  "action": "delete_old_production_parquet_files",
+  "authorization": "explicit user request, 2026-12-09",
+  "selection_root": "/home/data/mingo/PARQUET_LAKES",
+  "backing_store_for_station_symlinks": true,
+  "policy": {
+    "age_hours": 720,
+    "keep_newest_per_station": 100,
+    "mtime_cutoff_utc": "2026-11-09T17:30:35.205167+00:00",
+    "policy_source": "/home/mingo/mingo-computing/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/MAINTENANCE/CLEANERS/cleaner_config.json",
+    "category_enabled_by_default": false,
+    "one_time_action_authorized_by_user": true
+  },
+  "deleted": {
+    "file_extension": ".parquet",
+    "file_count": 338,
+    "bytes": 9754757706,
+    "gib": 9.084826061502099,
+    "by_station": {
+      "MINGO00": {"files": 60, "bytes": 2174037030},
+      "MINGO01": {"files": 278, "bytes": 7580720676},
+      "MINGO02": {"files": 0, "bytes": 0}
+    },
+    "path_manifest": "/home/mingo/r001-release-preflight-20261209/parquet_retention_deletion.json"
+  },
+  "verification": {
+    "all_deleted_paths_absent": true,
+    "expired_candidates_remaining": 0,
+    "all_deleted_paths_revalidated_by_dev_inode_size_mtime_before_unlink": true,
+    "open_candidate_file_descriptors": 0,
+    "directory_fsync_count": 2,
+    "parquet_files_remaining": {
+      "MINGO00": 1523,
+      "MINGO01": 1141,
+      "MINGO02": 2
+    },
+    "filesystem": "/dev/sda1",
+    "filesystem_used_percent_after": 99,
+    "available_gib_after_approx": 9.1
+  },
+  "not_changed": [
+    "non-Parquet files",
+    "Task 5 metadata CSVs",
+    "station input queues",
+    "cutover and preoffload backup directories",
+    "remote log backups",
+    "source code and configuration"
+  ],
+  "task5_metadata_read_only_audit": {
+    "missing_products_after": {"MINGO00": 1130, "MINGO01": 1790, "MINGO02": 1142},
+    "deleted_products_referenced": {"MINGO00": 60, "MINGO01": 278, "MINGO02": 0},
+    "preexisting_missing_products_before": {"MINGO00": 1070, "MINGO01": 1512, "MINGO02": 1142},
+    "metadata_modified": false
+  },
+  "scratch_evidence": {
+    "plan": "/home/mingo/r001-release-preflight-20261209/parquet_retention_plan.before.json",
+    "deletion_manifest": "/home/mingo/r001-release-preflight-20261209/parquet_retention_deletion.json"
+  }
+}
