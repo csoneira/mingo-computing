@@ -1,5 +1,7 @@
 # Essential Step 1 rewrite: mixed logical reconstruction hierarchy
 
+> **J-006 superseding contract (2026-12-09):** [Task-local Parquet lake](ESSENTIAL_TASK_LAKE_DESIGN.md) is authoritative for persisted schema, paths, residual sidecar, quality and column roles. The following historical schema descriptions are J005 baseline material; they do not prescribe current output widths, paths or inherited activity. Scientific algorithms otherwise remain unchanged.
+
 User-approved 2026-12-07. Independent experimental branch `rewrite/step1-essential` from validated C-026 handover `6aae60c071fdeeef80882ca8a766b11fa6f398f4`. The existing development/PR #5 reconstruction remains operationally unchanged. This contract supersedes the pure-OR **reconstruction input** rule only for the rewrite. Pure-OR occupancy projections remain available for detector studies; never conflate them with reconstruction.
 
 ## Current binding interface (J-003 candidate, 2026-12-09)

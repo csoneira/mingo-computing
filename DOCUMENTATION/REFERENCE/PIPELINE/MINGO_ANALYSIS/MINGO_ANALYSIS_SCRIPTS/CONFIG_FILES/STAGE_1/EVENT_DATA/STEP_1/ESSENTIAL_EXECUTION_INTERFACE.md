@@ -1,5 +1,7 @@
 # Essential Step 1: minimal execution interface (J-003 candidate)
 
+> **J-006 superseding contract (2026-12-09):** [Task-local Parquet lake](ESSENTIAL_TASK_LAKE_DESIGN.md) is authoritative for persisted schema, paths, residual sidecar, quality and column roles. The following historical schema descriptions are J005 baseline material; they do not prescribe current output widths, paths or inherited activity. Scientific algorithms otherwise remain unchanged.
+
 This supersedes O004/J002 manifest-based execution interfaces. The experimental guide consumes only ready DATs delivered atomically to the station inbox. Tasks0–4 perform their scientific work, write Parquet, and exit. Only necessary explicit configuration and input tables are read. Task2 writes actual calibration JSON; explicitly selected file mode is the only calibration metadata read. No routine completion/identity manifests, acquisition hashes/generations, custom Parquet attrs, prior report reads, or auxiliary diagnostic files. The original source and all three Task0 trigger partitions are retained.
 
 ## Configuration and grouping

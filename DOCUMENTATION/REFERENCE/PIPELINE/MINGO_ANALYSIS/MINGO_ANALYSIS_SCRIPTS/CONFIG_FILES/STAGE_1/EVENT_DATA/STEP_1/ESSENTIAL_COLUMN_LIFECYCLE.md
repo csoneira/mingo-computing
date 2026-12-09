@@ -1,5 +1,7 @@
 # Essential coincidence column lifecycle and exact event schemas (J-005 candidate)
 
+> **J-006 superseding contract (2026-12-09):** [Task-local Parquet lake](ESSENTIAL_TASK_LAKE_DESIGN.md) is authoritative for persisted schema, paths, residual sidecar, quality and column roles. The following historical schema descriptions are J005 baseline material; they do not prescribe current output widths, paths or inherited activity. Scientific algorithms otherwise remain unchanged.
+
 The source authority is SUPPORT/SHARED_CODE/essential_columns.py. Each principal script exposes GENERATED_COLUMNS and COLUMN_ROLES. The latter is stage-specific, includes inherited live columns, and describes four disjoint roles. The on-disk contract uses one consistent activity_ prefix. Existing scientific kernels use the previous internal names; I/O renames them without storing duplicate aliases. All retained activity history is SCIENCE unless live as NEXT. No exposure columns or custom metadata footer. This is a new schema candidate, not an already executed replay.
 
 ## Retention
