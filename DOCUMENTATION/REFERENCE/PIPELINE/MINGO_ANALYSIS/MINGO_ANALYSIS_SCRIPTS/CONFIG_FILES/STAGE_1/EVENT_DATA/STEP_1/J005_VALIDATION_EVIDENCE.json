@@ -111,8 +111,16 @@
     "duplicate_copy_removed": true,
     "inbox_and_working_empty_at_completion": true,
     "strace_available": true,
-    "strace_file_open_traces_captured": false,
-    "strace_limitation": "No replay was repeated solely to capture traces."
+    "strace_file_open_traces_captured": true,
+    "straced_independent_A_replay_exit_status": 0,
+    "straced_independent_A_duration_seconds": 11.23,
+    "straced_products_exact_to_primary_independent_A": true,
+    "status_csv_opened_read_only": false,
+    "calibration_json_opened_read_only": false,
+    "complete_manifest_or_report_files_opened_under_station_root": [],
+    "trace": "/home/mingo/j005-cartesian-residuals-20261209/logs/independent_A_file_open.strace",
+    "trace_summary": "/home/mingo/j005-cartesian-residuals-20261209/file_open_trace_summary.json",
+    "traced_output_root": "/home/mingo/j005-cartesian-residuals-20261209/trace-independent/station1"
   },
   "pinned_artifact_integrity": {
     "files_hashed_before_and_after": 65,
@@ -125,7 +133,7 @@
   "limitations": [
     "Only physical station 1 and acquisitions A/B were replayed.",
     "Task5 consumer migration is still required; compact schema remains fail-closed in the legacy adapter.",
-    "strace was installed but no file-open trace was captured during replay.",
+    "No other station or simulation was run.",
     "No timing-resolution improvement is inferred from residual representation changes or acceptance deltas."
   ],
   "report": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/J005_VALIDATION_REPORT.md"
