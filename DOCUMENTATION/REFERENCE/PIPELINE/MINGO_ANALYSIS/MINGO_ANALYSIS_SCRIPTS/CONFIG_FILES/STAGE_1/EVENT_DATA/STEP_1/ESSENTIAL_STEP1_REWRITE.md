@@ -8,6 +8,10 @@ Task 0 pre: finite nonzero mapped raw measurement. Filter: finite and inclusive 
 
 Physical bit order unchanged: plane 1–4, F1–F4 then B1–B4 within each plane, Q then T within each channel. Stored dtypes uint64/uint32/uint16/uint8/uint8; upper unused bits zero.
 
+## Human-readable binary topology notation (user-directed, 2026-12-09)
+
+Four-bit plane combinations are displayed/configured as strings in physical P1,P2,P3,P4 order (bit 0 first). "1100" means planes 1 and 2, packed value 3; "1101" means planes 1,2,4, packed value 11. No decimal tt labels in new scientific configs/reports/plots. Use the correct PRE row, POS projection or separately named inclusive OR occupancy; never infer a binary pattern from numerical charge or independently stored tt. Task4 event presence is one bit and does not encode plane membership. Its measured plane topology derives from Task3 POS; fit acceptance remains separate. Only legacy compatibility interfaces may materialize historical tt labels from authoritative masks. The essential Task2 river uses strict quoted binary allowlists; legacy river remains unchanged pending historical consumer migration.
+
 ## Reference-driven implementation
 
 Rename each original entry point to *_legacy.py as its replacement is developed. Preserve the reference byte-for-byte, do not call it as a fallback. Build new entry points from a blank, explicit orchestrator: load/map, infer, calculate magnitudes, evaluate configured local filter, AND, save and exit. Transfer only justified capabilities. Reuse tested domain-specific functions with explicit inputs. Do not copy entire monoliths or add an unnecessary execution framework. Existing operational scheduling, status, file moves and downstream schema adaptation are deferred until essential scientific reconstruction is validated.

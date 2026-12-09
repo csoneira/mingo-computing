@@ -11,6 +11,8 @@ adjacent_strip_charge_ratio_cut: 0.1
 keep_all_columns_output: false
 filter_parameter_config_csv: config_filter_parameters_task_2.csv
 calibration_subsample_config_yaml: config_calibration_subsample_task_2.yaml
+# Essential reconstruction uses physical-order binary plane combinations.
+essential_calibration_subsample_config_yaml: config_calibration_subsample_task_2_essential.yaml
 # Optional filter-parameter overlay. Keep true to apply
 # config_filter_parameters_task_2.csv bounds/thresholds.
 use_filter_parameter_config: true

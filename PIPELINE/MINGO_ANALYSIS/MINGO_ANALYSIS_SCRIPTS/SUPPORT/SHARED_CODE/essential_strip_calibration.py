@@ -6,7 +6,7 @@ Configuration arguments are resolved for the station before entry.
 import numpy as np
 
 from .essential_strip import strip_support, STRIP_KEYS, _validate_values, _range
-from .reconstruction_activity import MEASUREMENT_COLUMNS
+from .reconstruction_activity import MEASUREMENT_COLUMNS, four_bit_pattern_code
 from .task2_calibration_estimators import fit_logistic_cdf_to_crosstalk_sample
 from .task2_pedestal_application import _select_charge_pedestal_offset
 from .task2_tdif import estimate_tdif_offset, validate_tdif_offset_matrix
@@ -63,17 +63,8 @@ def topology_rows(support, plane_combinations, strip_topologies):
     active = strip_support(support,len(support)).reshape(len(support),4,4)
     if not plane_combinations or not strip_topologies:
         raise ValueError("Explicit nonempty topology allowlists required")
-    plane_codes = []
-    for entry in plane_combinations:
-        label = str(entry)
-        if not label or any(c not in "1234" for c in label) or len(set(label)) != len(label):
-            raise ValueError(f"Invalid plane topology {entry!r}")
-        plane_codes.append(sum(1 << (int(c)-1) for c in label))
-    strip_codes = []
-    for label in strip_topologies:
-        if not isinstance(label,str) or len(label)!=4 or set(label)-{"0","1"}:
-            raise ValueError(f"Invalid strip topology {label!r}")
-        strip_codes.append(sum((c=="1") << bit for bit,c in enumerate(label)))
+    plane_codes = [four_bit_pattern_code(label) for label in plane_combinations]
+    strip_codes = [four_bit_pattern_code(label) for label in strip_topologies]
     weights = np.array([1,2,4,8],dtype=np.uint8)
     planes = np.sum(active.any(axis=2)*weights,axis=1,dtype=np.uint8)
     strips = np.sum(active*weights,axis=2,dtype=np.uint8)

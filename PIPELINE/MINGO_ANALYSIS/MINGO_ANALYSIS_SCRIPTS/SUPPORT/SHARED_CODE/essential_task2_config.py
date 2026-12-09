@@ -85,7 +85,7 @@ def load_config(directory,station):
     parameters=directory/"config_parameters_task_2.csv"
     filters=directory/config["filter_parameter_config_csv"]
     plot_params=directory/config.get("plot_parameter_config_csv","config_plot_parameters_task_2.csv")
-    river_path=directory/config["calibration_subsample_config_yaml"]
+    river_path=directory/config["essential_calibration_subsample_config_yaml"]
     required=[source,parameters,filters,river_path]
     for path in required:
         if not path.is_file():

@@ -83,7 +83,7 @@ def test_full_numeric_chain_with_known_offsets_and_slewing():
             raw[row,bit]=[80+q,qdif,t,0.]
             ends[row,bit]=[[80+q-qdif,t],[80+q+qdif,t]]
     medians={f"P{p}_s{s}_{side}":80. for p in range(1,5) for s in range(1,5) for side in ("F","B")}
-    topology={"plane_combination":[1234],"strip_topology":["1000","0100","0010","0001"]}
+    topology={"plane_combination":["1111"],"strip_topology":["1000","0100","0010","0001"]}
     config=dict(charge_bounds=None,topology=topology,raw_tsum_bounds=[-150,-100],
                 pedestal={"charge_range":[80,100],"historical_medians":medians},
                 tdif={"fit_topology":topology,"relative_threshold":0.1,"absolute_threshold":1},

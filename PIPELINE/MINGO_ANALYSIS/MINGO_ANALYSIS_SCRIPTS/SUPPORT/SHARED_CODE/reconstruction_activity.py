@@ -27,6 +27,20 @@ def measurement_activity(frame):
     return np.sum(present * weights, axis=1, dtype=np.uint64)
 
 
+def four_bit_pattern_code(label):
+    """Parse physical-order P1..P4 (or S1..S4), not MSB-first notation."""
+    if not isinstance(label,str) or len(label)!=4 or set(label)-{"0","1"}:
+        raise ValueError(f"Expected quoted four-bit pattern, got {label!r}")
+    return sum((c=="1") << bit for bit,c in enumerate(label))
+
+
+def four_bit_pattern_label(code):
+    """Format packed bit 0 first; preserve leading zeroes."""
+    if isinstance(code,(bool,np.bool_)) or not isinstance(code,(int,np.integer)) or not 0<=code<=15:
+        raise ValueError(f"Invalid four-bit packed pattern {code!r}")
+    return "".join("1" if int(code)&(1<<bit) else "0" for bit in range(4))
+
+
 def plane_topology(activity, bits_per_plane):
     """Convert plane blocks in an activity mask to the conventional plane digits."""
     topology = np.zeros(len(activity), dtype=np.int16)

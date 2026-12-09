@@ -13,7 +13,7 @@ def test_active_station1_configuration():
     config=load_config(scripts/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2","1")
     assert config["charge_bounds"]["channel"]==[65.,100000.]
     assert config["raw_tsum_bounds"]==[-180.,-70.]
-    assert config["tdif"]["fit_topology"]["plane_combination"]==[1234,123,234,124,134]
+    assert config["tdif"]["fit_topology"]["plane_combination"]==["1111","1110","0111","1101","1011"]
     assert config["tdif"]["relative_threshold"]==0.1
     assert config["tdif"]["absolute_threshold"]==1.0
     assert config["post_tdif"]==[-1.5,1.5]

@@ -12,7 +12,7 @@ def test_pair_geometry_keeps_valid_zero_tdif():
     v[:,0]=[20,0,-110,0]
     v[:,5]=[30,0,-109,0]
     pre=np.array([0x21,1],dtype=np.uint16)
-    pairs=timing_pairs(v,pre,fit_topology={"plane_combination":[12],"strip_topology":["1000","0100"]},
+    pairs=timing_pairs(v,pre,fit_topology={"plane_combination":["1100"],"strip_topology":["1000","0100"]},
                        y_mm=np.tile([0,30,60,90],(4,1)),z_mm=[0,150,300,450],tdiff_to_x=100,c_mm_ns=300)
     assert len(pairs)==1
     assert pairs.iloc[0]["label1"]=="P1s1" and pairs.iloc[0]["label2"]=="P2s2"
