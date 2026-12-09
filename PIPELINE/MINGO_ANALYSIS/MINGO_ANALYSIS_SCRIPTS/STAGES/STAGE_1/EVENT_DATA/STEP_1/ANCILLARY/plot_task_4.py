@@ -4,14 +4,18 @@ from .plot_common import plt,STRIPS,_save,_hist,_overlay,activity_plot,plane_com
 from .completed import bit_support
 import pandas as pd
 from .completed import align
+from .plot_common import track_correlations
 
 
-def render(view,output):
+def render(view,output,*,by_plane_combination=False):
     fitted,values=read_task(view,4,("x0","y0","t0","s","xp","yp","track_fit_accepted","track_chi2","track_ndf"))
     activity_plot(4,values,output)
     accepted=fitted.track_fit_accepted.to_numpy()
     if accepted.dtype!=bool:
         raise ValueError("Invalid track acceptance flag")
+    topology=view.track_plane_topology(fitted) if by_plane_combination else None
+    track_correlations(fitted,accepted,("X0 (mm)","Y0 (mm)","xp","yp","s (ns/mm)"),
+                       ("x0","y0","xp","yp","s"),output,f"Task 4 | {view.name}",topology)
     fig,axes=plt.subplots(2,4,figsize=(15,7))
     for ax,key in zip(axes.flat,("x0","y0","t0","s","xp","yp")):
         _hist(ax,fitted.loc[accepted,key],"accepted tracks")
