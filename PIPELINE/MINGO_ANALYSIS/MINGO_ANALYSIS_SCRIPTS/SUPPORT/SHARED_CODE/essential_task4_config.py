@@ -41,9 +41,9 @@ def load_config(directory,station,geometry):
         if int(v)!=v:
             raise ValueError(f"Expected integer {key}")
         return int(v)
-    scale=positive("strip_speed_factor_of_c")*geometry["c_mm_ns"]
-    if not np.isclose(scale,geometry["tdiff_to_x"],rtol=1e-12,atol=0):
-        raise ValueError("Task 4 propagation scale differs from Task 2/3")
+    scale=float(geometry["tdiff_to_x"])
+    if not np.isfinite(scale) or scale<=0:
+        raise ValueError("Invalid configured propagation scale")
     # Match the actual legacy event filter: only explicit detector ranges
     # activate a range; the generic old keys supply a missing endpoint.
     defaults={"event_charge":(cfg.get("charge_plot_limit_left",0.),cfg.get("charge_plot_event_limit_right",cfg.get("charge_plot_limit_right",400.))),
@@ -78,7 +78,7 @@ def load_config(directory,station,geometry):
     sources=required+[plots]+[directory.parent/f"TASK_{k}"/f"config_parameters_task_{k}.csv" for k in (1,2,3)]
     hashes={str(p.relative_to(directory.parent)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sources if p.is_file()}
     return {"station":station,"source_sha256":hashes,"fit_method":cfg["fit_method"],"fixed_speed":cfg["fixed_speed"],
-        "sc":1/(positive("beta")*geometry["c_mm_ns"]),"ss":1/scale,"lenx":positive("strip_length"),
+        "sc":1/(positive("beta")*geometry["c_mm_ns"]),"ss":1/scale,"lenx":float(geometry["strip_length_mm"]),
         "anc_sx":scale*positive("anc_std"),"anc_sy":positive("anc_sy"),"anc_sz":positive("anc_sz"),"anc_sts":positive("anc_sts"),
         "d0":d0,"cocut":cut,"iter_max":integer("iter_max"),
         "det_executions":integer("number_of_det_executions"),"tim_executions":integer("number_of_tt_executions"),

@@ -1,9 +1,9 @@
 # Essential coincidence grouping policy. Only the Step 1 guide owns grouping.
 # Count is the maximum number of distinct acquisitions in one joint analysis.
 # 1 preserves independent reconstruction. Values >1 require joint-mode support.
-# Tolerance is the inclusive span of actual acquisition start times (UTC), not
-# consecutive gaps or file modification times. Station/configuration/geometry
-# compatibility is also mandatory before any future joint calibration.
+# Tolerance is the inclusive span of timestamps encoded in acquisition names.
+# No event, metadata or filesystem timestamp reads for temporal selection.
+# Same station and compatible configured geometry/run settings are required.
 joined_analysis_files: 1
 joined_analysis_time_tolerance_hours: 2.0
 

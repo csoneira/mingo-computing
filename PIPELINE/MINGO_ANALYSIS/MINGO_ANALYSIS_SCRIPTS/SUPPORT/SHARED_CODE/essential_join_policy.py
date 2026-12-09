@@ -1,5 +1,6 @@
 """Central bounded acquisition grouping policy, independent of file scheduling."""
 from datetime import datetime, timedelta
+import re
 import math
 from pathlib import Path
 
@@ -21,32 +22,35 @@ def load_join_policy(path):
 
 
 
-def ordered_join_members(members,count,hours):
-    """Validate identities and UTC span; return deterministic member ordering.
+def acquisition_timestamp(name,station):
+    """Parse the canonical acquisition basename, with no file access."""
+    match=re.fullmatch(r"mi0([0-4I])(\d{2})(\d{3})(\d{2})(\d{2})(\d{2})",str(name),re.IGNORECASE)
+    if match is None:
+        raise ValueError(f"Invalid acquisition filename: {name}")
+    label,yy,day,hour,minute,second=match.groups()
+    if ("1" if label.upper()=="I" else label)!=str(station):
+        raise ValueError(f"Wrong station in acquisition filename: {name}")
+    year=2000+int(yy)
+    day=int(day)
+    if day<1:
+        raise ValueError(f"Invalid day of year in acquisition filename: {name}")
+    start=datetime(year,1,1,int(hour),int(minute),int(second))
+    stamp=start+timedelta(days=day-1)
+    if stamp.year!=year:
+        raise ValueError(f"Invalid day of year in acquisition filename: {name}")
+    return stamp
 
-    A shared boundary second is provisional: the numerical caller must check
-    cross-file measured-record identity at that second before pooling.
-    """
-    if not 2 <= len(members) <= count:
-        raise ValueError("Joint group must contain 2..joined_analysis_files acquisitions")
-    for key in ("acquisition","source_sha256","cleaned_sha256","task0_generation_id","task1_generation_id"):
-        values=[member[key] for member in members]
-        if any(not isinstance(value,str) or not value for value in values) or len(set(values))!=len(values):
-            raise ValueError(f"Missing or duplicate joint member {key}")
-    def instant(member,key):
-        value=datetime.fromisoformat(member[key])
-        if value.utcoffset()!=timedelta(0):
-            raise ValueError("Joint acquisition times must be explicit UTC")
-        return value
-    intervals=[(instant(member,"start_utc"),instant(member,"end_utc")) for member in members]
-    if any(end<start for start,end in intervals):
-        raise ValueError("Invalid acquisition interval")
-    order=sorted(range(len(members)),key=lambda i:(intervals[i][0],members[i]["acquisition"]))
-    if (intervals[order[-1]][0]-intervals[order[0]][0]).total_seconds()>hours*3600:
-        raise ValueError("Joint acquisition start-time span exceeds configured tolerance")
-    for i,j in zip(order,order[1:]):
-        if intervals[i][0]==intervals[j][0]:
-            raise ValueError("Ambiguous equal acquisition start times")
-        if intervals[i][1]>intervals[j][0]:
-            raise ValueError("Overlapping acquisition intervals")
+
+def ordered_join_members(names,station,count,hours):
+    """Bounded filename-start span, deterministic order; no metadata reads."""
+    if not 1<=len(names)<=count:
+        raise ValueError("Acquisition count exceeds centralized join limit")
+    if len(set(names))!=len(names):
+        raise ValueError("Duplicate acquisition filename")
+    stamps=[acquisition_timestamp(name,station) for name in names]
+    if len(set(stamps))!=len(stamps):
+        raise ValueError("Ambiguous duplicate acquisition filename timestamp")
+    order=sorted(range(len(names)),key=stamps.__getitem__)
+    if (stamps[order[-1]]-stamps[order[0]]).total_seconds()>hours*3600:
+        raise ValueError("Filename start-time span exceeds configured tolerance")
     return order
