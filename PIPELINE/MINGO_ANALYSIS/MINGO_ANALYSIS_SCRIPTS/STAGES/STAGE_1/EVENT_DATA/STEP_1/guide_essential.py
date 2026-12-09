@@ -57,13 +57,15 @@ def prepare_root(root,station,initialize=False):
 def task_lake_products(root,name):
     """The eight expected immutable scientific files for one acquisition."""
     for task,prefix in enumerate(PREFIXES):
+        if task==4:
+            # Expose fitted primary after its companion and inputs.
+            filename=f"fitted_science_{name}.parquet"
+            yield Path("task4")/filename,root/TASK_LAKE/"TASK_4"/"SCIENCE"/filename
         prefixes=(prefix,"selftrigger_raw","auxiliary") if task==0 else (prefix,)
         for product in prefixes:
             filename=f"{product}_{name}.parquet"
             yield (Path(f"task{task}")/filename,
                    root/TASK_LAKE/f"TASK_{task}"/filename)
-    filename=f"fitted_science_{name}.parquet"
-    yield Path("task4")/filename,root/TASK_LAKE/"TASK_4"/"SCIENCE"/filename
 
 
 def require_regular_file(path):

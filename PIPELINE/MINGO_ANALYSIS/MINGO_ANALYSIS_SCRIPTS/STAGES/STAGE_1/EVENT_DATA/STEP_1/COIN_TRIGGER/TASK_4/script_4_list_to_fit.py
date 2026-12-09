@@ -121,8 +121,8 @@ def reconstruct_events(data,config,geometry,*,compact=True):
 
 def save_data(data,output,source,*,keep_previous=False,keep_ancillary=False):
     name=source.stem.removeprefix("listed_")
-    write_product(data,output/f"fitted_{name}.parquet",4,keep_previous=keep_previous)
     write_science(data,output/f"fitted_science_{name}.parquet",keep_ancillary=keep_ancillary)
+    write_product(data,output/f"fitted_{name}.parquet",4,keep_previous=keep_previous)
 
 
 def main():

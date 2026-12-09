@@ -39,8 +39,11 @@ from .essential_join_policy import acquisition_timestamp
 
 def is_row_fitted(frame):
     """The new scientific schema is recognized by its ordinary geometry columns."""
-    return all(key in frame for key in (*Z_COLUMNS,"track_fit_accepted")) and (
-        "activity_1bit_pos" in frame or "pos_event_activity" in frame)
+    # Detect superseded and malformed compact products before legacy fallback.
+    return (any(key in frame for key in ("activity_1bit_pre","activity_1bit_filter","activity_1bit_pos"))
+            or ("pos_event_activity" in frame and
+                (any(key in frame for key in Z_COLUMNS)
+                 or all(key in frame for key in ("z1","z2","z3","z4")))))
 
 
 def is_essential_fitted(frame):
@@ -58,8 +61,8 @@ def is_essential_fitted(frame):
 
 def expected_task5_event_charge(frame):
     """Empty PRE charge is NaN for essential inputs, zero for legacy inputs."""
-    if "activity_4bit_pos" in frame:
-        frame=frame.rename(columns=INTERNAL_ACTIVITY)
+    if is_row_fitted(frame):
+        raise ValueError("Compact fitted schema requires Task5 consumer migration")
     charge = accepted_plane_event_charge(frame)
     if is_essential_fitted(frame):
         charge = np.where(frame["pos_plane_activity"].to_numpy() != 0, charge, np.nan)
