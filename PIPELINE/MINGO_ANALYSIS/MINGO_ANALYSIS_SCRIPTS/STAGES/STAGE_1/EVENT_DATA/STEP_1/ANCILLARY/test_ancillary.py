@@ -221,6 +221,7 @@ def test_paired_observables_require_identical_cleaned_input(tmp_path):
     path=r2/"lake/PARQUET_LAKE/TASK_1"/f"cleaned_{A}.parquet"
     frame=pd.read_parquet(path)
     frame.loc[0,MEASUREMENT_COLUMNS[0]]=11.
-    frame.to_parquet(path,index=False)  # intentionally corrupt synthetic fixture only
+    with path.open("wb") as stream:
+        frame.to_parquet(stream,index=False)  # corrupt synthetic fixture; preserve hard-link inode
     with pytest.raises(AssertionError):
         paired_observables(CompletedAcquisition(r1,A),CompletedAcquisition(r2,A))
