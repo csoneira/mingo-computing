@@ -1,5 +1,4 @@
 """Effective Task 4 scientific configuration; no runtime/plot state."""
-import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -75,9 +74,7 @@ def load_config(directory,station,geometry):
         raise ValueError('Invalid LOO convergence cut')
     cfg.setdefault('tt_seed_slope_abs_max',5.)
     # Retain scientific residuals, not runtime plots or profiling products.
-    sources=required+[plots]+[directory.parent/f"TASK_{k}"/f"config_parameters_task_{k}.csv" for k in (1,2,3)]
-    hashes={str(p.relative_to(directory.parent)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sources if p.is_file()}
-    return {"station":station,"source_sha256":hashes,"fit_method":cfg["fit_method"],"fixed_speed":cfg["fixed_speed"],
+    return {"station":station,"fit_method":cfg["fit_method"],"fixed_speed":cfg["fixed_speed"],
         "sc":1/(positive("beta")*geometry["c_mm_ns"]),"ss":1/scale,"lenx":float(geometry["strip_length_mm"]),
         "anc_sx":scale*positive("anc_std"),"anc_sy":positive("anc_sy"),"anc_sz":positive("anc_sz"),"anc_sts":positive("anc_sts"),
         "d0":d0,"cocut":cut,"iter_max":integer("iter_max"),

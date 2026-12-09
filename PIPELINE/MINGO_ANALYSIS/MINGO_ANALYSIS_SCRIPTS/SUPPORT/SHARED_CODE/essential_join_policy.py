@@ -54,3 +54,36 @@ def ordered_join_members(names,station,count,hours):
     if (stamps[order[-1]]-stamps[order[0]]).total_seconds()>hours*3600:
         raise ValueError("Filename start-time span exceeds configured tolerance")
     return order
+
+
+def configured_run_row(table,name,station):
+    """The run dictionary is configuration, not acquisition metadata."""
+    from .input_file_config import select_input_file_configuration
+    stamp=acquisition_timestamp(name,station)
+    selection=select_input_file_configuration(table,start_time=stamp,end_time=stamp)
+    row=selection.selected_conf
+    if row is None or selection.reason not in ("exact","exact_overlap_latest_start"):
+        raise ValueError(f"No exact configured run regime for {name}")
+    return row
+
+
+def compatible_run_group(table,names,station):
+    """Require one selected run regime across all filename dates in a group."""
+    import pandas as pd
+    from .input_file_config import select_input_file_configuration,validate_detector_z
+    row=configured_run_row(table,names[0],station)
+    if any(configured_run_row(table,name,station).name!=row.name for name in names[1:]):
+        return False
+    validate_detector_z([row[f"P{i}"] for i in range(1,5)],source=names[0])
+    days=[pd.Timestamp(acquisition_timestamp(name,station)).normalize() for name in names]
+    lo,hi=min(days),max(days)
+    # Check configured transitions, not every event or actual acquisition span.
+    for col,delta in (("start",0),("end",1)):
+        boundaries=pd.to_datetime(table[col],format="%Y-%m-%d",errors="coerce")
+        for day in boundaries.dropna()+pd.Timedelta(days=delta):
+            if lo<=day<=hi:
+                selection=select_input_file_configuration(table,start_time=day,end_time=day)
+                if (selection.selected_conf is None or selection.selected_conf.name!=row.name
+                        or selection.reason not in ("exact","exact_overlap_latest_start")):
+                    return False
+    return True

@@ -1,5 +1,4 @@
 """Resolve only essential Task 3 reconstruction settings and actual legacy limits."""
-import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -82,6 +81,5 @@ def load_config(directory,station):
     charge_weighted=config["y_new_method"]
     if not isinstance(weighted,bool) or not isinstance(charge_weighted,bool):
         raise ValueError("Require explicit Boolean plane estimator settings")
-    hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in required+[plot_params] if p.is_file()}
-    return {"station":station,"source_sha256":hashes,"weighted":weighted,
+    return {"station":station,"weighted":weighted,
             "charge_weighted_y":charge_weighted,"filter":relation_limits(config)}

@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import sys
-from uuid import uuid4
 
 import numpy as np
 import pandas as pd
@@ -18,10 +16,10 @@ if str(CHECKOUT) not in sys.path:
     sys.path.insert(0,str(CHECKOUT))
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_reconstruction import (
-    CONTRACT, reconstruction_input_activity, validate_task0,
+    reconstruction_input_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import (
-    ACTIVITY_SCHEMA, activity_patterns, validate_activity_patterns,
+    activity_patterns, validate_activity_patterns,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip import (
     STRIP_KEYS, STRIP_COMPONENTS, strip_magnitudes, strip_filter_mask,
@@ -35,137 +33,58 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
     timing_pairs, estimate_tsum_offsets, estimate_slewing, apply_slewing,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task2_config import load_config
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import (
-    select_input_file_configuration,select_closest_valid_z_configuration,validate_detector_z,
-)
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import (
     load_simulated_z_positions,load_simulated_z_positions_for_file,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import (
-    ENVELOPE,
-    acquisition_envelope,
-    atomic_write_parquet,
-    capture_event_population,
-    reconstruction_input_metadata,
-    stamp_reconstruction_artifact,
-    validate_event_population,
-)
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import load_join_policy, ordered_join_members
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import MEASUREMENT_COLUMNS
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_artifact_identity import (
-    sha256_file, checked_input_sha256,
-)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG,Z_COLUMNS,normalized_z
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import load_join_policy,ordered_join_members,configured_run_row,compatible_run_group
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import acquisition_name,external_output,read_coincidence,write_product
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import capture_event_population,validate_event_population
 
 DEFAULT_CONFIG = SCRIPTS / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2"
 STEP1_CONFIG = DEFAULT_CONFIG.parent/"config_step_1.yaml"
 
 
 def load_data(source,station):
-    if not source.name.startswith("cleaned_") or source.suffix!=".parquet":
-        raise ValueError("Require essential cleaned_<acquisition>.parquet")
-    basename=source.stem.removeprefix("cleaned_")
-    manifest=json.loads((source.parent/"complete.json").read_text(encoding="utf-8"))
-    data=pd.read_parquet(source)
-    attrs=data.attrs
-    if manifest.get("task")!=1 or manifest.get("output")!=source.name:
-        raise ValueError("Not a completed Task 1 artifact")
-    if manifest.get("contract")!=CONTRACT or attrs.get("essential_reconstruction_contract")!=CONTRACT:
-        raise ValueError("Incompatible essential reconstruction contract")
-    if manifest.get("activity_schema")!=ACTIVITY_SCHEMA or attrs.get("activity_schema")!=ACTIVITY_SCHEMA:
-        raise ValueError("Incompatible activity projection schema")
-    stamps=attrs.get("reconstruction_provenance",{})
-    if set(stamps)!={"0","1"}:
-        raise ValueError("Expected exactly Task 0 and Task 1 provenance")
-    for key,field in (("0","upstream_generation_id"),("1","generation_id")):
-        if not manifest.get(field) or stamps[key].get("generation_id")!=manifest[field]:
-            raise ValueError(f"Task {key} generation mismatch")
-    if manifest.get("rows",{}).get("coincidence")!=len(data):
-        raise ValueError("Task 1 row count mismatch")
-    if (not basename.startswith(f"mi0{station}") or
-        attrs.get("task0_mapping",{}).get("station")!=station or
-        manifest["config"]["station"]!=station):
-        raise ValueError("Acquisition station mismatch")
-    if attrs.get(ENVELOPE)!=acquisition_envelope(basename,"coincidence",data):
-        raise ValueError("Acquisition envelope mismatch")
-    if not attrs.get("acquisition_intervals_utc") or not data["acquisition_type"].eq(1).all():
-        raise ValueError("Missing exposure or noncoincidence events")
-    if attrs.get("essential_task1_relation_limits")!=manifest["config"]["relation_limits"]:
-        raise ValueError("Task 1 effective configuration mismatch")
-    validate_task0(data,attrs["task0_measurement_bounds"])
-    names=("pre_channel_activity","passes_task_1","pos_channel_activity")
-    if any(n not in data or data[n].dtype!=np.uint32 for n in names):
-        raise ValueError("Task 1 requires three uint32 masks")
-    pre,conditions,pos=(data[n].to_numpy() for n in names)
-    if not np.array_equal(pre,reconstruction_input_activity(data["pos_column_activity"].to_numpy(),1)):
-        raise ValueError("Task 1 PRE disagrees with Task 0 POS")
-    if not np.array_equal(pos,pre&conditions):
-        raise ValueError("Task 1 POS disagrees with PRE AND filter")
-    validate_activity_patterns(data,1)
-    return data
+    return read_coincidence(source,station,1)
 
 
-def resolve_geometry(data,source,station,run_config,simulation_registry,constants):
-    """No assumed z positions. Keep the actual source and its content hash."""
+def resolve_geometry(name,station,run_table,simulation_registry,constants,data=None):
+    """Use only the configured run regime or explicit simulation parameters."""
     if station=="0":
-        if simulation_registry is None:
-            raise ValueError("Station 0 requires --simulation-registry")
+        if simulation_registry is None or data is None:
+            raise ValueError("Station 0 requires --simulation-registry and parameter identity")
         hashes=data["param_hash"].dropna().unique()
         if len(hashes)!=1 or not str(hashes[0]):
-            raise ValueError("Expected one recorded simulation parameter hash")
-        param_hash=str(hashes[0])
-        basename=source.stem.removeprefix("cleaned_")
-        z,file_hash=load_simulated_z_positions_for_file(basename,simulation_registry)
-        if file_hash is not None and file_hash!=param_hash:
-            raise ValueError("Simulation registry file/hash conflict")
+            raise ValueError("Expected one simulation parameter hash")
+        identity=str(hashes[0])
+        z,file_hash=load_simulated_z_positions_for_file(name,simulation_registry)
+        if file_hash is not None and file_hash!=identity:
+            raise ValueError("Simulation configuration file/hash conflict")
         if z is None:
-            z=load_simulated_z_positions(param_hash,simulation_registry)
-        provenance={"source":"simulation_param_hash","param_hash":param_hash,
-                    "source_sha256":hashlib.sha256(simulation_registry.read_bytes()).hexdigest()}
+            z=load_simulated_z_positions(identity,simulation_registry)
+        if z is None:
+            raise ValueError("Missing configured simulation geometry")
     else:
-        if run_config is None:
+        if run_table is None:
             raise ValueError("Physical station requires --run-config")
-        times=pd.to_datetime(data["datetime"],errors="raise").dropna()
-        if times.empty:
-            raise ValueError("No acquisition times for run configuration")
-        table=pd.read_csv(run_config,skiprows=1)
-        selection=select_input_file_configuration(table,start_time=times.min(),end_time=times.max())
-        row=selection.selected_conf
-        reason=selection.reason
-        if row is None:
-            raise ValueError("No selectable run configuration")
-        z=np.array([row.get(f"P{i}",np.nan) for i in range(1,5)],dtype=float)
-        if not np.isfinite(z).all() or len(np.unique(z))!=4:
-            row=select_closest_valid_z_configuration(table,reference_time=times.min())
-            if row is None:
-                raise ValueError("No valid run configuration geometry")
-            z=[row[f"P{i}"] for i in range(1,5)]
-            reason="closest_valid_z"
-        provenance={"source":"run_configuration","configuration":str(row.get("conf")),
-                    "selection_reason":reason,
-                    "source_sha256":hashlib.sha256(run_config.read_bytes()).hexdigest()}
-    z=validate_detector_z(z,source=str(source))
-    geometry={**constants,"z_mm":(z-z[0]).tolist()}
-    return geometry,{**provenance,**geometry}
+        row=configured_run_row(run_table,name,station)
+        z=[row[f"P{i}"] for i in range(1,5)]
+        identity=str(row["conf"])
+        if not identity or identity=="nan":
+            raise ValueError("Missing run configuration identity")
+    z=np.asarray(z,dtype=float)
+    if z.shape!=(4,) or not np.isfinite(z).all():
+        raise ValueError("Invalid configured detector z coordinates")
+    return {**constants,"z_mm":normalized_z(z-z[0]).tolist()},identity
 
 
-def save_data(data,output,source,config,geometry_provenance,calibration, *, input_sha256):
-    inherited=reconstruction_input_metadata(data)
-    inherited["task2_geometry"]=geometry_provenance
-    inherited["essential_task2_calibration"]=calibration
-    inherited["essential_task2_magnitude_schema"]="calibrated-strip-pre-support-v1"
-    generation=uuid4().hex
-    data=stamp_reconstruction_artifact(data,inherited,task=2,source_path=__file__,
-                                      config={**config,"geometry":geometry_provenance},generation_id=generation)
-    target=output/f"calibrated_{source.stem.removeprefix('cleaned_')}.parquet"
-    atomic_write_parquet(data,target,engine="pyarrow",compression="zstd",index=False)
-    (output/"complete.json").write_text(json.dumps({
-        "contract":CONTRACT,"activity_schema":ACTIVITY_SCHEMA,"task":2,
-        "generation_id":generation,"upstream_generation_id":inherited["reconstruction_provenance"]["1"]["generation_id"],
-        "input":str(source),"input_sha256":checked_input_sha256(source,input_sha256),"output":target.name,"rows":{"coincidence":len(data)},
-        "config":config,"geometry":geometry_provenance,"calibration":calibration,
-        "magnitude_schema":"calibrated-strip-pre-support-v1",
-    },indent=2,allow_nan=False)+"\n",encoding="utf-8")
+def save_data(data,output,source,calibration_path,record):
+    write_product(data,output/f"calibrated_{source.stem.removeprefix('cleaned_')}.parquet")
+    # Fresh destinations only; a write failure leaves the group interrupted.
+    with calibration_path.open("x",encoding="utf-8") as stream:
+        json.dump(record,stream,indent=2,allow_nan=False)
+        stream.write("\n")
 
 
 def _post(values,support,component,bounds):
@@ -253,191 +172,142 @@ def reconstruct_strips(raw, endpoints, pre, config, geometry):
     return values, provenance, conditions, pos
 
 
-def calibrated_product(data,pre,projections,magnitudes,conditions,pos,population,source):
+def calibrated_product(data,pre,projections,magnitudes,conditions,pos,population,source,geometry):
     """Preserve each acquisition's row order, identities, masks and attributes."""
     # SAVE AND EXIT: one stored calibrated magnitude per component on PRE.
-    columns={**projections,"pre_strip_activity":pre,"passes_task_2":conditions,"pos_strip_activity":pos}
+    columns={**projections,"pre_strip_activity":pre,"passes_task_2":conditions,"pos_strip_activity":pos,
+             **{key:np.full(len(data),value,dtype=np.float64) for key,value in zip(Z_COLUMNS,geometry["z_mm"])}}
     for bit,(plane,strip) in enumerate(STRIP_KEYS):
         for i,name in enumerate(STRIP_COMPONENTS):
             columns[f"p{plane}_s{strip}_{name}_cal"]=magnitudes[:,bit,i]
     if set(columns)&set(data.columns):
         raise ValueError("Unexpected Task 2 columns in Task 1 input")
-    inherited=dict(data.attrs)
     data=pd.concat([data,pd.DataFrame(columns,index=data.index)],axis=1)
-    data.attrs.update(inherited)
     validate_activity_patterns(data,2)
     validate_event_population(data,population,source=str(source))
     return data
 
 
-def joined_member(source,data,input_sha256):
-    """Bind the cleaned artifact to its original guide-layout source and span."""
-    name=source.stem.removeprefix("cleaned_")
-    archive=source.parent.parent
-    if source.parent.name!="task1" or archive.name!=name:
-        raise ValueError("Joined Task 2 requires guide-layout acquisition artifacts")
-    original=archive/(name+".dat")
-    raw=archive/"task0"/f"raw_{name}.parquet"
-    marker0=archive/"task0"/"complete.json"
-    marker1=source.parent/"complete.json"
-    for path in (original,raw,marker0,marker1,source):
-        if path.resolve(strict=True)!=path:
-            raise ValueError("Symlink in joined acquisition lineage")
-    m0=json.loads(marker0.read_text(encoding="utf-8"))
-    m1=json.loads(marker1.read_text(encoding="utf-8"))
-    stamps=data.attrs["reconstruction_provenance"]
-    if (m0["contract"]!=CONTRACT or m0["generation_id"]!=stamps["0"]["generation_id"]
-            or m0["rows"]["coincidence"]!=len(data)
-            or m0["mapping"]!=data.attrs["task0_mapping"]
-            or m1["generation_id"]!=stamps["1"]["generation_id"]
-            or m1["upstream_generation_id"]!=m0["generation_id"]):
-        raise ValueError("Invalid joined Task 0 lineage")
-    checked_input_sha256(original,m0["input_sha256"])
-    checked_input_sha256(raw,m1["input_sha256"])
-    checked_input_sha256(source,input_sha256)
-    # The full recorded acquisition span precedes trigger partitioning.
-    intervals=data.attrs["acquisition_intervals_utc"]
-    if len(intervals)!=1 or len(data)==0:
-        raise ValueError("Joint calibration requires one nonempty recorded acquisition span")
-    start,end=map(pd.Timestamp,intervals[0])
-    if (pd.isna(start) or pd.isna(end) or start.tzinfo is None or end.tzinfo is None
-            or end<start):
-        raise ValueError("Invalid recorded acquisition span")
-    start,end=start.tz_convert("UTC"),end.tz_convert("UTC")
-    times=pd.to_datetime(data["datetime"],utc=True,errors="raise")
-    if times.isna().any() or (times<start).any() or (times>end).any():
-        raise ValueError("Event timestamp outside recorded acquisition span")
-    for col,expected in (("acquisition_start_utc",start),("acquisition_end_utc",end)):
-        if not pd.to_datetime(data[col],utc=True,errors="raise").eq(expected).all():
-            raise ValueError("Acquisition exposure disagrees with recorded span")
-    if not data["acquisition_exposure_basis"].eq("task0_parsed_acquisition_span").all():
-        raise ValueError("Unknown acquisition exposure basis")
-    record={"acquisition":name,"source_sha256":m0["input_sha256"],"cleaned_sha256":input_sha256,
-            "task0_generation_id":stamps["0"]["generation_id"],
-            "task1_generation_id":stamps["1"]["generation_id"],
-            "start_utc":start.isoformat(),"end_utc":end.isoformat(),"coincidence_rows":len(data)}
-    return record
+def load_calibration(path,station,geometry,configuration,config):
+    """The sole scientific metadata read, only in explicitly selected file mode."""
+    record=json.loads(Path(path).read_text(encoding="utf-8"))
+    if (record.get("station")!=station or record.get("configuration")!=configuration
+            or record.get("geometry")!=geometry
+            or record.get("outside_domain_mode")!=config["outside_domain_mode"]):
+        raise ValueError("Saved calibration incompatible with station/configuration/geometry/application policy")
+    calibration=record["calibration"]
+    if (calibration["charge_difference_convention"]!="back_minus_front"
+            or calibration["arithmetic"]!="float64_calibration"
+            or calibration["fit_support_policy"]!="complete_strip_mask"
+            or calibration["missing_polynomial_policy"]!="explicit_reference_skip"):
+        raise ValueError("Incompatible saved calibration convention")
+    if calibration["tsum_fit"]["connected_components"]!=1:
+        raise ValueError("Disconnected saved timing calibration")
+    model=calibration["slewing_model"]
+    if model:
+        # JSON serializes integer polynomial power keys as strings.
+        model["basis_means"]={key:{int(power):value for power,value in means.items()}
+                              for key,means in model["basis_means"].items()}
+    elif calibration["slewing_fit"]["status"]=="fit_succeeded":
+        raise ValueError("Missing saved slewing coefficients")
+    return calibration
 
 
-def require_distinct_boundary_records(left,right,boundary):
-    """Same recorded second may contain distinct events; reject exact duplicates."""
-    fields=["datetime","acquisition_type",*MEASUREMENT_COLUMNS]
-    def measured(frame):
-        times=pd.to_datetime(frame["datetime"],utc=True,errors="raise")
-        subset=frame.loc[times.eq(boundary),fields].copy()
-        subset["datetime"]=times[times.eq(boundary)]
-        return subset.drop_duplicates()
-    a,b=measured(left),measured(right)
-    if not a.empty and not b.empty and not a.merge(b,on=fields,how="inner").empty:
-        raise ValueError("Duplicate measured coincidence record at shared acquisition boundary")
+def apply_saved_calibration(raw,pre,config,calibration):
+    """Exact application order of the fitted calibration, no estimators."""
+    def matrix(key):
+        value=np.asarray(calibration[key],dtype=float)
+        if value.shape!=(4,4) or not np.isfinite(value).all():
+            raise ValueError(f"Invalid saved calibration matrix: {key}")
+        return value
+    def coefficients(key):
+        values=calibration[key]
+        allowed={f"P{p}s{s}":(p,s) for p,s in STRIP_KEYS}
+        if set(values)-set(allowed):
+            raise ValueError(f"Unknown saved coefficient label: {key}")
+        return {allowed[label]:np.asarray(value,dtype=float) for label,value in values.items()}
+    active=_validate_values(raw,pre)
+    pending=np.zeros((4,4))
+    values=apply_strip_offsets(raw.astype(float),pre,qf_pedestal=matrix("qf_pedestal"),
+        qb_pedestal=matrix("qb_pedestal"),tdif_offset=pending,tsum_offset=pending)
+    values[:,:,3]=np.where(active,values[:,:,3]-matrix("tdif_offset_ns").reshape(16),np.nan)
+    values=apply_qdif_polynomials(values,pre,coefficients("qfb_coefficients"),predictor="qsum")
+    values=apply_qdif_polynomials(values,pre,coefficients("qtdif_coefficients"),predictor="tdif")
+    values[:,:,2]=np.where(active,values[:,:,2]+matrix("tsum_offset_ns").reshape(16),np.nan)
+    values=apply_slewing(values,pre,calibration["slewing_model"],outside_domain_mode=config["outside_domain_mode"])
+    conditions=strip_filter_mask(values,pre,gate_limits=config["gate_limits"],
+                                 relation_limits=config["relation_limits"])
+    return values,conditions,pre&conditions
 
 
-def require_group_run_configuration(members,run_config,geometry_records):
-    """Use actual recorded spans and the existing day-resolution run dictionary."""
-    table=pd.read_csv(run_config,skiprows=1)
-    start=pd.Timestamp(members[0]["start_utc"]).tz_convert(None)
-    end=pd.Timestamp(members[-1]["end_utc"]).tz_convert(None)
-    selection=select_input_file_configuration(table,start_time=start,end_time=end)
-    row=selection.selected_conf
-    if row is None or selection.reason not in ("exact","exact_overlap_latest_start"):
-        raise ValueError("Joined group lacks an exact covering run configuration")
-    # Check every dictionary transition within the span, including the day
-    # after each recorded end, so an intermediate regime cannot be skipped.
-    days={start.normalize(),end.normalize()}
-    for col,delta in (("start",0),("end",1)):
-        boundaries=pd.to_datetime(table[col],format="%Y-%m-%d",errors="coerce")
-        for day in boundaries.dropna()+pd.Timedelta(days=delta):
-            if start.normalize()<=day<=end.normalize():
-                days.add(day)
-    for day in sorted(days):
-        current=select_input_file_configuration(table,start_time=day,end_time=day)
-        if current.selected_conf is None or current.selected_conf.name!=row.name or current.reason not in ("exact","exact_overlap_latest_start"):
-            raise ValueError("Run configuration changes within joined acquisition span")
-    z=validate_detector_z([row[f"P{i}"] for i in range(1,5)],source=str(run_config))
-    for geo in geometry_records:
-        if (geo["source"]!="run_configuration" or geo["selection_reason"] not in ("exact","exact_overlap_latest_start")
-                or geo["configuration"]!=str(row["conf"]) or geo["z_mm"]!=(z-z[0]).tolist()):
-            raise ValueError("Joined acquisition geometry or run configuration mismatch")
+def run_acquisitions(sources,outputs,station,config,run_config,simulation_registry,
+                     policy_path,calibration_dir=None):
+    """Select by filenames/config only; one numerical fit, separate products."""
+    names=[acquisition_name(source,station,1) for source in sources]
+    if len(outputs)!=len(sources) or len(set(outputs))!=len(outputs):
+        raise ValueError("Require one distinct output per input")
+    if any(output in source.parents for output in outputs for source in sources):
+        raise ValueError("Output directory contains an input")
+    if any(a in b.parents for a in outputs for b in outputs if a!=b):
+        raise ValueError("Output directories must be disjoint")
+    if len(sources)>1:
+        if station=="0":
+            raise ValueError("Joined simulation calibration not yet validated")
+        count,hours=load_join_policy(policy_path)
+        order=ordered_join_members(names,station,count,hours)
+    else:
+        order=[0]
+    sources=[sources[i] for i in order]
+    outputs=[outputs[i] for i in order]
+    names=[names[i] for i in order]
+    if station!="0" and run_config is None:
+        raise ValueError("Physical station requires --run-config")
+    run_table=pd.read_csv(run_config,skiprows=1) if station!="0" else None
+    if len(names)>1 and not compatible_run_group(run_table,names,station):
+        raise ValueError("Incompatible configured run regimes")
+    calibration_paths=[(calibration_dir if calibration_dir is not None else output)/f"calibration_{name}.json"
+                       for name,output in zip(names,outputs)]
+    for output,path in zip(outputs,calibration_paths):
+        if output.exists() or path.exists() or path.is_symlink():
+            raise FileExistsError(path if path.exists() or path.is_symlink() else output)
 
-
-def run_joined(sources,outputs,station,config,run_config,policy_path):
-    """Explicit experimental joint Task 2: one fit, separate original products.
-
-    Only row-aligned numerical arrays are pooled; event tables and acquisition
-    identities are never concatenated. Fail before any output for incompatible
-    inputs. Guide scheduling and group-level restart are separate work.
-    """
-    policy_hash=sha256_file(policy_path)
-    count,hours=load_join_policy(policy_path)
-    checked_input_sha256(policy_path,policy_hash)
-    if station=="0":
-        raise ValueError("Joined simulation calibration not yet validated")
-    if run_config is None:
-        raise ValueError("Joined physical acquisitions require --run-config")
-    if not 2<=len(sources)<=count or len(outputs)!=len(sources):
-        raise ValueError("Joint input/output count exceeds centralized join policy or is mismatched")
-    if len(set(sources))!=len(sources) or len(set(outputs))!=len(outputs):
-        raise ValueError("Duplicate joined input or output path")
-    for output in outputs:
-        if output.exists() or any(output==source or output in source.parents for source in sources):
-            raise ValueError("Joined outputs must be fresh and separate from inputs")
-        if any(output in other.parents or other in output.parents for other in outputs if other!=output):
-            raise ValueError("Joined outputs must not contain one another")
-    run_hash=sha256_file(run_config)
-    data=[]; hashes=[]; members=[]; geometries=[]; contexts=[]
-    for source in sources:
-        digest=sha256_file(source)
-        frame=load_data(source,station)
-        member=joined_member(source,frame,digest)
-        geometry,geo=resolve_geometry(frame,source,station,run_config,None,config["geometry_constants"])
-        if geo["source_sha256"]!=run_hash:
-            raise ValueError("Run dictionary changed during joined geometry resolution")
-        stamps=frame.attrs["reconstruction_provenance"]
-        context={"geometry":geometry,"run_configuration":geo["configuration"],
-                 "run_config_sha256":geo["source_sha256"],"mapping":frame.attrs["task0_mapping"],
-                 "upstream_configs":[stamps[k]["effective_config_sha256"] for k in ("0","1")]}
-        data.append(frame); hashes.append(digest); members.append(member); geometries.append(geo); contexts.append(context)
-    order=ordered_join_members(members,count,hours)
-    if any(context!=contexts[0] for context in contexts[1:]):
-        raise ValueError("Incompatible joined detector geometry, mapping or effective configuration")
-    require_group_run_configuration([members[i] for i in order],run_config,geometries)
-    for i,j in zip(order,order[1:]):
-        if members[i]["end_utc"]==members[j]["start_utc"]:
-            require_distinct_boundary_records(data[i],data[j],pd.Timestamp(members[i]["end_utc"]))
-    # Fit the exact existing calibration river once, in chronological order.
-    # No event-table concatenation, renumbering, cross-event logical OR or
-    # alternative selection; every row retains its own 16-bit PRE.
+    # Read each selected scientific input exactly once, with no sidecars.
+    data=[load_data(source,station) for source in sources]
+    if any(frame.empty for frame in data):
+        raise ValueError("Empty coincidence acquisition has no reconstructible calibration population")
+    geometries=[resolve_geometry(name,station,run_table,simulation_registry,config["geometry_constants"],frame)
+                for name,frame in zip(names,data)]
+    geometry,configuration=geometries[0]
+    if any(item!=geometries[0] for item in geometries[1:]):
+        raise ValueError("Incompatible joined detector geometry or run configuration")
     pre=[reconstruction_input_activity(frame["pos_channel_activity"].to_numpy(),2) for frame in data]
     populations=[capture_event_population(frame,source=str(source)) for frame,source in zip(data,sources)]
-    raw=np.concatenate([strip_magnitudes(data[i],pre[i]) for i in order])
-    ends=np.concatenate([endpoints(data[i],pre[i]) for i in order])
-    pooled_pre=np.concatenate([pre[i] for i in order])
-    values,calibration,conditions,pos=reconstruct_strips(raw,ends,pooled_pre,config,contexts[0]["geometry"])
-    group={"policy":{"joined_analysis_files":count,"joined_analysis_time_tolerance_hours":hours,
-                     "source_sha256":policy_hash},
-           "members":[members[i] for i in order],
-           "effective_config_sha256":hashlib.sha256(json.dumps(config,sort_keys=True,default=str).encode()).hexdigest(),
-           "geometry":contexts[0]["geometry"],"run_config_sha256":run_hash}
-    group["group_id"]=hashlib.sha256(json.dumps(group,sort_keys=True).encode()).hexdigest()
-    calibration={**calibration,"joined_analysis":group}
-    products={}
+    raw=[strip_magnitudes(frame,bits) for frame,bits in zip(data,pre)]
+    def pool(arrays):
+        return arrays[0] if len(arrays)==1 else np.concatenate(arrays)
+    pooled_pre=pool(pre)
+    pooled_raw=pool(raw)
+    if config["calibration_file"] is None:
+        ends=pool([endpoints(frame,bits) for frame,bits in zip(data,pre)])
+        values,calibration,conditions,pos=reconstruct_strips(pooled_raw,ends,pooled_pre,config,geometry)
+    else:
+        calibration=load_calibration(config["calibration_file"],station,geometry,configuration,config)
+        values,conditions,pos=apply_saved_calibration(pooled_raw,pooled_pre,config,calibration)
+
+    record={"station":station,"acquisitions":names,"configuration":configuration,
+            "geometry":geometry,"outside_domain_mode":config["outside_domain_mode"],
+            "calibration":calibration}
+    products=[]
     offset=0
-    for i in order:
-        stop=offset+len(data[i])
-        products[i]=calibrated_product(data[i],pre[i],activity_patterns(pre[i],2),
-            values[offset:stop],conditions[offset:stop],pos[offset:stop],populations[i],sources[i])
+    for frame,bits,population,source in zip(data,pre,populations,sources):
+        stop=offset+len(frame)
+        products.append(calibrated_product(frame,bits,activity_patterns(bits,2),values[offset:stop],
+                        conditions[offset:stop],pos[offset:stop],population,source,geometry))
         offset=stop
-    # Recheck all inputs and configuration before publication. No group-level
-    # transaction: scratch partial outputs remain for review on I/O failure.
-    checked_input_sha256(run_config,run_hash)
-    checked_input_sha256(policy_path,policy_hash)
-    for i in order:
-        if joined_member(sources[i],data[i],hashes[i])!=members[i]:
-            raise ValueError("Joined input lineage changed")
-    for i in order:
-        outputs[i].mkdir(parents=True,exist_ok=False)
-        save_data(products[i],outputs[i],sources[i],config,geometries[i],calibration,input_sha256=hashes[i])
-        print(f"Essential joined Task 2: {len(products[i])} events saved to {outputs[i]}")
+    for product,output,source,path in zip(products,outputs,sources,calibration_paths):
+        output.mkdir(parents=True,exist_ok=False)
+        save_data(product,output,source,path,record)
+        print(f"Essential Task 2: {len(product)} events saved to {output}")
 
 
 def main():
@@ -445,49 +315,24 @@ def main():
     parser.add_argument("station",choices=("0","1","2","3","4"))
     parser.add_argument("--input-file",type=Path,action="append",required=True)
     parser.add_argument("--output-dir",type=Path,action="append",required=True)
-    parser.add_argument("--step1-config",type=Path,default=STEP1_CONFIG,
-                        help="Central join policy for explicit experimental joint execution")
+    parser.add_argument("--step1-config",type=Path,default=STEP1_CONFIG)
+    parser.add_argument("--physics-config",type=Path,default=PHYSICS_CONFIG)
     parser.add_argument("--config-dir",type=Path,default=DEFAULT_CONFIG)
     parser.add_argument("--run-config",type=Path)
     parser.add_argument("--simulation-registry",type=Path)
+    parser.add_argument("--calibration-dir",type=Path)
     args=parser.parse_args()
     sources=[path.resolve(strict=True) for path in args.input_file]
-    outputs=[path.resolve() for path in args.output_dir]
-    if len(sources)!=len(outputs):
-        parser.error("Require one output directory per input file")
-    if get_repo_root().resolve()!=CHECKOUT.resolve():
-        parser.error("Path configuration must identify this isolated checkout")
-    if any(output==CHECKOUT.resolve() or CHECKOUT.resolve() in output.parents or output in CHECKOUT.resolve().parents
-           for output in outputs):
-        parser.error("Experimental output must be outside repository")
-    config=load_config(args.config_dir,args.station)
-    if len(sources)>1:
-        run_joined(sources,outputs,args.station,config,args.run_config,args.step1_config)
-        return
-    source,output=sources[0],outputs[0]
-    input_sha256=sha256_file(source)
-    output.mkdir(parents=True,exist_ok=False)
-
-    # LOAD AND VALIDATE
-    data=load_data(source,args.station)
-    population=capture_event_population(data,source=str(source))
-
-    # INCOMING PROJECTION: 32 -> 16. The Task 2 kernel owns only strip PRE.
-    pre=reconstruction_input_activity(data["pos_channel_activity"].to_numpy(),2)
-    projections=activity_patterns(pre,2)
-
-    # MAGNITUDES AND CALIBRATION
-    raw=strip_magnitudes(data,pre)
-    geometry,geometry_provenance=resolve_geometry(data,source,args.station,args.run_config,
-        args.simulation_registry,config["geometry_constants"])
-    # The explicit scientific sequence above owns calibration and local acceptance.
-    magnitudes, calibration, conditions, pos = reconstruct_strips(
-        raw, endpoints(data, pre), pre, config, geometry,
-    )
-
-    data=calibrated_product(data,pre,projections,magnitudes,conditions,pos,population,source)
-    save_data(data,output,source,config,geometry_provenance,calibration,input_sha256=input_sha256)
-    print(f"Essential Task 2: {len(data)} events saved to {output}")
+    outputs=[external_output(path,CHECKOUT) for path in args.output_dir]
+    calibration_dir=args.calibration_dir
+    if calibration_dir is not None:
+        calibration_dir=calibration_dir.resolve(strict=True)
+        if (not calibration_dir.is_dir() or calibration_dir==CHECKOUT
+                or CHECKOUT in calibration_dir.parents or calibration_dir in CHECKOUT.parents):
+            parser.error("Calibration output directory must be external")
+    config=load_config(args.config_dir,args.station,args.physics_config)
+    run_acquisitions(sources,outputs,args.station,config,args.run_config,args.simulation_registry,
+                     args.step1_config,calibration_dir)
 
 
 if __name__=="__main__":

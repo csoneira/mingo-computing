@@ -1,9 +1,8 @@
 """Resolve only the current essential Task 2 numerical configuration.
 
-Initial scope: all five calibration families in make mode, strip-local slewing,
-independent or explicitly joined acquisition support. Unsupported modes fail explicitly, never fall back.
+All five calibration families share make or file mode, including strip-local
+slewing. Unsupported mixed modes fail explicitly, never fall back.
 """
-import hashlib
 from pathlib import Path
 import numpy as np
 import yaml
@@ -97,8 +96,15 @@ def load_config(directory,station,physics_path=PHYSICS_CONFIG):
         filter_parameter_config_file_path=filters,
         use_filter_parameter_config=config["use_filter_parameter_config"],
     )
-    if any(resolve_station_mode(config[k],station)!="make" for k in CALIBRATION_MODES):
-        raise ValueError("Experimental Task 2 supports all-make calibration only")
+    modes={k:resolve_station_mode(config[k],station) for k in CALIBRATION_MODES}
+    if set(modes.values()) not in ({"make"},{"file"}):
+        raise ValueError("Essential Task 2 requires all calibration families make or all file")
+    calibration_file=None
+    if set(modes.values())=={"file"}:
+        path=config.get("essential_calibration_file")
+        if not isinstance(path,str) or not path:
+            raise ValueError("File mode requires explicit essential_calibration_file")
+        calibration_file=str((directory/path).resolve())
     if not config["slewing_correction"] or not config["apply_slewing_correction_from_pair_fit"]:
         raise ValueError("Experimental Task 2 requires active strip-local slewing")
     # The guide owns grouping. This loader resolves numerical settings only.
@@ -132,9 +138,8 @@ def load_config(directory,station,physics_path=PHYSICS_CONFIG):
     tfit=flow["t_sum"]["fit_mask"]
     gate=river["working_sample"]["final_calibrated_strip_gate"]
     physics=load_physics(physics_path)
-    hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in required+[plot_params] if p.is_file()}
     return {
-        "station":station,"source_sha256":hashes,"calibration_modes":{k:"make" for k in CALIBRATION_MODES},
+        "station":station,"calibration_modes":modes,"calibration_file":calibration_file,
         "charge_bounds":{k:_window(charge[k],"min","max") for k in ("channel","strip","plane","detector")} if _enabled(charge) else None,
         "topology":{k:row_topology[k] for k in ("plane_combination","strip_topology")} if _enabled(row_topology) else None,
         "raw_tsum_bounds":_window(raw_tsum,"left","right") if _enabled(raw_tsum) else None,
