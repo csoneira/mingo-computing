@@ -1,8 +1,9 @@
 """Event reconstruction operations, on explicit accepted plane membership."""
 import numpy as np
 
-from .essential_plane import plane_support
-from .essential_task4_boundary import PLANE_COLUMNS
+from .essential_plane import plane_support, PLANE_COMPONENTS
+
+PLANE_COLUMNS=tuple(f"p{p}_{k}" for p in range(1,5) for k in PLANE_COMPONENTS)
 from .task4_fit_state import track_fit_state
 
 CORE=("x","y","theta","phi","s","t0")
