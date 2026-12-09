@@ -34,9 +34,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import (
     select_input_file_configuration,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import (
-    load_simulated_z_positions_for_file,load_simulated_z_positions,extract_param_hash_from_dat,
-)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import (
     activity_columns, activity_patterns, validate_activity_patterns,
 )
@@ -84,21 +82,16 @@ def map_measurements(frame,station,run_config,source):
 def load_data(source,output,config,station,run_config,simulation_registry):
     name=acquisition_name(source,station)
     frame,read,valid=build_step1_raw_input_dataframe(
-        source,output/"rejected_lines.txt",config["expected_columns"])
+        source,None,config["expected_columns"])
+    if read!=valid:
+        print(f"Rejected {read-valid} malformed records out of {read}",file=sys.stderr)
     if frame.empty:
         raise ValueError("No valid recorded events")
     frame=stamp_acquisition_exposure(frame,basis="task0_parsed_acquisition_span")
     frame=map_measurements(frame,station,run_config,source)
     param_hash=""
     if station=="0":
-        if simulation_registry is None:
-            raise ValueError("Station 0 requires --simulation-registry")
-        z,param_hash=load_simulated_z_positions_for_file(name,simulation_registry)
-        if z is None:
-            param_hash=param_hash or extract_param_hash_from_dat(source)
-            z=load_simulated_z_positions(param_hash,simulation_registry) if param_hash else None
-        if z is None or not param_hash:
-            raise ValueError("Simulated acquisition lacks explicit configured geometry")
+        _,param_hash=simulation_geometry(simulation_registry,name,dat_path=source)
     frame["param_hash"]=param_hash
     return frame
 

@@ -16,7 +16,10 @@ LEVELS=("column","channel","strip","plane","event")
 
 def external_output(path,checkout):
     """Require a fresh scratch directory, separate from the executing checkout."""
-    path=Path(path).resolve()
+    path=Path(path)
+    if path.is_symlink():
+        raise ValueError("Symlink output destination")
+    path=path.resolve()
     checkout=Path(checkout).resolve()
     if path==checkout or checkout in path.parents or path in checkout.parents:
         raise ValueError("Experimental output must be outside repository")

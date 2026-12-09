@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from array import array
+from contextlib import nullcontext
 from datetime import datetime
 import math
 from pathlib import Path
@@ -94,7 +95,7 @@ def _parse_step1_raw_line_fast(line: str, expected_columns: int) -> np.ndarray |
 
 def build_step1_raw_input_dataframe(
     source_path: str | Path,
-    rejected_path: str | Path,
+    rejected_path: str | Path | None,
     expected_columns: int,
     limit_rows: int | None = None,
 ) -> tuple[pd.DataFrame, int, int]:
@@ -105,9 +106,12 @@ def build_step1_raw_input_dataframe(
     flat_values = array("d")
     event_ids: list[int] = []
 
-    with Path(source_path).open("r", encoding="utf-8", errors="replace") as infile, Path(
-        rejected_path
-    ).open("w", encoding="utf-8") as rejectfile:
+    rejected_output=(Path(rejected_path).open("w",encoding="utf-8")
+                     if rejected_path is not None else nullcontext())
+    with Path(source_path).open("r", encoding="utf-8", errors="replace") as infile, rejected_output as rejectfile:
+        def reject(message):
+            if rejectfile is not None:
+                rejectfile.write(message)
         for i, line in enumerate(infile, start=1):
             if line.lstrip().startswith("#"):
                 continue
@@ -119,15 +123,15 @@ def build_step1_raw_input_dataframe(
                 cleaned_values = cleaned_line.split(",")
 
                 if len(cleaned_values) < 3 or not step1_raw_values_have_valid_date(cleaned_values[:3]):
-                    rejectfile.write(f"Line {i} (Invalid date): {line.strip()}\n")
+                    reject(f"Line {i} (Invalid date): {line.strip()}\n")
                     continue
 
                 if step1_raw_line_contains_malformed_numbers(line):
-                    rejectfile.write(f"Line {i} (Malformed number): {line.strip()}\n")
+                    reject(f"Line {i} (Malformed number): {line.strip()}\n")
                     continue
 
                 if len(cleaned_values) != expected_columns:
-                    rejectfile.write(f"Line {i} (Wrong column count): {line.strip()}\n")
+                    reject(f"Line {i} (Wrong column count): {line.strip()}\n")
                     continue
 
                 try:
@@ -137,13 +141,13 @@ def build_step1_raw_input_dataframe(
                         dtype=np.float64,
                     )
                 except ValueError:
-                    rejectfile.write(f"Line {i} (Malformed numeric data): {line.strip()}\n")
+                    reject(f"Line {i} (Malformed numeric data): {line.strip()}\n")
                     continue
                 if parsed_values.size != expected_columns:
-                    rejectfile.write(f"Line {i} (Wrong column count): {line.strip()}\n")
+                    reject(f"Line {i} (Wrong column count): {line.strip()}\n")
                     continue
                 if not step1_raw_values_have_valid_timestamp(parsed_values[:6]):
-                    rejectfile.write(f"Line {i} (Invalid timestamp): {line.strip()}\n")
+                    reject(f"Line {i} (Invalid timestamp): {line.strip()}\n")
                     continue
 
             # Validate before narrowing to int8, preserving representable auxiliary
@@ -154,7 +158,7 @@ def build_step1_raw_input_dataframe(
                 or acquisition_type != np.trunc(acquisition_type)
                 or not -128 <= acquisition_type <= 127
             ):
-                rejectfile.write(f"Line {i} (Invalid acquisition type): {line.strip()}\n")
+                reject(f"Line {i} (Invalid acquisition type): {line.strip()}\n")
                 continue
 
             written_lines += 1

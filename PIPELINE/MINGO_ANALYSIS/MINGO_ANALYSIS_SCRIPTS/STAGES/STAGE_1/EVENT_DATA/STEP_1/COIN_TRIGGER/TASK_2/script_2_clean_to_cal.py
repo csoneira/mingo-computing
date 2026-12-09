@@ -33,9 +33,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
     timing_pairs, estimate_tsum_offsets, estimate_slewing, apply_slewing,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task2_config import load_config
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.simulated_data_utils import (
-    load_simulated_z_positions,load_simulated_z_positions_for_file,
-)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG,Z_COLUMNS,normalized_z
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import load_join_policy,ordered_join_members,configured_run_row,compatible_run_group
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import acquisition_name,external_output,read_coincidence,write_product
@@ -57,14 +55,7 @@ def resolve_geometry(name,station,run_table,simulation_registry,constants,data=N
         hashes=data["param_hash"].dropna().unique()
         if len(hashes)!=1 or not str(hashes[0]):
             raise ValueError("Expected one simulation parameter hash")
-        identity=str(hashes[0])
-        z,file_hash=load_simulated_z_positions_for_file(name,simulation_registry)
-        if file_hash is not None and file_hash!=identity:
-            raise ValueError("Simulation configuration file/hash conflict")
-        if z is None:
-            z=load_simulated_z_positions(identity,simulation_registry)
-        if z is None:
-            raise ValueError("Missing configured simulation geometry")
+        z,identity=simulation_geometry(simulation_registry,name,param_hash=str(hashes[0]))
     else:
         if run_table is None:
             raise ValueError("Physical station requires --run-config")
@@ -203,6 +194,14 @@ def load_calibration(path,station,geometry,configuration,config):
         raise ValueError("Incompatible saved calibration convention")
     if calibration["tsum_fit"]["connected_components"]!=1:
         raise ValueError("Disconnected saved timing calibration")
+    for coeff_key,fit_key in (("qfb_coefficients","qfb_fit"),("qtdif_coefficients","qtdif_fit")):
+        fits=calibration[fit_key]
+        expected={f"P{p}_s{s}" for p,s in STRIP_KEYS}
+        if set(fits)!=expected or any(v["status"] not in ("fit_succeeded","unavailable_no_correction") for v in fits.values()):
+            raise ValueError("Missing or invalid saved polynomial fit status")
+        successful={key.replace("_","") for key,value in fits.items() if value["status"]=="fit_succeeded"}
+        if set(calibration[coeff_key])!=successful:
+            raise ValueError("Saved polynomial coefficients disagree with fit status")
     model=calibration["slewing_model"]
     if model:
         # JSON serializes integer polynomial power keys as strings.
@@ -244,7 +243,7 @@ def run_acquisitions(sources,outputs,station,config,run_config,simulation_regist
                      policy_path,calibration_dir=None):
     """Select by filenames/config only; one numerical fit, separate products."""
     names=[acquisition_name(source,station,1) for source in sources]
-    if len(outputs)!=len(sources) or len(set(outputs))!=len(outputs):
+    if not sources or len(outputs)!=len(sources) or len(set(outputs))!=len(outputs):
         raise ValueError("Require one distinct output per input")
     if any(output in source.parents for output in outputs for source in sources):
         raise ValueError("Output directory contains an input")
@@ -295,6 +294,7 @@ def run_acquisitions(sources,outputs,station,config,run_config,simulation_regist
         values,conditions,pos=apply_saved_calibration(pooled_raw,pooled_pre,config,calibration)
 
     record={"station":station,"acquisitions":names,"configuration":configuration,
+            "mode":"make" if config["calibration_file"] is None else "file",
             "geometry":geometry,"outside_domain_mode":config["outside_domain_mode"],
             "calibration":calibration}
     products=[]

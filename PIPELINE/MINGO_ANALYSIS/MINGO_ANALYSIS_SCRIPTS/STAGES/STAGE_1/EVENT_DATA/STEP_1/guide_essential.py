@@ -153,7 +153,10 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
         os.link(inputs[work.name],target)
         targets.append(target)
     for work in works:
-        work.rename(root/"completed"/work.name)
+        completed=root/"completed"/work.name
+        if completed.exists() or completed.is_symlink():
+            raise FileExistsError(completed)
+        work.rename(completed)
     return targets
 
 
