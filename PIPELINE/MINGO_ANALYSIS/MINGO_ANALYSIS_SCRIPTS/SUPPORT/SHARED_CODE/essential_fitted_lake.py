@@ -31,9 +31,19 @@ from .reconstruction_activity import (
     validate_task5_activity,
 )
 from .essential_artifact_identity import sha256_file
+from .essential_geometry import Z_COLUMNS,normalized_z
+from .essential_io import COLUMN_COUNTS,validate_mask
+from .essential_join_policy import acquisition_timestamp
+
+
+def is_row_fitted(frame):
+    """The new scientific schema is recognized by its ordinary geometry columns."""
+    return all(key in frame for key in (*Z_COLUMNS,"pos_event_activity","track_fit_accepted"))
 
 
 def is_essential_fitted(frame):
+    if is_row_fitted(frame):
+        return True
     attrs = frame.attrs
     contract = attrs.get("essential_reconstruction_contract")
     schema = attrs.get("essential_task4_magnitude_schema")
@@ -130,11 +140,54 @@ def validate_fitted_frame(frame, basename):
     return geometry
 
 
+def validate_row_fitted(frame,basename):
+    """Validate the new self-contained acquisition, without a sidecar or attrs."""
+    if not is_row_fitted(frame) or frame.shape[1]!=COLUMN_COUNTS[4] or not frame.columns.is_unique:
+        raise ValueError("Require unmodified 280-column fitted acquisition")
+    # Accept both the canonical station digit and the historical Station 1 alias.
+    station=basename[3:4].upper()
+    acquisition_timestamp(basename,"1" if station=="I" else station)
+    require_event_ids(frame,source=basename)
+    if frame.empty or not frame.acquisition_type.eq(1).all():
+        raise ValueError("Require nonempty coincidence acquisition")
+    if any(frame[key].dtype!=np.float64 for key in Z_COLUMNS):
+        raise ValueError("Require float64 acquisition geometry")
+    positions=frame[list(Z_COLUMNS)].to_numpy()
+    z=normalized_z(positions[0])
+    if not np.all(positions==z):
+        raise ValueError("Mixed acquisition geometry")
+    for task in range(5):
+        validate_mask(frame,task)
+    validate_activity_patterns(frame,4)
+    planes=frame.pos_plane_activity.to_numpy()
+    active=((planes[:,None]>>np.arange(4,dtype=np.uint8))&1)!=0
+    pre=((frame.pre_plane_activity.to_numpy()[:,None]>>np.arange(4,dtype=np.uint8))&1)!=0
+    values=frame[list(PLANE_COLUMNS)].to_numpy(dtype=float).reshape(len(frame),4,6)
+    if not np.isnan(values[~pre]).all() or not np.isfinite(values[active]).all() or np.any(values[...,0][active]<=0):
+        raise ValueError("Invalid fitted plane magnitude support")
+    if not np.array_equal(frame.event_charge.to_numpy(),expected_task5_event_charge(frame),equal_nan=True):
+        raise ValueError("Invalid fitted event charge")
+    eligible,attempted,success,accepted=(frame[key].to_numpy() for key in
+        ("track_fit_eligible","track_fit_attempted","track_fit_successful","track_fit_accepted"))
+    if any(array.dtype!=bool for array in (eligible,attempted,success,accepted)):
+        raise ValueError("Invalid track lifecycle dtype")
+    finite=np.isfinite(frame[list(CORE)].to_numpy(dtype=float)).all(axis=1)
+    if (not np.array_equal(eligible,active.sum(axis=1)>=2) or np.any(attempted&~eligible)
+            or not np.array_equal(success,attempted&finite)
+            or np.any(accepted&(~success|(frame.pos_event_activity.to_numpy()==0)|(frame.s.to_numpy()==0)))):
+        raise ValueError("Invalid track lifecycle")
+    return z
+
+
 def prepare_task5_fitted_input(frame, basename, *, source_path=None):
     """Materialize only receiver-local topology columns on essential input."""
     if not is_essential_fitted(frame):
         return frame  # existing legacy validation still applies in Task 5
-    if source_path is None:
+    if is_row_fitted(frame):
+        if source_path is not None and Path(source_path).name!=f"fitted_{basename}.parquet":
+            raise ValueError("Fitted source filename mismatch")
+        validate_row_fitted(frame,basename)
+    elif source_path is None:
         validate_fitted_frame(frame, basename)
     else:
         source = Path(source_path)
