@@ -7,7 +7,7 @@ import pandas as pd
 from .essential_join_policy import acquisition_timestamp
 from .reconstruction_activity import measurement_activity, project_activity
 from .essential_reconstruction import reconstruction_input_activity
-from .reconstruction_artifact import atomic_write_parquet,require_event_ids
+from .reconstruction_artifact import ACQUISITION_EXPOSURE_COLUMNS,atomic_write_parquet,require_event_ids
 
 PREFIXES=("raw","cleaned","calibrated","listed","fitted")
 COLUMN_COUNTS=(82,91,164,192,280)
@@ -62,6 +62,9 @@ def read_coincidence(source,station,task):
     data=pd.read_parquet(source)
     if not data.columns.is_unique or data.shape[1]!=COLUMN_COUNTS[task]:
         raise ValueError(f"Invalid Task {task} column schema")
+    required={"event_id","datetime","acquisition_type","param_hash",*ACQUISITION_EXPOSURE_COLUMNS}
+    if not required.issubset(data.columns):
+        raise ValueError(f"Missing ordinary Task {task} identity/exposure columns")
     require_event_ids(data,source=source)
     if not data["acquisition_type"].eq(1).all():
         raise ValueError("Require coincidence population")

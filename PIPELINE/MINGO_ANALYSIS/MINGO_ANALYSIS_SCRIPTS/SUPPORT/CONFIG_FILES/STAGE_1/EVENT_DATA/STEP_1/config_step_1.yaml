@@ -1,6 +1,6 @@
 # Essential coincidence grouping policy. Only the Step 1 guide owns grouping.
 # Count is the maximum number of distinct acquisitions in one joint analysis.
-# 1 preserves independent reconstruction. Values >1 require joint-mode support.
+# 1 preserves independent reconstruction. Values >1 enable candidate physical-station grouping.
 # Tolerance is the inclusive span of timestamps encoded in acquisition names.
 # No event, metadata or filesystem timestamp reads for temporal selection.
 # Same station and compatible configured geometry/run settings are required.

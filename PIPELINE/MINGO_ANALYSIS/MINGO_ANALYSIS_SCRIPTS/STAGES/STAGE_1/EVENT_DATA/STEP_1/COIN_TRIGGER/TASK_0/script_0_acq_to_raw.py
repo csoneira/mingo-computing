@@ -31,9 +31,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import acquisition_name,external_output,write_product
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_raw_parser import build_step1_raw_input_dataframe
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import (
-    select_input_file_configuration,
-)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import configured_run_row
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import (
     activity_columns, activity_patterns, validate_activity_patterns,
@@ -61,13 +59,7 @@ def map_measurements(frame,station,run_config,source):
     if station=="2":
         if run_config is None:
             raise ValueError("Station 2 requires --run-config")
-        from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import acquisition_timestamp
-        stamp=acquisition_timestamp(source.stem,station)
-        selection=select_input_file_configuration(pd.read_csv(run_config,skiprows=1),
-            start_time=stamp,end_time=stamp)
-        row=selection.selected_conf
-        if row is None or selection.reason not in ("exact","exact_overlap_latest_start"):
-            raise ValueError("Station 2 lacks an exact wiring configuration")
+        row=configured_run_row(pd.read_csv(run_config,skiprows=1),source.stem,station)
         conf=float(row["conf"])
         if not math.isfinite(conf):
             raise ValueError("Invalid Station 2 wiring configuration")

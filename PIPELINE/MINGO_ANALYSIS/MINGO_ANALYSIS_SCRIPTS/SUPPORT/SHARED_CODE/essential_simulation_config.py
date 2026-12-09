@@ -8,9 +8,9 @@ def simulation_geometry(registry,name,*,param_hash=None,dat_path=None):
         raise ValueError("Station 0 requires --simulation-registry")
     table=pd.read_csv(registry,dtype={"param_hash":str})
     columns=[f"z_plane_{p}" for p in range(1,5)]
-    if not {"param_hash","file_name",*columns}.issubset(table.columns):
+    if not {"param_hash",*columns}.issubset(table.columns):
         raise ValueError("Incomplete simulation configuration")
-    rows=table.loc[table["file_name"].eq(name+".dat")]
+    rows=table.loc[table["file_name"].eq(name+".dat")] if "file_name" in table else table.iloc[0:0]
     if len(rows)>1:
         raise ValueError("Ambiguous simulation file configuration")
     if len(rows)==1:
