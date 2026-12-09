@@ -474,3 +474,8 @@ ancillary (3, optional): timtrack_iterations, timtrack_conv_distance, timtrack_c
 Current Task5 script/gates request former error/angle/strip columns and historical geometry/metadata. Compact reader must fail explicitly with a migration requirement rather than fabricate missing fields or route to legacy fallback. Existing historical 276-column validators remain separate. Task5+ migration is a production blocker and outside this bounded Step1 validation. Required next: derive angles and total accepted plane charge from compact rows, use four-bit notation, use the actual plane/Z columns, audit configured gates and scientific consumers of removed fields, move collective exposure studies beyond Step1. No actual output or performance claims until J005 real replay. No production installation or main merge authorized.
 
 Review status: proposed code in a detached commit; do not activate or alter the active J005 validation until Codex hands back. Existing retention configuration key keep_previous means pre-core and keep_ancillary means ancillary; keys unchanged for compatibility. No scientific execution or validation claimed for this candidate.
+
+
+## Superseding task-local lake design (pending J005 handover)
+
+The preceding tables describe the older cumulative-activity candidate. The latest user directive is a per-task completed Parquet lake and no inherited activity history. See [ESSENTIAL_TASK_LAKE_DESIGN.md](ESSENTIAL_TASK_LAKE_DESIGN.md) for the superseding 75/74/77/28/58 proposed defaults and migration plan. Do not activate this change while J005 is running.
