@@ -6,6 +6,9 @@
 # Same station and compatible configured geometry/run settings are required.
 joined_analysis_files: 1
 joined_analysis_time_tolerance_hours: 2.0
+# Preserve expired numerical fields or optional fit diagnostics only on request.
+keep_previous: false
+keep_ancillary: false
 
 event_data_step1_run_matrix:
   # Temporarily paused 2026-11-05 for repository structure/storage work.

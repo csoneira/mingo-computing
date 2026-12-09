@@ -28,11 +28,17 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,read_coincidence,write_product
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import capture_event_population,validate_event_population
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import GENERATED, column_roles
+
+# Explicit ownership and retention roles for this task's published schema.
+GENERATED_COLUMNS=GENERATED[3]
+COLUMN_ROLES=column_roles(3)
+
 DEFAULT_CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_3"
 
 
-def save_data(data,output,source):
-    write_product(data,output/f"listed_{source.stem.removeprefix('calibrated_')}.parquet")
+def save_data(data,output,source,*,keep_previous=False):
+    write_product(data,output/f"listed_{source.stem.removeprefix('calibrated_')}.parquet",3,keep_previous=keep_previous)
 
 
 def reconstruct_planes(data,config,geometry,acquisition):
@@ -70,6 +76,7 @@ def main():
     parser.add_argument("--output-dir",type=Path,required=True)
     parser.add_argument("--config-dir",type=Path,default=DEFAULT_CONFIG)
     parser.add_argument("--physics-config",type=Path,default=PHYSICS_CONFIG)
+    parser.add_argument("--keep-previous",action="store_true")
     args=parser.parse_args()
     source=args.input_file.resolve(strict=True)
     output=external_output(args.output_dir,CHECKOUT)
@@ -83,10 +90,10 @@ def main():
     result=reconstruct_planes(data,config,geometry,acquisition)
 
     # SAVE AND EXIT: all inherited values and one PRE-supported plane block.
-    validate_activity_patterns(result,3)
+    validate_activity_patterns(result,3,include_occupancy=False)
     validate_event_population(result,population,source=str(source))
     output.mkdir(parents=True,exist_ok=False)
-    save_data(result,output,source)
+    save_data(result,output,source,keep_previous=args.keep_previous)
     print(f"Essential Task 3: {len(result)} events saved to {output}")
 
 

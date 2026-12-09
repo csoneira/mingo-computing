@@ -30,6 +30,14 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fi
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_kernels import calculate_angles
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import capture_event_population,validate_event_population
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import RESIDUALS as TIMTRACK_RESIDUALS, DIAGNOSTICS
+
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import GENERATED, column_roles
+
+# Explicit ownership and retention roles for this task's published schema.
+GENERATED_COLUMNS=GENERATED[4]
+COLUMN_ROLES=column_roles(4)
+
 DEFAULT_CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_4"
 RESIDUALS=tuple(f"{k}_{p}" for k in ("res_ystr","res_tsum","res_tdif","ext_res_ystr","ext_res_tsum","ext_res_tdif") for p in range(1,5))
 FIT_COLUMNS=(
@@ -41,12 +49,12 @@ FIT_COLUMNS=(
 )
 
 
-def reconstruct_events(data,config,geometry):
+def reconstruct_events(data,config,geometry,*,compact=False):
     # INCOMING PROJECTION: accepted planes -> one-bit event PRE.
     plane_pos=data.pos_plane_activity.to_numpy()
     pre=reconstruction_input_activity(plane_pos,4)
-    values,active=accepted_plane_inputs(data,plane_pos,pre)
-    q,t,x,y=(values[:,:,i] for i in (0,2,4,5))
+    values,active=accepted_plane_inputs(data,plane_pos,pre,track_only=compact)
+    q,t,x,y=(values[:,:,i] for i in ((0,1,2,3) if compact else (0,2,4,5)))
     z=np.asarray(geometry["z_mm"],dtype=float)
     charge=event_charge(values,active,pre)
     eligible=active.sum(axis=1)>=2
@@ -81,20 +89,31 @@ def reconstruct_events(data,config,geometry):
     fit["timtrack_iterations"]=iterations
     fit["timtrack_conv_distance"]=fit.get("tim_timtrack_conv_distance",np.nan)
     fit["timtrack_converged"]=fit.get("tim_timtrack_converged",np.nan)
-    fit=combine_task4_fits(fit,det_attempted,iterations)
+    fit=combine_task4_fits(fit,det_attempted,iterations,combine_residuals=not compact)
 
     # LOCAL EVENT CONDITIONS: charge acceptance and fit acceptance are distinct.
     states=event_and_fit_conditions(pre,charge,fit,eligible,det_attempted,iterations,config["bounds"])
-    columns={"pre_event_activity":pre,**states,"event_charge":charge}
-    for key in FIT_COLUMNS:
-        columns[key]=fit[key].to_numpy() if key in fit else np.full(len(data),np.nan)
+    columns={"pre_event_activity":pre,**states}
+    if compact:
+        # Six resulting parameters, no angle/total-charge/method-error aliases.
+        # TimTrack residuals are those of TimTrack, not averages of two fits.
+        for key,source in (("x0","x"),("y0","y"),("t0","t0"),("s","s"),("xp","xp"),("yp","yp")):
+            columns[key]=fit[source].to_numpy()
+        for key in (*TIMTRACK_RESIDUALS,*DIAGNOSTICS):
+            columns[key]=fit[key].to_numpy() if key in fit else np.full(len(data),np.nan)
+    else:
+        # Historical test fixture interface only; never used by essential CLI.
+        columns["event_charge"]=charge
+        for key in FIT_COLUMNS:
+            columns[key]=fit[key].to_numpy() if key in fit else np.full(len(data),np.nan)
     if set(columns)&set(data.columns):
         raise ValueError("Unexpected Task 4 columns in input")
     return pd.concat([data,pd.DataFrame(columns,index=data.index)],axis=1)
 
 
-def save_data(data,output,source):
-    write_product(data,output/f"fitted_{source.stem.removeprefix('listed_')}.parquet")
+def save_data(data,output,source,*,keep_previous=False,keep_ancillary=False):
+    write_product(data,output/f"fitted_{source.stem.removeprefix('listed_')}.parquet",4,
+                  keep_previous=keep_previous,keep_ancillary=keep_ancillary)
 
 
 def main():
@@ -104,6 +123,8 @@ def main():
     parser.add_argument("--output-dir",type=Path,required=True)
     parser.add_argument("--config-dir",type=Path,default=DEFAULT_CONFIG)
     parser.add_argument("--physics-config",type=Path,default=PHYSICS_CONFIG)
+    parser.add_argument("--keep-previous",action="store_true")
+    parser.add_argument("--keep-ancillary",action="store_true")
     args=parser.parse_args()
     source=args.input_file.resolve(strict=True)
     output=external_output(args.output_dir,CHECKOUT)
@@ -111,11 +132,11 @@ def main():
     geometry=geometry_from_rows(data,load_physics(args.physics_config))
     config=load_config(args.config_dir,args.station,geometry)
     population=capture_event_population(data,source=str(source))
-    result=reconstruct_events(data,config,geometry)
-    validate_activity_patterns(result,4)
+    result=reconstruct_events(data,config,geometry,compact=True)
+    validate_activity_patterns(result,4,include_occupancy=False)
     validate_event_population(result,population,source=str(source))
     output.mkdir(parents=True,exist_ok=False)
-    save_data(result,output,source)
+    save_data(result,output,source,keep_previous=args.keep_previous,keep_ancillary=args.keep_ancillary)
     print(f"Essential Task 4: {len(result)} events saved to {output}")
 
 

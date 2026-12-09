@@ -18,7 +18,7 @@ sys.path.insert(0,str(CHECKOUT))
 import pandas as pd
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import PREFIXES
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import acquisition_timestamp,load_join_policy,compatible_run_group
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import acquisition_timestamp,load_step1_settings,compatible_run_group
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_raw_mapping import station_matches_file
 
@@ -97,7 +97,7 @@ def run_task(argv):
 
 
 def process_group(root,station,group,run_config,registry,step1_config,physics_config,
-                  task2_config_dir,execute):
+                  task2_config_dir,execute,keep_previous=False,keep_ancillary=False):
     works=[]
     for source in group:
         work=root/"working"/source.stem
@@ -123,6 +123,10 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
             if task==2:
                 argv+=["--step1-config",str(step1_config),"--config-dir",str(task2_config_dir),
                        "--calibration-dir",str(root/"metadata")]
+            if task>=2 and keep_previous:
+                argv+=["--keep-previous"]
+            if task==4 and keep_ancillary:
+                argv+=["--keep-ancillary"]
             date=datetime.now(timezone.utc).isoformat()
             for work in batch:
                 record_status(root,task,work.name,date,0.)
@@ -162,7 +166,7 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
 
 def process_ready(root,station,run_config,registry,max_files=None,*,step1_config=STEP1_CONFIG,
                   physics_config=PHYSICS_CONFIG,task2_config_dir=CONFIG/"TASK_2",execute=run_task):
-    count,hours=load_join_policy(step1_config)
+    count,hours,keep_previous,keep_ancillary=load_step1_settings(step1_config)
     remaining=count if max_files is None else max_files
     if remaining<1:
         raise ValueError("--max-files must be positive")
@@ -174,7 +178,7 @@ def process_ready(root,station,run_config,registry,max_files=None,*,step1_config
         if not group:
             return
         yield from process_group(root,station,group,run_config,registry,step1_config,
-                                 physics_config,task2_config_dir,execute)
+                                 physics_config,task2_config_dir,execute,keep_previous,keep_ancillary)
         remaining-=len(group)
 
 

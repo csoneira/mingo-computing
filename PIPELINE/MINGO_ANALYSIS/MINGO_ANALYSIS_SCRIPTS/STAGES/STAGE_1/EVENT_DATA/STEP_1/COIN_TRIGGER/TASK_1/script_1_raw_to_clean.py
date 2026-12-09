@@ -27,6 +27,12 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_acti
     activity_patterns, validate_activity_patterns,
 )
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import GENERATED, column_roles
+
+# Explicit ownership and retention roles for this task's published schema.
+GENERATED_COLUMNS=GENERATED[1]
+COLUMN_ROLES=column_roles(1)
+
 DEFAULT_CONFIG = SCRIPTS / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_1/config_filter_parameters_task_1.csv"
 
 
@@ -57,7 +63,7 @@ def load_data(source,station):
 
 
 def save_data(data,output,source):
-    write_product(data,output/f"cleaned_{source.stem.removeprefix('raw_')}.parquet")
+    write_product(data,output/f"cleaned_{source.stem.removeprefix('raw_')}.parquet",1)
 
 
 def main():
@@ -80,7 +86,7 @@ def main():
     pre = reconstruction_input_activity(data["pos_column_activity"].to_numpy(), 1)
 
     # PROJECT: this task PRE, without this or any later local filter.
-    for name, pattern in activity_patterns(pre, 1).items():
+    for name, pattern in activity_patterns(pre, 1,include_occupancy=False).items():
         data[name] = pattern
 
     # CALCULATE: channel Q/T are already measured, pair quantities are transient.
@@ -96,7 +102,7 @@ def main():
     data["pos_channel_activity"] = pos
 
     # SAVE AND EXIT: no duplicated accepted Q/T columns or secondary studies.
-    validate_activity_patterns(data, 1)
+    validate_activity_patterns(data, 1,include_occupancy=False)
     validate_event_population(data, population, source=str(source))
     save_data(data,output,source)
     print(f"Essential Task 1: {len(data)} events saved to {output}")

@@ -39,6 +39,12 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
     raw_channel_rename_map,
 )
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import GENERATED, column_roles
+
+# Explicit ownership and retention roles for this task's published schema.
+GENERATED_COLUMNS=GENERATED[0]
+COLUMN_ROLES=column_roles(0)
+
 DEFAULT_CONFIG = SCRIPTS / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_0/config_task_0_essential.yaml"
 
 
@@ -91,12 +97,12 @@ def save_data(frame,output,source):
         "event_id","datetime","acquisition_type","param_hash",
         *MEASUREMENT_COLUMNS,
         "pre_column_activity","passes_task_0","pos_column_activity",
-        *activity_columns(0),
+        *activity_columns(0,include_occupancy=False),
     ]
     trigger=frame["acquisition_type"]
     for prefix,mask in (("raw",trigger.eq(1)),("selftrigger_raw",trigger.eq(2)),
                         ("auxiliary",~trigger.isin([1,2]))):
-        write_product(frame.loc[mask,columns].copy(),output/f"{prefix}_{source.stem}.parquet")
+        write_product(frame.loc[mask,columns],output/f"{prefix}_{source.stem}.parquet",0)
 
 
 def main():
@@ -125,7 +131,7 @@ def main():
     pre = measurement_activity(data)
 
     # BASELINE: both raw hierarchies, before any configured filter.
-    for name, pattern in activity_patterns(pre, 0).items():
+    for name, pattern in activity_patterns(pre, 0,include_occupancy=False).items():
         data[name] = pattern
 
     # FILTER: one configured range condition per measurement.
@@ -139,7 +145,7 @@ def main():
 
     # SAVE AND EXIT: no plots, studies, file moves or later tasks.
     validate_task0(data, config["measurement_bounds"])
-    validate_activity_patterns(data, 0)
+    validate_activity_patterns(data, 0,include_occupancy=False)
     validate_event_population(data, population, source=str(source))
     save_data(data,output,source)
     print(f"Essential Task 0: {len(data)} events saved to {output}")

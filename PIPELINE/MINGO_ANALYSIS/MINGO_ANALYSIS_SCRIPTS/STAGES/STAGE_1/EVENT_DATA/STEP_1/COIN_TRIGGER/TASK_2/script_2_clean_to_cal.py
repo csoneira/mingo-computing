@@ -39,6 +39,12 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import acquisition_name,external_output,read_coincidence,write_product
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import capture_event_population,validate_event_population
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import GENERATED, column_roles
+
+# Explicit ownership and retention roles for this task's published schema.
+GENERATED_COLUMNS=GENERATED[2]
+COLUMN_ROLES=column_roles(2)
+
 DEFAULT_CONFIG = SCRIPTS / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2"
 STEP1_CONFIG = DEFAULT_CONFIG.parent/"config_step_1.yaml"
 
@@ -70,8 +76,8 @@ def resolve_geometry(name,station,run_table,simulation_registry,constants,data=N
     return {**constants,"z_mm":normalized_z(z-z[0]).tolist()},identity
 
 
-def save_data(data,output,source,calibration_path,record):
-    write_product(data,output/f"calibrated_{source.stem.removeprefix('cleaned_')}.parquet")
+def save_data(data,output,source,calibration_path,record,*,keep_previous=False):
+    write_product(data,output/f"calibrated_{source.stem.removeprefix('cleaned_')}.parquet",2,keep_previous=keep_previous)
     # Fresh destinations only; a write failure leaves the group interrupted.
     with calibration_path.open("x",encoding="utf-8") as stream:
         json.dump(record,stream,indent=2,allow_nan=False)
@@ -174,7 +180,7 @@ def calibrated_product(data,pre,projections,magnitudes,conditions,pos,population
     if set(columns)&set(data.columns):
         raise ValueError("Unexpected Task 2 columns in Task 1 input")
     data=pd.concat([data,pd.DataFrame(columns,index=data.index)],axis=1)
-    validate_activity_patterns(data,2)
+    validate_activity_patterns(data,2,include_occupancy=False)
     validate_event_population(data,population,source=str(source))
     return data
 
@@ -240,7 +246,7 @@ def apply_saved_calibration(raw,pre,config,calibration):
 
 
 def run_acquisitions(sources,outputs,station,config,run_config,simulation_registry,
-                     policy_path,calibration_dir=None):
+                     policy_path,calibration_dir=None,*,keep_previous=False):
     """Select by filenames/config only; one numerical fit, separate products."""
     names=[acquisition_name(source,station,1) for source in sources]
     if not sources or len(outputs)!=len(sources) or len(set(outputs))!=len(outputs):
@@ -306,7 +312,7 @@ def run_acquisitions(sources,outputs,station,config,run_config,simulation_regist
         offset=stop
     for product,output,source,path in zip(products,outputs,sources,calibration_paths):
         output.mkdir(parents=True,exist_ok=False)
-        save_data(product,output,source,path,record)
+        save_data(product,output,source,path,record,keep_previous=keep_previous)
         print(f"Essential Task 2: {len(product)} events saved to {output}")
 
 
@@ -321,6 +327,7 @@ def main():
     parser.add_argument("--run-config",type=Path)
     parser.add_argument("--simulation-registry",type=Path)
     parser.add_argument("--calibration-dir",type=Path)
+    parser.add_argument("--keep-previous",action="store_true")
     args=parser.parse_args()
     sources=[path.resolve(strict=True) for path in args.input_file]
     outputs=[external_output(path,CHECKOUT) for path in args.output_dir]
@@ -332,7 +339,7 @@ def main():
             parser.error("Calibration output directory must be external")
     config=load_config(args.config_dir,args.station,args.physics_config)
     run_acquisitions(sources,outputs,args.station,config,args.run_config,args.simulation_registry,
-                     args.step1_config,calibration_dir)
+                     args.step1_config,calibration_dir,keep_previous=args.keep_previous)
 
 
 if __name__=="__main__":

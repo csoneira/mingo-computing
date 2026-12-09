@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 
 
-def load_join_policy(path):
+def load_step1_settings(path):
     """Read the single Step 1 grouping policy, independent of batch size."""
     config=yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     if not isinstance(config,dict):
@@ -18,7 +18,14 @@ def load_join_policy(path):
         raise ValueError("joined_analysis_files must be a positive integer")
     if type(hours) not in (int,float) or not math.isfinite(hours) or hours <= 0:
         raise ValueError("joined_analysis_time_tolerance_hours must be finite and positive")
-    return count,float(hours)
+    previous,ancillary=(config.get(key,False) for key in ("keep_previous","keep_ancillary"))
+    if type(previous) is not bool or type(ancillary) is not bool:
+        raise ValueError("Retention flags must be booleans")
+    return count,float(hours),previous,ancillary
+
+
+def load_join_policy(path):
+    return load_step1_settings(path)[:2]
 
 
 
