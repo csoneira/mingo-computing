@@ -50,6 +50,8 @@ def stub_executor(calls,fail_task=None):
             if task==0:
                 for prefix in ("selftrigger_raw","auxiliary"):
                     (output/f"{prefix}_{name}.parquet").write_bytes(b"partition")
+            if task==4:
+                (output/f"fitted_science_{name}.parquet").write_bytes(b"science")
             if task==2:
                 destination=Path(argv[argv.index("--calibration-dir")+1])
                 (destination/f"calibration_{name}.json").write_text("opaque calibration")
@@ -106,7 +108,12 @@ def test_joined_guide_and_independent_remainder(tmp_path,monkeypatch):
     for name in (A,B,C):
         work=root/"completed"/name
         assert (work/f"{name}.dat").read_bytes()==name.encode()
-        assert (work/"task4"/f"fitted_{name}.parquet").stat().st_ino==(root/"lake/FITTED_LAKE"/f"fitted_{name}.parquet").stat().st_ino
+        products=list(guide.task_lake_products(root,name))
+        assert len(products)==8
+        for relative,target in products:
+            assert (work/relative).samefile(target)
+            assert target.read_bytes()==(work/relative).read_bytes()
+    assert sum(1 for _ in (root/guide.TASK_LAKE).rglob("*.parquet"))==24
     assert not list(root.rglob("complete.json"))
 
 
@@ -119,19 +126,20 @@ def test_interrupted_group_is_not_resumed_from_metadata(tmp_path):
         list(guide.process_ready(root,"1",run,None,step1_config=cfg,execute=stub_executor([],2)))
     assert sorted(p.name for p in (root/"working").iterdir())==[A,B]
     assert (root/"inbox"/f"{C}.dat").is_file()
-    assert not list((root/"lake/FITTED_LAKE").iterdir())
+    assert not list((root/guide.TASK_LAKE).rglob("*.parquet"))
     with (root/"metadata/task_2.csv").open() as stream:
         assert [row["completion_fraction"] for row in csv.DictReader(stream)]==["0.0","0.0","-1.0","-1.0"]
     with pytest.raises(RuntimeError,match="Interrupted processing"):
         list(guide.process_ready(root,"1",run,None,step1_config=cfg,execute=stub_executor([])))
 
 
-@pytest.mark.parametrize("kind",["completed","fitted","calibration"])
+@pytest.mark.parametrize("kind",["completed","calibration",*range(8)])
 def test_duplicate_is_rejected_before_claim(tmp_path,kind):
     root=guide.prepare_root(tmp_path/"station","1",True)
     ready(root,A)
-    targets={"completed":root/"completed"/A,"fitted":root/"lake/FITTED_LAKE"/f"fitted_{A}.parquet",
-             "calibration":root/"metadata"/f"calibration_{A}.json"}
+    targets={"completed":root/"completed"/A,
+             "calibration":root/"metadata"/f"calibration_{A}.json",
+             **{i:target for i,(_,target) in enumerate(guide.task_lake_products(root,A))}}
     targets[kind].touch()
     with pytest.raises(FileExistsError):
         guide.choose_group(root,"1",1,2.,1)
@@ -226,3 +234,91 @@ def test_retention_settings_are_forwarded_to_tasks(tmp_path):
     config.write_text(config.read_text().replace("keep_previous: true","keep_previous: 'true'"))
     with pytest.raises(ValueError,match="Retention flags"):
         guide.load_step1_settings(config)
+
+
+def test_publication_interruption_preserves_guard_after_archive(tmp_path,monkeypatch):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    ready(root,A,B)
+    cfg=policy(tmp_path,2)
+    run=dictionary(tmp_path)
+    original=guide.os.link
+    calls=[]
+    def interrupted(source,target):
+        # Both members must be completed before the first link is visible.
+        assert (root/"completed"/A).is_dir() and (root/"completed"/B).is_dir()
+        assert (root/"working"/guide.PUBLISHING).is_dir()
+        calls.append(target)
+        if len(calls)==3:
+            raise OSError("Injected publication interruption")
+        original(source,target)
+    with monkeypatch.context() as patch:
+        patch.setattr(guide.os,"link",interrupted)
+        with pytest.raises(OSError,match="Injected publication"):
+            list(guide.process_ready(root,"1",run,None,step1_config=cfg,execute=stub_executor([])))
+    assert len(list((root/guide.TASK_LAKE).rglob("*.parquet")))==2
+    assert (root/"working"/guide.PUBLISHING).is_dir()
+    with pytest.raises(RuntimeError,match="Interrupted processing"):
+        list(guide.process_ready(root,"1",run,None,step1_config=cfg,execute=stub_executor([])))
+
+
+@pytest.mark.parametrize("damage",["missing","copied","symlink","orphan"])
+def test_lake_inventory_fails_closed_even_with_empty_inbox(tmp_path,damage):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    ready(root,A)
+    run=dictionary(tmp_path)
+    list(guide.process_ready(root,"1",run,None,execute=stub_executor([])))
+    relative,target=next(iter(guide.task_lake_products(root,A)))
+    source=root/"completed"/A/relative
+    if damage=="orphan":
+        next(iter(guide.task_lake_products(root,B)))[1].write_bytes(b"orphan")
+    else:
+        target.unlink()
+        if damage=="copied":
+            target.write_bytes(source.read_bytes())
+        if damage=="symlink":
+            target.symlink_to(source)
+    with pytest.raises(RuntimeError,match="completed product|lake link differ|Orphan"):
+        list(guide.process_ready(root,"1",run,None,execute=stub_executor([])))
+
+
+def test_destination_preflight_precedes_archive_and_first_link(tmp_path):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    ready(root,A)
+    run=dictionary(tmp_path)
+    stub=stub_executor([])
+    collision=list(guide.task_lake_products(root,A))[-1][1]
+    def execute(argv):
+        stub(argv)
+        if guide.NAMES.index(Path(argv[1]).stem)==4:
+            collision.write_bytes(b"foreign")
+    with pytest.raises(FileExistsError):
+        list(guide.process_ready(root,"1",run,None,execute=execute))
+    assert collision.read_bytes()==b"foreign"
+    assert list((root/guide.TASK_LAKE).rglob("*.parquet"))==[collision]
+    assert (root/"working"/A).is_dir()
+    assert not (root/"completed"/A).exists()
+
+
+def test_v2_root_is_not_implicitly_migrated(tmp_path):
+    root=tmp_path/"old"
+    root.mkdir()
+    (root/".essential-step1-v2-station-1").touch()
+    with pytest.raises(ValueError,match="initialized"):
+        guide.prepare_root(root,"1")
+
+
+def test_missing_science_product_prevents_group_publication(tmp_path):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    ready(root,A)
+    run=dictionary(tmp_path)
+    stub=stub_executor([])
+    def execute(argv):
+        stub(argv)
+        if guide.NAMES.index(Path(argv[1]).stem)==4:
+            output=Path(argv[argv.index("--output-dir")+1])
+            (output/f"fitted_science_{A}.parquet").unlink()
+    with pytest.raises(RuntimeError,match="Missing Task 4 product"):
+        list(guide.process_ready(root,"1",run,None,execute=execute))
+    assert not list((root/guide.TASK_LAKE).rglob("*.parquet"))
+    assert not (root/"completed"/A).exists()
+    assert (root/"working"/A).is_dir()

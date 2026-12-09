@@ -108,14 +108,17 @@ def test_essential_task0_cli(tmp_path, include_self):
                                ("auxiliary", "auxiliary")]:
         frame = pd.read_parquet(output / f"{prefix}_{source.stem}.parquet")
         frames[population] = frame
-        assert frame.shape[1] == 75
+        assert frame.shape[1] == 71
         assert {"acquisition_start_utc","acquisition_end_utc","acquisition_exposure_basis"}.isdisjoint(frame.columns)
         assert frame.attrs=={}
         assert frame["activity_64bit_pos"].dtype == np.uint64
         assert frame["activity_64bit_pre"].tolist() == [15] * len(frame)
         assert frame["activity_64bit_pos"].tolist() == [14] * len(frame)
+        from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import activity_patterns
+        projections=activity_patterns(frame["activity_64bit_pre"].to_numpy(),0,include_occupancy=False)
         for target, strict in [(32,3),(16,0),(4,0),(1,0)]:
-            assert frame[f"activity_64bit_pre_to_{target}bit"].tolist() == [strict] * len(frame)
+            assert projections[f"activity_64bit_{target}bit"].tolist() == [strict] * len(frame)
+        assert sum(key.startswith("activity_") for key in frame)==3
         assert not any(key.endswith("_or") for key in frame.columns)
         assert frame["p1_s1_ef_q"].tolist() == [1001.] * len(frame)
         assert frame["p1_s1_ef_t"].tolist() == [-1000.] * len(frame)
@@ -136,16 +139,19 @@ def test_essential_task0_cli(tmp_path, include_self):
     result = subprocess.run(task1_command, env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     product = pd.read_parquet(cleaned / f"cleaned_{source.stem}.parquet")
-    assert product.shape == (1, 81)
+    assert product.shape == (1, 71)
     assert {"acquisition_start_utc","acquisition_end_utc","acquisition_exposure_basis"}.isdisjoint(product.columns)
-    pd.testing.assert_frame_equal(product.loc[:, frames["coincidence"].columns], frames["coincidence"])
+    shared=[key for key in frames["coincidence"] if not key.startswith("activity_")]
+    pd.testing.assert_frame_equal(product[shared],frames["coincidence"][shared],check_exact=True)
+    assert sum(key.startswith("activity_") for key in product)==3
     assert product["activity_32bit_pre"].tolist() == [2]
     assert product["activity_32bit_pos"].tolist() == [2]
     assert product["activity_32bit_filter"].dtype == np.uint32
     assert product.attrs=={}
     assert not (cleaned/"complete.json").exists()
+    projections=activity_patterns(product["activity_32bit_pre"].to_numpy(),1,include_occupancy=False)
     for target in (16,4,1):
-        assert product[f"activity_32bit_pre_to_{target}bit"].tolist() == [0]
+        assert projections[f"activity_32bit_{target}bit"].tolist() == [0]
     assert not any(key.endswith("_or") for key in product.columns)
     # Invalid scientific masks still fail closed without consulting sidecars.
     bad=frames["coincidence"].copy()

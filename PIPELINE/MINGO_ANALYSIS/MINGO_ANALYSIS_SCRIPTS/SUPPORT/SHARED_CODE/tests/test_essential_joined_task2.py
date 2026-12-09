@@ -85,8 +85,8 @@ def test_joined_products_fit_once_and_preserve_local_ids(tmp_path,monkeypatch):
     assert saved[sources[0]][1]==saved[sources[1]][1]
     assert saved[sources[0]][1]["acquisitions"]==[A,B]
     for frame,record in saved.values():
-        np.testing.assert_array_equal(frame[["z1","z2","z3","z4"]],np.tile([0.,90.,190.,420.],(len(frame),1)))
-        assert all(frame[key].dtype==np.float64 for key in ("z1","z2","z3","z4"))
+        np.testing.assert_array_equal(frame[["p1_zpos","p2_zpos","p3_zpos","p4_zpos"]],np.tile([0.,90.,190.,420.],(len(frame),1)))
+        assert all(frame[key].dtype==np.float64 for key in ("p1_zpos","p2_zpos","p3_zpos","p4_zpos"))
 
 
 def test_time_rejection_before_any_acquisition_read(tmp_path,monkeypatch):

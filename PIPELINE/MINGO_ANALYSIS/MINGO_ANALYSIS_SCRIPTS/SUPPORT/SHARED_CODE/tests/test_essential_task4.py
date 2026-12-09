@@ -112,16 +112,16 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     )
     historical,_=fixture()
     exposure=("acquisition_start_utc","acquisition_end_utc","acquisition_exposure_basis")
-    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import publication_frame
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import publication_frame,science_frame
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import (
-        INTERNAL_ACTIVITY,output_columns,TRACK,RESIDUALS,
+        INTERNAL_ACTIVITY,output_columns,TRACK,RESIDUALS,science_columns,
     )
     data=historical.drop(columns=list(exposure))
     data.attrs={}
     for key,value in zip(Z_COLUMNS,(0.,90.,190.,420.)):
         data[key]=np.full(len(data),value,dtype=np.float64)
     data=publication_frame(data,2)
-    assert data.shape==(3,90) and tuple(data.columns)==output_columns(2)
+    assert data.shape==(3,75) and tuple(data.columns)==output_columns(2)
     basename="mi0126317171353"
     source=tmp_path/f"calibrated_{basename}.parquet"
     data.to_parquet(source,index=False)
@@ -138,7 +138,7 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     t3.main()
     listed_path=listed_dir/f"listed_{basename}.parquet"
     listed=pd.read_parquet(listed_path)
-    assert listed.shape==(3,46) and listed.attrs=={}
+    assert listed.shape==(3,27) and listed.attrs=={}
     assert tuple(listed.columns)==output_columns(3)
     assert set(exposure).isdisjoint(listed.columns)
     inherited=[key for key in data.columns if key in listed]
@@ -150,7 +150,7 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     t4.main()
     fitted_path=fitted_dir/f"fitted_{basename}.parquet"
     fitted=pd.read_parquet(fitted_path)
-    assert fitted.shape==(3,83) and fitted.attrs=={}
+    assert fitted.shape==(3,36) and fitted.attrs=={}
     assert tuple(fitted.columns)==output_columns(4)
     assert set(exposure).isdisjoint(fitted.columns)
     inherited=[key for key in listed.columns if key in fitted]
@@ -159,8 +159,12 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     geometry=geometry_from_rows(listed,load_physics())
     private=listed.rename(columns=INTERNAL_ACTIVITY)
     config=t4.load_config(t4.DEFAULT_CONFIG,"1",geometry)
-    expected=publication_frame(t4.reconstruct_events(private,config,geometry,compact=True),4)
+    reconstructed=t4.reconstruct_events(private,config,geometry,compact=True)
+    expected=publication_frame(reconstructed,4)
     pd.testing.assert_frame_equal(fitted,expected,check_exact=True)
+    science=pd.read_parquet(fitted_dir/f"fitted_science_{basename}.parquet")
+    assert science.shape==(3,25) and tuple(science.columns)==science_columns()
+    pd.testing.assert_frame_equal(science,science_frame(reconstructed),check_exact=True)
     # Only the historical in-memory reference needs the two extra plane quantities.
     full_planes=t3.reconstruct_planes(data.rename(columns=INTERNAL_ACTIVITY),
         t3.load_config(t3.DEFAULT_CONFIG,"1"),geometry,basename)
@@ -168,8 +172,11 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     pd.testing.assert_frame_equal(fitted[list(TRACK)],
         reference[["x","y","t0","s","xp","yp"]].rename(columns={"x":"x0","y":"y0"}),check_exact=True)
     for name in ("track_fit_eligible","track_fit_attempted","track_fit_successful","track_fit_accepted"):
-        np.testing.assert_array_equal(fitted[name],reference[name])
+        np.testing.assert_array_equal(reconstructed[name],reference[name])
     np.testing.assert_array_equal(validate_row_fitted(fitted,basename),[0.,90.,190.,420.])
+    np.testing.assert_array_equal(validate_row_fitted(fitted,basename,listed=listed.iloc[::-1],science=science.iloc[::-1]),[0.,90.,190.,420.])
+    with pytest.raises(ValueError,match="population mismatch"):
+        validate_row_fitted(fitted,basename,listed=listed.iloc[:-1],science=science)
     with pytest.raises(ValueError,match="Task5 consumer migration"):
         prepare_task5_fitted_input(fitted,basename,source_path=fitted_path)
     assert "tt_task4_fit" not in fitted
@@ -182,17 +189,17 @@ def test_geometry_columns_reject_invalid_acquisition(kind):
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import (
         geometry_from_rows,load_physics,
     )
-    frame=pd.DataFrame({"z1":[0.,0.],"z2":[90.,90.],"z3":[190.,190.],"z4":[420.,420.]})
+    frame=pd.DataFrame({"p1_zpos":[0.,0.],"p2_zpos":[90.,90.],"p3_zpos":[190.,190.],"p4_zpos":[420.,420.]})
     if kind=="missing":
-        frame=frame.drop(columns="z4")
+        frame=frame.drop(columns="p4_zpos")
     elif kind=="mixed":
-        frame.loc[1,"z2"]=100.
+        frame.loc[1,"p2_zpos"]=100.
     elif kind=="nonfinite":
-        frame.loc[0,"z2"]=np.nan
+        frame.loc[0,"p2_zpos"]=np.nan
     elif kind=="unordered":
-        frame["z3"]=40.
+        frame["p3_zpos"]=40.
     else:
-        frame["z2"]=frame["z2"].astype(np.float32)
+        frame["p2_zpos"]=frame["p2_zpos"].astype(np.float32)
     with pytest.raises(ValueError):
         geometry_from_rows(frame,load_physics())
 
@@ -247,3 +254,24 @@ def test_compact_residuals_are_actual_timtrack_values(monkeypatch):
     assert "det_tt_task3_list" not in captured[1]
     assert "tim_th_chi" not in captured[1]
     assert "s_err" not in compact
+
+
+@pytest.mark.parametrize("fixed,detached,expected_ndf",[(False,False,0),(True,False,1),(True,True,0)])
+def test_final_track_quality_support_and_nominal_ndf(fixed,detached,expected_ndf):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_event import final_track_quality
+    z=np.array([0.,90.,190.,420.])
+    active=np.array([[True,False,True,False],[False]*4])
+    params=np.array([[10.,20.,1.,.004,.1,.2],[np.nan]*6])
+    x=np.array([10.+.1*z,[np.nan]*4])
+    y=np.array([20.+.2*z,[np.nan]*4])
+    t=np.array([1.+.5+.004*np.sqrt(1+.1**2+.2**2)*z,[np.nan]*4])
+    x[0,0]+=2.
+    y[0,2]+=3.
+    t[0,2]+=.4
+    x[0,1]=y[0,1]=t[0,1]=np.nan
+    x[0,3]=y[0,3]=t[0,3]=1e6
+    chi,ndf=final_track_quality(x,y,t,z,active,params,np.array([True,False]),
+        np.array([detached,False]),fixed_speed=fixed,sigma_x=2.,sigma_y=3.,sigma_t=.4,time_offset=.5)
+    np.testing.assert_allclose(chi[0],3.,rtol=1e-12,atol=1e-12)
+    assert ndf[0]==expected_ndf
+    assert np.isnan(chi[1]) and np.isnan(ndf[1])
