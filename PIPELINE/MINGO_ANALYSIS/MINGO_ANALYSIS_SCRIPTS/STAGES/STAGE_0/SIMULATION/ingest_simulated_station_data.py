@@ -28,6 +28,14 @@ HISTORY_REGISTRY_FILENAME = "imported_basenames_history.csv"
 LOCK_FILENAME = ".ingest_simulated_station_data.lock"
 
 
+def load_retired_simulation_basenames(repo_root: Path) -> set[str]:
+    """Retirement receipts are separate from physical ingestion history."""
+    from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.DATA_MAINTENANCE.FILE_FLOW_TRACKER.file_flow_tracker import load_retirement_receipts
+    stations = repo_root / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS"
+    runtime = repo_root / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/FILE_FLOW_TRACKER"
+    return set(load_retirement_receipts(0, stations, runtime))
+
+
 def now_timestamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -294,6 +302,8 @@ def main() -> None:
     if master_dir is None:
         raise RuntimeError(f"Unable to resolve MASTER directory from {current_path}")
     repo_root = get_repo_root()
+    # Abort before modifying registries or moving files if a cleanup is unresolved.
+    retired_basenames = load_retired_simulation_basenames(repo_root)
     source_dir = Path(args.source_dir).expanduser().resolve()
     source_dir.mkdir(parents=True, exist_ok=True)
     if not source_dir.is_dir():
@@ -340,12 +350,16 @@ def main() -> None:
 
         moved = 0
         skipped_already_in_history = 0
+        skipped_retired = 0
         history_new_from_ingest: list[str] = []
         for dat_file in sorted(source_dir.glob("*.dat")):
             name = dat_file.name
             if not name.startswith("mi00"):
                 continue
             basename = dat_file.stem
+            if basename in retired_basenames:
+                skipped_retired += 1
+                continue
             if basename in imported_history:
                 skipped_already_in_history += 1
                 continue
@@ -384,6 +398,7 @@ def main() -> None:
             f"history new_from_ingest={len(history_new_from_ingest)}; "
             f"history recovered_from_live={len(history_recovered_from_live)}; "
             f"source skipped_already_in_history={skipped_already_in_history}; "
+            f"source skipped_retired={skipped_retired}; "
             f"live sync added {added_count}, removed {removed_count}, live count={len(live_truth)}; "
             f"history count={len(imported_history)}; "
             f"sim_params_total={len(sim_param_basenames)}, sim_params_missing_from_history={sim_params_missing_from_history}; "

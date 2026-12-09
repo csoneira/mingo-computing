@@ -82,8 +82,10 @@ def _cached_observations(
                 if metadata_count:
                     obs.metadata_paths.add(Path("cached_metadata"))
                 obs.cached_metadata_count = metadata_count
-                obs.archive_present = row.get("archive_present", "0") == "1"
-                obs.archive_valid = row.get("archive_valid", "0") == "1"
+                # Physical archive availability is a live filesystem fact.
+                # Never carry a vanished archive forward from a deep snapshot.
+                obs.archive_present = False
+                obs.archive_valid = False
                 obs.newest_metadata_timestamp = _parse_iso_timestamp(
                     row.get("newest_metadata_timestamp_utc", "")
                 )
@@ -283,6 +285,7 @@ def scan_live_artifacts(
             )
         )
 
+    deep.apply_retirement_receipts(observations, station, stations_root, runtime_root)
     active = active_bases if active_bases is not None else deep.load_active_bases()
     for base in active:
         if base in observations:

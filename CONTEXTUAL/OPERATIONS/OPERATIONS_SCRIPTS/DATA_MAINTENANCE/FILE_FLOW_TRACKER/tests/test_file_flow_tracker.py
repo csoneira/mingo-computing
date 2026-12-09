@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import gzip
 import importlib.util
+import json
 import os
 import sys
 from datetime import datetime
@@ -236,3 +237,167 @@ def test_prune_batch_streams_metadata_without_reading_whole_csv(tmp_path, monkey
     audit = read_rows(tmp_path / "runtime" / "removed_metadata_rows.csv.gz")
     assert len(audit) == 1
     assert audit[0]["filename_base"] == BASE
+
+
+def retirement_fixture(station, runtime):
+    source = lake_file(station)
+    info = source.stat()
+    ledger = runtime / "RETENTION" / "MINGO01.json"
+    ledger.parent.mkdir(parents=True)
+    data = {"version": 1, "station": 1, "lake_root": str(source.parent.resolve()),
+            "archives": [{"filename": source.name, "device": info.st_dev,
+                          "inode": info.st_ino, "size": info.st_size,
+                          "mtime_ns": info.st_mtime_ns, "status": "retired",
+                          "retired_at_utc": datetime.fromtimestamp(info.st_mtime + 1, tracker.timezone.utc).isoformat()}]}
+    ledger.write_text(json.dumps(data))
+    source.unlink()
+    return source, ledger
+
+
+def test_retention_preserves_metadata_without_fabricating_physical_archive(tmp_path, monkeypatch, capsys):
+    stations, runtime, processed, station = roots(tmp_path)
+    _, ledger = retirement_fixture(station, runtime)
+    meta = station / "STAGE_1/EVENT_DATA/STEP_1/TASK_5/METADATA/task_5_metadata_status.csv"
+    guard = station / "STAGE_0/NEW_FILES/METADATA/raw_files_brought.csv"
+    write_csv(meta, ["filename_base", "execution_date"], [[BASE, "2026-01-01"]])
+    write_csv(guard, ["filename", "bring_timestamp"], [[BASE+".dat", "2026-01-01"]])
+    before = (meta.read_bytes(), guard.read_bytes())
+    totals = run_tracker(stations, runtime, processed, apply=True)
+    row = read_rows(runtime / "MINGO01_file_flow_latest.csv")[0]
+    assert row["lifecycle_state"] == "retired_by_policy"
+    assert row["archive_present"] == row["archive_valid"] == row["needs_reprocessing"] == "0"
+    assert row["pipeline_consistent"] == "1"
+    assert totals["archived"] == totals["actions"] == 0
+    assert (meta.read_bytes(), guard.read_bytes()) == before
+    assert read_rows(processed / "MINGO01_processed_basenames.csv") == []
+    assert tracker.rebuild_processed_list_from_lake(1, processed, stations_root=stations) == 0
+    assert tracker.load_retirement_receipts(1, stations, runtime)[BASE].ledger == ledger
+    monkeypatch.setattr(tracker, "STATIONS_ROOT", stations)
+    monkeypatch.setattr(tracker, "RUNTIME_ROOT", runtime)
+    assert tracker.main(["--retired-basenames-only", "--stations", "1"]) == 0
+    assert capsys.readouterr().out.strip() == BASE
+
+
+def test_retirement_conflict_never_prunes_or_claims_completion(tmp_path):
+    stations, runtime, processed, station = roots(tmp_path)
+    retirement_fixture(station, runtime)
+    source = task_path(station, 3, "UNPROCESSED_DIRECTORY", "calibrated")
+    run_tracker(stations, runtime, processed, apply=True)
+    row = read_rows(runtime / "MINGO01_file_flow_latest.csv")[0]
+    assert row["lifecycle_state"] == "retention_conflict"
+    assert row["recommended_action"] == "wait" and source.exists()
+    assert read_rows(processed / "MINGO01_processed_basenames.csv") == []
+    assert tracker.rebuild_processed_list_from_lake(1, processed, stations_root=stations) == 0
+
+
+def test_present_archive_overrides_receipt_and_invalid_is_not_hidden(tmp_path):
+    stations, runtime, processed, station = roots(tmp_path)
+    source, _ = retirement_fixture(station, runtime)
+    source.write_bytes(b"PAR1newPAR1")
+    run_tracker(stations, runtime, processed, apply=True)
+    assert read_rows(runtime / "MINGO01_file_flow_latest.csv")[0]["lifecycle_state"] == "archived"
+    source.write_bytes(b"broken")
+    run_tracker(stations, runtime, processed, apply=True)
+    row = read_rows(runtime / "MINGO01_file_flow_latest.csv")[0]
+    assert row["lifecycle_state"] == "retention_conflict"
+    assert source.exists() and read_rows(processed / "MINGO01_processed_basenames.csv") == []
+
+
+def test_retention_bad_ledger_fails_closed(tmp_path):
+    import pytest
+    stations, runtime, processed, station = roots(tmp_path)
+    _, ledger = retirement_fixture(station, runtime)
+    data = json.loads(ledger.read_text())
+    data["station"] = 2
+    ledger.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="identity/schema mismatch"):
+        run_tracker(stations, runtime, processed, apply=True)
+
+
+def test_realtime_refresh_does_not_preserve_missing_archive(tmp_path):
+    realtime_path = MODULE_PATH.with_name("file_flow_realtime.py")
+    spec = importlib.util.spec_from_file_location("file_flow_realtime", realtime_path)
+    realtime = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(realtime)
+    stations, runtime, processed, station = roots(tmp_path)
+    source = lake_file(station)
+    run_tracker(stations, runtime, processed, apply=True)
+    source.unlink()
+    observations, _, _ = realtime.scan_live_artifacts(1, stations_root=stations,
+                                                     runtime_root=runtime, active_bases=set())
+    assert not observations[BASE].archive_valid and not observations[BASE].archive_present
+    retirement_fixture(station, runtime)
+    observations, _, _ = realtime.scan_live_artifacts(1, stations_root=stations,
+                                                     runtime_root=runtime, active_bases=set())
+    state, action, _ = tracker.classify(observations[BASE], 0, 0)
+    assert (state, action) == ("retired_by_policy", "none")
+
+
+def test_retired_newer_metadata_and_active_requests_require_review(tmp_path):
+    stations, runtime, processed, station = roots(tmp_path)
+    retirement_fixture(station, runtime)
+    receipts = tracker.load_retirement_receipts(1, stations, runtime)
+    for conflict in ("active", "new_metadata"):
+        obs = tracker.FileObservation(1, BASE, retirement=receipts[BASE])
+        if conflict == "active":
+            obs.active_reprocessing = True
+        else:
+            obs.newest_metadata_timestamp = receipts[BASE].retired_at + 1
+        assert tracker.classify(obs, 0, 0)[:2] == ("retention_conflict", "wait")
+        prunes = {}
+        assert tracker.repair_observation(obs, stations_root=stations, runtime_root=runtime,
+                                          retry_errors=True, pending_prunes=prunes) == []
+        assert prunes == {}
+
+
+def test_stage0_retirement_selection_guard_isolated(tmp_path):
+    """Execute only the new shell selection block, never the live producer."""
+    import subprocess
+    script = (MODULE_PATH.parents[5] / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS"
+              / "STAGES/STAGE_0/REPROCESSING/STEP_1/bring_reprocessing_files.sh").read_text()
+    start = script.index("# A retired scientific result is historical completion")
+    stop = script.index("declare -A processed_basenames=()", start)
+    block = script[start:stop]
+    ledger = tmp_path / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/FILE_FLOW_TRACKER/RETENTION/MINGO01.json"
+    ledger.parent.mkdir(parents=True)
+    ledger.touch()
+    prefix = r"""
+set -eo pipefail
+REPO_ROOT="$1"
+mode="$2"
+station=1
+requested_basename=""
+declare -A active_reprocessing_basenames=()
+declare -A qa_retry_basenames=()
+metadata_basenames=(mi0126001000000 mi0126002000000)
+log_warn() { printf '%s\n' "$*" >&2; }
+log_info() { :; }
+python3() {
+    if [[ "$mode" == invalid ]]; then return 1; fi
+    printf '%s\n' mi0126001000000
+}
+if [[ "$mode" == explicit ]]; then requested_basename=mi0126001000000; fi
+if [[ "$mode" == active ]]; then active_reprocessing_basenames[mi0126001000000]=1; fi
+"""
+    suffix = '\nprintf "%s\\n" "${metadata_basenames[@]}"\n'
+    for mode in ("normal", "active", "invalid", "explicit"):
+        result = subprocess.run(["bash", "-c", prefix + block + suffix, "fixture",
+                                 str(tmp_path), mode], capture_output=True, text=True, timeout=5)
+        if mode in ("invalid", "explicit"):
+            assert result.returncode == 1 and not result.stdout
+        else:
+            assert result.returncode == 0
+            assert result.stdout.splitlines() == ["mi0126002000000"]
+            if mode == "active":
+                assert "receipt revocation" in result.stderr
+    ledger.unlink()
+    pending = ledger.with_suffix(".pending.json")
+    pending.touch()
+    result = subprocess.run(["bash", "-c", prefix + block + suffix, "fixture",
+                             str(tmp_path), "invalid"], capture_output=True, text=True, timeout=5)
+    assert result.returncode == 1 and not result.stdout
+    pending.unlink()
+    result = subprocess.run(["bash", "-c", prefix + block + suffix, "fixture",
+                             str(tmp_path), "invalid"], capture_output=True, text=True, timeout=5)
+    assert result.returncode == 0
+    assert result.stdout.splitlines() == ["mi0126001000000", "mi0126002000000"]

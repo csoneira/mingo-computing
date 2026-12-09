@@ -832,6 +832,46 @@ if [[ "$random_batch_raw" =~ ^[0-9]+$ ]] && (( random_batch_raw >= 1 )); then
   random_batch_size=$random_batch_raw
 fi
 
+# A retired scientific result is historical completion, not a physical
+# archive. Keep it out of the processed CSV used by destructive queue cleanup.
+# A new generation requires explicit receipt revocation before any fetch,
+# including force/QA/operator requests. Invalid receipt files fail closed.
+retention_dir="${REPO_ROOT}/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/FILE_FLOW_TRACKER/RETENTION"
+retention_ledger="${retention_dir}/MINGO0${station}.json"
+retention_pending="${retention_dir}/MINGO0${station}.pending.json"
+if [[ -e "$retention_ledger" || -L "$retention_ledger" || -e "$retention_pending" || -L "$retention_pending" ]]; then
+  retention_tracker="${REPO_ROOT}/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/file_flow_tracker.py"
+  if ! retired_output=$(python3 "$retention_tracker" --retired-basenames-only --stations "$station"); then
+    log_warn "Unable to validate historical retirement receipts; refusing acquisition selection."
+    exit 1
+  fi
+  declare -A retired_basenames=()
+  while IFS= read -r retired_base; do
+    [[ -n "$retired_base" ]] || continue
+    retired_basenames["$retired_base"]=1
+  done <<< "$retired_output"
+  if [[ -n "$requested_basename" ]] && [[ -n ${retired_basenames["$requested_basename"]+_} ]]; then
+    log_warn "Requested acquisition is retired; revoke its receipt before starting a new generation."
+    exit 1
+  fi
+  declare -a retained_metadata_basenames=()
+  for base in "${metadata_basenames[@]}"; do
+    if [[ -n ${retired_basenames["$base"]+_} ]]; then
+      if [[ -n ${active_reprocessing_basenames["$base"]+_} || -n ${qa_retry_basenames["$base"]+_} ]]; then
+        log_warn "Reprocessing request for retired acquisition $base requires explicit receipt revocation."
+      fi
+      continue
+    fi
+    retained_metadata_basenames+=("$base")
+  done
+  log_info "Historical retirement receipts: ${#retired_basenames[@]}; excluded from fetch selection."
+  metadata_basenames=("${retained_metadata_basenames[@]}")
+  if (( ${#metadata_basenames[@]} == 0 )); then
+    log_info "No unretired acquisitions remain in the metadata selection."
+    exit 0
+  fi
+fi
+
 declare -A processed_basenames=()
 if $reprocess_completed; then
   log_info "Station ${station} is in reprocess_completed_stations; processed basenames remain eligible."
