@@ -1,0 +1,201 @@
+{
+  "packet": "R-002",
+  "status": "EXECUTED",
+  "next_responsible_agent": "ChatGPT",
+  "environment": {
+    "repository": "/home/mingo/mingo-step1-essential",
+    "branch": "rewrite/step1-essential",
+    "starting_revision": "63051707106d8cff3e562e78a3db13783069f3eb",
+    "source_checkpoint": "ac51c4edce6447d354692f209f08bbe136f296cf",
+    "starting_remote_revision": "63051707106d8cff3e562e78a3db13783069f3eb",
+    "handover_revision": "see CONTINUATION.md; the committing revision cannot be embedded in itself",
+    "production_checkout": "/home/mingo/mingo-computing",
+    "production_revision": "4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4",
+    "production_checkout_clean": true,
+    "python": "/home/mingo/mingo-computing/.venv/bin/python"
+  },
+  "git_refs_at_pre_handover": {
+    "main": "4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4",
+    "rewrite/step1-essential": "63051707106d8cff3e562e78a3db13783069f3eb",
+    "pull_request_5_head": "c44b8cee314b2a20190a1332365e27cda946ad21",
+    "main_or_pr5_modified": false
+  },
+  "validation": {
+    "changed_python_compile": {
+      "command": "git diff --name-only -z 95d626f11999567f565447c73de33a88937dfb21 HEAD -- '*.py' | xargs -0 /home/mingo/mingo-computing/.venv/bin/python -m py_compile",
+      "exit_status": 0,
+      "log": "/home/mingo/r002-ingress-preflight-20261209/logs/py_compile.exit",
+      "paths": "/home/mingo/r002-ingress-preflight-20261209/logs/changed_python_paths.txt"
+    },
+    "focused_tests": {
+      "command": "/home/mingo/mingo-computing/.venv/bin/python -u -m pytest -q PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/test_guide_essential.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/test_ingest_essential.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_physical_configuration.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_boundary.py",
+      "exit_status": 0,
+      "passed": 70,
+      "warnings": 20,
+      "warning_class": "NumPy timedelta generic-unit DeprecationWarning",
+      "elapsed_seconds": 1.46,
+      "plot_calls_found": false,
+      "log": "/home/mingo/r002-ingress-preflight-20261209/logs/pytest.log"
+    },
+    "workflow": {
+      "path": "/home/mingo/mingo-step1-essential/.github/workflows/simulation-checks.yml",
+      "yaml_parse": "valid",
+      "test_selection_includes_guide_and_ingress": true,
+      "ci_triggered": false
+    },
+    "same_device_ingress": {
+      "exit_status": 0,
+      "elapsed_seconds": 0.64,
+      "station": 0,
+      "source": "/home/mingo/s003-two-arm-20261208/no_slew/FINAL/FILES/mi0000001000000.dat",
+      "source_sha256": "ae31551539c8dc15ba24a233a80ac1ee0be4383f5090d4e8ef0fdf12599cbe0b",
+      "source_size": 32901478,
+      "source_device_inode": "66306:7209376",
+      "scratch_inbox": "/home/mingo/r002-ingress-preflight-20261209/station0/inbox/mi0000001000000.dat",
+      "inbox_sha256": "ae31551539c8dc15ba24a233a80ac1ee0be4383f5090d4e8ef0fdf12599cbe0b",
+      "inbox_device_inode": "66306:7225588",
+      "registry": "/home/mingo/s003-two-arm-20261208/no_slew/FINAL/step_final_simulation_params.csv",
+      "registry_sha256": "11467ccd687e3b5d6488e346b72325d33f74b7999a926c7f59750639d5c6a74d",
+      "matched_parameter_hash": "9c32406180f1841390b2b4c07925a88a87c1baf37f30c6944c2163b9f3114596",
+      "configuration_hashes": {
+        "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_0/config_task_0_essential.yaml": "b3f3d0f6676f5d6e608f20a7ac7e6e37f78050581aa379cbf5035c2ec60e4b0a",
+        "/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/config_physics.yaml": "ea1d44e14695c8e0afd71ea204e98ed1ab29595f7559c6d76f78d4a7ac694d45"
+      },
+      "reference_hashes": {
+        "/home/mingo/m001-multistation-20261209/station0/lake/PARQUET_LAKE/TASK_0/raw_mi0000001000000.parquet": "989a0841235b3d1bcb2b1508a34063f906ee5cb5693fa6aa3ca54a0093c88420",
+        "/home/mingo/m001-multistation-20261209/station0/lake/PARQUET_LAKE/TASK_0/selftrigger_raw_mi0000001000000.parquet": "6432aa066f6e7334e66103bf5dc50257168ce7fb21381f6f36f76b903a945c32",
+        "/home/mingo/m001-multistation-20261209/station0/lake/PARQUET_LAKE/TASK_0/auxiliary_mi0000001000000.parquet": "6432aa066f6e7334e66103bf5dc50257168ce7fb21381f6f36f76b903a945c32"
+      },
+      "disposable_source_consumed_after_inbox_sync": true,
+      "original_source_unchanged": true,
+      "strace": "/home/mingo/r002-ingress-preflight-20261209/logs/ingress_same_device.strace",
+      "log": "/home/mingo/r002-ingress-preflight-20261209/logs/ingress_same_device.log"
+    },
+    "reserve_denial": {
+      "exit_status": 1,
+      "expected_failure": true,
+      "available_bytes_at_probe": 37580238848,
+      "requested_reserve_bytes": 38653980672,
+      "tree_unchanged": true,
+      "log": "/home/mingo/r002-ingress-preflight-20261209/logs/guide_reserve_denial.log",
+      "tree_diff": "/home/mingo/r002-ingress-preflight-20261209/logs/denial_tree.diff"
+    },
+    "task0_parity": {
+      "exit_status": 0,
+      "comparison_exit_status": 0,
+      "station": 0,
+      "input": "/home/mingo/r002-ingress-preflight-20261209/station0/inbox/mi0000001000000.dat",
+      "registry": "/home/mingo/s003-two-arm-20261208/no_slew/FINAL/step_final_simulation_params.csv",
+      "output_directory": "/home/mingo/r002-ingress-preflight-20261209/task0_station0",
+      "reference_directory": "/home/mingo/m001-multistation-20261209/station0/lake/PARQUET_LAKE/TASK_0",
+      "decoded_exact_parity": true,
+      "products": [
+        {
+          "name": "raw_mi0000001000000.parquet",
+          "shape": [49700, 71],
+          "candidate_sha256": "989a0841235b3d1bcb2b1508a34063f906ee5cb5693fa6aa3ca54a0093c88420",
+          "reference_sha256": "989a0841235b3d1bcb2b1508a34063f906ee5cb5693fa6aa3ca54a0093c88420"
+        },
+        {
+          "name": "selftrigger_raw_mi0000001000000.parquet",
+          "shape": [0, 71],
+          "candidate_sha256": "6432aa066f6e7334e66103bf5dc50257168ce7fb21381f6f36f76b903a945c32",
+          "reference_sha256": "6432aa066f6e7334e66103bf5dc50257168ce7fb21381f6f36f76b903a945c32"
+        },
+        {
+          "name": "auxiliary_mi0000001000000.parquet",
+          "shape": [0, 71],
+          "candidate_sha256": "6432aa066f6e7334e66103bf5dc50257168ce7fb21381f6f36f76b903a945c32",
+          "reference_sha256": "6432aa066f6e7334e66103bf5dc50257168ce7fb21381f6f36f76b903a945c32"
+        }
+      ],
+      "log": "/home/mingo/r002-ingress-preflight-20261209/logs/task0_station0.log",
+      "comparison": "/home/mingo/r002-ingress-preflight-20261209/logs/task0_comparison.json"
+    },
+    "cross_device_ingress": {
+      "exit_status": 0,
+      "station": 1,
+      "source_device": 29,
+      "destination_device": 66306,
+      "fixture_size": 68,
+      "fixture_sha256": "04fa139467e4da1bedc54af811903d92805e15382278463c4048406dec2b9382",
+      "fixture_source": "/dev/shm/r002-ingress-DHwhd7/mi0126317171353.dat",
+      "destination": "/home/mingo/r002-ingress-preflight-20261209/cross_device_station1/inbox/mi0126317171353.dat",
+      "destination_inode": "66306:7225655",
+      "source_consumed_after_publication": true,
+      "private_empty_fixture_dir_removed": true,
+      "run_dictionary": "/home/mingo/mingo-c003-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv",
+      "run_dictionary_sha256": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
+      "strace": "/home/mingo/r002-ingress-preflight-20261209/logs/ingress_cross_device.strace",
+      "log": "/home/mingo/r002-ingress-preflight-20261209/logs/ingress_cross_device.log"
+    }
+  },
+  "storage": {
+    "filesystem": "/home/data",
+    "source": "/dev/sda1",
+    "fstype": "ext4",
+    "reported_use_percent": 100,
+    "available_bytes_observed_min": 5689196544,
+    "available_bytes_observed_max": 6630252544,
+    "available_bytes_at_final_read": 6630252544,
+    "free_inodes": 60888753,
+    "metadata_du_exit_status": 0,
+    "deleted_open_files_on_home_data_reported": false,
+    "lsof_fuse_warning": true,
+    "du_log": "/home/mingo/r002-ingress-preflight-20261209/logs/du_home_data_mingo.txt",
+    "disk_log": "/home/mingo/r002-ingress-preflight-20261209/logs/disk_state.txt",
+    "approximate_queue_projection_bytes": 60834611628,
+    "queue_projection_assumption": "1134 stage0-to-1 files each consume one R-001 Station1 scratch acquisition footprint of 53646042 bytes; excludes Task0 queue, concurrent work, temp files, and headroom",
+    "authorized_prior_cleanup": {
+      "path": "/home/data/mingo/PARQUET_LAKES",
+      "files_deleted": 338,
+      "bytes_reclaimed": 9754757706,
+      "age_hours_minimum": 720,
+      "keep_newest_per_station": 100,
+      "no_additional_r002_deletions": true,
+      "report": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/R001_DATA_CLEANUP_20261209.md",
+      "evidence": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/R001_DATA_CLEANUP_20261209.json"
+    }
+  },
+  "worktree_review": {
+    "candidate_count": 10,
+    "all_blocked_by_ignored_or_untracked_content": true,
+    "all_have_stash_entries": true,
+    "all_heads_reachable_from_remote_refs": true,
+    "process_cwds_found": 0,
+    "crontab_path_refs_found": 0,
+    "candidate_evidence": "/home/mingo/r002-ingress-preflight-20261209/logs/worktree_candidates_rechecked.json",
+    "allocated_du": "/home/mingo/r002-ingress-preflight-20261209/logs/worktree_candidate_allocated_du.txt"
+  },
+  "architectural_findings": {
+    "legacy_physical_route_has_ready_manifest_or_checksum": false,
+    "legacy_route_destination": "STATIONS_BASE/MINGOxx/STAGE_0_TO_1",
+    "simulation_step_final_stages_fsyncs_and_publishes_dat_last": true,
+    "simulation_ingester_history_identity": "basename only",
+    "task5_default_gate_count": 6,
+    "step2_enabled": false,
+    "step2_enabled_scope": "candidate development-branch config only",
+    "production_main_has_new_step2_config_and_guide": false,
+    "compact_fitted_task5_compatibility": "blocked: Compact fitted schema requires Task5 consumer migration",
+    "task5_or_step2_executed": false,
+    "production_generator_sha256": "653983e3940fc5e148e25b302f96887a55281edd8b8ae1ba64886ebc477d7fb1",
+    "audit_generator_sha256": "751c9b1fdbf5ae063c2e9bfdbf0d0aaa912a508a23746609a8e31a59d7c56974",
+    "simulation_publication_module_sha256": "610f45ded6f717e3bb9cd470e2f8960e6e084cea8aea5e4f15ec30c73e483899",
+    "legacy_simulation_ingester_sha256": "8aefbbc9a4c8b86d4ea3c5f2da1797dd8191b6b8ee8bf1a5062771b32e2d7a67"
+  },
+  "scope_limits": [
+    "No physical producer run, raw queue scan, route change, or scheduler change",
+    "No full guide run, Tasks 1-4 replay, or Task 5/Step 2 run",
+    "No production writes during R-002; only the earlier user-authorized Parquet retention cleanup modified production data",
+    "No power-loss simulation or unconditional durability claim",
+    "No source code, tests, or scientific configuration changed by Codex"
+  ],
+  "logs_root": "/home/mingo/r002-ingress-preflight-20261209",
+  "execution_commands_reported": true,
+  "setup_errors": {
+    "count": 2,
+    "description": "One shell setup typo and one attempt to hash a Task0 reference directory; both exited before copy, initialization, or reconstruction. Corrected commands were run once.",
+    "log": "/home/mingo/r002-ingress-preflight-20261209/logs/command_setup_errors.log"
+  },
+  "report": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/R002_VALIDATION_REPORT.md"
+}
