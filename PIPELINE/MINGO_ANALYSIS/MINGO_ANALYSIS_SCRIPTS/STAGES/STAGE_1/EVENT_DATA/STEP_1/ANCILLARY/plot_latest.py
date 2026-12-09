@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import stat
 import sys
 import tempfile
 
@@ -131,6 +132,8 @@ def run(task,station_roots,output,timeout=300,*,execute=subprocess.run):
     # lock is acquired. Limit overlap of expensive plotting across tasks.
     fd=os.open(output/".diagnostics.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
     try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("Invalid diagnostics lock file")
         try:
             fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:

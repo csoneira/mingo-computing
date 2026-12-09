@@ -1,5 +1,6 @@
 """Scheduler policy tests with synthetic completed roots only."""
 import os
+import fcntl
 from pathlib import Path
 import subprocess
 
@@ -104,4 +105,17 @@ def test_missing_newest_companion_fails_closed(tmp_path):
     out.mkdir()
     result=run(4,{"1":root},out,execute=stub)
     assert result[0]["status"]=="error"
+    assert not (out/"mingo01").exists()
+
+
+def test_busy_ancillary_lock_skips_without_plotting(tmp_path):
+    root=station_root(tmp_path,"1")
+    _fixture(root,A)
+    out=tmp_path/"plots"
+    out.mkdir()
+    with (out/".diagnostics.lock").open("w") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        def forbidden(*args,**kwargs):
+            pytest.fail("Busy scheduler must not launch a plot")
+        assert run(1,{"1":root},out,execute=forbidden)==[{"status":"busy","task":1}]
     assert not (out/"mingo01").exists()
