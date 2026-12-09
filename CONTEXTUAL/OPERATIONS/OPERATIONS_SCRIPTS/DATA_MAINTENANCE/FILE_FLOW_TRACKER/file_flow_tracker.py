@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Audit and conservatively reconcile Stage 0 through the Parquet Lake.
 
-The Parquet Lake is the only final-completion authority.  The script always
-writes a station CSV snapshot.  Mutations require ``--apply`` and are limited
+The Parquet Lake is the physical archive authority. An explicit verified
+retention receipt may record historical completion without a physical archive.
+The script always writes a station CSV snapshot. Mutations require ``--apply`` and are limited
 to configured date ranges unless ``--all-dates`` is explicitly supplied.
 """
 
@@ -16,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 from collections import defaultdict
@@ -102,6 +104,15 @@ class Artifact:
     mtime: float = 0.0
 
 
+@dataclass(frozen=True)
+class RetirementReceipt:
+    """Historical completion, never a claim of a present valid archive."""
+    ledger: Path
+    filename: str
+    mtime_ns: int
+    retired_at: float
+
+
 @dataclass
 class FileObservation:
     station: int
@@ -117,6 +128,7 @@ class FileObservation:
     event_time: datetime | None = None
     action: str = "none"
     anomalies: list[str] = field(default_factory=list)
+    retirement: RetirementReceipt | None = None
 
 
 def basename_from_text(value: str) -> str | None:
@@ -267,6 +279,74 @@ def load_previous_bases(path: Path) -> set[str]:
     }
 
 
+def load_retirement_receipts(station: int, stations_root: Path, runtime_root: Path):
+    """Load an operator-managed, versioned ledger of confirmed retirements.
+
+    No file means no retention policy. Malformed or mismatched ledgers fail
+    closed rather than treating retired products as unexplained data loss.
+    The writer must have verified the original archive and durably recorded
+    its successful removal under exclusive maintenance ownership.
+    """
+    ledger = runtime_root / "RETENTION" / f"MINGO{station:02d}.json"
+    try:
+        info = ledger.lstat()
+    except FileNotFoundError:
+        return {}
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"Invalid retention ledger: {ledger}")
+    data = json.loads(ledger.read_text(encoding="utf-8"))
+    lake = (stations_root / f"MINGO{station:02d}" / "STAGE_1_PRODUCTS"
+            / "EVENT_DATA" / "PARQUET_LAKE").resolve()
+    if (not isinstance(data, dict) or data.get("version") != 1
+            or data.get("station") != station or data.get("lake_root") != str(lake)
+            or not isinstance(data.get("archives"), list)):
+        raise ValueError(f"Retention ledger identity/schema mismatch: {ledger}")
+    receipts = {}
+    pattern = re.compile(rf"postprocessed_(mi{station:02d}\d{{11}})\.parquet")
+    for record in data["archives"]:
+        if not isinstance(record, dict):
+            raise ValueError(f"Invalid retention record: {ledger}")
+        match = pattern.fullmatch(record.get("filename", "") if isinstance(record.get("filename"), str) else "")
+        if (match is None or record.get("status") != "retired"
+                or any(type(record.get(key)) is not int or record[key] <= 0
+                       for key in ("device", "inode", "size", "mtime_ns"))
+                or record["size"] < 8):
+            raise ValueError(f"Invalid retention record: {ledger}")
+        base = match.group(1)
+        if base in receipts or event_time_from_base(base) is None:
+            raise ValueError(f"Duplicate/invalid retention acquisition: {base}")
+        stamp = datetime.fromisoformat(record["retired_at_utc"])
+        if stamp.tzinfo is None or stamp.timestamp() < record["mtime_ns"] / 1e9:
+            raise ValueError(f"Invalid retirement time: {base}")
+        receipts[base] = RetirementReceipt(ledger, record["filename"],
+                                          record["mtime_ns"], stamp.timestamp())
+    return receipts
+
+
+def apply_retirement_receipts(observations, station, stations_root, runtime_root):
+    for base, receipt in load_retirement_receipts(station, stations_root, runtime_root).items():
+        observations.setdefault(base, FileObservation(station, base)).retirement = receipt
+
+
+def retention_conflict(obs: FileObservation) -> bool:
+    """An old receipt cannot authorize dropping work from a new execution."""
+    receipt = obs.retirement
+    if receipt is None:
+        return False
+    return (obs.active_reprocessing
+            or obs.newest_metadata_timestamp > receipt.retired_at
+            or any(a.kind == "stage0" or
+                   (a.kind == "input" and a.queue != "COMPLETED_DIRECTORY") or
+                   (a.kind in {"input", "output"} and a.mtime > receipt.retired_at)
+                   for a in obs.artifacts))
+
+
+def retired_processed_row(base, receipt):
+    return {"basename": base,
+            "execution_timestamp": datetime.fromtimestamp(receipt.mtime_ns / 1e9, timezone.utc).isoformat(),
+            "source_csv": str(receipt.ledger)}
+
+
 def scan_station(
     station: int,
     *,
@@ -336,6 +416,7 @@ def scan_station(
         for value in iter_csv_first_column(path):
             if base := basename_from_text(value):
                 get(base).metadata_paths.add(path)
+    apply_retirement_receipts(observations, station, stations_root, runtime_root)
     active = active_bases if active_bases is not None else load_active_bases()
     for base in active:
         if base in observations:
@@ -382,6 +463,13 @@ def classify(
         if 5 not in obs.metadata_tasks:
             obs.anomalies.append("archive_without_task5_metadata")
         return "archived", "none", highest
+    if obs.retirement is not None:
+        # Never let an old receipt hide a newly present invalid product.
+        # Conflicts need review, not automatic repair or a completion claim.
+        if obs.archive_present or retention_conflict(obs):
+            obs.anomalies.append("retirement_generation_conflict")
+            return "retention_conflict", "wait", highest
+        return "retired_by_policy", "none", max(highest, 5)
     if obs.archive_present:
         obs.anomalies.append("invalid_parquet_archive")
         return "archive_invalid", "quarantine_invalid_archive_and_resume", highest
@@ -611,6 +699,8 @@ def repair_observation(
 ) -> list[str]:
     station_root = stations_root / f"MINGO{obs.station:02d}"
     actions: list[str] = []
+    if obs.retirement is not None:
+        return actions
     if obs.archive_present and not obs.archive_valid:
         quarantine = runtime_root / "QUARANTINE" / f"MINGO{obs.station:02d}"
         quarantine.mkdir(parents=True, exist_ok=True)
@@ -685,12 +775,14 @@ def repair_observation(
 
 
 def rebuild_processed_list(station: int, observations: dict[str, FileObservation], root: Path) -> Path:
-    """Write the legacy consumer format, sourced only from valid lake files."""
+    """Write completed basenames; receipt rows identify the ledger, not a Parquet."""
     path = root / f"MINGO{station:02d}_processed_basenames.csv"
     rows = []
     for base, obs in sorted(observations.items()):
         valid = [artifact for artifact in obs.artifacts if artifact.kind == "lake_valid"]
         if not valid:
+            if obs.retirement is not None and not obs.archive_present and not retention_conflict(obs):
+                rows.append(retired_processed_row(base, obs.retirement))
             continue
         archive = max(valid, key=lambda artifact: artifact.mtime)
         rows.append(
@@ -713,12 +805,13 @@ def rebuild_processed_list_from_lake(
     root: Path,
     *,
     stations_root: Path = STATIONS_ROOT,
+    runtime_root: Path = RUNTIME_ROOT,
 ) -> int:
-    """Refresh the legacy processed list by scanning only the Parquet Lake.
+    """Fast processed-list refresh, including explicit retirement receipts.
 
-    This is the fast path for consumers that only need to know which events
-    have completed. It deliberately avoids task queues and the large metadata
-    CSV tables used by the deep reconciliation pass.
+    When a ledger exists, check live queues and metadata through the normal
+    observation scanner so the fast path cannot bypass generation conflicts.
+    No extra scanning is introduced for stations without a ledger.
     """
     lake = (
         stations_root
@@ -727,6 +820,13 @@ def rebuild_processed_list_from_lake(
         / "EVENT_DATA"
         / "PARQUET_LAKE"
     )
+    receipts = load_retirement_receipts(station, stations_root, runtime_root)
+    if receipts:
+        observations, _ = scan_station(station, stations_root=stations_root,
+                                       runtime_root=runtime_root)
+        result = rebuild_processed_list(station, observations, root)
+        with result.open(newline="", encoding="utf-8") as handle:
+            return sum(1 for _ in csv.DictReader(handle))
     rows: list[dict[str, object]] = []
     for path in iter_regular_files(lake):
         base = basename_from_text(path.name)
@@ -766,7 +866,7 @@ def tracking_row(
     consistent = (
         obs.archive_valid
         or state.startswith(("processing_", "queued_", "stage0_", "active_", "in_flight_", "awaiting_"))
-        or state == "manual_review"
+        or state in {"manual_review", "retired_by_policy"}
     )
     return {
         "observed_at_utc": observed_at,
@@ -852,6 +952,7 @@ def run(
                     station,
                     processed_root,
                     stations_root=stations_root,
+                    runtime_root=runtime_root,
                 )
                 for station in stations
             )

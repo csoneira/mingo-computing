@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import gzip
 import importlib.util
+import json
 import os
 import sys
 from datetime import datetime
@@ -236,3 +237,97 @@ def test_prune_batch_streams_metadata_without_reading_whole_csv(tmp_path, monkey
     audit = read_rows(tmp_path / "runtime" / "removed_metadata_rows.csv.gz")
     assert len(audit) == 1
     assert audit[0]["filename_base"] == BASE
+
+
+def retirement_fixture(station, runtime):
+    source = lake_file(station)
+    info = source.stat()
+    ledger = runtime / "RETENTION" / "MINGO01.json"
+    ledger.parent.mkdir(parents=True)
+    data = {"version": 1, "station": 1, "lake_root": str(source.parent.resolve()),
+            "archives": [{"filename": source.name, "device": info.st_dev,
+                          "inode": info.st_ino, "size": info.st_size,
+                          "mtime_ns": info.st_mtime_ns, "status": "retired",
+                          "retired_at_utc": datetime.fromtimestamp(info.st_mtime + 1, tracker.timezone.utc).isoformat()}]}
+    ledger.write_text(json.dumps(data))
+    source.unlink()
+    return source, ledger
+
+
+def test_retention_preserves_metadata_and_processed_history(tmp_path):
+    stations, runtime, processed, station = roots(tmp_path)
+    _, ledger = retirement_fixture(station, runtime)
+    meta = station / "STAGE_1/EVENT_DATA/STEP_1/TASK_5/METADATA/task_5_metadata_status.csv"
+    guard = station / "STAGE_0/NEW_FILES/METADATA/raw_files_brought.csv"
+    write_csv(meta, ["filename_base", "execution_date"], [[BASE, "2026-01-01"]])
+    write_csv(guard, ["filename", "bring_timestamp"], [[BASE+".dat", "2026-01-01"]])
+    before = (meta.read_bytes(), guard.read_bytes())
+    totals = run_tracker(stations, runtime, processed, apply=True)
+    row = read_rows(runtime / "MINGO01_file_flow_latest.csv")[0]
+    assert row["lifecycle_state"] == "retired_by_policy"
+    assert row["archive_present"] == row["archive_valid"] == row["needs_reprocessing"] == "0"
+    assert row["pipeline_consistent"] == "1"
+    assert totals["archived"] == totals["actions"] == 0
+    assert (meta.read_bytes(), guard.read_bytes()) == before
+    for _ in range(2):
+        history = read_rows(processed / "MINGO01_processed_basenames.csv")
+        assert len(history) == 1 and history[0]["basename"] == BASE
+        assert history[0]["source_csv"] == str(ledger)
+        assert tracker.rebuild_processed_list_from_lake(1, processed, stations_root=stations,
+                                                       runtime_root=runtime) == 1
+
+
+def test_retirement_conflict_never_prunes_or_claims_completion(tmp_path):
+    stations, runtime, processed, station = roots(tmp_path)
+    retirement_fixture(station, runtime)
+    source = task_path(station, 3, "UNPROCESSED_DIRECTORY", "calibrated")
+    run_tracker(stations, runtime, processed, apply=True)
+    row = read_rows(runtime / "MINGO01_file_flow_latest.csv")[0]
+    assert row["lifecycle_state"] == "retention_conflict"
+    assert row["recommended_action"] == "wait" and source.exists()
+    assert read_rows(processed / "MINGO01_processed_basenames.csv") == []
+    assert tracker.rebuild_processed_list_from_lake(1, processed, stations_root=stations,
+                                                    runtime_root=runtime) == 0
+
+
+def test_present_archive_overrides_receipt_and_invalid_is_not_hidden(tmp_path):
+    stations, runtime, processed, station = roots(tmp_path)
+    source, _ = retirement_fixture(station, runtime)
+    source.write_bytes(b"PAR1newPAR1")
+    run_tracker(stations, runtime, processed, apply=True)
+    assert read_rows(runtime / "MINGO01_file_flow_latest.csv")[0]["lifecycle_state"] == "archived"
+    source.write_bytes(b"broken")
+    run_tracker(stations, runtime, processed, apply=True)
+    row = read_rows(runtime / "MINGO01_file_flow_latest.csv")[0]
+    assert row["lifecycle_state"] == "retention_conflict"
+    assert source.exists() and read_rows(processed / "MINGO01_processed_basenames.csv") == []
+
+
+def test_retention_bad_ledger_fails_closed(tmp_path):
+    import pytest
+    stations, runtime, processed, station = roots(tmp_path)
+    _, ledger = retirement_fixture(station, runtime)
+    data = json.loads(ledger.read_text())
+    data["station"] = 2
+    ledger.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="identity/schema mismatch"):
+        run_tracker(stations, runtime, processed, apply=True)
+
+
+def test_realtime_refresh_does_not_preserve_missing_archive(tmp_path):
+    realtime_path = MODULE_PATH.with_name("file_flow_realtime.py")
+    spec = importlib.util.spec_from_file_location("file_flow_realtime", realtime_path)
+    realtime = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(realtime)
+    stations, runtime, processed, station = roots(tmp_path)
+    source = lake_file(station)
+    run_tracker(stations, runtime, processed, apply=True)
+    source.unlink()
+    observations, _, _ = realtime.scan_live_artifacts(1, stations_root=stations,
+                                                     runtime_root=runtime, active_bases=set())
+    assert not observations[BASE].archive_valid and not observations[BASE].archive_present
+    retirement_fixture(station, runtime)
+    observations, _, _ = realtime.scan_live_artifacts(1, stations_root=stations,
+                                                     runtime_root=runtime, active_bases=set())
+    state, action, _ = tracker.classify(observations[BASE], 0, 0)
+    assert (state, action) == ("retired_by_policy", "none")
