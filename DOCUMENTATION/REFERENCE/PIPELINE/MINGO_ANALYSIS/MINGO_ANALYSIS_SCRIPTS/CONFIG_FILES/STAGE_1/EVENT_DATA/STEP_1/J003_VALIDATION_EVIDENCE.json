@@ -1,0 +1,59 @@
+{
+  "branch": "rewrite/step1-essential",
+  "ci_status": "Not run",
+  "compile": {
+    "command": "git diff --name-only -z 47e90a99f95b4bd4e93d8be9e3e247ca329b85bd 93c7b677ef6f1eef35497215510c9bac954f5d48 -- '*.py' | xargs -0 /home/mingo/mingo-computing/.venv/bin/python -m py_compile",
+    "exit_status": 0
+  },
+  "focused_tests": {
+    "command": "env -i HOME=/home/mingo PATH=/usr/bin:/bin OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg /home/mingo/mingo-computing/.venv/bin/python -m pytest -q PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/test_guide_essential.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_reconstruction_core_modules.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_reconstruction.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_step1_raw_parser.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_acquisition_exposure.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_channel.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_plane.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task4.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_fitted_lake.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_task2_strip_sequence.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_calibration.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_strip_timing.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_flow.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_boundary.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_joined_task2.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task3_boundary.py PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_physical_configuration.py",
+    "duration_seconds": 10.31,
+    "exact_output_excerpt": "/home/mingo/j003-essential-row-contract-20261209/logs/focused_test_failure_excerpt.log",
+    "exit_status": 1,
+    "failed": 2,
+    "failures": [
+      {
+        "column": "acquisition_start_utc",
+        "decoded_dtype": "datetime64[ms, UTC]",
+        "failure": "Attributes of DataFrame.iloc[:, 68] (column name=\"acquisition_start_utc\") are different; Attribute \"dtype\" are different.",
+        "in_memory_dtype": "datetime64[s, UTC]",
+        "line": 135,
+        "operation": "pd.testing.assert_frame_equal(listed[data.columns],data,check_exact=True)",
+        "test": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task4.py::test_metadata_free_task3_task4_and_receiver"
+      },
+      {
+        "column": "acquisition_start_utc",
+        "decoded_dtype": "datetime64[ms, UTC]",
+        "failure": "Attributes of DataFrame.iloc[:, 68] (column name=\"acquisition_start_utc\") are different; Attribute \"dtype\" are different.",
+        "in_memory_dtype": "datetime64[s, UTC]",
+        "line": 122,
+        "operation": "pd.testing.assert_frame_equal(decoded,frame,check_exact=True)",
+        "test": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_fitted_lake.py::test_scratch_publication_exact_and_no_overwrite"
+      }
+    ],
+    "passed": 122,
+    "warning_summary": {
+      "numpy_timedelta_deprecation": 11,
+      "optimize_warning_covariance": 2
+    },
+    "warnings": 13
+  },
+  "next_responsible_agent": "CHATGPT",
+  "packet": "J-003",
+  "pinned_real_acquisition_data_touched": false,
+  "production_main_cron_touched": false,
+  "starting_revision": "0925f38b064a44f163fbe10569e356c37c8e8e41",
+  "stash_preserved": "stash@{Thu Oct 29 08:10:29 2026}: On main: preserve unrelated workspace changes during docs push",
+  "status": "BLOCKED",
+  "stopped_before": [
+    "O004/J002 hash preflight",
+    "independent real acquisition replay",
+    "joint guide replay",
+    "file calibration reuse",
+    "Task3/Task4 real replay",
+    "storage measurements",
+    "strace I/O inspection"
+  ],
+  "substantive_code_checkpoint": "93c7b677ef6f1eef35497215510c9bac954f5d48",
+  "tracked_source_test_config_changes": false
+}
