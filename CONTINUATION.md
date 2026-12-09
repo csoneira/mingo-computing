@@ -1,6 +1,6 @@
 # MINGO current handover
 
-**2026-12-10 — ChatGPT. P-004R accepted; P-005 AWAITING explicit operational authorization. No READY Codex packet. R-003 paused.**
+**2026-12-09 — ChatGPT. P-004R accepted; P-005 AWAITING explicit operational authorization. No READY Codex packet. R-003 paused.**
 
 Active branch rewrite/step1-essential; accepted local handover 30def55a758d4b2fe9dc28b8524ac1023414eb8b. Main 4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4; PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. No new rewrite CI runs/statuses. See AGENTS.md. Prior exact P002 safeguards/manifest and R003 commands at 1f45ee53793500ba9af0ccc3659d567d552a6a6c:CONTINUATION.md. P003/P004/P004R contracts and reports at 30def55a758d4b2fe9dc28b8524ac1023414eb8b:CONTINUATION.md. Historical reports retained. No re-reading entire audit.
 
