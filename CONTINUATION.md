@@ -1,6 +1,6 @@
 # MINGO current handover
 
-**2026-12-09 — ChatGPT. R-002 accepted; storage retention preview P-001 READY. R-003 paused. Next actor: LOCAL CODEX, only after user initiates.**
+**2026-12-09 — Codex. P-001 read-only storage retention preview EXECUTED. R-003 remains paused. Next actor: CHATGPT.**
 
 Branch `rewrite/step1-essential`; code checkpoint `bb3728a802c60385fa594c147c6be44d52660536`. Previous Codex handover `8c6951a02c40da88409fd5b9c6994078327a868b`. Main `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4`, PR5 open unchanged at `c44b8cee314b2a20190a1332365e27cda946ad21`. No new rewrite CI runs/statuses. Prior full history is in Git at `8c6951a02c40da88409fd5b9c6994078327a868b` (CONTINUATION.md, AGENTS.md); do not reread or append it. See [AGENTS.md](AGENTS.md) for compact binding policy.
 
@@ -15,13 +15,22 @@ Branch `rewrite/step1-essential`; code checkpoint `bb3728a802c60385fa594c147c6be
 
 ## P-001 — production results retention preview
 
-**READY, read-only.** User wishes to reclaim storage from historical derived products and keep recent executions for checks. Proposed first pass: retain newest 100 completed legacy Parquets per station regardless of age, instead of the prior 720-hour AND newest-100 rule. The new irreversible removal scope/retention count is not yet explicitly approved. Do not delete anything. This packet replaces R-003 execution temporarily, not its implementation.
+**EXECUTED, read-only.** Starting revision `4c008742cdafb052cba917d43d68291946399bbb`; code checkpoint `bb3728a802c60385fa594c147c6be44d52660536`. Candidate preview retained the newest 100 direct completed legacy products per station regardless of age. Nothing was deleted; the preview is capacity evidence, not deletion authorization.
 
 One metadata-only directory listing of the actual previously verified legacy backing store `/home/data/mingo/PARQUET_LAKES`, direct MINGO00/01/02 directories only (previous cleanup report above). No recursive production scan, no opening scientific file contents, no other root, no plots/tests, no process changes. Use 30-second command timeout, no retry or expanded investigation. Reuse earlier report: 1,523/1,141/2 remaining files at prior snapshot, 82.23GB allocated in later du. Current counts may differ.
 
 Compute a read-only candidate manifest under a fresh local scratch directory `/home/mingo/p001-retention-preview-20261209` (never inside production). Verify actual resolved backing store/directories, reject symlinks or unexpected device/mount, classify only direct regular completed legacy .parquet outputs with confirmed final product naming convention. Do not include hidden/temp/unrecognized files, any v3 task-partitioned lake, hard-linked products (nlink != 1), or queues. Sort completed products per station descending by (mtime_ns, name), retaining at least the newest 100, including any protected files. For older eligible files record absolute path, dev/inode, size, allocated bytes (st_blocks*512), mtime_ns, nlink. Keep manifest local, not Git. Record counts, logical/allocated candidate bytes per station and current df available bytes. If final product naming or directory ownership is uncertain, report BLOCKED, no guessed candidates. The manifest is a capacity estimate, not proof of regenerability or permission to delete. Before any later approved deletion, require actual dependency/consumer and open-file checks, revalidate candidate identity and current retention, account for concurrent writers, and verify any required historical information/raw/config sources remain protected. Metadata records are preserved; intentional retention gaps must be recognized by legacy checkers, not repaired by fake metadata. No source or test edits.
 
-Report only the table, exact manifest path, actual elapsed time and limitations in current CONTINUATION, set P-001 EXECUTED or BLOCKED and next CHATGPT. Commit/push once, verify, stop. No R003 tests in this session. No changes to cron, main, production data or existing backups. No automatic follow-on cleanup.
+| Station | Completed products | Retain newest | Candidate files | Candidate logical bytes | Candidate allocated bytes |
+|---|---:|---:|---:|---:|---:|
+| MINGO00 | 1,531 | 100 | 1,431 | 44,877,699,663 | 44,881,698,816 |
+| MINGO01 | 1,143 | 100 | 1,043 | 31,335,805,586 | 31,338,016,768 |
+| MINGO02 | 2 | 2 | 0 | 0 | 0 |
+| **Total** | **2,676** | **202** | **2,474** | **76,213,505,249** | **76,219,715,584** |
+
+Manifest: `/home/mingo/p001-retention-preview-20261209/candidate_manifest.json`. Actual enumeration elapsed: 0.027 s; overall session approximately 2 minutes. `/home/data` had 2,149,249,024 available bytes at the scan. Limitations: this is metadata-only candidate capacity; it does not establish regenerability, downstream references, or permission to delete. Prior retention was age plus newest-100; this preview drops the age test but still retains newest 100. No tests, source changes, queue scans, production writes, or deletions. Exact root/device and Station 0–2 backing symlink targets were checked; only direct regular `postprocessed_mi0<acquisition>.parquet` files with link count 1 were candidates. No hard-linked older products or unrecognized direct entries were found.
+
+P-001 is EXECUTED; next actor CHATGPT to review the preview and obtain any required explicit retention authorization. Commit/push this handover once, verify, stop. No R003 tests in this session. No changes to cron, main, production data or existing backups. No automatic follow-on cleanup.
 
 ## R-003 — compact default Task5 gate validation
 
