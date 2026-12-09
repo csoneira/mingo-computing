@@ -225,3 +225,19 @@ def test_paired_observables_require_identical_cleaned_input(tmp_path):
         frame.to_parquet(stream,index=False)  # corrupt synthetic fixture; preserve hard-link inode
     with pytest.raises(AssertionError):
         paired_observables(CompletedAcquisition(r1,A),CompletedAcquisition(r2,A))
+
+
+@pytest.mark.parametrize("task,expected",[
+    (None,{"raw","selftrigger_raw","auxiliary","cleaned","calibrated","listed","fitted","fitted_science"}),
+    (0,{"raw","selftrigger_raw","auxiliary"}),
+    (1,{"cleaned"}),
+    (2,{"calibrated"}),
+    (3,{"listed"}),
+    (4,{"fitted","fitted_science"}),
+])
+def test_requested_read_scope_preserved(tmp_path,task,expected):
+    root=_root(tmp_path)
+    _fixture(root)
+    view=CompletedAcquisition(root,A,task=task)
+    assert view.task==task
+    assert view.allowed_products==expected
