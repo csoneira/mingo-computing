@@ -1,7 +1,7 @@
 """Six explicit Task 2 calibration stages, without I/O or event acceptance.
 
-The task script owns the sequence and provenance schema. Each stage fits on
-the supplied private support and applies on the original strip PRE. The
+The task script owns the sequence and provenance schema. Pedestal selection uses the original endpoint PRE as before; subsequent
+estimators use the supplied private support. All corrections apply on PRE. The
 private support is never used as reconstruction acceptance. File-mode
 application shares the same numerical corrections and never calls estimators.
 """

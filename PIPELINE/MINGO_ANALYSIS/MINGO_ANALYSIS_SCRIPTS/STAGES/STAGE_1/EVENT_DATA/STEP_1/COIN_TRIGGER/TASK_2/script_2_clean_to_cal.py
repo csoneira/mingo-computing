@@ -95,7 +95,8 @@ def _coefficients(coeff):
 def reconstruct_strips(raw, endpoints, pre, config, geometry):
     """Task 2 scientific sequence: estimate, apply, filter, accept.
 
-    Every calibration is estimated on private support and applied on PRE.
+    Pedestals use the original PRE for estimation; subsequent fits use private
+    support. Every correction is applied on PRE.
     Individual estimators and numerical corrections live in small reusable
     modules. Their order and data dependencies belong here in Task 2.
     """
@@ -110,7 +111,7 @@ def reconstruct_strips(raw, endpoints, pre, config, geometry):
     if not np.any(support):
         raise ValueError("Empty main Task 2 calibration support; no fallback authorized")
 
-    # Each call fits on private support, applies on PRE, and returns the
+    # Each call uses the original fit support policy, applies on PRE, and returns the
     # updated private support only when the next estimator needs it.
     values,support,qf,qb,pedestal=calibrate_pedestals(raw,endpoints,pre,support,config)
     values,support,tdif,tdif_provenance=calibrate_tdif(values,endpoints,pre,support,config)

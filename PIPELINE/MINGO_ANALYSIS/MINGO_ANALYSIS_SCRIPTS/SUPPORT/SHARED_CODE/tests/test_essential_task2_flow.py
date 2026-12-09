@@ -1,6 +1,7 @@
 """Verify the calibration sequence and the immutable working population."""
 import numpy as np
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.STEP_1.COIN_TRIGGER.TASK_2 import script_2_clean_to_cal as flow
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import essential_calibration_steps as steps
 
 
 def test_fit_support_is_private_and_sequence(monkeypatch):
@@ -32,12 +33,12 @@ def test_fit_support_is_private_and_sequence(monkeypatch):
         trace.append("slewing")
         assert pairs[0,0,2]==-108
         return {},{"status":"unavailable"}
-    monkeypatch.setattr(flow,"estimate_pedestals",pedestal)
-    monkeypatch.setattr(flow,"estimate_tdif",tdif)
-    monkeypatch.setattr(flow,"estimate_qdif_polynomials",poly)
-    monkeypatch.setattr(flow,"timing_pairs",timing)
-    monkeypatch.setattr(flow,"estimate_tsum_offsets",tsum)
-    monkeypatch.setattr(flow,"estimate_slewing",slewing)
+    monkeypatch.setattr(steps,"estimate_pedestals",pedestal)
+    monkeypatch.setattr(steps,"estimate_tdif",tdif)
+    monkeypatch.setattr(steps,"estimate_qdif_polynomials",poly)
+    monkeypatch.setattr(steps,"timing_pairs",timing)
+    monkeypatch.setattr(steps,"estimate_tsum_offsets",tsum)
+    monkeypatch.setattr(steps,"estimate_slewing",slewing)
     monkeypatch.setattr(flow,"main_calibration_support",lambda *a,**k: np.array([1,0],dtype=np.uint16))
     def filter_once(values, working_pre, **kwargs):
         trace.append("filter")
@@ -129,8 +130,9 @@ def test_full_numeric_chain_with_known_offsets_and_slewing(tmp_path,monkeypatch)
     def fail(*a,**k):
         raise AssertionError("reuse invoked a calibration estimator")
     for name in ("estimate_pedestals","estimate_tdif","estimate_qdif_polynomials",
-                 "estimate_tsum_offsets","estimate_slewing","main_calibration_support"):
-        monkeypatch.setattr(flow,name,fail)
+                 "estimate_tsum_offsets","estimate_slewing","timing_pairs"):
+        monkeypatch.setattr(steps,name,fail)
+    monkeypatch.setattr(flow,"main_calibration_support",fail)
     v,c,p=flow.apply_saved_calibration(raw,pre,config,reused)
     np.testing.assert_array_equal(v,values)
     np.testing.assert_array_equal(c,conditions)
