@@ -254,7 +254,7 @@ def retirement_fixture(station, runtime):
     return source, ledger
 
 
-def test_retention_preserves_metadata_and_processed_history(tmp_path):
+def test_retention_preserves_metadata_without_fabricating_physical_archive(tmp_path, monkeypatch, capsys):
     stations, runtime, processed, station = roots(tmp_path)
     _, ledger = retirement_fixture(station, runtime)
     meta = station / "STAGE_1/EVENT_DATA/STEP_1/TASK_5/METADATA/task_5_metadata_status.csv"
@@ -269,12 +269,13 @@ def test_retention_preserves_metadata_and_processed_history(tmp_path):
     assert row["pipeline_consistent"] == "1"
     assert totals["archived"] == totals["actions"] == 0
     assert (meta.read_bytes(), guard.read_bytes()) == before
-    for _ in range(2):
-        history = read_rows(processed / "MINGO01_processed_basenames.csv")
-        assert len(history) == 1 and history[0]["basename"] == BASE
-        assert history[0]["source_csv"] == str(ledger)
-        assert tracker.rebuild_processed_list_from_lake(1, processed, stations_root=stations,
-                                                       runtime_root=runtime) == 1
+    assert read_rows(processed / "MINGO01_processed_basenames.csv") == []
+    assert tracker.rebuild_processed_list_from_lake(1, processed, stations_root=stations) == 0
+    assert tracker.load_retirement_receipts(1, stations, runtime)[BASE].ledger == ledger
+    monkeypatch.setattr(tracker, "STATIONS_ROOT", stations)
+    monkeypatch.setattr(tracker, "RUNTIME_ROOT", runtime)
+    assert tracker.main(["--retired-basenames-only", "--stations", "1"]) == 0
+    assert capsys.readouterr().out.strip() == BASE
 
 
 def test_retirement_conflict_never_prunes_or_claims_completion(tmp_path):
@@ -286,8 +287,7 @@ def test_retirement_conflict_never_prunes_or_claims_completion(tmp_path):
     assert row["lifecycle_state"] == "retention_conflict"
     assert row["recommended_action"] == "wait" and source.exists()
     assert read_rows(processed / "MINGO01_processed_basenames.csv") == []
-    assert tracker.rebuild_processed_list_from_lake(1, processed, stations_root=stations,
-                                                    runtime_root=runtime) == 0
+    assert tracker.rebuild_processed_list_from_lake(1, processed, stations_root=stations) == 0
 
 
 def test_present_archive_overrides_receipt_and_invalid_is_not_hidden(tmp_path):
@@ -331,3 +331,20 @@ def test_realtime_refresh_does_not_preserve_missing_archive(tmp_path):
                                                      runtime_root=runtime, active_bases=set())
     state, action, _ = tracker.classify(observations[BASE], 0, 0)
     assert (state, action) == ("retired_by_policy", "none")
+
+
+def test_retired_newer_metadata_and_active_requests_require_review(tmp_path):
+    stations, runtime, processed, station = roots(tmp_path)
+    retirement_fixture(station, runtime)
+    receipts = tracker.load_retirement_receipts(1, stations, runtime)
+    for conflict in ("active", "new_metadata"):
+        obs = tracker.FileObservation(1, BASE, retirement=receipts[BASE])
+        if conflict == "active":
+            obs.active_reprocessing = True
+        else:
+            obs.newest_metadata_timestamp = receipts[BASE].retired_at + 1
+        assert tracker.classify(obs, 0, 0)[:2] == ("retention_conflict", "wait")
+        prunes = {}
+        assert tracker.repair_observation(obs, stations_root=stations, runtime_root=runtime,
+                                          retry_errors=True, pending_prunes=prunes) == []
+        assert prunes == {}

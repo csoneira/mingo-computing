@@ -341,12 +341,6 @@ def retention_conflict(obs: FileObservation) -> bool:
                    for a in obs.artifacts))
 
 
-def retired_processed_row(base, receipt):
-    return {"basename": base,
-            "execution_timestamp": datetime.fromtimestamp(receipt.mtime_ns / 1e9, timezone.utc).isoformat(),
-            "source_csv": str(receipt.ledger)}
-
-
 def scan_station(
     station: int,
     *,
@@ -775,14 +769,12 @@ def repair_observation(
 
 
 def rebuild_processed_list(station: int, observations: dict[str, FileObservation], root: Path) -> Path:
-    """Write completed basenames; receipt rows identify the ledger, not a Parquet."""
+    """Write the legacy consumer format, sourced only from valid lake files."""
     path = root / f"MINGO{station:02d}_processed_basenames.csv"
     rows = []
     for base, obs in sorted(observations.items()):
         valid = [artifact for artifact in obs.artifacts if artifact.kind == "lake_valid"]
         if not valid:
-            if obs.retirement is not None and not obs.archive_present and not retention_conflict(obs):
-                rows.append(retired_processed_row(base, obs.retirement))
             continue
         archive = max(valid, key=lambda artifact: artifact.mtime)
         rows.append(
@@ -805,13 +797,12 @@ def rebuild_processed_list_from_lake(
     root: Path,
     *,
     stations_root: Path = STATIONS_ROOT,
-    runtime_root: Path = RUNTIME_ROOT,
 ) -> int:
-    """Fast processed-list refresh, including explicit retirement receipts.
+    """Refresh the legacy processed list by scanning only the Parquet Lake.
 
-    When a ledger exists, check live queues and metadata through the normal
-    observation scanner so the fast path cannot bypass generation conflicts.
-    No extra scanning is introduced for stations without a ledger.
+    This is the fast path for consumers that only need to know which events
+    have completed. It deliberately avoids task queues and the large metadata
+    CSV tables used by the deep reconciliation pass.
     """
     lake = (
         stations_root
@@ -820,13 +811,6 @@ def rebuild_processed_list_from_lake(
         / "EVENT_DATA"
         / "PARQUET_LAKE"
     )
-    receipts = load_retirement_receipts(station, stations_root, runtime_root)
-    if receipts:
-        observations, _ = scan_station(station, stations_root=stations_root,
-                                       runtime_root=runtime_root)
-        result = rebuild_processed_list(station, observations, root)
-        with result.open(newline="", encoding="utf-8") as handle:
-            return sum(1 for _ in csv.DictReader(handle))
     rows: list[dict[str, object]] = []
     for path in iter_regular_files(lake):
         base = basename_from_text(path.name)
@@ -952,7 +936,6 @@ def run(
                     station,
                     processed_root,
                     stations_root=stations_root,
-                    runtime_root=runtime_root,
                 )
                 for station in stations
             )
@@ -1108,6 +1091,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="only refresh lake-authoritative legacy processed lists",
     )
+    parser.add_argument("--retired-basenames-only", action="store_true",
+                        help="read confirmed retirement receipts for exactly one station; no writes")
     parser.add_argument("--stations", type=int, nargs="+", default=[0, 1, 2, 3, 4])
     parser.add_argument("--all-dates", action="store_true", help="allow repairs outside selected ranges")
     parser.add_argument("--stale-hours", type=float, default=6.0)
@@ -1118,6 +1103,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.retired_basenames_only:
+        if len(args.stations) != 1 or args.stations[0] not in range(5) or args.apply or args.processed_lists_only:
+            raise ValueError("Retirement listing requires one station and no mutation mode")
+        for base in sorted(load_retirement_receipts(args.stations[0], STATIONS_ROOT, RUNTIME_ROOT)):
+            print(base)
+        return 0
     try:
         totals = run(
             stations=args.stations,
