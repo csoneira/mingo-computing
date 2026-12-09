@@ -1,0 +1,235 @@
+{
+  "accepted_detector_events": 12055,
+  "accepted_tracks": 8560,
+  "acquisition_record_sha256": "e9b03c6e054b0e0e682245d7a6403b22e842203996c144ee5b9a3fb57896673d",
+  "archived_inputs_verified": [
+    "/home/mingo/o003-essential-dependencies-20261209/station1/completed/mi0126317171353/mi0126317171353.dat",
+    "/home/mingo/o003-essential-dependencies-20261209/station1/completed/mi0126317171353/task0/raw_mi0126317171353.parquet",
+    "/home/mingo/o003-essential-dependencies-20261209/station1/completed/mi0126317171353/task1/cleaned_mi0126317171353.parquet",
+    "/home/mingo/o003-essential-dependencies-20261209/station1/completed/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+    "/home/mingo/o003-essential-dependencies-20261209/station1/completed/mi0126317171353/task3/listed_mi0126317171353.parquet"
+  ],
+  "attrs_equal_except_reconstruction_provenance": true,
+  "calibration_sidecar_task2_projection_equal_to_o002": true,
+  "candidate": "/home/mingo/o003-essential-dependencies-20261209/station1/lake/FITTED_LAKE/fitted_mi0126317171353.parquet",
+  "candidate_manifest_sha256": "6b5b86e3807faaff0ee9770f8be3610dfd583a8d874e5ff62fae9f28f3c273ac",
+  "candidate_sha256": "8a4167603812993e71593774ce3e0cb1ae53f1fed01134a643011393e67793a4",
+  "code_checkpoint": "a542ceee4e600abf8f090e420a7132e9c76f5aad",
+  "compile_exit_status": 0,
+  "configuration_resolver_equivalence": {
+    "all_equal": true,
+    "attempt_notes": [
+      "Initial scratch exec failed because generated AST nodes lacked lineno; fixed with ast.fix_missing_locations.",
+      "Next scratch attempt assumed filter_parameter_config_csv in YAML; actual task filter CSV paths were supplied explicitly. Final comparison passed."
+    ],
+    "comparisons": [
+      {
+        "equal": true,
+        "resolved_keys": 131,
+        "station": "0",
+        "task": 2
+      },
+      {
+        "equal": true,
+        "resolved_keys": 131,
+        "station": "1",
+        "task": 2
+      },
+      {
+        "equal": true,
+        "resolved_keys": 131,
+        "station": "2",
+        "task": 2
+      },
+      {
+        "equal": true,
+        "resolved_keys": 131,
+        "station": "3",
+        "task": 2
+      },
+      {
+        "equal": true,
+        "resolved_keys": 131,
+        "station": "4",
+        "task": 2
+      },
+      {
+        "equal": true,
+        "resolved_keys": 57,
+        "station": "0",
+        "task": 3
+      },
+      {
+        "equal": true,
+        "resolved_keys": 57,
+        "station": "1",
+        "task": 3
+      },
+      {
+        "equal": true,
+        "resolved_keys": 57,
+        "station": "2",
+        "task": 3
+      },
+      {
+        "equal": true,
+        "resolved_keys": 57,
+        "station": "3",
+        "task": 3
+      },
+      {
+        "equal": true,
+        "resolved_keys": 57,
+        "station": "4",
+        "task": 3
+      },
+      {
+        "equal": true,
+        "resolved_keys": 87,
+        "station": "0",
+        "task": 4
+      },
+      {
+        "equal": true,
+        "resolved_keys": 87,
+        "station": "1",
+        "task": 4
+      },
+      {
+        "equal": true,
+        "resolved_keys": 87,
+        "station": "2",
+        "task": 4
+      },
+      {
+        "equal": true,
+        "resolved_keys": 87,
+        "station": "3",
+        "task": 4
+      },
+      {
+        "equal": true,
+        "resolved_keys": 75,
+        "station": "4",
+        "task": 4
+      }
+    ],
+    "source": "AST-extracted resolver definitions from git show 5c0d9eb, executed against current config_loader and actual task YAML/parameter/filter/plot paths"
+  },
+  "effective_config_sha256_equal_by_task": {
+    "0": true,
+    "1": true,
+    "2": true,
+    "3": true,
+    "4": true
+  },
+  "extracted_source_ast_equivalence": {
+    "reconstruction_config.py": {
+      "changed_declarations": [],
+      "declarations": 4,
+      "exact_ast_matches": [
+        "apply_step1_task_parameter_overrides",
+        "apply_step1_optional_parameter_overrides",
+        "load_step1_filter_parameter_state",
+        "resolve_step1_effective_task_config"
+      ],
+      "new_declarations": []
+    },
+    "reconstruction_raw_parser.py": {
+      "changed_declarations": [],
+      "declarations": 14,
+      "exact_ast_matches": [
+        "ZERO_TOKEN_PATTERN",
+        "LEADING_ZERO_PATTERN",
+        "MULTI_SPACE_PATTERN",
+        "XYEAR_PATTERN",
+        "NEG_GAP_PATTERN",
+        "MALFORMED_NUMBER_PATTERN",
+        "VALID_YEARS",
+        "process_step1_raw_line",
+        "step1_raw_line_contains_malformed_numbers",
+        "step1_raw_values_have_valid_date",
+        "step1_raw_values_have_valid_timestamp",
+        "_normalize_step1_raw_line_for_numpy",
+        "_parse_step1_raw_line_fast",
+        "build_step1_raw_input_dataframe"
+      ],
+      "new_declarations": []
+    }
+  },
+  "fitted_exact_equal": true,
+  "focused_pytest_cases": 60,
+  "focused_pytest_exit_status": 0,
+  "focused_pytest_seconds": 8.75,
+  "helper_command_notes": [
+    "Initial guide initialization invocation used an incorrect duplicated path and exited 2 before creating the station root; corrected command initialized successfully.",
+    "Initial verifier assumptions treated effective hashes as manifest top-level fields; corrected verifier read reconstruction_provenance in the decoded fitted Parquet. No repository code or acceptance checks changed."
+  ],
+  "inbox_empty": true,
+  "inventory_exit_status": 0,
+  "inventory_has_empty_acquisition": false,
+  "inventory_has_step1_shared": false,
+  "inventory_module_count": 47,
+  "inventory_o002_delta_modules": -2,
+  "inventory_o002_delta_unique_lines": -4152,
+  "inventory_unique_module_lines": 9888,
+  "native_manifest_configs_equal_by_task": [
+    true,
+    true,
+    true,
+    true,
+    true
+  ],
+  "noop_elapsed_seconds": 0.59,
+  "noop_exit_status": 0,
+  "noop_snapshot_files": 24,
+  "noop_snapshot_identical": true,
+  "pinned_hashes_before_and_after": {
+    "/home/mingo/c026-linear-replay-20261207/task2_coin/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
+    "/home/mingo/e001-task0-replay-20261207/input/mi0126317171353.dat": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+    "/home/mingo/o002-essential-provenance-20261209/station1/lake/FITTED_LAKE/fitted_mi0126317171353.complete.json": "6a5f82bffacf947fe48534004234fcec6954a074db324bb487d645ed82a978d0",
+    "/home/mingo/o002-essential-provenance-20261209/station1/lake/FITTED_LAKE/fitted_mi0126317171353.parquet": "536989230660742d81a2e7b9d1e82ba2dfd60633a06f8bfcac1a2c86b31982c2"
+  },
+  "reference": "/home/mingo/o002-essential-provenance-20261209/station1/lake/FITTED_LAKE/fitted_mi0126317171353.parquet",
+  "reference_manifest_sha256": "6a5f82bffacf947fe48534004234fcec6954a074db324bb487d645ed82a978d0",
+  "reference_sha256": "536989230660742d81a2e7b9d1e82ba2dfd60633a06f8bfcac1a2c86b31982c2",
+  "replay_elapsed_seconds": 11.61,
+  "replay_exit_status": 0,
+  "shape": [
+    12137,
+    276
+  ],
+  "task0_parse_counts": {
+    "read_lines": 66484,
+    "valid_lines": 66484
+  },
+  "task0_partitions_decoded_equal_to_o002": true,
+  "task0_rows": {
+    "auxiliary": 0,
+    "coincidence": 12137,
+    "selftrigger": 54347
+  },
+  "task_status_rows": {
+    "0": {
+      "completion_fraction": 1.0,
+      "execution_date": "2026-12-09T07:55:31.282081+00:00"
+    },
+    "1": {
+      "completion_fraction": 1.0,
+      "execution_date": "2026-12-09T07:55:34.152753+00:00"
+    },
+    "2": {
+      "completion_fraction": 1.0,
+      "execution_date": "2026-12-09T07:55:34.974103+00:00"
+    },
+    "3": {
+      "completion_fraction": 1.0,
+      "execution_date": "2026-12-09T07:55:37.496174+00:00"
+    },
+    "4": {
+      "completion_fraction": 1.0,
+      "execution_date": "2026-12-09T07:55:38.637134+00:00"
+    }
+  },
+  "working_empty": true
+}
