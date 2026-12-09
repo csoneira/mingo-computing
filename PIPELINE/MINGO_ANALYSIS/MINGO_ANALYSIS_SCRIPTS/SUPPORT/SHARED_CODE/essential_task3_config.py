@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from .step1_shared import resolve_step1_effective_task_config
+from .reconstruction_config import resolve_step1_effective_task_config
 
 
 def _number(config, keys, default):

@@ -9,7 +9,7 @@ import numpy as np
 import yaml
 from scipy.constants import c
 
-from .step1_shared import resolve_step1_effective_task_config
+from .reconstruction_config import resolve_step1_effective_task_config
 from .essential_geometry import DIGITAL_TWIN_INTERSTRIP_GAP_MM, transverse_strip_geometry
 from .task2_calibration_support import CALIBRATION_MODES, resolve_station_mode
 from .essential_strip import STRIP_COMPONENTS, _relation_bounds, _range

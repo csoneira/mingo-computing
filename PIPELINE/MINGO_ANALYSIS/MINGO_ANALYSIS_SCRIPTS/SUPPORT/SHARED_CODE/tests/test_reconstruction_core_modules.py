@@ -3,6 +3,7 @@ from itertools import combinations
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import (
     empty_acquisition, reconstruction_artifact, reconstruction_vertex_cover, step1_shared,
+    reconstruction_raw_parser, reconstruction_config,
 )
 
 
@@ -34,3 +35,93 @@ def test_minimum_vertex_cover_against_exhaustive_four_vertex_graphs():
         expected = list(min(covers, key=rank))
         assert solver(edges, lambda v: (v,)) == expected
         assert solver(list(reversed(edges)), lambda v: (v,)) == expected
+
+
+def test_parser_and_config_reexports_are_the_same_implementations():
+    for name in (
+        "process_step1_raw_line", "step1_raw_line_contains_malformed_numbers",
+        "step1_raw_values_have_valid_date", "step1_raw_values_have_valid_timestamp",
+        "_normalize_step1_raw_line_for_numpy", "_parse_step1_raw_line_fast",
+        "build_step1_raw_input_dataframe",
+    ):
+        assert getattr(step1_shared, name) is getattr(reconstruction_raw_parser, name)
+    for name in (
+        "apply_step1_task_parameter_overrides", "apply_step1_optional_parameter_overrides",
+        "load_step1_filter_parameter_state", "resolve_step1_effective_task_config",
+    ):
+        assert getattr(step1_shared, name) is getattr(reconstruction_config, name)
+
+
+def test_config_precedence_and_filter_ownership(tmp_path):
+    task_dir = tmp_path / "TASK_3"
+    task_dir.mkdir()
+    parameters = task_dir / "config_parameters_task_3.csv"
+    filters = task_dir / "filters.csv"
+    plots = task_dir / "plots.csv"
+    referenced = tmp_path / "TASK_2"
+    referenced.mkdir()
+    (referenced / "config_parameters_task_2.csv").write_text(
+        "parameter,default,station_1\nreference,12,13\n", encoding="utf-8"
+    )
+    parameters.write_text(
+        "parameter,default,station_1,source_task\n"
+        "ordinary,2,3,\n"
+        "owned,20,30,\n"
+        "blank_filter,21,31,\n"
+        "plot_wins,22,32,\n"
+        "reference,,,task_2\n",
+        encoding="utf-8",
+    )
+    filters.write_text(
+        "parameter,default,station_1\nowned,4,5\nblank_filter,,\nplot_wins,6,7\n",
+        encoding="utf-8",
+    )
+    plots.write_text("parameter,default,station_1\nplot_wins,8,9\n", encoding="utf-8")
+    initial = {"ordinary": 1, "owned": 1, "blank_filter": 1, "plot_wins": 1}
+    kwargs = dict(task_number=3, config_root=tmp_path,
+                  parameter_config_file_path=parameters,
+                  fallback_parameter_config_file_path=tmp_path / "unused.csv",
+                  filter_parameter_config_file_path=filters,
+                  plot_parameter_config_file_path=plots,
+                  log_fn=lambda *_: None)
+    resolve = reconstruction_config.resolve_step1_effective_task_config
+    assert resolve(initial, station_id="1", **kwargs) == {
+        "ordinary": 3, "owned": 5, "blank_filter": 1, "plot_wins": 9, "reference": 13,
+    }
+    assert resolve(initial, station_id="0", **kwargs) == {
+        "ordinary": 2, "owned": 4, "blank_filter": 1, "plot_wins": 8, "reference": 12,
+    }
+    assert resolve(initial, station_id="1", use_filter_parameter_config=False, **kwargs) == {
+        "ordinary": 3, "owned": 30, "blank_filter": 31, "plot_wins": 9, "reference": 13,
+    }
+    assert initial == {"ordinary": 1, "owned": 1, "blank_filter": 1, "plot_wins": 1}
+
+
+def test_essential_entrypoints_do_not_import_legacy_shared_modules():
+    """Use a fresh interpreter, not pytest's already-populated module cache."""
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    scripts = Path(__file__).resolve().parents[3]
+    step = scripts / "STAGES/STAGE_1/EVENT_DATA/STEP_1"
+    names = ("script_0_acq_to_raw", "script_1_raw_to_clean",
+             "script_2_clean_to_cal", "script_3_cal_to_list", "script_4_list_to_fit")
+    paths = [step / "COIN_TRIGGER" / f"TASK_{i}" / (name + ".py")
+             for i, name in enumerate(names)]
+    paths.append(step / "guide_essential.py")
+    probe = """
+import runpy
+import sys
+for path in sys.argv[1:]:
+    runpy.run_path(path, run_name="__essential_import_probe__")
+    forbidden = [name for name in sys.modules
+                 if name.rsplit(".", 1)[-1] in ("step1_shared", "empty_acquisition")]
+    if forbidden:
+        raise AssertionError(f"{path}: legacy modules imported: {forbidden}")
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", probe, *map(str, paths)],
+        cwd=scripts.parents[2], capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

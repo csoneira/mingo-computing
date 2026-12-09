@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 from ast import literal_eval
 import builtins
-from array import array
 from collections.abc import Mapping as MappingABC
 import csv
 from datetime import datetime
@@ -52,6 +51,18 @@ from .reconstruction_artifact import (
     stamp_reconstruction_artifact, validate_event_population,
 )
 from .reconstruction_vertex_cover import VertexKeyT, select_exact_minimum_vertex_cover
+from .reconstruction_raw_parser import (
+    ZERO_TOKEN_PATTERN, LEADING_ZERO_PATTERN, MULTI_SPACE_PATTERN, XYEAR_PATTERN,
+    NEG_GAP_PATTERN, MALFORMED_NUMBER_PATTERN, VALID_YEARS,
+    process_step1_raw_line, step1_raw_line_contains_malformed_numbers,
+    step1_raw_values_have_valid_date, step1_raw_values_have_valid_timestamp,
+    _normalize_step1_raw_line_for_numpy, _parse_step1_raw_line_fast,
+    build_step1_raw_input_dataframe,
+)
+from .reconstruction_config import (
+    apply_step1_task_parameter_overrides, apply_step1_optional_parameter_overrides,
+    load_step1_filter_parameter_state, resolve_step1_effective_task_config,
+)
 
 
 def validate_joined_event_populations(frame, expected, *, source_column=None):
@@ -1147,180 +1158,6 @@ def validate_step1_input_file_args(parser: argparse.ArgumentParser, args: argpar
         parser.error("Use either positional input_file or --input-file, not both.")
 
 
-ZERO_TOKEN_PATTERN = re.compile(r"0000\.0000")
-LEADING_ZERO_PATTERN = re.compile(r"\b0+([0-9]+)")
-MULTI_SPACE_PATTERN = re.compile(r" +")
-XYEAR_PATTERN = re.compile(r"X(20\d{2})")
-NEG_GAP_PATTERN = re.compile(r"(\w)-(\d)")
-MALFORMED_NUMBER_PATTERN = re.compile(r"-?\d+\.\d+\.\d+")
-VALID_YEARS = set(range(1999, 2201))
-
-
-def process_step1_raw_line(line: str) -> str:
-    line = ZERO_TOKEN_PATTERN.sub("0", line)
-    line = LEADING_ZERO_PATTERN.sub(r"\1", line)
-    line = MULTI_SPACE_PATTERN.sub(",", line.strip())
-    line = XYEAR_PATTERN.sub(r"X\n\1", line)
-    line = NEG_GAP_PATTERN.sub(r"\1 -\2", line)
-    return line
-
-
-def step1_raw_line_contains_malformed_numbers(line: str) -> bool:
-    return bool(MALFORMED_NUMBER_PATTERN.search(line))
-
-
-def step1_raw_values_have_valid_date(values: Sequence[object]) -> bool:
-    try:
-        date_parts = [float(values[index]) for index in range(3)]
-        if not all(math.isfinite(value) and value.is_integer() for value in date_parts):
-            return False
-        year, month, day = map(int, date_parts)
-        datetime(year, month, day)
-        return year in VALID_YEARS
-    except (IndexError, TypeError, ValueError, OverflowError):
-        return False
-
-
-def step1_raw_values_have_valid_timestamp(values: Sequence[object]) -> bool:
-    """Check the six calendar/time fields before numpy casts can wrap them."""
-    if len(values) < 6:
-        return False
-    try:
-        components = [float(values[index]) for index in range(6)]
-        if not all(math.isfinite(value) and value.is_integer() for value in components):
-            return False
-        year, month, day, hour, minute, second = map(int, components)
-        if year not in VALID_YEARS:
-            return False
-        datetime(year, month, day, hour, minute, second)
-    except (TypeError, ValueError, OverflowError):
-        return False
-    return True
-
-
-def _normalize_step1_raw_line_for_numpy(line: str) -> str:
-    normalized = line.strip()
-    normalized = ZERO_TOKEN_PATTERN.sub("0", normalized)
-    normalized = LEADING_ZERO_PATTERN.sub(r"\1", normalized)
-    if "X20" in normalized:
-        normalized = XYEAR_PATTERN.sub(r"X \1", normalized)
-    if "-" in normalized:
-        normalized = NEG_GAP_PATTERN.sub(r"\1 -\2", normalized)
-    return normalized
-
-
-def _parse_step1_raw_line_fast(line: str, expected_columns: int) -> np.ndarray | None:
-    stripped = line.strip()
-    try:
-        values = np.fromstring(stripped, sep=" ", dtype=np.float64)
-    except ValueError:
-        values = None
-    if values is not None and values.size == expected_columns and step1_raw_values_have_valid_timestamp(values[:6]):
-        return values
-    normalized = _normalize_step1_raw_line_for_numpy(stripped)
-    try:
-        values = np.fromstring(normalized, sep=" ", dtype=np.float64)
-    except ValueError:
-        return None
-    if values.size == expected_columns and step1_raw_values_have_valid_timestamp(values[:6]):
-        return values
-    return None
-
-
-def build_step1_raw_input_dataframe(
-    source_path: str | Path,
-    rejected_path: str | Path,
-    expected_columns: int,
-    limit_rows: int | None = None,
-) -> tuple[pd.DataFrame, int, int]:
-    """Parse a Stage 1 acquisition text file into the raw Task 1 dataframe shape."""
-    read_lines = 0
-    written_lines = 0
-    stored_rows = 0
-    flat_values = array("d")
-    event_ids: list[int] = []
-
-    with Path(source_path).open("r", encoding="utf-8", errors="replace") as infile, Path(
-        rejected_path
-    ).open("w", encoding="utf-8") as rejectfile:
-        for i, line in enumerate(infile, start=1):
-            if line.lstrip().startswith("#"):
-                continue
-            read_lines += 1
-
-            parsed_values = _parse_step1_raw_line_fast(line, expected_columns)
-            if parsed_values is None:
-                cleaned_line = process_step1_raw_line(line)
-                cleaned_values = cleaned_line.split(",")
-
-                if len(cleaned_values) < 3 or not step1_raw_values_have_valid_date(cleaned_values[:3]):
-                    rejectfile.write(f"Line {i} (Invalid date): {line.strip()}\n")
-                    continue
-
-                if step1_raw_line_contains_malformed_numbers(line):
-                    rejectfile.write(f"Line {i} (Malformed number): {line.strip()}\n")
-                    continue
-
-                if len(cleaned_values) != expected_columns:
-                    rejectfile.write(f"Line {i} (Wrong column count): {line.strip()}\n")
-                    continue
-
-                try:
-                    parsed_values = np.fromstring(
-                        cleaned_line.replace(",", " "),
-                        sep=" ",
-                        dtype=np.float64,
-                    )
-                except ValueError:
-                    rejectfile.write(f"Line {i} (Malformed numeric data): {line.strip()}\n")
-                    continue
-                if parsed_values.size != expected_columns:
-                    rejectfile.write(f"Line {i} (Wrong column count): {line.strip()}\n")
-                    continue
-                if not step1_raw_values_have_valid_timestamp(parsed_values[:6]):
-                    rejectfile.write(f"Line {i} (Invalid timestamp): {line.strip()}\n")
-                    continue
-
-            # Validate before narrowing to int8, preserving representable auxiliary
-            # trigger codes without rounding or wrapping malformed values.
-            acquisition_type = parsed_values[6]
-            if (
-                not np.isfinite(acquisition_type)
-                or acquisition_type != np.trunc(acquisition_type)
-                or not -128 <= acquisition_type <= 127
-            ):
-                rejectfile.write(f"Line {i} (Invalid acquisition type): {line.strip()}\n")
-                continue
-
-            written_lines += 1
-            if limit_rows is None or stored_rows < limit_rows:
-                flat_values.extend(parsed_values)
-                event_ids.append(i)
-                stored_rows += 1
-
-    if stored_rows == 0:
-        return pd.DataFrame(), read_lines, written_lines
-
-    raw_matrix = np.frombuffer(flat_values, dtype=np.float64).reshape(stored_rows, expected_columns)
-    datetime_components = {
-        "year": np.rint(raw_matrix[:, 0]).astype(np.int16, copy=False),
-        "month": np.rint(raw_matrix[:, 1]).astype(np.int8, copy=False),
-        "day": np.rint(raw_matrix[:, 2]).astype(np.int8, copy=False),
-        "hour": np.rint(raw_matrix[:, 3]).astype(np.int8, copy=False),
-        "minute": np.rint(raw_matrix[:, 4]).astype(np.int8, copy=False),
-        "second": np.rint(raw_matrix[:, 5]).astype(np.int8, copy=False),
-    }
-    datetime_series = pd.to_datetime(datetime_components)
-
-    value_columns = [f"column_{i}" for i in range(6, expected_columns)]
-    value_data = raw_matrix[:, 6:].astype(np.float32, copy=False)
-    read_df = pd.DataFrame(value_data, columns=value_columns, copy=False)
-    read_df.insert(0, "event_id", np.asarray(event_ids, dtype=np.int64))
-    read_df.insert(0, "datetime", datetime_series)
-    read_df["column_6"] = raw_matrix[:, 6].astype(np.int8, copy=False)
-    return read_df, read_lines, written_lines
-
-
 def build_step1_filtered_print(
     verbose: bool,
     debug_mode_getter: Callable[[], bool],
@@ -1367,86 +1204,6 @@ def resolve_step1_station(
     if station not in station_choices:
         parser.error("Invalid station. Choose one of: 0, 1, 2, 3, 4.")
     return station
-
-
-def apply_step1_task_parameter_overrides(
-    config_obj: dict,
-    station_id: str,
-    task_parameter_path: str | Path,
-    fallback_parameter_path: str | Path,
-    task_number: int,
-    log_fn: Callable[..., None] = builtins.print,
-    exclude_keys: Iterable[str] | None = None,
-) -> dict:
-    excluded = {str(key) for key in (exclude_keys or ()) if str(key)}
-
-    def _apply_parameter_file(config_dict: dict, csv_path: Path) -> dict:
-        overrides = load_parameter_overrides(csv_path, station_id)
-        if excluded:
-            overrides = {
-                key: value for key, value in overrides.items() if key not in excluded
-            }
-        if overrides:
-            config_dict.update(overrides)
-        return config_dict
-
-    task_path = Path(task_parameter_path)
-    if task_path.exists():
-        config_obj = _apply_parameter_file(config_obj, task_path)
-        log_fn(f"Info: Loaded task parameters from {task_path}")
-        return config_obj
-
-    fallback_path = Path(fallback_parameter_path)
-    if fallback_path.exists():
-        log_fn(f"Warning: Task parameters file not found; falling back to {fallback_path}")
-        config_obj = _apply_parameter_file(config_obj, fallback_path)
-    else:
-        log_fn(f"Warning: No parameters file found for task {task_number}")
-    return config_obj
-
-
-def apply_step1_optional_parameter_overrides(
-    config_obj: dict,
-    station_id: str,
-    parameter_path: str | Path,
-    *,
-    label: str,
-    log_fn: Callable[..., None] = builtins.print,
-) -> dict:
-    path = Path(parameter_path)
-    if not path.exists():
-        return config_obj
-
-    overrides = load_parameter_overrides(path, station_id)
-    if not overrides:
-        return config_obj
-
-    config_obj.update(overrides)
-    log_fn(f"Info: Loaded {label} parameters from {path}")
-    return config_obj
-
-
-def load_step1_filter_parameter_state(
-    filter_parameter_path: str | Path,
-    station_id: str,
-    *,
-    enabled: bool = True,
-    warn_if_missing: bool = False,
-    log_fn: Callable[..., None] = builtins.print,
-) -> tuple[set[str], dict[str, object], bool]:
-    path = Path(filter_parameter_path)
-    if not enabled:
-        log_fn("Info: Skipping filter parameter config (use_filter_parameter_config=false).")
-        return set(), {}, False
-
-    if not path.exists():
-        if warn_if_missing:
-            log_fn(f"Warning: Requested filter parameter config not found: {path}")
-        return set(), {}, False
-
-    declared_keys = load_declared_parameter_names(path)
-    overrides = load_parameter_overrides(path, station_id)
-    return declared_keys, overrides, True
 
 
 def build_step1_task_config_paths(
@@ -1518,61 +1275,6 @@ def load_step1_task_config_bundle(
         "plot_parameter_config_file_path": plot_parameter_config_file_path,
         "filter_parameter_config_file_path": filter_parameter_config_file_path,
     }
-
-
-def resolve_step1_effective_task_config(
-    config_obj: Mapping[str, object],
-    *,
-    station_id: str,
-    task_number: int,
-    config_root: str | Path,
-    parameter_config_file_path: str | Path,
-    fallback_parameter_config_file_path: str | Path,
-    plot_parameter_config_file_path: str | Path | None = None,
-    filter_parameter_config_file_path: str | Path | None = None,
-    use_filter_parameter_config: bool = True,
-    warn_if_missing_filter: bool = False,
-    log_fn: Callable[..., None] = builtins.print,
-) -> dict:
-    config = dict(config_obj)
-    filter_parameter_declared_keys: set[str] = set()
-    filter_parameter_overrides: dict[str, object] = {}
-    filter_parameter_config_loaded = False
-
-    if filter_parameter_config_file_path is not None:
-        (
-            filter_parameter_declared_keys,
-            filter_parameter_overrides,
-            filter_parameter_config_loaded,
-        ) = load_step1_filter_parameter_state(
-            filter_parameter_config_file_path,
-            station_id,
-            enabled=use_filter_parameter_config,
-            warn_if_missing=warn_if_missing_filter,
-            log_fn=log_fn,
-        )
-
-    config = apply_step1_task_parameter_overrides(
-        config_obj=config,
-        station_id=station_id,
-        task_parameter_path=parameter_config_file_path,
-        fallback_parameter_path=fallback_parameter_config_file_path,
-        task_number=task_number,
-        log_fn=log_fn,
-        exclude_keys=filter_parameter_declared_keys,
-    )
-    if filter_parameter_config_loaded:
-        config.update(filter_parameter_overrides)
-        log_fn(f"Info: Loaded filter parameters from {Path(filter_parameter_config_file_path)}")
-    if plot_parameter_config_file_path is not None:
-        config = apply_step1_optional_parameter_overrides(
-            config_obj=config,
-            station_id=station_id,
-            parameter_path=plot_parameter_config_file_path,
-            label="plot",
-            log_fn=log_fn,
-        )
-    return config
 
 
 def coerce_positive_int_config(value: object, default: int = 1) -> int:
