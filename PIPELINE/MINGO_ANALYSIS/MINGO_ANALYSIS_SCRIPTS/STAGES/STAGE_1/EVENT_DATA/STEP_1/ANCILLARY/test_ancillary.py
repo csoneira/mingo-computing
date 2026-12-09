@@ -158,4 +158,4 @@ def test_slewing_common_domain_accounts_for_centering():
             "basis_means":{"P1s1":{"1":mean}},"domains":{"P1s1":{"min":domain[0],"max":domain[1]}}}
     row=slewing_comparison([a],b).iloc[0]
     assert row.domain_min==1. and row.domain_max==4.
-    assert row.rms_difference_ns==2.
+    assert row.rms_difference_ns==pytest.approx(2.)

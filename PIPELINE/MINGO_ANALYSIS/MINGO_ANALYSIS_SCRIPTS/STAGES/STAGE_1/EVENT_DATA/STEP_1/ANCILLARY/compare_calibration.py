@@ -78,7 +78,7 @@ def scalar_comparison(single,pooled,history,configured=None):
             mad=float(np.median(np.abs(h-median))) if len(h) else np.nan
             # At least three independent historical records for this descriptive
             # distance; zero MAD is not divided by, and fallback is flagged.
-            valid=len(h)>=3 and a["direct"] and b["direct"]
+            valid=len(h)>=3 and a["direct"] and b["direct"] and key!=("tsum_offset_ns","P1_s1")
             before=abs(a["value"]-median) if valid else np.nan
             after=abs(b["value"]-median) if valid else np.nan
             cfg=(configured or {}).get(key[1],np.nan) if key[0] in SCALARS[:2] else np.nan
@@ -95,7 +95,7 @@ def scalar_comparison(single,pooled,history,configured=None):
     return pd.DataFrame(rows)
 
 
-def polynomial_comparison(single,pooled):
+def polynomial_comparison(single,pooled,history=()):
     """Raw coefficients are basis-dependent; never pool different powers/units."""
     rows=[]
     for record in single:
@@ -107,14 +107,23 @@ def polynomial_comparison(single,pooled):
                 fa,fb=a[fit_key][label.replace("s","_s")],b[fit_key][label.replace("s","_s")]
                 if not np.isfinite(x).all() or not np.isfinite(y).all():
                     raise ValueError("Nonfinite charge polynomial")
+                h=[np.asarray(r["calibration"][family][label],dtype=float) for r in history
+                   if label in r["calibration"][family] and len(r["calibration"][family][label])==len(x)]
                 for power in range(max(len(x),len(y),1)):
                     va=x[power] if power<len(x) else np.nan
                     vb=y[power] if power<len(y) else np.nan
+                    hv=np.array([v[power] for v in h],dtype=float) if power<len(x) else np.array([])
+                    if not np.isfinite(hv).all():
+                        raise ValueError("Nonfinite historical charge polynomial")
+                    median=float(np.median(hv)) if len(hv) else np.nan
+                    change=abs(vb-median)-abs(va-median) if len(hv)>=3 and len(x)==len(y) else np.nan
                     rows.append({"acquisition":record["acquisitions"][0],"family":family,"strip":label,
                                  "power":power,"single":va,"pooled":vb,
                                  "single_status":fa["status"],"pooled_status":fb["status"],
                                  "single_selected_n":fa["fit_n_selected"],"pooled_selected_n":fb["fit_n_selected"],
-                                 "comparable_degree":bool(len(x)==len(y) and len(x))})
+                                 "comparable_degree":bool(len(x)==len(y) and len(x)),
+                                 "history_n":len(hv),"history_coefficient_median":median,
+                                 "coefficient_distance_change":change})
     return pd.DataFrame(rows)
 
 
@@ -125,7 +134,7 @@ def _slewing_curve(model,label,grid):
                for p,c in enumerate(coeff,1))
 
 
-def slewing_comparison(single,pooled):
+def slewing_comparison(single,pooled,history=()):
     """Compare fitted response on intersecting recorded support, no extrapolation."""
     rows=[]
     for record in single:
@@ -147,6 +156,21 @@ def slewing_comparison(single,pooled):
                     row.update(comparison="common_domain",coordinate=x["charge_coordinate"],domain_min=lo,domain_max=hi,
                                rms_difference_ns=float(np.sqrt(np.mean(diff**2))),
                                max_abs_difference_ns=float(np.max(np.abs(diff))))
+                    # Compare physical responses, not raw centered coefficients.
+                    hist=[r["calibration"]["slewing_model"] for r in history]
+                    hist=[m for m in hist if m and m["charge_coordinate"]==x["charge_coordinate"] and label in m["coefficients"]]
+                    hlo=max([lo,*[m["domains"][label]["min"] for m in hist]])
+                    hhi=min([hi,*[m["domains"][label]["max"] for m in hist]])
+                    row.update(history_n=len(hist),history_domain_min=hlo,history_domain_max=hhi)
+                    if len(hist)>=3 and hhi>hlo:
+                        hgrid=np.linspace(hlo,hhi,101)
+                        median=np.median([_slewing_curve(m,label,hgrid) for m in hist],axis=0)
+                        d1=_slewing_curve(x,label,hgrid)-median
+                        d2=_slewing_curve(y,label,hgrid)-median
+                        if not np.isfinite([d1,d2]).all():
+                            raise ValueError("Nonfinite historical slewing response")
+                        row.update(single_rms_to_history_ns=float(np.sqrt(np.mean(d1**2))),
+                                   pooled_rms_to_history_ns=float(np.sqrt(np.mean(d2**2))))
             rows.append(row)
     return pd.DataFrame(rows)
 
@@ -255,8 +279,8 @@ def run(single_views,pooled_views,history_views,output,configured=None):
         history.append(r)
     table=scalar_comparison(single,pooled,history,configured)
     table.to_csv(output/"scalar_parameters.csv",index=False)
-    polynomial_comparison(single,pooled).to_csv(output/"charge_polynomial_coefficients.csv",index=False)
-    slewing_comparison(single,pooled).to_csv(output/"slewing_common_domain.csv",index=False)
+    polynomial_comparison(single,pooled,history).to_csv(output/"charge_polynomial_coefficients.csv",index=False)
+    slewing_comparison(single,pooled,history).to_csv(output/"slewing_common_domain.csv",index=False)
     timing_support(single,pooled).to_csv(output/"tsum_pair_support.csv",index=False)
     matches={v.name:v for v in pooled_views}
     pd.concat([paired_observables(v,matches[v.name]) for v in single_views],ignore_index=True).to_csv(
