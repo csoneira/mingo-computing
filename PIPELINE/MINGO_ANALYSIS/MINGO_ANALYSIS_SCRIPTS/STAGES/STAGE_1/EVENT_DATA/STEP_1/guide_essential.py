@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Essential coincidence guide: filename groups, explicit tasks, atomic publication."""
+"""Essential coincidence guide: filename groups, explicit tasks, guarded publication."""
 from __future__ import annotations
 
 import argparse
@@ -7,6 +7,7 @@ import csv
 from datetime import datetime,timezone
 import fcntl
 import os
+import stat
 from pathlib import Path
 import subprocess
 import sys
@@ -32,6 +33,26 @@ PUBLISHING=".publishing"
 
 
 
+def sync_file(path):
+    """Persist new file data/metadata; no content read and no symlink follow."""
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(f"Cannot synchronize non-regular file: {path}")
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def sync_directory(path):
+    """Persist directory entries on the supported Linux local filesystem."""
+    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def prepare_root(root,station,initialize=False):
     """Scratch-only guard: a station-specific empty sentinel, never parsed."""
     if Path(root).is_symlink():
@@ -47,6 +68,13 @@ def prepare_root(root,station,initialize=False):
         for name in dirs:
             (root/name).mkdir(parents=True)
         marker.touch(exist_ok=False)
+        sync_file(marker)
+        # Persist the new layout bottom-up before advertising it as initialized.
+        for directory in sorted({root/name for name in (*dirs,"lake",TASK_LAKE)},
+                                key=lambda path:len(path.parts),reverse=True):
+            sync_directory(directory)
+        sync_directory(root)
+        sync_directory(root.parent)
     if not marker.is_file() or marker.is_symlink():
         raise ValueError("Require explicitly initialized isolated station root")
     if any(not (root/name).is_dir() or (root/name).is_symlink() for name in (*dirs,"lake",TASK_LAKE)):
@@ -112,6 +140,8 @@ def publish_completed_group(root,works):
     The empty working-directory guard survives a crash between archive
     renames and links. Its removal is the final successful operation. This
     is fail-closed restart detection, not a multi-file atomic transaction.
+    Synchronize only the new group, not historical data. A failure at any
+    barrier before guard removal leaves interrupted state for explicit review.
     """
     archives=[]
     links=[]
@@ -133,13 +163,47 @@ def publish_completed_group(root,works):
             if source.stat().st_dev!=target.parent.stat().st_dev:
                 raise OSError("Completed products and task lake must share a filesystem")
             links.append((completed/relative,target))
+    # The group must include its actual calibration records and status files.
+    # Check before publication, and never reconstruct or read their contents here.
+    metadata=root/"metadata"
+    records=[metadata/f"calibration_{work.name}.json" for work in works]
+    reports=[metadata/f"task_{task}.csv" for task in range(5)]
+    for path in (*records,*reports):
+        require_regular_file(path)
     guard=root/"working"/PUBLISHING
     guard.mkdir()
+    sync_directory(guard)
+    sync_directory(guard.parent)
+
+    # Every newly archived regular product must be durable before its
+    # directory is renamed. The source DAT is also pinned by the claim barrier.
+    for work,_ in archives:
+        sync_file(work/f"{work.name}.dat")
+        directories=set()
+        for relative,_ in task_lake_products(root,work.name):
+            path=work/relative
+            sync_file(path)
+            directories.add(path.parent)
+        for directory in sorted(directories):
+            sync_directory(directory)
+        sync_directory(work)
+    for path in (*records,*reports):
+        sync_file(path)
+    sync_directory(metadata)
+
     for work,completed in archives:
         work.rename(completed)
+    sync_directory(root/"completed")
+    sync_directory(root/"working")
+
     for source,target in links:
         os.link(source,target)
+    # All archive names and all eight links per acquisition are durable
+    # before the completion guard is removed. No multi-file reader atomicity.
+    for directory in sorted({target.parent for _,target in links}):
+        sync_directory(directory)
     guard.rmdir()
+    sync_directory(guard.parent)
     # Preserve the guide's one returned fitted path per acquisition.
     return [root/TASK_LAKE/"TASK_4"/f"fitted_{work.name}.parquet" for work in works]
 
@@ -195,8 +259,15 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
     works=[]
     for source in group:
         work=root/"working"/source.stem
+        # A durable work directory is an interruption marker even if the
+        # subsequent cross-directory rename does not finish before power loss.
         work.mkdir()
+        sync_directory(work)
+        sync_directory(work.parent)
+        sync_file(source)
         source.rename(work/source.name)
+        sync_directory(work)
+        sync_directory(source.parent)
         works.append(work)
     inputs={work.name:work/f"{work.name}.dat" for work in works}
     for task in range(5):

@@ -322,3 +322,83 @@ def test_missing_science_product_prevents_group_publication(tmp_path):
     assert not list((root/guide.TASK_LAKE).rglob("*.parquet"))
     assert not (root/"completed"/A).exists()
     assert (root/"working"/A).is_dir()
+
+
+def test_publication_sync_order_and_new_group_only(tmp_path,monkeypatch):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    run=dictionary(tmp_path)
+    ready(root,A)
+    list(guide.process_ready(root,"1",run,None,execute=stub_executor([])))
+    ready(root,B)
+    original_file=guide.sync_file
+    original_dir=guide.sync_directory
+    original_link=guide.os.link
+    calls=[]
+    def file(path):
+        calls.append(("file",Path(path)))
+        original_file(path)
+    def directory(path):
+        calls.append(("dir",Path(path)))
+        original_dir(path)
+    def link(source,target):
+        calls.append(("link",Path(target)))
+        original_link(source,target)
+    monkeypatch.setattr(guide,"sync_file",file)
+    monkeypatch.setattr(guide,"sync_directory",directory)
+    monkeypatch.setattr(guide.os,"link",link)
+    list(guide.process_ready(root,"1",run,None,execute=stub_executor([])))
+    assert not any(A in str(path) for _,path in calls)
+    guard=root/"working"/guide.PUBLISHING
+    first=next(i for i,(kind,_) in enumerate(calls) if kind=="link")
+    last=max(i for i,(kind,_) in enumerate(calls) if kind=="link")
+    assert ("dir",guard) in calls[:first]
+    assert ("file",root/"metadata"/f"calibration_{B}.json") in calls[:first]
+    assert ("dir",root/"completed") in calls[:first]
+    for _,target in guide.task_lake_products(root,B):
+        assert ("dir",target.parent) in calls[last+1:]
+    assert calls[-1]==("dir",root/"working")
+    assert not guard.exists()
+
+
+@pytest.mark.parametrize("barrier",["file","lake_directory"])
+def test_failed_sync_keeps_interrupted_state(tmp_path,monkeypatch,barrier):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    run=dictionary(tmp_path)
+    ready(root,A)
+    original_file=guide.sync_file
+    original_dir=guide.sync_directory
+    def file(path):
+        if barrier=="file" and Path(path).suffix==".parquet":
+            raise OSError("Injected fsync error")
+        original_file(path)
+    def directory(path):
+        if barrier=="lake_directory" and root/guide.TASK_LAKE in Path(path).parents:
+            raise OSError("Injected fsync error")
+        original_dir(path)
+    monkeypatch.setattr(guide,"sync_file",file)
+    monkeypatch.setattr(guide,"sync_directory",directory)
+    with pytest.raises(OSError,match="Injected fsync"):
+        list(guide.process_ready(root,"1",run,None,execute=stub_executor([])))
+    assert (root/"working"/guide.PUBLISHING).is_dir()
+    with pytest.raises(RuntimeError,match="Interrupted processing"):
+        list(guide.process_ready(root,"1",run,None,execute=stub_executor([])))
+    if barrier=="file":
+        assert not list((root/guide.TASK_LAKE).rglob("*.parquet"))
+        assert (root/"working"/A).is_dir()
+    else:
+        assert (root/"completed"/A).is_dir()
+
+
+def test_publication_missing_calibration_does_not_archive(tmp_path):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    run=dictionary(tmp_path)
+    ready(root,A)
+    stub=stub_executor([])
+    def execute(argv):
+        stub(argv)
+        if guide.NAMES.index(Path(argv[1]).stem)==4:
+            (root/"metadata"/f"calibration_{A}.json").unlink()
+    with pytest.raises(RuntimeError,match="Missing or invalid completed product"):
+        list(guide.process_ready(root,"1",run,None,execute=execute))
+    assert not list((root/guide.TASK_LAKE).rglob("*.parquet"))
+    assert (root/"working"/A).is_dir()
