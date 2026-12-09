@@ -23,14 +23,18 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_acti
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip import (
     STRIP_KEYS, STRIP_COMPONENTS, strip_magnitudes, strip_filter_mask,
-    apply_strip_offsets, _validate_values,
+    _validate_values,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip_calibration import (
-    endpoints, main_calibration_support, restrict_calibration_support,
-    estimate_pedestals, estimate_tdif, estimate_qdif_polynomials, apply_qdif_polynomials,
+    endpoints, main_calibration_support, apply_qdif_polynomials,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip_timing import (
-    timing_pairs, estimate_tsum_offsets, estimate_slewing, apply_slewing,
+    apply_slewing,
+)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_calibration_steps import (
+    calibrate_pedestals, calibrate_tdif, calibrate_qfb, calibrate_qtdif,
+    calibrate_tsum, calibrate_slewing,
+    apply_pedestals, apply_tdif_offset, apply_tsum_offset,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task2_config import load_config
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
@@ -84,12 +88,6 @@ def save_data(data,output,source,calibration_path,record,*,keep_previous=False):
         stream.write("\n")
 
 
-def _post(values,support,component,bounds):
-    if bounds is None:
-        return support
-    return restrict_calibration_support(values,support,component,bounds)
-
-
 def _coefficients(coeff):
     return {f"P{p}s{s}":np.asarray(v,dtype=float).tolist() for (p,s),v in coeff.items()}
 
@@ -112,41 +110,14 @@ def reconstruct_strips(raw, endpoints, pre, config, geometry):
     if not np.any(support):
         raise ValueError("Empty main Task 2 calibration support; no fallback authorized")
 
-    # 1. CHARGE PEDESTALS: estimate QF/QB, correct Qsum and Qdif.
-    qf,qb,pedestal=estimate_pedestals(endpoints,pre,**config["pedestal"])
-    # Zero increments for the timing stages not yet applied, not fitted offsets.
-    pending=np.zeros((4,4))
-    values=apply_strip_offsets(raw,pre,qf_pedestal=qf,qb_pedestal=qb,
-                              tdif_offset=pending,tsum_offset=pending)
-    support=_post(values,support,"qsum",config["post_pedestal"])
-
-    # 2. TDIFF: estimate and subtract the strip timing-difference offset.
-    tdif,tdif_provenance=estimate_tdif(endpoints,support,**config["tdif"])
-    active=_validate_values(values,pre)
-    values[:,:,3]=np.where(active,values[:,:,3]-tdif.reshape(16),np.nan)
-    support=_post(values,support,"tdif",config["post_tdif"])
-
-    # 3. QFB: fit and subtract Qdif(Qsum).
-    qfb,qfb_provenance=estimate_qdif_polynomials(values,support,**config["qfb"])
-    values=apply_qdif_polynomials(values,pre,qfb,predictor="qsum")
-
-    # 4. Q-TDIFF: fit and subtract Qdif(Tdif).
-    qtdif,qtdif_provenance=estimate_qdif_polynomials(values,support,**config["qtdif"])
-    values=apply_qdif_polynomials(values,pre,qtdif,predictor="tdif")
-    support=_post(values,support,"qdif",config["post_qtdif"])
-
-    # 5. TSUM: geometry-corrected pair residuals and additive offset solve.
-    pairs=timing_pairs(values,support,fit_topology=config["tsum_topology"],**geometry)
-    tsum,tsum_provenance=estimate_tsum_offsets(pairs,**config["tsum"])
-    # Add Tsum offsets without recalculating other calibrated magnitudes.
-    active=_validate_values(values,pre)
-    values[:,:,2]=np.where(active,values[:,:,2]+tsum.reshape(16),np.nan)
-    support=_post(values,support,"tsum",config["post_tsum"])
-
-    # 6. SLEWING: fit strip response and apply independently on PRE.
-    pairs=timing_pairs(values,support,fit_topology=config["slewing_topology"],**geometry)
-    slewing,slewing_provenance=estimate_slewing(pairs,**config["slewing"])
-    values=apply_slewing(values,pre,slewing,outside_domain_mode=config["outside_domain_mode"])
+    # Each call fits on private support, applies on PRE, and returns the
+    # updated private support only when the next estimator needs it.
+    values,support,qf,qb,pedestal=calibrate_pedestals(raw,endpoints,pre,support,config)
+    values,support,tdif,tdif_provenance=calibrate_tdif(values,endpoints,pre,support,config)
+    values,qfb,qfb_provenance=calibrate_qfb(values,pre,support,config)
+    values,support,qtdif,qtdif_provenance=calibrate_qtdif(values,pre,support,config)
+    values,support,tsum,tsum_provenance=calibrate_tsum(values,pre,support,config,geometry)
+    values,slewing,slewing_provenance=calibrate_slewing(values,pre,support,config,geometry)
 
     # No later estimator consumes the legacy post-slewing private fit cut.
     # Do not compute it merely for diagnostic statistics.
@@ -231,14 +202,12 @@ def apply_saved_calibration(raw,pre,config,calibration):
         if set(values)-set(allowed):
             raise ValueError(f"Unknown saved coefficient label: {key}")
         return {allowed[label]:np.asarray(value,dtype=float) for label,value in values.items()}
-    active=_validate_values(raw,pre)
-    pending=np.zeros((4,4))
-    values=apply_strip_offsets(raw.astype(float),pre,qf_pedestal=matrix("qf_pedestal"),
-        qb_pedestal=matrix("qb_pedestal"),tdif_offset=pending,tsum_offset=pending)
-    values[:,:,3]=np.where(active,values[:,:,3]-matrix("tdif_offset_ns").reshape(16),np.nan)
+    _validate_values(raw,pre)
+    values=apply_pedestals(raw.astype(float),pre,matrix("qf_pedestal"),matrix("qb_pedestal"))
+    values=apply_tdif_offset(values,pre,matrix("tdif_offset_ns"))
     values=apply_qdif_polynomials(values,pre,coefficients("qfb_coefficients"),predictor="qsum")
     values=apply_qdif_polynomials(values,pre,coefficients("qtdif_coefficients"),predictor="tdif")
-    values[:,:,2]=np.where(active,values[:,:,2]+matrix("tsum_offset_ns").reshape(16),np.nan)
+    values=apply_tsum_offset(values,pre,matrix("tsum_offset_ns"))
     values=apply_slewing(values,pre,calibration["slewing_model"],outside_domain_mode=config["outside_domain_mode"])
     conditions=strip_filter_mask(values,pre,gate_limits=config["gate_limits"],
                                  relation_limits=config["relation_limits"])
