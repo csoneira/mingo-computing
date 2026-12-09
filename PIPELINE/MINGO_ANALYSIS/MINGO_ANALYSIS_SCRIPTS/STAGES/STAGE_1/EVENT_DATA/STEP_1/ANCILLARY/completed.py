@@ -145,12 +145,35 @@ class CompletedAcquisition:
     def read(self,product,columns):
         if product not in self.allowed_products:
             raise ValueError("Product outside diagnostic task scope")
+        return self._read_registered(product,columns)
+
+    def _read_registered(self,product,columns):
         columns=list(dict.fromkeys(("event_id",*columns)))
         self.verify_unchanged()
         frame=pd.read_parquet(self.paths[product],columns=columns)
         require_ids(frame)
         self.verify_unchanged()
         return frame
+
+    def track_plane_topology(self,fitted):
+        """Narrow opt-in Task4 diagnostic join: identity plus Task3 masks only.
+
+        Never grant general Task3 product access to a Task4-scoped reader.
+        Verify authoritative Task3 POS -> Task4 PRE before using topology.
+        """
+        if self.task!=4:
+            raise ValueError("Plane topology join requires Task4 diagnostic scope")
+        from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_reconstruction import reconstruction_input_activity
+        listed=align(fitted,self._read_registered("listed",(*IDENTITY,
+                      "activity_4bit_pre","activity_4bit_filter","activity_4bit_pos")))
+        _,_,planes=masks(listed,3)
+        pre,_,pos=masks(fitted,4)
+        if not np.array_equal(reconstruction_input_activity(planes,4),pre):
+            raise ValueError("Task3 POS to Task4 PRE mismatch")
+        accepted=fitted.track_fit_accepted.to_numpy()
+        if accepted.dtype!=bool or np.any(accepted&((pos==0)|(bit_support(planes,4).sum(axis=1)<2))):
+            raise ValueError("Accepted track outside detector plane support")
+        return planes
 
     def calibration(self):
         if self.task is not None:

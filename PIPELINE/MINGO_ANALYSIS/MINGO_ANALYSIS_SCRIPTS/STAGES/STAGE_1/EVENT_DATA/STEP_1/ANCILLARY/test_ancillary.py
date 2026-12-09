@@ -56,7 +56,7 @@ def _fixture(root,name=A):
         if task==2:
             frame=frame.assign(**{f"{k}_{v}_cal":[10.,np.nan] for k in STRIP_COLUMNS for v in ("qsum","qdif","tsum","tdif")})
         if task==3:
-            frame=frame.assign(**{f"p{p}_{v}":[10.,np.nan] for p in range(1,5) for v in ("xpos","ypos","qsum")})
+            frame=frame.assign(**{f"p{p}_{v}":[10.,np.nan] for p in range(1,5) for v in ("xpos","ypos","tsum","qsum")})
         if task==4:
             frame=frame.assign(**{k:[1.,np.nan] for k in ("x0","y0","t0","s","xp","yp","track_chi2")})
             frame["track_ndf"]=[6.,np.nan]

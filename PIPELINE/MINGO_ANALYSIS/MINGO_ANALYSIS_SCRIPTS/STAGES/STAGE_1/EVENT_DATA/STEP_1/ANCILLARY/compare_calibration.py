@@ -266,8 +266,16 @@ def plot_offsets(table,output):
             x=np.arange(len(g))
             ax.plot(x,g.single,"o-",label="Independent")
             ax.plot(x,g.pooled,"s-",label="Pooled")
-            ax.plot(x,g.history_median,"k.",label="Independent historical median")
-            ax.plot(x,g.configured_pedestal_median,"x",label="Configured pedestal fallback")
+            if g.history_median.notna().any():
+                ax.plot(x,g.history_median,"k.",label="Independent historical median")
+            if g.configured_pedestal_median.notna().any():
+                ax.plot(x,g.configured_pedestal_median,"x",label="Configured pedestal fallback")
+            for column,flag,label,color in (("single","single_direct","Independent fallback","C0"),
+                                             ("pooled","pooled_direct","Pooled fallback","C1")):
+                missing=~g[flag].to_numpy(dtype=bool)
+                if missing.any():
+                    ax.scatter(x[missing],g.loc[missing,column],marker="o",facecolors="none",
+                               edgecolors=color,s=100,label=label)
             ax.set_xticks(x,g.channel,rotation=60,fontsize=8)
             ax.set(title=name,ylabel=family)
             ax.legend(fontsize=8)
