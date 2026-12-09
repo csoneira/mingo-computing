@@ -2,6 +2,10 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
+## Detached ancillary task-specific refinement — 2026-12-09
+
+**Not active; no new READY packet.** User clarifies exactly one independent plotting script per completed task product. Replaced omnibus plot_completed.py with plot_task_0.py through plot_task_4.py and stateless plot_common.py. Scoped reader refuses other-task data and calibration metadata. Completion barrier continues to verify all eight link pairs by stat only. Task0 optional trigger population, Task4 primary + science only and quality grouped by nominal NDF; no inferred plane masks or cross-stage reads. Separate calibration comparison unchanged. Added per-task read-trace, immutable-input and empty-population regression cases. Updated A-001 in the ancillary design document; still BLOCKED until J006 handover. No active rewrite, guide, reconstruction source, production or main modifications. No local execution claimed.
+
 ## Detached ancillary review — 2026-12-09
 
 **Not active; no new READY packet.** User requests independent diagnosis plots on immutable completed lake files and analysis of individual vs pooled calibration values/historical medians, while J006 is running. Candidate based on 86aa3511615db4f8352d4aebaefba6f218d8bd35; added only new ANCILLARY package/tests and separate documentation, no Task0–4/guide/config changes. See [ancillary diagnostics and deferred A-001 validation](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL_ANCILLARY_DIAGNOSTICS.md). Code checkpoint 6c50d740a330445903dda426cc602d009b53e1c2; no local execution or real calibration parameter result claimed. Actual J006 handover must be reviewed before integration and A-001 dispatch. Do not run this candidate concurrently or alter J006. The original J006 packet below remains unchanged and is historical on this detached review branch; actual rewrite branch is authoritative.

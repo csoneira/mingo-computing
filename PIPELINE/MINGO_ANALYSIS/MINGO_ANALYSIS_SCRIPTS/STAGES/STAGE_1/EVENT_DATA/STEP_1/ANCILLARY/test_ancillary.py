@@ -10,7 +10,8 @@ import pytest
 
 from .completed import CompletedAcquisition,align,fresh_output,masks
 from .compare_calibration import scalar_comparison,compatible,slewing_comparison,STRIPS,DIRECT_PEDESTAL
-from .plot_completed import render,MEASUREMENT_COLUMNS,STRIPS as STRIP_COLUMNS
+from . import plot_task_0,plot_task_1,plot_task_2,plot_task_3,plot_task_4
+from .plot_task_0 import MEASUREMENT_COLUMNS,STRIPS as STRIP_COLUMNS
 
 A="mi0126317171353"
 B="mi0126317172949"
@@ -49,7 +50,7 @@ def _fixture(root,name=A):
         frame=pd.DataFrame(identity)
         for k in ("pre","filter","pos"):
             frame[f"activity_{width}bit_{k}"]=np.array([(1<<width)-1,0],dtype=dtype)
-        if task==0:
+        if task in (0,1):
             frame=frame.assign(**{k:[10.,0.] for k in MEASUREMENT_COLUMNS})
         if task==2:
             frame=frame.assign(**{f"{k}_{v}_cal":[10.,np.nan] for k in STRIP_COLUMNS for v in ("qsum","qdif","tsum","tdif")})
@@ -73,19 +74,54 @@ def _hashes(paths):
     return {p:hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 
 
-def test_read_only_plot_smoke(tmp_path):
+@pytest.mark.parametrize("task,module,products,figure",[
+    (0,plot_task_0,{"raw"},"raw_endpoint_charge.png"),
+    (1,plot_task_1,{"cleaned"},"channel_q.png"),
+    (2,plot_task_2,{"calibrated"},"strip_qsum.png"),
+    (3,plot_task_3,{"listed"},"plane_charge_and_hit_maps.png"),
+    (4,plot_task_4,{"fitted","fitted_science"},"timtrack_ext_res.png"),
+])
+def test_read_only_task_plot_smoke(tmp_path,monkeypatch,task,module,products,figure):
     root=_root(tmp_path)
     paths=_fixture(root)
     before=_hashes(paths)
-    view=CompletedAcquisition(root,A)
+    view=CompletedAcquisition(root,A,task=task)
     out=fresh_output(tmp_path/"figures",root)
     out.mkdir()
-    render(view,out)
+    original=pd.read_parquet
+    seen=[]
+    def scoped_read(path,*args,**kwargs):
+        product=next((k for k,v in view.paths.items() if v==path),None)
+        assert product in products, f"Unexpected scientific input: {path}"
+        seen.append(product)
+        return original(path,*args,**kwargs)
+    monkeypatch.setattr(pd,"read_parquet",scoped_read)
+    module.render(view,out)
+    assert set(seen)==products
     assert (out/"activity_before_after.png").stat().st_size>0
-    assert (out/"timtrack_ext_res.png").stat().st_size>0
-    stats=pd.read_csv(out/"residual_summary.csv")
-    assert len(stats)==24 and (stats.n==1).all()
+    assert (out/figure).stat().st_size>0
+    if task==4:
+        stats=pd.read_csv(out/"residual_summary.csv")
+        assert len(stats)==24 and (stats.n==1).all()
+    forbidden=next(p for p in view.paths if p not in products and p not in view.allowed_products)
+    with pytest.raises(ValueError,match="outside diagnostic task scope"):
+        view.read(forbidden,())
+    with pytest.raises(ValueError,match="separate comparison"):
+        view.calibration()
     assert _hashes(paths)==before
+
+
+@pytest.mark.parametrize("product",["selftrigger_raw","auxiliary"])
+def test_empty_task0_population(tmp_path,product):
+    root=_root(tmp_path)
+    _fixture(root)
+    view=CompletedAcquisition(root,A,task=0)
+    out=tmp_path/"figures"
+    out.mkdir()
+    plot_task_0.render(view,out,product=product)
+    counts=pd.read_csv(out/"activity_counts.csv")
+    assert (counts.pre_count==0).all() and (counts.pos_count==0).all()
+    assert counts.conditional_retention.isna().all()
 
 
 @pytest.mark.parametrize("damage",["missing","copied","symlink","guard"])

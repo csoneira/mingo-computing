@@ -92,7 +92,10 @@ def bit_support(values,width):
 
 
 class CompletedAcquisition:
-    def __init__(self,root,name):
+    def __init__(self,root,name,*,task=None):
+        if task is not None and task not in range(5):
+            raise ValueError("Invalid diagnostic task")
+        self.task=task
         self.root=Path(root).resolve(strict=True)
         self.name=name
         station=acquisition_station(name)
@@ -109,6 +112,11 @@ class CompletedAcquisition:
                                self.root/"completed"/name/f"task{task}"/f"{product}_{name}.parquet")
         self._register("fitted_science",lake/"TASK_4/SCIENCE"/f"fitted_science_{name}.parquet",
                        self.root/"completed"/name/"task4"/f"fitted_science_{name}.parquet")
+        # Full group publication is checked via filesystem metadata only.
+        # Scope the actual Parquet reads to the selected task.
+        self.allowed_products=(set(self.paths) if task is None else
+            {"raw","selftrigger_raw","auxiliary"} if task==0 else
+            {"fitted","fitted_science"} if task==4 else {PREFIXES[task]})
         self._guard()
 
     def _guard(self):
@@ -135,8 +143,8 @@ class CompletedAcquisition:
                 raise RuntimeError(f"Input changed during analysis: {path}")
 
     def read(self,product,columns):
-        if product not in self.paths:
-            raise ValueError("Unknown lake product")
+        if product not in self.allowed_products:
+            raise ValueError("Product outside diagnostic task scope")
         columns=list(dict.fromkeys(("event_id",*columns)))
         self.verify_unchanged()
         frame=pd.read_parquet(self.paths[product],columns=columns)
@@ -145,6 +153,8 @@ class CompletedAcquisition:
         return frame
 
     def calibration(self):
+        if self.task is not None:
+            raise ValueError("Calibration records belong to the separate comparison study")
         path=_regular(self.root/"metadata"/f"calibration_{self.name}.json",self.root)
         before=_signature(path)
         record=json.loads(path.read_text(encoding="utf-8"))
