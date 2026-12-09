@@ -1,0 +1,132 @@
+{
+  "packet": "J-005",
+  "status": "EXECUTED",
+  "next_responsible_agent": "ChatGPT",
+  "branch": "rewrite/step1-essential",
+  "starting_revision": "04687c24df7217d46ca002d269848d61d9317231",
+  "source_revision_validated": "01f1d30ea513ea5190765fa4df53fcc8581c9640",
+  "source_tree_modified": false,
+  "tests": {
+    "python_compile_exit_status": 0,
+    "focused_paths_count": 21,
+    "passed": 152,
+    "failed": 0,
+    "warnings": 13,
+    "duration_seconds": 10.10,
+    "exit_status": 0,
+    "log": "/home/mingo/j005-cartesian-residuals-20261209/logs/focused_pytest.log"
+  },
+  "replays": {
+    "independent_A": {
+      "input": "/home/mingo/o004-essential-batch-20261209/station1/completed/mi0126317171353/mi0126317171353.dat",
+      "root": "/home/mingo/j005-cartesian-residuals-20261209/independent/station1",
+      "exit_status": 0,
+      "duration_seconds": 9.47,
+      "raw_rows": {"coincidence": 12137, "selftrigger": 54347, "auxiliary": 0},
+      "task_widths": [75, 81, 90, 46, 83],
+      "fitted_shape": [12137, 83],
+      "detector_accepted": 12055,
+      "tracks_accepted": 8560,
+      "retained_values_exact_to_O004": true,
+      "calibration_payload_exact_to_O004": true,
+      "geometry_mm": [0.0, 90.0, 190.0, 420.0],
+      "log": "/home/mingo/j005-cartesian-residuals-20261209/logs/run_independent_A.log",
+      "validation": "/home/mingo/j005-cartesian-residuals-20261209/independent_validation.json"
+    },
+    "joint_AB": {
+      "input_delivery_order": ["mi0126317172949", "mi0126317171353"],
+      "processing_order": ["mi0126317171353", "mi0126317172949"],
+      "root": "/home/mingo/j005-cartesian-residuals-20261209/joint/station1",
+      "scratch_step1_config": "/home/mingo/j005-cartesian-residuals-20261209/config_step_1_joint.yaml",
+      "scratch_config_only_changes_joined_analysis_files_to_2": true,
+      "exit_status": 0,
+      "duration_seconds": 24.25,
+      "task2_config_load_count": 1,
+      "task2_member_outputs": 2,
+      "shared_calibration_acquisitions": ["mi0126317171353", "mi0126317172949"],
+      "shared_calibration_payload_exact_to_J002_without_joined_analysis_wrapper": true,
+      "members": {
+        "mi0126317171353": {"rows": 12137, "columns": 83, "detector_accepted": 12052, "tracks_accepted": 8524, "sha256": "343a7474c3091ee9ed6147ed90b4e7d1b632581ad2b227e0943e60602fadb396"},
+        "mi0126317172949": {"rows": 38299, "columns": 83, "detector_accepted": 37987, "tracks_accepted": 26986, "sha256": "2266abf9622ddadfed2e819ab2196d2de62c3cc6ec8233594ca861189148cd20"}
+      },
+      "retained_task2_task3_task4_values_exact_to_J002": true,
+      "log": "/home/mingo/j005-cartesian-residuals-20261209/logs/run_joint_AB.log",
+      "validation": "/home/mingo/j005-cartesian-residuals-20261209/joint_validation.json"
+    }
+  },
+  "cartesian_timtrack_residuals": {
+    "cases": {
+      "independent_A": {"rows": 12137, "tt_attempted": 8560, "tt_converged": 8560, "tt_absent": 3577, "ordinary_finite_per_axis": 20475, "external_finite_per_axis": 1742, "all_24_residuals_match_historical_private_fields": true, "measured_minus_TT_prediction_exact": true, "fit_parameters_and_states_exact": true, "chi2_max_abs_difference": 1.4210854715202004e-14},
+      "joint_A": {"rows": 12137, "tt_attempted": 8524, "tt_converged": 8524, "tt_absent": 3613, "ordinary_finite_per_axis": 20361, "external_finite_per_axis": 1733, "all_24_residuals_match_historical_private_fields": true, "measured_minus_TT_prediction_exact": true, "fit_parameters_and_states_exact": true, "chi2_max_abs_difference": 1.4210854715202004e-14},
+      "joint_B": {"rows": 38299, "tt_attempted": 26987, "tt_converged": 26987, "tt_absent": 11312, "ordinary_finite_per_axis": 64364, "external_finite_per_axis": 5685, "all_24_residuals_match_historical_private_fields": true, "measured_minus_TT_prediction_exact": true, "fit_parameters_and_states_exact": true, "chi2_max_abs_difference": 5.684341886080802e-14}
+    },
+    "chi2_rtol_atol": 1e-12,
+    "no_finite_residual_outside_accepted_plane_support": true,
+    "timing_resolution_improvement_claimed": false,
+    "validation": "/home/mingo/j005-cartesian-residuals-20261209/cartesian_residual_validation.json",
+    "log": "/home/mingo/j005-cartesian-residuals-20261209/logs/validate_cartesian_residuals.log"
+  },
+  "retention": {
+    "exit_status": 0,
+    "duration_seconds": 9.57,
+    "widths_default": [75, 81, 90, 46, 83],
+    "widths_full": [75, 81, 154, 174, 214],
+    "previous_values_exact": true,
+    "diagnostics_exact_to_O004": true,
+    "default_projection_exact": true,
+    "compressed_bytes_default_full": [[1214606, 1214606], [1319531, 1319531], [1655271, 2692641], [1099968, 3449968], [1961256, 4399127]],
+    "marginal_Z_bytes": 2184,
+    "validation": "/home/mingo/j005-cartesian-residuals-20261209/retention_validation.json",
+    "log": "/home/mingo/j005-cartesian-residuals-20261209/logs/run_retained_A.log"
+  },
+  "calibration_reuse": {
+    "initial_invalid_station_mode_attempt": {
+      "yaml_modes": "single-element [file] lists",
+      "effective_station_1_mode": "make",
+      "exit_status": 0,
+      "comparison": "failed: 401 activity_16bit_filter row differences plus calibrated magnitude differences",
+      "diagnostic": "Station 1 indexes list position 1; absent entry selected the make default. This was not a file-mode test.",
+      "output": "/home/mingo/j005-cartesian-residuals-20261209/reuse/A/task2",
+      "log": "/home/mingo/j005-cartesian-residuals-20261209/logs/run_calibration_reuse.log"
+    },
+    "corrected_file_mode": {
+      "effective_modes": ["file", "file", "file", "file", "file"],
+      "exit_status": 0,
+      "duration_seconds": 1.95,
+      "output": "/home/mingo/j005-cartesian-residuals-20261209/reuse_file/A/task2/calibrated_mi0126317171353.parquet",
+      "reference": "/home/mingo/j005-cartesian-residuals-20261209/joint/station1/completed/mi0126317171353/task2/calibrated_mi0126317171353.parquet",
+      "shape": [12137, 90],
+      "decoded_table_exact": true,
+      "calibration_payload_and_geometry_exact": true,
+      "input_calibration_sha256": "03c859842a5be4c83751be51fe6c4bc45460fed9646553bb548ae9861c89444d",
+      "input_calibration_unchanged": true,
+      "validation": "/home/mingo/j005-cartesian-residuals-20261209/calibration_reuse_file_validation.json",
+      "log": "/home/mingo/j005-cartesian-residuals-20261209/logs/run_calibration_reuse_file.log"
+    }
+  },
+  "operational_checks": {
+    "empty_repeat_exit_status": 0,
+    "empty_repeat_hashes_unchanged": true,
+    "duplicate_redelivery_rejected_before_claim": true,
+    "duplicate_copy_removed": true,
+    "inbox_and_working_empty_at_completion": true,
+    "strace_available": true,
+    "strace_file_open_traces_captured": false,
+    "strace_limitation": "No replay was repeated solely to capture traces."
+  },
+  "pinned_artifact_integrity": {
+    "files_hashed_before_and_after": 65,
+    "all_hashes_unchanged": true,
+    "A_DAT": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+    "B_DAT": "3cb1ea7c236bb2c33f70221f2011c936cea878d9d6d9f357a26c32face55e3b0",
+    "run_dictionary": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
+    "snapshot": "/home/mingo/j005-cartesian-residuals-20261209/pinned_immutability.json"
+  },
+  "limitations": [
+    "Only physical station 1 and acquisitions A/B were replayed.",
+    "Task5 consumer migration is still required; compact schema remains fail-closed in the legacy adapter.",
+    "strace was installed but no file-open trace was captured during replay.",
+    "No timing-resolution improvement is inferred from residual representation changes or acceptance deltas."
+  ],
+  "report": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/J005_VALIDATION_REPORT.md"
+}
