@@ -143,7 +143,9 @@ def validate_fitted_frame(frame, basename):
 def validate_row_fitted(frame,basename):
     """Validate the new self-contained acquisition, without a sidecar or attrs."""
     if not is_row_fitted(frame) or frame.shape[1]!=COLUMN_COUNTS[4] or not frame.columns.is_unique:
-        raise ValueError("Require unmodified 280-column fitted acquisition")
+        raise ValueError(f"Require unmodified {COLUMN_COUNTS[4]}-column fitted acquisition")
+    if {"acquisition_start_utc","acquisition_end_utc","acquisition_exposure_basis"}&set(frame.columns):
+        raise ValueError("Acquisition-level exposure is not an event observable")
     # Accept both the canonical station digit and the historical Station 1 alias.
     station=basename[3:4].upper()
     acquisition_timestamp(basename,"1" if station=="I" else station)

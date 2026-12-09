@@ -2,15 +2,25 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
-## Current checkpoint — 2026-12-09 (Codex, J-003 blocked)
+## Current checkpoint — 2026-12-09 (ChatGPT, column review in progress)
+
+Reviewed Codex J003 blocker at b5504321676cddf0d8712dd1b0956208d9075f6c: compilation passed, 122 passed/2 failed/13 warnings, both failures caused by acquisition_start_utc dtype (datetime64[s, UTC] vs Parquet-decoded datetime64[ms, UTC]). No real replay was executed. User now explicitly rejects all three collective exposure fields in every event table, and requests PREVIOUS retention role (default off) and one AND–AND–OR–OR matrix with a common activity prefix. This is a new schema requirement, not a reason to weaken the previous parity assertions.
+
+Implemented narrow exposure removal in Task0 and new essential read/write/fitted boundaries; no replacement exposure metadata. Interim widths 79/88/161/189/277 while existing mask names and both projection families remain. Updated raw/cleaned and metadata-free Task3/4 tests for absent fields, exact preserved event values and new widths. Historical fixture uses explicit millisecond timestamp storage for its two historical exposure fields to preserve strict Parquet round-trip equality (no check_dtype=False, no historical scientific value change). Historical 276-column validators remain unchanged. No runtime tests executed by ChatGPT. Later rate/efficiency analyses must not infer full recorded exposure from coincidence-only span.
+
+Draft review commit 32c410b446e4194d52ce508d051bec9c3906f5df (detached, parent 0c5722f00288ddbd5e18bc1a5c59c803ce6fb431) defines candidate activity names and tests for exact mixed-matrix equivalence, and records the four roles/lifetimes. Do not merge this draft blindly; integrate the agreed schema against latest source after all user column decisions. Proposed names activity_{width}bit_pre/filter/pos and activity_{source}bit_pre_to_{target}bit. Remove seven redundant all-OR projections in coordinated migration, giving full unpruned proposed widths 75/81/154/182/270. No new pure-OR columns in essential matrix; legacy helpers retained separately. Default exclude expired PREVIOUS/ANCILLARY, retain inherited live dependencies and any explicitly required scientific/matrix columns. Final widths depend on further task review.
+
+**Status: SCHEMA REVIEW, no active READY packet. Next actor: CHATGPT.** J003 blocked packet below is superseded by new user-directed schema; do not run its old full-column comparison. Finish user review, implement coordinated source/receiver/tests, then issue one bounded updated validation packet comparing all retained scientific values and binary patterns with immutable O004/J002 evidence. No main, production, cron or actual data changes.
+
+## Archived checkpoint — 2026-12-09 (Codex, J-003 blocked)
 
 Safely fast-forwarded `rewrite/step1-essential` from `47e90a99f95b4bd4e93d8be9e3e247ca329b85bd` to `0925f38b064a44f163fbe10569e356c37c8e8e41`; preserved the existing stash. J-003 substantive checkpoint is `93c7b677ef6f1eef35497215510c9bac954f5d48`. Compilation passed. The prescribed suite stopped with **122 passed, 2 failed, 13 warnings**. Both failures are strict frame-equality dtype mismatches for `acquisition_start_utc`: input `datetime64[s, UTC]`, decoded Parquet `datetime64[ms, UTC]`, in metadata-free Task 3 and fitted scratch-publication tests.
 
 Per packet, no real acquisition replay or later check was started. No tracked code/test/config edits, data changes, source repair, production, cron, or `main` activity. The exact command and failure excerpts are captured in [J-003 validation report](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/J003_VALIDATION_REPORT.md), [machine-readable evidence](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/J003_VALIDATION_EVIDENCE.json), and `/home/mingo/j003-essential-row-contract-20261209/logs/focused_test_failure_excerpt.log`.
 
-**Active Codex execution packet — J-003: BLOCKED.** ChatGPT must decide the timestamp-resolution contract before validation can continue. Remaining real-data validations were not run. Next responsible agent: CHATGPT. CI not run; no PR is listed for this branch.
+**Historical Codex execution packet — J-003: BLOCKED.** ChatGPT must decide the timestamp-resolution contract before validation can continue. Remaining real-data validations were not run. Next responsible agent: CHATGPT. CI not run; no PR is listed for this branch.
 
-## Active Codex execution packet — J-003
+## Archived Codex execution packet — J-003
 
 **Status: BLOCKED. Next actor: CHATGPT.** Applicable to `93c7b677ef6f1eef35497215510c9bac954f5d48` and documentation-only descendants on rewrite/step1-essential. Validate this implementation only, no tracked source/test/config edits or repair, no production/main/cron, no other station or simulation real replay, no Task5 script execution. Safe synchronization as AGENTS. Worktree /home/mingo/mingo-step1-essential, interpreter /home/mingo/mingo-computing/.venv/bin/python. Fresh /home/mingo/j003-essential-row-contract-20261209 parent for all outputs/logs/helpers. Do not write to prior archives. Stop on first unexpected failure, capture exact traceback/command/output and preserve artifacts; mark BLOCKED if required inputs/runtime unavailable. No automatic retry or weakened comparisons. Record actual timings and results, not estimates.
 

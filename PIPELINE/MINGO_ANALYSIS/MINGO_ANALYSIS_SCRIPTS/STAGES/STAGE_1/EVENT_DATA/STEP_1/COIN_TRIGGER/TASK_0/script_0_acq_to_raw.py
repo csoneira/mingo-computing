@@ -26,8 +26,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
     MEASUREMENT_COLUMNS, measurement_activity,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import (
-    ACQUISITION_EXPOSURE_COLUMNS,capture_event_population,
-    stamp_acquisition_exposure,validate_event_population,
+    capture_event_population,validate_event_population,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import acquisition_name,external_output,write_product
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_raw_parser import build_step1_raw_input_dataframe
@@ -79,7 +78,6 @@ def load_data(source,output,config,station,run_config,simulation_registry):
         print(f"Rejected {read-valid} malformed records out of {read}",file=sys.stderr)
     if frame.empty:
         raise ValueError("No valid recorded events")
-    frame=stamp_acquisition_exposure(frame,basis="task0_parsed_acquisition_span")
     frame=map_measurements(frame,station,run_config,source)
     param_hash=""
     if station=="0":
@@ -91,7 +89,7 @@ def load_data(source,output,config,station,run_config,simulation_registry):
 def save_data(frame,output,source):
     columns=[
         "event_id","datetime","acquisition_type","param_hash",
-        *ACQUISITION_EXPOSURE_COLUMNS,*MEASUREMENT_COLUMNS,
+        *MEASUREMENT_COLUMNS,
         "pre_column_activity","passes_task_0","pos_column_activity",
         *activity_columns(0),
     ]

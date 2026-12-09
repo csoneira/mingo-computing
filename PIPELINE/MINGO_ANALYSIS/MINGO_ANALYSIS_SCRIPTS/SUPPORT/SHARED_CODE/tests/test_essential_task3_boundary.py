@@ -96,8 +96,12 @@ def fixture():
     frame["datetime"]=pd.date_range("2026-12-07",periods=3,freq="s")
     frame["acquisition_type"]=np.ones(3,dtype=np.int8)
     frame["param_hash"]=""
-    frame["acquisition_start_utc"]=pd.Timestamp("2026-12-07T00:00:00Z")
-    frame["acquisition_end_utc"]=pd.Timestamp("2026-12-07T00:00:02Z")
+    # Historical exposure fields are kept only in the historical fixture.
+    # Parquet supports ms/us/ns, not second-resolution timestamp storage.
+    frame["acquisition_start_utc"]=pd.Series(
+        pd.Timestamp("2026-12-07T00:00:00Z"),index=frame.index,dtype="datetime64[ms, UTC]")
+    frame["acquisition_end_utc"]=pd.Series(
+        pd.Timestamp("2026-12-07T00:00:02Z"),index=frame.index,dtype="datetime64[ms, UTC]")
     frame["acquisition_exposure_basis"]="task0_parsed_acquisition_span"
     bounds={"q":[-1000.,1000.],"t":[-1000.,1000.]}
     pre=measurement_activity(frame)

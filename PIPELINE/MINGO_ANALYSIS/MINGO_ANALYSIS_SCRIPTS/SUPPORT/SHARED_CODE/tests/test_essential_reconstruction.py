@@ -108,7 +108,8 @@ def test_essential_task0_cli(tmp_path, include_self):
                                ("auxiliary", "auxiliary")]:
         frame = pd.read_parquet(output / f"{prefix}_{source.stem}.parquet")
         frames[population] = frame
-        assert frame.shape[1] == 82
+        assert frame.shape[1] == 79
+        assert {"acquisition_start_utc","acquisition_end_utc","acquisition_exposure_basis"}.isdisjoint(frame.columns)
         assert frame.attrs=={}
         assert frame["pos_column_activity"].dtype == np.uint64
         assert frame["pre_column_activity"].tolist() == [15] * len(frame)
@@ -135,7 +136,8 @@ def test_essential_task0_cli(tmp_path, include_self):
     result = subprocess.run(task1_command, env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     product = pd.read_parquet(cleaned / f"cleaned_{source.stem}.parquet")
-    assert product.shape == (1, 91)
+    assert product.shape == (1, 88)
+    assert {"acquisition_start_utc","acquisition_end_utc","acquisition_exposure_basis"}.isdisjoint(product.columns)
     pd.testing.assert_frame_equal(product.loc[:, frames["coincidence"].columns], frames["coincidence"])
     assert product["pre_channel_activity"].tolist() == [2]
     assert product["pos_channel_activity"].tolist() == [2]

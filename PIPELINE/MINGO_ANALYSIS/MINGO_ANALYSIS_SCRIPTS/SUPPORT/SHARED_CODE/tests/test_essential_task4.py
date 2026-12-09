@@ -110,11 +110,13 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import (
         Z_COLUMNS,load_physics,geometry_from_rows,
     )
-    data,_=fixture()
+    historical,_=fixture()
+    exposure=("acquisition_start_utc","acquisition_end_utc","acquisition_exposure_basis")
+    data=historical.drop(columns=list(exposure))
     data.attrs={}
     for key,value in zip(Z_COLUMNS,(0.,90.,190.,420.)):
         data[key]=np.full(len(data),value,dtype=np.float64)
-    assert data.shape==(3,164)
+    assert data.shape==(3,161)
     basename="mi0126317171353"
     source=tmp_path/f"calibrated_{basename}.parquet"
     data.to_parquet(source,index=False)
@@ -131,7 +133,8 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     t3.main()
     listed_path=listed_dir/f"listed_{basename}.parquet"
     listed=pd.read_parquet(listed_path)
-    assert listed.shape==(3,192) and listed.attrs=={}
+    assert listed.shape==(3,189) and listed.attrs=={}
+    assert set(exposure).isdisjoint(listed.columns)
     pd.testing.assert_frame_equal(listed[data.columns],data,check_exact=True)
     (listed_dir/"complete.json").write_text("also invalid")
     t4=entry()
@@ -140,7 +143,8 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     t4.main()
     fitted_path=fitted_dir/f"fitted_{basename}.parquet"
     fitted=pd.read_parquet(fitted_path)
-    assert fitted.shape==(3,280) and fitted.attrs=={}
+    assert fitted.shape==(3,277) and fitted.attrs=={}
+    assert set(exposure).isdisjoint(fitted.columns)
     pd.testing.assert_frame_equal(fitted[listed.columns],listed,check_exact=True)
     assert not (fitted_dir/"complete.json").exists()
     geometry=geometry_from_rows(listed,load_physics())
@@ -148,7 +152,7 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     pd.testing.assert_frame_equal(fitted,expected,check_exact=True)
     np.testing.assert_array_equal(validate_row_fitted(fitted,basename),[0.,90.,190.,420.])
     receiver=prepare_task5_fitted_input(fitted,basename,source_path=fitted_path)
-    assert receiver.shape==(3,282)
+    assert receiver.shape==(3,279)
     assert receiver.tt_task4_fit.tolist()==[13,4,0]
     assert "tt_task4_fit" not in fitted
     with pytest.raises(FileExistsError):
