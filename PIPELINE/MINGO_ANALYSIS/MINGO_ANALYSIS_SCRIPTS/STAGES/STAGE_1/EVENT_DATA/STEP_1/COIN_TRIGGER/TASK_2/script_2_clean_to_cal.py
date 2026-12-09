@@ -180,7 +180,7 @@ def calibrated_product(data,pre,projections,magnitudes,conditions,pos,population
     if set(columns)&set(data.columns):
         raise ValueError("Unexpected Task 2 columns in Task 1 input")
     data=pd.concat([data,pd.DataFrame(columns,index=data.index)],axis=1)
-    validate_activity_patterns(data,2,include_occupancy=False)
+    validate_activity_patterns(data,2,include_occupancy=False,start_task=2)
     validate_event_population(data,population,source=str(source))
     return data
 

@@ -7,7 +7,7 @@ from .reconstruction_activity import MEASUREMENT_COLUMNS
 from .raw_activation import WIDTHS, LEVELS
 
 IDENTITY = ("event_id","datetime","acquisition_type","param_hash")
-Z = ("z1","z2","z3","z4")
+from .essential_geometry import Z_COLUMNS as Z
 STRIPS = tuple(f"p{p}_s{s}_{k}_cal" for p in range(1,5) for s in range(1,5)
                for k in ("qsum","qdif","tsum","tdif"))
 PLANES = tuple(f"p{p}_{k}" for p in range(1,5)
@@ -15,7 +15,8 @@ PLANES = tuple(f"p{p}_{k}" for p in range(1,5)
 TRACK_INPUT = tuple(f"p{p}_{k}" for p in range(1,5)
                     for k in ("qsum","tsum","xpos","ypos"))
 TRACK = ("x0","y0","t0","s","xp","yp")
-TRACK_STATES = ("track_fit_eligible","track_fit_attempted","track_fit_successful","track_fit_accepted")
+TRACK_STATES = ("track_fit_accepted",)
+TRACK_QUALITY = ("track_chi2","track_ndf")
 RESIDUALS = tuple(f"tim_{k}_{p}" for k in (
     "res_x","res_y","res_t","ext_res_x","ext_res_y","ext_res_t")
     for p in range(1,5))
@@ -30,8 +31,6 @@ def activity_name_map(task):
     names={f"pre_{level}_activity":f"{prefix}_pre",
            f"passes_task_{task}":f"{prefix}_filter",
            f"pos_{level}_activity":f"{prefix}_pos"}
-    names.update({f"{prefix}_{WIDTHS[target]}bit":f"{prefix}_pre_to_{WIDTHS[target]}bit"
-                  for target in range(task+1,5)})
     return names
 
 
@@ -44,45 +43,39 @@ GENERATED=(
     (*ACTIVITY_OWNED[2],*Z,*STRIPS),
     # Qdif/Tdif are used for the local plane filter, not stored after it.
     (*ACTIVITY_OWNED[3],*TRACK_INPUT),
-    (*ACTIVITY_OWNED[4],*TRACK_STATES,*TRACK,*RESIDUALS,*DIAGNOSTICS),
+    (*ACTIVITY_OWNED[4],*TRACK_STATES,*TRACK,*TRACK_QUALITY,*RESIDUALS,*DIAGNOSTICS),
 )
 
 
 def column_roles(task):
-    """Disjoint roles for this stage, including still-live inherited fields.
-
-    All agreed activity masks remain scientific data, even after their local
-    numerical use. PREVIOUS means expired magnitudes, not identity or masks.
-    """
+    """Primary and sidecar column ownership; prior masks never persist."""
     if task not in range(5):
         raise ValueError("Require task 0..4")
-    masks=tuple(name for block in ACTIVITY_OWNED[:task+1] for name in block)
     live=(*IDENTITY,*(
         MEASUREMENT_COLUMNS if task<2 else
         (*Z,*STRIPS) if task==2 else
         (*Z,*TRACK_INPUT) if task==3 else
-        (*Z,*TRACK_INPUT,*TRACK,"track_fit_accepted")
+        (*Z,*TRACK_INPUT,*TRACK,*TRACK_STATES,*TRACK_QUALITY)
     ),ACTIVITY_OWNED[task][2])
-    if task==4:
-        live+=("activity_16bit_pos","activity_4bit_pos")
-    science=tuple(name for name in masks if name not in live)
-    if task==4:
-        science+=(*TRACK_STATES[:3],*RESIDUALS)
     previous=(() if task<2 else MEASUREMENT_COLUMNS if task==2 else
               (*MEASUREMENT_COLUMNS,*STRIPS))
-    return {"NEXT":live,"SCIENCE":science,"PREVIOUS":previous,
-            "ANCILLARY":DIAGNOSTICS if task==4 else ()}
+    return {"core":live,"non-core":ACTIVITY_OWNED[task][:2],
+            "pre-core":previous,"science":RESIDUALS if task==4 else (),
+            "ancillary":DIAGNOSTICS if task==4 else ()}
 
 
 def output_columns(task,keep_previous=False,keep_ancillary=False):
-    """Exact ordered schema; no transient or duplicated fields."""
+    """Exact primary schema. Ancillary fields belong only to fitted science."""
     roles=column_roles(task)
-    allowed=set(roles["NEXT"])|set(roles["SCIENCE"])
+    allowed=set(roles["core"])|set(roles["non-core"])
     if keep_previous:
-        allowed.update(roles["PREVIOUS"])
-    if keep_ancillary:
-        allowed.update(roles["ANCILLARY"])
+        allowed.update(roles["pre-core"])
     return tuple(name for block in GENERATED[:task+1] for name in block if name in allowed)
+
+
+def science_columns(keep_ancillary=False):
+    """Task4 scientific sidecar, keyed by acquisition-local event_id."""
+    return ("event_id",*RESIDUALS,*(DIAGNOSTICS if keep_ancillary else ()))
 
 
 def schema_matches(columns,task):

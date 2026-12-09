@@ -8,7 +8,7 @@ from .essential_join_policy import acquisition_timestamp
 from .reconstruction_activity import measurement_activity, project_activity
 from .essential_reconstruction import reconstruction_input_activity
 from .reconstruction_artifact import ACQUISITION_EXPOSURE_COLUMNS,atomic_write_parquet,require_event_ids
-from .essential_columns import ACTIVITY_MAP, INTERNAL_ACTIVITY, MEASUREMENT_COLUMNS, output_columns, schema_matches
+from .essential_columns import ACTIVITY_MAP, INTERNAL_ACTIVITY, MEASUREMENT_COLUMNS, RESIDUALS, output_columns, schema_matches, science_columns
 
 PREFIXES=("raw","cleaned","calibrated","listed","fitted")
 COLUMN_COUNTS=tuple(len(output_columns(task)) for task in range(5))
@@ -45,18 +45,23 @@ def acquisition_name(source,station,task=None):
     return name
 
 
-def validate_mask(frame,task):
+def validate_mask(frame,task,*,require_predecessor=False):
     """Verify one local PRE/condition/POS relation using stored data only."""
     level=LEVELS[task]
     pre,condition,pos=(frame[key].to_numpy() for key in
         (f"pre_{level}_activity",f"passes_task_{task}",f"pos_{level}_activity"))
     for pattern in (pre,condition,pos):
         project_activity(pattern,task,task)  # dtype, shape, reserved bits
-    # Once raw measurements expire, retain and validate the stored Task0
-    # local relation; the original PRE cannot be re-inferred from a projection.
-    expected=(measurement_activity(frame) if task==0 and set(MEASUREMENT_COLUMNS)<=set(frame.columns)
-              else pre if task==0 else
-              reconstruction_input_activity(frame[f"pos_{LEVELS[task-1]}_activity"].to_numpy(),task))
+    # The writer checks the predecessor transition before dropping its mask.
+    expected=pre
+    if task==0:
+        expected=measurement_activity(frame)
+    else:
+        previous=f"pos_{LEVELS[task-1]}_activity"
+        if previous in frame:
+            expected=reconstruction_input_activity(frame[previous].to_numpy(),task)
+        elif require_predecessor:
+            raise ValueError(f"Missing predecessor POS for Task {task}")
     if not np.array_equal(pre,expected) or not np.array_equal(pos,pre&condition):
         raise ValueError(f"Task {task} activity transition mismatch")
 
@@ -76,8 +81,7 @@ def read_coincidence(source,station,task):
         raise ValueError("Require coincidence population")
     # Rename, never materialize duplicate public/private columns.
     data=data.rename(columns=INTERNAL_ACTIVITY)
-    for previous in range(task+1):
-        validate_mask(data,previous)
+    validate_mask(data,task)
     data.attrs={}
     return data
 
@@ -96,5 +100,26 @@ def publication_frame(data,task,*,keep_previous=False,keep_ancillary=False):
 
 
 def write_product(data,target,task,*,keep_previous=False,keep_ancillary=False):
+    validate_mask(data,task,require_predecessor=True)
     product=publication_frame(data,task,keep_previous=keep_previous,keep_ancillary=keep_ancillary)
+    atomic_write_parquet(product,target,engine="pyarrow",compression="zstd",index=False)
+
+
+def science_frame(data,*,keep_ancillary=False):
+    """Actual TimTrack residuals on the same population, before dropping plane POS."""
+    require_event_ids(data,source="Task4 science")
+    planes=project_activity(data["pos_plane_activity"].to_numpy(),3,3)
+    active=((planes[:,None]>>np.arange(4,dtype=np.uint8))&1)!=0
+    residuals=data[list(RESIDUALS)].to_numpy(dtype=float).reshape(len(data),6,4)
+    if np.isinf(residuals).any() or np.any(np.isfinite(residuals)&~active[:,None,:]):
+        raise ValueError("TimTrack residual outside accepted plane support")
+    if any(data[key].dtype!=np.float64 for key in RESIDUALS):
+        raise ValueError("Require float64 Cartesian residuals")
+    product=data.loc[:,science_columns(keep_ancillary)].copy()
+    product.attrs={}
+    return product
+
+
+def write_science(data,target,*,keep_ancillary=False):
+    product=science_frame(data,keep_ancillary=keep_ancillary)
     atomic_write_parquet(product,target,engine="pyarrow",compression="zstd",index=False)

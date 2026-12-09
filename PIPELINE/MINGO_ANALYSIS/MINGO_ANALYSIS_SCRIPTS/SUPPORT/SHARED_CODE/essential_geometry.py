@@ -31,7 +31,7 @@ def transverse_strip_geometry(*, narrow_mm, wide_mm, gap_mm):
 
 
 PHYSICS_CONFIG=Path(__file__).resolve().parents[2]/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/config_physics.yaml"
-Z_COLUMNS=("z1","z2","z3","z4")
+Z_COLUMNS=tuple(f"p{p}_zpos" for p in range(1,5))
 
 
 def load_physics(path=PHYSICS_CONFIG):
@@ -64,7 +64,7 @@ def normalized_z(values):
 def geometry_from_rows(frame,physics):
     """Read ordinary z columns; require one homogeneous acquisition geometry."""
     if len(frame)==0 or any(k not in frame or frame[k].dtype!=np.float64 for k in Z_COLUMNS):
-        raise ValueError("Require nonempty float64 z1,z2,z3,z4 columns")
+        raise ValueError("Require nonempty float64 plane Z columns")
     positions=frame[list(Z_COLUMNS)].to_numpy()
     z=normalized_z(positions[0])
     if not np.all(positions==z):

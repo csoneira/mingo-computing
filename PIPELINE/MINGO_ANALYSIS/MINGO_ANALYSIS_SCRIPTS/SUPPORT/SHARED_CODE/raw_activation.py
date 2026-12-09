@@ -39,11 +39,11 @@ def activity_patterns(pattern, task, *, include_occupancy=True):
     return results
 
 
-def validate_activity_patterns(frame, through_task, *, include_occupancy=True):
+def validate_activity_patterns(frame, through_task, *, include_occupancy=True, start_task=0):
     """Verify every available row without reconstructing backwards."""
-    if through_task not in range(5):
+    if through_task not in range(5) or start_task not in range(through_task+1):
         raise ValueError("Activity task must be 0–4")
-    for task in range(through_task + 1):
+    for task in range(start_task,through_task + 1):
         source = f"pre_{LEVELS[task]}_activity"
         for name, expected in activity_patterns(frame[source].to_numpy(), task, include_occupancy=include_occupancy).items():
             if (name not in frame or frame[name].dtype != expected.dtype

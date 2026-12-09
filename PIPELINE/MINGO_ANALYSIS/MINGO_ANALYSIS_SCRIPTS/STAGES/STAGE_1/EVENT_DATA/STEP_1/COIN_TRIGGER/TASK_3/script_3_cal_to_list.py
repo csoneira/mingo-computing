@@ -90,7 +90,7 @@ def main():
     result=reconstruct_planes(data,config,geometry,acquisition)
 
     # SAVE AND EXIT: all inherited values and one PRE-supported plane block.
-    validate_activity_patterns(result,3,include_occupancy=False)
+    validate_activity_patterns(result,3,include_occupancy=False,start_task=3)
     validate_event_population(result,population,source=str(source))
     output.mkdir(parents=True,exist_ok=False)
     save_data(result,output,source,keep_previous=args.keep_previous)

@@ -102,7 +102,7 @@ def main():
     data["pos_channel_activity"] = pos
 
     # SAVE AND EXIT: no duplicated accepted Q/T columns or secondary studies.
-    validate_activity_patterns(data, 1,include_occupancy=False)
+    validate_activity_patterns(data,1,include_occupancy=False,start_task=1)
     validate_event_population(data, population, source=str(source))
     save_data(data,output,source)
     print(f"Essential Task 1: {len(data)} events saved to {output}")

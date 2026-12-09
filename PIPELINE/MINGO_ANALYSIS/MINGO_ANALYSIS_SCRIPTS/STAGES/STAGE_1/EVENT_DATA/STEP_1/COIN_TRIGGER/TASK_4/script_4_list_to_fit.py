@@ -19,10 +19,10 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import validate_activity_patterns
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG,load_physics,geometry_from_rows
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,read_coincidence,write_product
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,read_coincidence,write_product,write_science
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task4_config import load_config
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_event import (
-    CORE,accepted_plane_inputs,event_charge,event_and_fit_conditions,
+    CORE,accepted_plane_inputs,event_charge,event_and_fit_conditions,final_track_quality,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_batches import (
     run_detached_batch,run_timtrack_batch,combine_task4_fits,
@@ -100,6 +100,13 @@ def reconstruct_events(data,config,geometry,*,compact=True):
         # TimTrack residuals are those of TimTrack, not averages of two fits.
         for key,source in (("x0","x"),("y0","y"),("t0","t0"),("s","s"),("xp","xp"),("yp","yp")):
             columns[key]=fit[source].to_numpy()
+        det_valid=det_attempted & np.isfinite(fit[[f"det_{k}" for k in CORE]].to_numpy(dtype=float)).all(axis=1)
+        parameters=np.column_stack([columns[k] for k in ("x0","y0","t0","s","xp","yp")])
+        columns["track_chi2"],columns["track_ndf"]=final_track_quality(
+            x,y,t,z,active,parameters,states["track_fit_successful"],det_valid,
+            fixed_speed=config["fixed_speed"],sigma_x=config["anc_sx"],
+            sigma_y=config["anc_sy"],sigma_t=config["anc_sts"],
+            time_offset=0.5*config["lenx"]*config["ss"])
         for key in (*TIMTRACK_RESIDUALS,*DIAGNOSTICS):
             columns[key]=fit[key].to_numpy() if key in fit else np.full(len(data),np.nan)
     else:
@@ -113,8 +120,9 @@ def reconstruct_events(data,config,geometry,*,compact=True):
 
 
 def save_data(data,output,source,*,keep_previous=False,keep_ancillary=False):
-    write_product(data,output/f"fitted_{source.stem.removeprefix('listed_')}.parquet",4,
-                  keep_previous=keep_previous,keep_ancillary=keep_ancillary)
+    name=source.stem.removeprefix("listed_")
+    write_product(data,output/f"fitted_{name}.parquet",4,keep_previous=keep_previous)
+    write_science(data,output/f"fitted_science_{name}.parquet",keep_ancillary=keep_ancillary)
 
 
 def main():
@@ -134,7 +142,7 @@ def main():
     config=load_config(args.config_dir,args.station,geometry)
     population=capture_event_population(data,source=str(source))
     result=reconstruct_events(data,config,geometry,compact=True)
-    validate_activity_patterns(result,4,include_occupancy=False)
+    validate_activity_patterns(result,4,include_occupancy=False,start_task=4)
     validate_event_population(result,population,source=str(source))
     output.mkdir(parents=True,exist_ok=False)
     save_data(result,output,source,keep_previous=args.keep_previous,keep_ancillary=args.keep_ancillary)
