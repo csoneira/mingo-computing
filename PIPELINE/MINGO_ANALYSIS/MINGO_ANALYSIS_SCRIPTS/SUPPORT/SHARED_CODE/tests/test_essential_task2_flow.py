@@ -61,7 +61,7 @@ def test_fit_support_is_private_and_sequence(monkeypatch):
     assert prov["slewing_fit"]["status"]=="unavailable"
 
 
-def test_full_numeric_chain_with_known_offsets_and_slewing():
+def test_full_numeric_chain_with_known_offsets_and_slewing(tmp_path,monkeypatch):
     """Balanced factorial sample: fit gauge and centered slopes are identifiable."""
     from itertools import product
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip import strip_filter_mask
@@ -102,8 +102,8 @@ def test_full_numeric_chain_with_known_offsets_and_slewing():
                    t_sum_sum_right=-100.,t_sum_dif_threshold=3.,t_dif_sum_threshold=1.,
                    t_dif_dif_threshold=1.) for r in ("same_strip","same_plane","any")}
     config.update(gate_limits=None, relation_limits=bounds)
-    values,prov,conditions,pos=flow.reconstruct_strips(raw,ends,pre,config,
-                    {"y_mm":np.zeros((4,4)),"z_mm":z,"tdiff_to_x":100.,"c_mm_ns":300.})
+    geometry={"y_mm":np.zeros((4,4)).tolist(),"z_mm":z.tolist(),"tdiff_to_x":100.,"c_mm_ns":300.}
+    values,prov,conditions,pos=flow.reconstruct_strips(raw,ends,pre,config,geometry)
     np.testing.assert_allclose(np.array(prov["tsum_offset_ns"]).ravel(),truth,atol=1e-10)
     assert prov["slewing_fit"]["status"]=="fit_succeeded"
     assert len(prov["slewing_model"]["coefficients"])==16
@@ -118,3 +118,20 @@ def test_full_numeric_chain_with_known_offsets_and_slewing():
     np.testing.assert_array_equal(pos,pre)
     np.testing.assert_array_equal(pos,pre&conditions)
     np.testing.assert_array_equal(conditions,strip_filter_mask(values,pre,gate_limits=None,relation_limits=bounds))
+
+    # Round-trip actual fitted parameters through JSON. Reuse must not estimate
+    # or construct a private calibration population, and must be bit-exact.
+    import json
+    path=tmp_path/"calibration.json"
+    path.write_text(json.dumps({"station":"1","configuration":"test","geometry":geometry,
+                                "outside_domain_mode":"clip","calibration":prov},allow_nan=False))
+    reused=flow.load_calibration(path,"1",geometry,"test",config)
+    def fail(*a,**k):
+        raise AssertionError("reuse invoked a calibration estimator")
+    for name in ("estimate_pedestals","estimate_tdif","estimate_qdif_polynomials",
+                 "estimate_tsum_offsets","estimate_slewing","main_calibration_support"):
+        monkeypatch.setattr(flow,name,fail)
+    v,c,p=flow.apply_saved_calibration(raw,pre,config,reused)
+    np.testing.assert_array_equal(v,values)
+    np.testing.assert_array_equal(c,conditions)
+    np.testing.assert_array_equal(p,pos)

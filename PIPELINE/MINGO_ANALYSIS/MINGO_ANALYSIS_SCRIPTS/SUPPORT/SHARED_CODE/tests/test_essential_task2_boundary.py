@@ -33,10 +33,10 @@ def test_entrypoint_import_safe_and_geometry_missing_fails(tmp_path):
     module=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     with pytest.raises(ValueError,match="requires --run-config"):
-        module.resolve_geometry(pd.DataFrame(),tmp_path/"cleaned_mi01.parquet","1",None,None,{})
+        module.resolve_geometry("mi0126317171353","1",None,None,{})
     with pytest.raises(ValueError,match="requires --simulation-registry"):
-        module.resolve_geometry(pd.DataFrame(),tmp_path/"cleaned_mi00.parquet","0",None,None,{})
-    with pytest.raises(ValueError,match="Require essential"):
+        module.resolve_geometry("mi0026317171353","0",None,None,{})
+    with pytest.raises(ValueError,match="Require cleaned_"):
         module.load_data(tmp_path/"raw_mi01.parquet","1")
 
 
@@ -48,11 +48,7 @@ def test_run_dictionary_geometry_and_provenance(tmp_path):
     spec.loader.exec_module(module)
     run=tmp_path/"input_file_mingo01.csv"
     run.write_text("test run dictionary\nconf,start,end,P1,P2,P3,P4\n16,2026-01-01,2026-12-07,0,150,300,450\n17,2026-12-07,2026-12-31,10,100,200,430\n",encoding="utf-8")
-    frame=pd.DataFrame({"datetime":pd.to_datetime(["2026-12-07 10:00:00","2026-12-07 11:00:00"])})
-    geometry,provenance=module.resolve_geometry(frame,tmp_path/"cleaned_mi01.parquet","1",run,None,
+    geometry,identity=module.resolve_geometry("mi0126341100000","1",pd.read_csv(run,skiprows=1),None,
         {"y_mm":[[0,30,60,90]]*4,"c_mm_ns":300.,"tdiff_to_x":200.})
     assert geometry["z_mm"]==[0.,90.,190.,420.]
-    assert provenance["configuration"]=="17"
-    assert provenance["selection_reason"]=="exact_overlap_latest_start"
-    import hashlib
-    assert provenance["source_sha256"]==hashlib.sha256(run.read_bytes()).hexdigest()
+    assert identity=="17"

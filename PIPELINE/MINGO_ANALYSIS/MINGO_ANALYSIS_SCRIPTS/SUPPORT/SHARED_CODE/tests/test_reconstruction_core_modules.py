@@ -135,7 +135,7 @@ def test_essential_task_numerical_configs_ignore_legacy_join_controls(monkeypatc
     scripts=Path(__file__).resolve().parents[3]
     config_root=scripts/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1"
     c=299.792458
-    geometry={"z_mm":[0.,90.,190.,420.],"c_mm_ns":c,"tdiff_to_x":.666666667*c}
+    geometry={"z_mm":[0.,90.,190.,420.],"c_mm_ns":c,"tdiff_to_x":.666666667*c,"strip_length_mm":300.}
     for task,module,extra in (
         (2,essential_task2_config,()),
         (3,essential_task3_config,()),

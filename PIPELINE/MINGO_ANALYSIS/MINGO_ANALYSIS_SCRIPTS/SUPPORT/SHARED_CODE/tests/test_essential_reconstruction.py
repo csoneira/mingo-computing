@@ -101,25 +101,21 @@ def test_essential_task0_cli(tmp_path, include_self):
     result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     assert source.read_bytes() == original
-    manifest = json.loads((output / "complete.json").read_text())
-    assert manifest["rows"] == {"coincidence": 1, "selftrigger": int(include_self), "auxiliary": 1}
+    assert not (output / "complete.json").exists()
+    assert not (output / "rejected_lines.txt").exists()
     frames = {}
     for population, prefix in [("coincidence", "raw"), ("selftrigger", "selftrigger_raw"),
                                ("auxiliary", "auxiliary")]:
         frame = pd.read_parquet(output / f"{prefix}_{source.stem}.parquet")
         frames[population] = frame
         assert frame.shape[1] == 82
-        assert frame.attrs["essential_reconstruction_contract"] == "essential-step1-v1"
-        assert frame.attrs["reconstruction_provenance"]["0"]["generation_id"] == manifest["generation_id"]
-        assert frame.attrs["acquisition_intervals_utc"]
+        assert frame.attrs=={}
         assert frame["pos_column_activity"].dtype == np.uint64
         assert frame["pre_column_activity"].tolist() == [15] * len(frame)
         assert frame["pos_column_activity"].tolist() == [14] * len(frame)
         for target, strict, inclusive in [(32, 3, 3), (16, 0, 3), (4, 0, 1), (1, 0, 1)]:
             assert frame[f"activity_64bit_{target}bit"].tolist() == [strict] * len(frame)
             assert frame[f"activity_64bit_{target}bit_or"].tolist() == [inclusive] * len(frame)
-        assert "local_filter_impact" not in manifest
-        assert "raw_activation" not in manifest
         assert frame["p1_s1_ef_q"].tolist() == [1001.] * len(frame)
         assert frame["p1_s1_ef_t"].tolist() == [-1000.] * len(frame)
         assert frame["acquisition_type"].tolist() == [dict(coincidence=1, selftrigger=2, auxiliary=7)[population]] * len(frame)
@@ -132,6 +128,8 @@ def test_essential_task0_cli(tmp_path, include_self):
 
     task1 = scripts / "STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_1/script_1_raw_to_clean.py"
     cleaned = tmp_path / "cleaned"
+    # Even a malformed sidecar must not be opened by the essential reader.
+    (output / "complete.json").write_text("not JSON")
     task1_command = [sys.executable, str(task1), "1", "--input-file",
                      str(output / f"raw_{source.stem}.parquet"), "--output-dir", str(cleaned)]
     result = subprocess.run(task1_command, env=env, capture_output=True, text=True, timeout=60)
@@ -142,21 +140,18 @@ def test_essential_task0_cli(tmp_path, include_self):
     assert product["pre_channel_activity"].tolist() == [2]
     assert product["pos_channel_activity"].tolist() == [2]
     assert product["passes_task_1"].dtype == np.uint32
-    assert product.attrs["reconstruction_provenance"]["0"] == frames["coincidence"].attrs["reconstruction_provenance"]["0"]
-    task1_manifest = json.loads((cleaned / "complete.json").read_text())
+    assert product.attrs=={}
+    assert not (cleaned/"complete.json").exists()
     for target, inclusive in [(16, 2), (4, 1), (1, 1)]:
         assert product[f"activity_32bit_{target}bit"].tolist() == [0]
         assert product[f"activity_32bit_{target}bit_or"].tolist() == [inclusive]
-    assert "local_filter_impact" not in task1_manifest
-    assert task1_manifest["upstream_generation_id"] == manifest["generation_id"]
-    assert task1_manifest["generation_id"] == product.attrs["reconstruction_provenance"]["1"]["generation_id"]
-
-    # A stale/mismatched completion manifest must fail before publication.
-    manifest["generation_id"] = "wrong"
-    (output / "complete.json").write_text(json.dumps(manifest), encoding="utf-8")
-    invalid_output = tmp_path / "invalid"
-    result = subprocess.run(task1_command[:-1] + [str(invalid_output)], env=env,
-                            capture_output=True, text=True, timeout=60)
-    assert result.returncode != 0
-    assert "generation mismatch" in result.stderr
-    assert not (invalid_output / "complete.json").exists()
+    # Invalid scientific masks still fail closed without consulting sidecars.
+    bad=frames["coincidence"].copy()
+    bad["pos_column_activity"]=np.array([15],dtype=np.uint64)
+    bad.to_parquet(output/f"raw_{source.stem}.parquet",index=False)
+    invalid_output=tmp_path/"invalid"
+    result=subprocess.run(task1_command[:-1]+[str(invalid_output)],env=env,
+                          capture_output=True,text=True,timeout=60)
+    assert result.returncode!=0
+    assert "activity transition mismatch" in result.stderr
+    assert not list(invalid_output.glob("*.parquet"))
