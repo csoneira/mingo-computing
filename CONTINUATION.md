@@ -2,6 +2,10 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
+## Detached ancillary review — 2026-12-09
+
+**Not active; no new READY packet.** User requests independent diagnosis plots on immutable completed lake files and analysis of individual vs pooled calibration values/historical medians, while J006 is running. Candidate based on 86aa3511615db4f8352d4aebaefba6f218d8bd35; added only new ANCILLARY package/tests and separate documentation, no Task0–4/guide/config changes. See [ancillary diagnostics and deferred A-001 validation](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL_ANCILLARY_DIAGNOSTICS.md). Code checkpoint 6c50d740a330445903dda426cc602d009b53e1c2; no local execution or real calibration parameter result claimed. Actual J006 handover must be reviewed before integration and A-001 dispatch. Do not run this candidate concurrently or alter J006. The original J006 packet below remains unchanged and is historical on this detached review branch; actual rewrite branch is authoritative.
+
 ## Current checkpoint — 2026-12-09 (ChatGPT, J-006 task-local schema and publication ready)
 
 Started from actual Codex handover 341ae8a90509873245672c2f674bc5d9ef6624b1, J005 EXECUTED. Read J005 report and JSON: 152 tests passed, compile 0, independent A and joined A/B exact retained values, calibration parity, all 24 Cartesian TT residuals and weighted TT chi2 within 1e-12, full retention exact, corrected scalar file-mode reuse exact, straced independent replay exact with no metadata reads, all 65 pinned hashes unchanged. Accept evidence within station1/two acquisitions only; no timing-resolution improvement claim. First [file] list selected station1 make fallback; corrected scalar file test is valid. Warnings and command issues recorded, no new scientific defect established. Original PR5 remains independent, no main merge/deploy. No rewrite CI runs returned for J005.
