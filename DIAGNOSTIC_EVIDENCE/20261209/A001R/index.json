@@ -84,6 +84,86 @@
       "rescaled": false,
       "station": "1",
       "task": 4
+    },
+    {
+      "acquisition_or_group": [
+        "mi0126317171353",
+        "mi0126317172949"
+      ],
+      "dimensions_px": [
+        1690,
+        988
+      ],
+      "export_bytes": 181827,
+      "exported_sha256": "4102223e8ba6eec9734c31832c9b4fb46d9670f96c421b7351607882c87bfdb2",
+      "family": "qf_pedestal",
+      "generating_commit": "a66b1a369d42291c5be7cd6eb447b2932b80f0a8",
+      "git_path": "DIAGNOSTIC_EVIDENCE/20261209/A001R/calibration_qf_pedestal.png",
+      "local_source_path": "/home/mingo/a001-real-data-20261209/CALIBRATION_STUDIES/qf_pedestal.png",
+      "original_sha256": "4102223e8ba6eec9734c31832c9b4fb46d9670f96c421b7351607882c87bfdb2",
+      "rescaled": false,
+      "station": "1",
+      "task": 2
+    },
+    {
+      "acquisition_or_group": [
+        "mi0126317171353",
+        "mi0126317172949"
+      ],
+      "dimensions_px": [
+        1690,
+        988
+      ],
+      "export_bytes": 192172,
+      "exported_sha256": "fc1436f2142895f712a332c70bb8c1f6c4411bf695e441e339554c27aacc04fb",
+      "family": "qb_pedestal",
+      "generating_commit": "a66b1a369d42291c5be7cd6eb447b2932b80f0a8",
+      "git_path": "DIAGNOSTIC_EVIDENCE/20261209/A001R/calibration_qb_pedestal.png",
+      "local_source_path": "/home/mingo/a001-real-data-20261209/CALIBRATION_STUDIES/qb_pedestal.png",
+      "original_sha256": "fc1436f2142895f712a332c70bb8c1f6c4411bf695e441e339554c27aacc04fb",
+      "rescaled": false,
+      "station": "1",
+      "task": 2
+    },
+    {
+      "acquisition_or_group": [
+        "mi0126317171353",
+        "mi0126317172949"
+      ],
+      "dimensions_px": [
+        1690,
+        988
+      ],
+      "export_bytes": 150530,
+      "exported_sha256": "48e4f67eff18494b29e8c1141a44fc1859b408bbbfd3af418b29e4edf0096abf",
+      "family": "tdif_offset_ns",
+      "generating_commit": "a66b1a369d42291c5be7cd6eb447b2932b80f0a8",
+      "git_path": "DIAGNOSTIC_EVIDENCE/20261209/A001R/calibration_tdif_offset_ns.png",
+      "local_source_path": "/home/mingo/a001-real-data-20261209/CALIBRATION_STUDIES/tdif_offset_ns.png",
+      "original_sha256": "48e4f67eff18494b29e8c1141a44fc1859b408bbbfd3af418b29e4edf0096abf",
+      "rescaled": false,
+      "station": "1",
+      "task": 2
+    },
+    {
+      "acquisition_or_group": [
+        "mi0126317171353",
+        "mi0126317172949"
+      ],
+      "dimensions_px": [
+        1690,
+        988
+      ],
+      "export_bytes": 152880,
+      "exported_sha256": "13100f2355ae45b4e325d5db17f3428b0663425443fdeaf5cd80ab88511d61ca",
+      "family": "tsum_offset_ns",
+      "generating_commit": "a66b1a369d42291c5be7cd6eb447b2932b80f0a8",
+      "git_path": "DIAGNOSTIC_EVIDENCE/20261209/A001R/calibration_tsum_offset_ns.png",
+      "local_source_path": "/home/mingo/a001-real-data-20261209/CALIBRATION_STUDIES/tsum_offset_ns.png",
+      "original_sha256": "13100f2355ae45b4e325d5db17f3428b0663425443fdeaf5cd80ab88511d61ca",
+      "rescaled": false,
+      "station": "1",
+      "task": 2
     }
   ],
   "packet": "A-001R"
