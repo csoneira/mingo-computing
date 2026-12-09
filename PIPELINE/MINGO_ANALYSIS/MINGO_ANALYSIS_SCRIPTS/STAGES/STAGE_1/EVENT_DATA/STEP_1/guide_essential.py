@@ -12,11 +12,14 @@ import csv
 from datetime import datetime, timezone
 import fcntl
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+
+import yaml
 
 SCRIPTS = next(p for p in Path(__file__).resolve().parents if p.name == "MINGO_ANALYSIS_SCRIPTS")
 CHECKOUT = SCRIPTS.parents[2]
@@ -37,6 +40,21 @@ NAMES=("script_0_acq_to_raw","script_1_raw_to_clean","script_2_clean_to_cal",
 PREFIX=("raw","cleaned","calibrated","listed","fitted")
 MARKER=".essential-step1.json"
 STATUS_FIELDS=("acquisition","execution_date","completion_fraction")
+STEP1_CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/config_step_1.yaml"
+
+
+def load_join_policy(path):
+    """Read the single Step 1 grouping policy, independent of batch size."""
+    config=yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(config,dict):
+        raise ValueError("Require Step 1 YAML mapping")
+    count=config.get("joined_analysis_files")
+    hours=config.get("joined_analysis_time_tolerance_hours")
+    if type(count) is not int or count < 1:
+        raise ValueError("joined_analysis_files must be a positive integer")
+    if type(hours) not in (int,float) or not math.isfinite(hours) or hours <= 0:
+        raise ValueError("joined_analysis_time_tolerance_hours must be finite and positive")
+    return count,float(hours)
 
 
 def utc_now():
@@ -347,6 +365,12 @@ def main():
         parser.error("--max-files must be positive")
     if get_repo_root().resolve()!=CHECKOUT:
         parser.error("Path configuration must identify executing checkout")
+    try:
+        join_count,_=load_join_policy(STEP1_CONFIG)
+    except (OSError,ValueError,OverflowError,yaml.YAMLError) as exc:
+        parser.error(f"Invalid Step 1 join policy: {exc}")
+    if join_count != 1 and not args.initialize:
+        parser.error("Joint reconstruction is not implemented; set joined_analysis_files to 1")
     root=prepare_root(args.root,args.station,args.initialize)
     if args.initialize:
         return

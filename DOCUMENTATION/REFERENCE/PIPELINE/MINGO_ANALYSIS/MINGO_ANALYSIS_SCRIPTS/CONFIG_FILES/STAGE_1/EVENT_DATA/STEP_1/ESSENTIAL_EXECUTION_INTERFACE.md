@@ -13,6 +13,34 @@ require explicit review. No automatic deletion, overwrite or retry of
 partial stages. Only ready DAT files atomically delivered by the producer
 are eligible. Wrong-station and temporary files remain untouched.
 
+## Central joined-analysis policy
+
+The common `SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/config_step_1.yaml`
+is the sole grouping-policy source for the essential guide:
+
+```yaml
+joined_analysis_files: 1
+joined_analysis_time_tolerance_hours: 2.0
+```
+
+The count is the maximum number of distinct acquisitions for a joint
+analysis, not the queue-processing limit. The time tolerance will constrain
+the inclusive span between the earliest and latest actual acquisition start
+times in UTC; do not use modification times or chain adjacent short gaps.
+Compatibility of station, run configuration, geometry, effective scientific
+settings and source/event identity is mandatory. The historical per-task
+join fields are retained for legacy consumers, not read as grouping controls
+by the essential numerical configuration loaders.
+
+**Current implementation boundary:** the guide validates this central policy.
+Count 1 retains the validated independent path. Count greater than 1 is
+rejected before any acquisition is claimed; joint calibration/reconstruction
+is not yet implemented. Initialization alone is permitted for a valid policy.
+Changing the time tolerance does not currently change independent processing.
+The eventual joined implementation must preserve each original source and
+event identity, per-acquisition products, and calibration/lineage metadata.
+Do not use --max-files as a substitute for joint analysis.
+
 ## Isolated candidate cron command
 
 Set the following absolute paths explicitly for the experimental checkout

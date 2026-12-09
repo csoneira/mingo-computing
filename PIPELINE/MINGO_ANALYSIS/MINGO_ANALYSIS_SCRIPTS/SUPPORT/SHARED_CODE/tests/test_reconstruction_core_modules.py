@@ -125,3 +125,32 @@ for path in sys.argv[1:]:
         cwd=scripts.parents[2], capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_essential_task_numerical_configs_ignore_legacy_join_controls(monkeypatch):
+    from pathlib import Path
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import (
+        essential_task2_config, essential_task3_config, essential_task4_config,
+    )
+    scripts=Path(__file__).resolve().parents[3]
+    config_root=scripts/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1"
+    c=299.792458
+    geometry={"z_mm":[0.,90.,190.,420.],"c_mm_ns":c,"tdiff_to_x":.666666667*c}
+    for task,module,extra in (
+        (2,essential_task2_config,()),
+        (3,essential_task3_config,()),
+        (4,essential_task4_config,(geometry,)),
+    ):
+        directory=config_root/f"TASK_{task}"
+        expected=module.load_config(directory,"1",*extra)
+        resolve=module.resolve_step1_effective_task_config
+
+        def overridden(*args,_resolve=resolve,**kwargs):
+            result=_resolve(*args,**kwargs)
+            result["joined_analysis_files"]=17
+            result["joined_analysis_time_tolerance_hours"]=99
+            return result
+
+        with monkeypatch.context() as patch:
+            patch.setattr(module,"resolve_step1_effective_task_config",overridden)
+            assert module.load_config(directory,"1",*extra)==expected

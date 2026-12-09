@@ -102,8 +102,7 @@ def load_config(directory,station):
         raise ValueError("Experimental Task 2 supports all-make calibration only")
     if not config["slewing_correction"] or not config["apply_slewing_correction_from_pair_fit"]:
         raise ValueError("Experimental Task 2 requires active strip-local slewing")
-    if int(config["joined_analysis_files"])!=1:
-        raise ValueError("Experimental Task 2 accepts single acquisitions only")
+    # The guide owns grouping. This loader resolves numerical settings only.
     river=_resolve_station(_mapping(river_path),station)
     if river["version"]!=3:
         raise ValueError("Expected calibration river version 3")

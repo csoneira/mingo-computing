@@ -26,8 +26,9 @@ def load_config(directory,station,geometry):
         fallback_parameter_config_file_path=directory.parent/"config_parameters.csv",
         plot_parameter_config_file_path=plots,filter_parameter_config_file_path=filters,
         use_filter_parameter_config=cfg.get("use_filter_parameter_config",True))
-    if int(cfg["joined_analysis_files"])!=1 or int(cfg["n_planes_timtrack"])!=4:
-        raise ValueError("Require one acquisition and four-plane detector")
+    # The guide owns grouping. This loader resolves numerical settings only.
+    if int(cfg["n_planes_timtrack"])!=4:
+        raise ValueError("Require four-plane detector")
     if cfg["fit_method"] not in ("detached","timtrack","both") or not isinstance(cfg["fixed_speed"],bool):
         raise ValueError("Invalid fit method/speed policy")
     def positive(key):

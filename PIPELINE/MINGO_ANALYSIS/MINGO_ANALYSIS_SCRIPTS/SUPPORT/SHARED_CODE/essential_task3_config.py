@@ -77,8 +77,7 @@ def load_config(directory,station):
         config_root=directory.parents[3],parameter_config_file_path=parameters,
         fallback_parameter_config_file_path=directory.parent/"config_parameters.csv",
         plot_parameter_config_file_path=plot_params,filter_parameter_config_file_path=filters)
-    if int(config["joined_analysis_files"])!=1:
-        raise ValueError("Essential Task 3 accepts one acquisition")
+    # The guide owns grouping. This loader resolves numerical settings only.
     weighted=config["weighted_by_charge_for_plane_tsum_and_tdif"]
     charge_weighted=config["y_new_method"]
     if not isinstance(weighted,bool) or not isinstance(charge_weighted,bool):

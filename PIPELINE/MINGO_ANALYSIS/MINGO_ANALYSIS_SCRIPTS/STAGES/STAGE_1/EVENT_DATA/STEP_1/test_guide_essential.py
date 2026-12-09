@@ -298,3 +298,59 @@ def test_main_keeps_station_lock_for_batch(tmp_path,monkeypatch):
     assert calls==[0,1]
     with (root/".step1.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+
+
+def test_tracked_join_policy_default():
+    assert guide.load_join_policy(guide.STEP1_CONFIG)==(1,2.0)
+
+
+def test_join_policy_reads_central_values(tmp_path):
+    path=tmp_path/"config_step_1.yaml"
+    path.write_text("joined_analysis_files: 3\njoined_analysis_time_tolerance_hours: 1.5\n")
+    assert guide.load_join_policy(path)==(3,1.5)
+
+
+@pytest.mark.parametrize("config",[
+    None,
+    {},
+    {"joined_analysis_files":1},
+    {"joined_analysis_time_tolerance_hours":2},
+    {"joined_analysis_files":0,"joined_analysis_time_tolerance_hours":2},
+    {"joined_analysis_files":True,"joined_analysis_time_tolerance_hours":2},
+    {"joined_analysis_files":1.5,"joined_analysis_time_tolerance_hours":2},
+    {"joined_analysis_files":1,"joined_analysis_time_tolerance_hours":0},
+    {"joined_analysis_files":1,"joined_analysis_time_tolerance_hours":-1},
+    {"joined_analysis_files":1,"joined_analysis_time_tolerance_hours":True},
+    {"joined_analysis_files":1,"joined_analysis_time_tolerance_hours":"2"},
+    {"joined_analysis_files":1,"joined_analysis_time_tolerance_hours":float("inf")},
+    {"joined_analysis_files":1,"joined_analysis_time_tolerance_hours":float("nan")},
+])
+def test_invalid_join_policy(tmp_path,config):
+    import yaml
+    path=tmp_path/"config_step_1.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with pytest.raises(ValueError):
+        guide.load_join_policy(path)
+
+
+def test_unsupported_joint_mode_fails_before_claim(tmp_path,monkeypatch,capsys):
+    import sys
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    dat=root/"inbox/mi0126317171353.dat"
+    dat.write_bytes(b"ready")
+    dictionary=tmp_path/"run.csv"
+    dictionary.touch()
+    policy=tmp_path/"config_step_1.yaml"
+    policy.write_text("joined_analysis_files: 2\njoined_analysis_time_tolerance_hours: 2\n")
+    monkeypatch.setattr(guide,"STEP1_CONFIG",policy)
+    monkeypatch.setattr(guide,"get_repo_root",lambda: guide.CHECKOUT)
+    monkeypatch.setattr(sys,"argv",["guide","-s","1","--root",str(root),
+        "--run-config",str(dictionary),"--max-files","2"])
+    with pytest.raises(SystemExit) as exc:
+        guide.main()
+    assert exc.value.code==2
+    assert "Joint reconstruction is not implemented" in capsys.readouterr().err
+    assert dat.read_bytes()==b"ready"
+    assert not list((root/"working").iterdir())
+    assert not list((root/"metadata").iterdir())
+    assert not (root/".step1.lock").exists()
