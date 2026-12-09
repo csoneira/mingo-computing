@@ -35,7 +35,7 @@ def test_exact_tracks_and_single_plane_presence():
     z=np.array([0.,90.,190.,420.])
     c=299.792458
     scale=.666666667*c
-    geometry={"z_mm":z.tolist(),"c_mm_ns":c,"tdiff_to_x":scale}
+    geometry={"z_mm":z.tolist(),"c_mm_ns":c,"tdiff_to_x":scale,"strip_length_mm":300.}
     cfg=load_config(module.DEFAULT_CONFIG,"1",geometry)
     assert cfg["fit_method"]=="both" and not cfg["fixed_speed"]
     assert cfg["anc_sx"]==pytest.approx(scale*.075)
@@ -83,6 +83,8 @@ def test_completed_task3_boundary_and_manifest():
     t3=entry3()
     cfg=t3.load_config(t3.DEFAULT_CONFIG,"1")
     listed=t3.reconstruct_planes(data,cfg,geometry,"mi0126317171353")
+    # Explicit fixture of the historical manifest-based reader, not the new path.
+    listed.attrs=copy.deepcopy(data.attrs)
     digest=hashlib.sha256(json.dumps({**cfg,"geometry":geometry},sort_keys=True,default=str).encode()).hexdigest()
     listed.attrs["reconstruction_provenance"]={**listed.attrs["reconstruction_provenance"],
         "3":{"generation_id":"g3","effective_config_sha256":digest}}
@@ -101,110 +103,73 @@ def test_completed_task3_boundary_and_manifest():
         validate_task3(bad,manifest,"mi0126317171353","1")
 
 
-def test_task4_direct_lake_publication_preserves_input(tmp_path,monkeypatch):
+def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import (
-        validate_fitted_product,sha256_file,
+        validate_row_fitted,prepare_task5_fitted_input,
     )
-    data,m2=fixture()
-    # Use the same physical conversion as the validated lake fixture.
-    scale=.666666667*m2["geometry"]["c_mm_ns"]
-    m2["geometry"]["tdiff_to_x"]=scale
-    m2["config"]["geometry_constants"]["tdiff_to_x"]=scale
-    data.attrs["task2_geometry"]=copy.deepcopy(m2["geometry"])
-    data.attrs["reconstruction_provenance"]["2"]["effective_config_sha256"]=hashlib.sha256(
-        json.dumps({**m2["config"],"geometry":m2["geometry"]},sort_keys=True,default=str).encode()).hexdigest()
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import (
+        Z_COLUMNS,load_physics,geometry_from_rows,
+    )
+    data,_=fixture()
+    data.attrs={}
+    for key,value in zip(Z_COLUMNS,(0.,90.,190.,420.)):
+        data[key]=np.full(len(data),value,dtype=np.float64)
+    assert data.shape==(3,164)
     basename="mi0126317171353"
-    geometry=validate_task2(data,m2,basename,"1")
+    source=tmp_path/f"calibrated_{basename}.parquet"
+    data.to_parquet(source,index=False)
+    (tmp_path/"complete.json").write_text("deliberately invalid")
+    original=Path.read_text
+    def guard(self,*args,**kwargs):
+        if self.suffix==".json":
+            raise AssertionError("ordinary reconstruction opened metadata")
+        return original(self,*args,**kwargs)
+    monkeypatch.setattr(Path,"read_text",guard)
     t3=entry3()
-    cfg3=t3.load_config(t3.DEFAULT_CONFIG,"1")
-    listed=t3.reconstruct_planes(data,cfg3,geometry,basename)
-    listed.attrs["reconstruction_provenance"]={**listed.attrs["reconstruction_provenance"],
-        "3":{"generation_id":"g3","effective_config_sha256":hashlib.sha256(
-            json.dumps({**cfg3,"geometry":geometry},sort_keys=True,default=str).encode()).hexdigest()}}
-    listed.attrs.update(task3_geometry=geometry,essential_task3_config=cfg3,essential_task3_magnitude_schema=PLANE_SCHEMA)
-    source_dir=tmp_path/"source"
-    source_dir.mkdir()
-    source=source_dir/f"listed_{basename}.parquet"
-    manifest_path=source_dir/"complete.json"
-    listed.to_parquet(source,index=False)
-    manifest_path.write_text(json.dumps({"task":3,"output":source.name,"contract":CONTRACT,
-        "activity_schema":ACTIVITY_SCHEMA,"magnitude_schema":PLANE_SCHEMA,"generation_id":"g3",
-        "upstream_generation_id":"g2","rows":{"coincidence":len(listed)},"config":cfg3,"geometry":geometry}))
-    before=[sha256_file(p) for p in (source,manifest_path)]
-    module=entry()
-    monkeypatch.setattr(module,"get_repo_root",lambda:module.CHECKOUT)
-    scratch=tmp_path/"scratch"
-    monkeypatch.setattr(sys,"argv",["task4","1","--input-file",str(source),"--scratch-lake-root",str(scratch)])
-    module.main()
-    target=scratch/"FITTED_LAKE"/f"fitted_{basename}.parquet"
-    actual,manifest=validate_fitted_product(target)
-    expected=module.reconstruct_events(listed,module.load_config(module.DEFAULT_CONFIG,"1",geometry),geometry)
-    expected.attrs={};actual.attrs={}
-    pd.testing.assert_frame_equal(actual,expected,check_exact=True)
-    assert manifest["input"]==str(source)
-    assert manifest["input_sha256"]==before[0]
-    assert manifest["upstream_generation_id"]=="g3"
-    assert [sha256_file(p) for p in (source,manifest_path)]==before
-    assert not list(tmp_path.glob(".task4-staging-*"))
-    target_hash=sha256_file(target)
-    with pytest.raises(SystemExit):
-        module.main()
-    assert sha256_file(target)==target_hash
-    assert [sha256_file(p) for p in (source,manifest_path)]==before
+    listed_dir=tmp_path/"task3"
+    monkeypatch.setattr(sys,"argv",["task3","1","--input-file",str(source),"--output-dir",str(listed_dir)])
+    t3.main()
+    listed_path=listed_dir/f"listed_{basename}.parquet"
+    listed=pd.read_parquet(listed_path)
+    assert listed.shape==(3,192) and listed.attrs=={}
+    pd.testing.assert_frame_equal(listed[data.columns],data,check_exact=True)
+    (listed_dir/"complete.json").write_text("also invalid")
+    t4=entry()
+    fitted_dir=tmp_path/"task4"
+    monkeypatch.setattr(sys,"argv",["task4","1","--input-file",str(listed_path),"--output-dir",str(fitted_dir)])
+    t4.main()
+    fitted_path=fitted_dir/f"fitted_{basename}.parquet"
+    fitted=pd.read_parquet(fitted_path)
+    assert fitted.shape==(3,280) and fitted.attrs=={}
+    pd.testing.assert_frame_equal(fitted[listed.columns],listed,check_exact=True)
+    assert not (fitted_dir/"complete.json").exists()
+    geometry=geometry_from_rows(listed,load_physics())
+    expected=t4.reconstruct_events(listed,t4.load_config(t4.DEFAULT_CONFIG,"1",geometry),geometry)
+    pd.testing.assert_frame_equal(fitted,expected,check_exact=True)
+    np.testing.assert_array_equal(validate_row_fitted(fitted,basename),[0.,90.,190.,420.])
+    receiver=prepare_task5_fitted_input(fitted,basename,source_path=fitted_path)
+    assert receiver.shape==(3,282)
+    assert receiver.tt_task4_fit.tolist()==[13,4,0]
+    assert "tt_task4_fit" not in fitted
+    with pytest.raises(FileExistsError):
+        t4.main()
 
 
-    # A distinct synthetic acquisition exercises the actual append CLI.
-    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
-        ENVELOPE,acquisition_envelope,
+@pytest.mark.parametrize("kind",["missing","mixed","nonfinite","unordered","wrong_dtype"])
+def test_geometry_columns_reject_invalid_acquisition(kind):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import (
+        geometry_from_rows,load_physics,
     )
-    second_basename="mi0126317171354"
-    raw2=data.copy(deep=True)
-    raw2.attrs=copy.deepcopy(data.attrs)
-    raw2.attrs[ENVELOPE]=acquisition_envelope(second_basename,"coincidence",raw2)
-    listed2=t3.reconstruct_planes(raw2,cfg3,geometry,second_basename)
-    listed2.attrs=copy.deepcopy(listed.attrs)
-    listed2.attrs[ENVELOPE]=acquisition_envelope(second_basename,"coincidence",listed2)
-    listed2.attrs["reconstruction_provenance"]["3"]["generation_id"]="g3-second"
-    source2_dir=tmp_path/"source2"
-    source2_dir.mkdir()
-    source2=source2_dir/f"listed_{second_basename}.parquet"
-    manifest2_path=source2_dir/"complete.json"
-    manifest2=json.loads(manifest_path.read_text())
-    manifest2.update(output=source2.name,generation_id="g3-second")
-    listed2.to_parquet(source2,index=False)
-    manifest2_path.write_text(json.dumps(manifest2))
-    before2=[sha256_file(p) for p in (source2,manifest2_path)]
-    first_manifest_hash=sha256_file(target.with_suffix(".complete.json"))
-    monkeypatch.setattr(sys,"argv",["task4","1","--input-file",str(source2),
-        "--append-scratch-lake-root",str(scratch)])
-    module.main()
-    second=scratch/"FITTED_LAKE"/f"fitted_{second_basename}.parquet"
-    actual2,metadata2=validate_fitted_product(second)
-    expected2=module.reconstruct_events(listed2,module.load_config(module.DEFAULT_CONFIG,"1",geometry),geometry)
-    expected2.attrs={};actual2.attrs={}
-    pd.testing.assert_frame_equal(actual2,expected2,check_exact=True)
-    assert metadata2["input"]==str(source2)
-    assert metadata2["input_sha256"]==before2[0]
-    assert metadata2["upstream_generation_id"]=="g3-second"
-    assert sha256_file(target)==target_hash
-    assert sha256_file(target.with_suffix(".complete.json"))==first_manifest_hash
-    assert [sha256_file(p) for p in (source2,manifest2_path)]==before2
-    assert not list(tmp_path.glob(".task4-staging-*"))
-
-
-def test_task4_failed_lake_publication_preserves_staging(tmp_path,monkeypatch):
-    module=entry()
-    source=tmp_path/"listed_mi0126317171353.parquet"
-    source.write_bytes(b"immutable input")
-    scratch=tmp_path/"scratch"
-    def save(data,output,source,config,geometry,*,input_sha256):
-        (output/"complete.json").write_text("staged")
-    def fail(source,root):
-        raise OSError("injected lake failure")
-    monkeypatch.setattr(module,"save_data",save)
-    monkeypatch.setattr(module,"publish_scratch_fitted_lake",fail)
-    with pytest.raises(OSError,match="injected lake failure"):
-        module.save_to_scratch_lake(pd.DataFrame(),scratch,source,{}, {},input_sha256=module.sha256_file(source))
-    staging=list(tmp_path.glob(".task4-staging-*"))
-    assert len(staging)==1 and (staging[0]/"complete.json").read_text()=="staged"
-    assert not scratch.exists() and source.read_bytes()==b"immutable input"
+    frame=pd.DataFrame({"z1":[0.,0.],"z2":[90.,90.],"z3":[190.,190.],"z4":[420.,420.]})
+    if kind=="missing":
+        frame=frame.drop(columns="z4")
+    elif kind=="mixed":
+        frame.loc[1,"z2"]=100.
+    elif kind=="nonfinite":
+        frame.loc[0,"z2"]=np.nan
+    elif kind=="unordered":
+        frame["z3"]=40.
+    else:
+        frame["z2"]=frame["z2"].astype(np.float32)
+    with pytest.raises(ValueError):
+        geometry_from_rows(frame,load_physics())

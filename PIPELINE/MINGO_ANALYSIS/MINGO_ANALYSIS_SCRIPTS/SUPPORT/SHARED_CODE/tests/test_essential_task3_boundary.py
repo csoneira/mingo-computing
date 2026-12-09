@@ -91,14 +91,14 @@ def fixture():
             raw[row,MEASUREMENT_COLUMNS.index(f"p{p}_s{s}_e{end}_q")]=20.
             raw[row,MEASUREMENT_COLUMNS.index(f"p{p}_s{s}_e{end}_t")]=-110.
     frame=pd.DataFrame(raw,columns=MEASUREMENT_COLUMNS)
-    # Seven inherited event/exposure columns (names outside the reader contract
-    # are placeholders in this synthetic fixture, not a production schema).
+    # Seven inherited event/exposure columns.
     frame["event_id"]=np.arange(3,dtype=np.int64)
     frame["datetime"]=pd.date_range("2026-12-07",periods=3,freq="s")
     frame["acquisition_type"]=np.ones(3,dtype=np.int8)
     frame["param_hash"]=""
-    for name in ("fixture_exposure_a","fixture_exposure_b","fixture_exposure_c"):
-        frame[name]=0.
+    frame["acquisition_start_utc"]=pd.Timestamp("2026-12-07T00:00:00Z")
+    frame["acquisition_end_utc"]=pd.Timestamp("2026-12-07T00:00:02Z")
+    frame["acquisition_exposure_basis"]="task0_parsed_acquisition_span"
     bounds={"q":[-1000.,1000.],"t":[-1000.,1000.]}
     pre=measurement_activity(frame)
     conditions=measurement_filter_mask(frame,bounds)

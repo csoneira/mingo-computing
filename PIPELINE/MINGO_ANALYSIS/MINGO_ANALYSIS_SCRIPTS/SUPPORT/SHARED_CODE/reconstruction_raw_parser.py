@@ -106,9 +106,9 @@ def build_step1_raw_input_dataframe(
     flat_values = array("d")
     event_ids: list[int] = []
 
-    rejected_output=(Path(rejected_path).open("w",encoding="utf-8")
-                     if rejected_path is not None else nullcontext())
-    with Path(source_path).open("r", encoding="utf-8", errors="replace") as infile, rejected_output as rejectfile:
+    with Path(source_path).open("r", encoding="utf-8", errors="replace") as infile, (
+        Path(rejected_path).open("w",encoding="utf-8") if rejected_path is not None else nullcontext()
+    ) as rejectfile:
         def reject(message):
             if rejectfile is not None:
                 rejectfile.write(message)
