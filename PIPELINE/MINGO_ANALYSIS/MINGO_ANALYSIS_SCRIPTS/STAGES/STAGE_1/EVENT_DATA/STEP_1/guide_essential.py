@@ -405,6 +405,8 @@ def main():
         parser.error("--minimum-free-bytes must be positive")
     if args.max_files is not None and args.max_files<1:
         parser.error("--max-files must be positive")
+    if args.initialize and args.minimum_free_bytes is not None:
+        require_free_space(args.root.parent.resolve(strict=True),args.minimum_free_bytes)
     root=prepare_root(args.root,args.station,args.initialize)
     if args.initialize:
         return

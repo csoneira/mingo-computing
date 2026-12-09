@@ -31,7 +31,7 @@ jobs:
 
       - name: Run repository test suites
         run: |
-          mapfile -d '' -t test_modules < <(git ls-files -z -- '*/tests/test_*.py' '*/TASK_2/test_calibration_flow.py')
+          mapfile -d '' -t test_modules < <(git ls-files -z -- '*/tests/test_*.py' '*/TASK_2/test_calibration_flow.py' '*/STEP_1/test_guide_essential.py' '*/STEP_1/test_ingest_essential.py')
           test "${#test_modules[@]}" -gt 0
           python -m pytest -q -ra "${test_modules[@]}"
 

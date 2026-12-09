@@ -431,3 +431,30 @@ def test_disk_reserve_refuses_no_free_inodes(tmp_path,monkeypatch):
     monkeypatch.setattr(guide.os,"statvfs",lambda path:Full())
     with pytest.raises(OSError,match="No free inodes"):
         guide.require_free_space(tmp_path,4096)
+
+
+def test_station_filesystem_mismatch_refused_before_claim(tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    original=Path.stat
+    def device(path,*args,**kwargs):
+        info=original(path,*args,**kwargs)
+        if path==root/"metadata":
+            return SimpleNamespace(st_dev=info.st_dev+1)
+        return info
+    monkeypatch.setattr(Path,"stat",device)
+    with pytest.raises(OSError,match="one filesystem"):
+        guide.require_single_filesystem(root)
+
+
+def test_initialization_reserve_checked_before_root_creation(tmp_path,monkeypatch):
+    root=tmp_path/"station"
+    def fail(path,reserve):
+        assert path==tmp_path and reserve==4096
+        raise OSError("Insufficient free space")
+    monkeypatch.setattr(guide,"require_free_space",fail)
+    monkeypatch.setattr(sys,"argv",["guide","-s","1","--root",str(root),"--initialize",
+                                  "--minimum-free-bytes","4096"])
+    with pytest.raises(OSError,match="Insufficient free space"):
+        guide.main()
+    assert not root.exists()

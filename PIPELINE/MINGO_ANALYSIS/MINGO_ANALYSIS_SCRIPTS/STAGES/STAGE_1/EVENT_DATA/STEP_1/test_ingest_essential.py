@@ -184,3 +184,20 @@ def test_already_linked_source_refused(tmp_path):
         deliver(source,root,"1",1)
     assert source.samefile(alias)
     assert not list((root/"inbox").iterdir())
+
+
+def test_completed_acquisition_identity_cannot_be_requeued(tmp_path):
+    root,source=fixture(tmp_path)
+    alias=A.replace("mi01","mi0I")
+    archive=root/"completed"/alias
+    archive.mkdir()
+    (archive/f"{alias}.dat").write_bytes(b"earlier acquisition")
+    for relative,target in guide.task_lake_products(root,alias):
+        product=archive/relative
+        product.parent.mkdir(exist_ok=True)
+        product.write_bytes(b"opaque complete fixture")
+        os.link(product,target)
+    with pytest.raises(FileExistsError,match="identity"):
+        deliver(source,root,"1",1)
+    assert source.is_file()
+    assert not list((root/"inbox").iterdir()) and not list((root/"working").iterdir())
