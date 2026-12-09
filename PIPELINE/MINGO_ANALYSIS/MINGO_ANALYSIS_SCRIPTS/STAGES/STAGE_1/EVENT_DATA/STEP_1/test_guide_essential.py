@@ -402,3 +402,32 @@ def test_publication_missing_calibration_does_not_archive(tmp_path):
         list(guide.process_ready(root,"1",run,None,execute=execute))
     assert not list((root/guide.TASK_LAKE).rglob("*.parquet"))
     assert (root/"working"/A).is_dir()
+
+
+def test_disk_reserve_refuses_claim_before_task_execution(tmp_path,monkeypatch):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    ready(root,A)
+    class Full:
+        f_bavail=0
+        f_frsize=4096
+        f_files=100
+        f_favail=1
+    monkeypatch.setattr(guide.os,"statvfs",lambda path:Full())
+    calls=[]
+    with pytest.raises(OSError,match="Insufficient free space"):
+        list(guide.process_ready(root,"1",dictionary(tmp_path),None,
+                                  execute=stub_executor(calls),minimum_free_bytes=4096))
+    assert not calls
+    assert (root/"inbox"/f"{A}.dat").is_file()
+    assert not list((root/"working").iterdir())
+
+
+def test_disk_reserve_refuses_no_free_inodes(tmp_path,monkeypatch):
+    class Full:
+        f_bavail=1000
+        f_frsize=4096
+        f_files=100
+        f_favail=0
+    monkeypatch.setattr(guide.os,"statvfs",lambda path:Full())
+    with pytest.raises(OSError,match="No free inodes"):
+        guide.require_free_space(tmp_path,4096)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from contextlib import contextmanager
 from datetime import datetime,timezone
 import fcntl
 import os
@@ -80,6 +81,48 @@ def prepare_root(root,station,initialize=False):
     if any(not (root/name).is_dir() or (root/name).is_symlink() for name in (*dirs,"lake",TASK_LAKE)):
         raise ValueError("Invalid station directory")
     return root
+
+
+def require_single_filesystem(root):
+    """Fail before any claim if the v3 lifecycle crosses filesystem boundaries."""
+    directories=(root,*(root/name for name in ("inbox","working","completed","metadata","lake",TASK_LAKE)),
+                 *(root/TASK_LAKE/f"TASK_{task}" for task in range(5)),
+                 root/TASK_LAKE/"TASK_4"/"SCIENCE")
+    if len({path.stat().st_dev for path in directories})!=1:
+        raise OSError("Essential station lifecycle must share one filesystem")
+
+
+def require_free_space(path,minimum_free_bytes,additional_bytes=0):
+    """Explicit lower reserve; not a prediction of reconstruction output size."""
+    if type(minimum_free_bytes) is not int or minimum_free_bytes<=0:
+        raise ValueError("Minimum free bytes must be a positive integer")
+    if type(additional_bytes) is not int or additional_bytes<0:
+        raise ValueError("Additional bytes must be a nonnegative integer")
+    filesystem=os.statvfs(path)
+    available=filesystem.f_bavail*filesystem.f_frsize
+    if available<minimum_free_bytes+additional_bytes:
+        raise OSError(f"Insufficient free space at {path}: {available} available; "
+                      f"{minimum_free_bytes+additional_bytes} required")
+    if filesystem.f_files and filesystem.f_favail==0:
+        raise OSError(f"No free inodes at {path}")
+    return available
+
+
+@contextmanager
+def station_lock(root):
+    """One cooperating writer for both sealed input delivery and reconstruction."""
+    fd=os.open(root/".step1.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("Invalid station lock file")
+        try:
+            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+    finally:
+        os.close(fd)
 
 
 def task_lake_products(root,name):
@@ -320,19 +363,25 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
 
 
 def process_ready(root,station,run_config,registry,max_files=None,*,step1_config=STEP1_CONFIG,
-                  physics_config=PHYSICS_CONFIG,task2_config_dir=CONFIG/"TASK_2",execute=run_task):
+                  physics_config=PHYSICS_CONFIG,task2_config_dir=CONFIG/"TASK_2",execute=run_task,
+                  minimum_free_bytes=None):
     count,hours,keep_previous,keep_ancillary=load_step1_settings(step1_config)
     remaining=count if max_files is None else max_files
     if remaining<1:
         raise ValueError("--max-files must be positive")
     if station=="0" and count>1:
         raise ValueError("Joined simulation calibration not yet validated")
+    require_single_filesystem(root)
+    if minimum_free_bytes is not None:
+        require_free_space(root,minimum_free_bytes)
     validate_completed_lake(root,station)
     table=pd.read_csv(run_config,skiprows=1) if count>1 else None
     while remaining:
         group=choose_group(root,station,count,hours,remaining,table)
         if not group:
             return
+        if minimum_free_bytes is not None:
+            require_free_space(root,minimum_free_bytes)
         yield from process_group(root,station,group,run_config,registry,step1_config,
                                  physics_config,task2_config_dir,execute,keep_previous,keep_ancillary)
         remaining-=len(group)
@@ -349,7 +398,11 @@ def main():
     parser.add_argument("--physics-config",type=Path,default=PHYSICS_CONFIG)
     parser.add_argument("--task2-config-dir",type=Path,default=CONFIG/"TASK_2")
     parser.add_argument("--max-files",type=int,help="Total queue limit; defaults to configured group size")
+    parser.add_argument("--minimum-free-bytes",type=int,
+                        help="Refuse claims below an explicit filesystem reserve")
     args=parser.parse_args()
+    if args.minimum_free_bytes is not None and args.minimum_free_bytes<1:
+        parser.error("--minimum-free-bytes must be positive")
     if args.max_files is not None and args.max_files<1:
         parser.error("--max-files must be positive")
     root=prepare_root(args.root,args.station,args.initialize)
@@ -359,15 +412,12 @@ def main():
     registry=args.simulation_registry.resolve(strict=True) if args.simulation_registry else None
     if (args.station=="0" and registry is None) or (args.station!="0" and run is None):
         parser.error("Require explicit physical run configuration or simulation registry")
-    lock_path=root/".step1.lock"
-    with os.fdopen(os.open(lock_path,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600),"r+") as lock:
-        try:
-            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        except BlockingIOError:
+    with station_lock(root) as acquired:
+        if not acquired:
             return
         for target in process_ready(root,args.station,run,registry,args.max_files,
                 step1_config=args.step1_config,physics_config=args.physics_config,
-                task2_config_dir=args.task2_config_dir):
+                task2_config_dir=args.task2_config_dir,minimum_free_bytes=args.minimum_free_bytes):
             print(target,flush=True)
 
 
