@@ -1,5 +1,7 @@
 # Read-only completed lake diagnostics and calibration comparison
 
+> M-001 extension: [correlation matrices](ESSENTIAL_CORRELATION_DIAGNOSTICS.md) and [multistation dispatcher](ESSENTIAL_MULTISTATION_DIAGNOSTICS.md) supersede earlier fixed plot inventories, Task4 topology prohibition in explicit topology mode, and no-dispatcher statements. A001R passed; root CONTINUATION governs M001. No live scheduling.
+
 User-directed independent scientific consumer. Integrated after J006 scientific acceptance at 69b39a107c4137facd98e71bff59bf890e6e3c06. Ancillary execution validation remains pending A-001. No change to Task0–4 scripts, guide, numerical kernels, reconstruction configuration, main or production. No local execution claimed. This package is not imported or invoked by reconstruction; its only scientific code dependency on reconstruction is the existing pure mixed projection and measurement ordering. Independent invocation avoids synchronous latency or failure coupling, but shared CPU/disk/memory contention is possible; schedule outside heavy reconstruction or impose separate resource limits before operational use.
 
 ## Source and plot scope

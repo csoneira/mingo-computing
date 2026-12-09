@@ -2,7 +2,82 @@
 
 Read after safely synchronizing the development branch. [AGENTS.md](AGENTS.md) is the workflow contract.
 
-## Current checkpoint — 2026-12-09 (Codex, A-001R executed)
+## Current checkpoint — 2026-12-09 (ChatGPT, A-001R accepted; M-001 ready)
+
+Reviewed actual user-requested continuation at Codex handover 5688017be7db2f7861f25db71dd857e3660fd24f, [report](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/A001R_VALIDATION_REPORT.md), [JSON](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/A001R_VALIDATION_EVIDENCE.json), and actual PNGs from immutable evidence commit 026ca0acf9c08d7217e25c1f883991955aa8fa32. A001R EXECUTED and accepted within tested scope: 16 prior corrected ancillary tests, compile0, 17 real plot commands passed, 66 readable PNGs, 17 activity CSV exact, 3 residual summaries exact, 94 pinned hashes unchanged, no unauthorized scientific data reads/writes. Independent B 16.458s, exact cleaned input match, 26,987 accepted tracks vs 26,986 pooled. All eight links. Actual storage sizes resolve prior joint A reporting inconsistency. No reconstruction modifications or CI results.
+
+Calibration interpretation: pool improved A direct pedestal fits from 13/16 to 16/16 each end; Tsum pair fits 73/84 ->84/84, total support 21541->92849, median selected polynomial rows 635.5->2608. Configured pedestal direct-only closeness mixed (A F 6/7 closer/farther, B 9/4; acquisition B F 8/8, B 7/9). No empirical historical sample available. Common-track LOO T RMS increased in seven of eight A/B plane comparisons, very small changes (largest +.003022 ns; B4 -.000190 ns). No demonstrated timing-resolution improvement or calibrated uncertainty gain. Keep default joined count1; held-out C application separate. No more A/B reconstruction needed. Measured figures: Task2 suppresses near-zero charge population; Task3 accepted Plane2/3 X outliers visibly beyond -300 mm while strip length is 300 mm; Task4 residual tails especially outer planes. Outlier cause unestablished, do not change selection or crop. Current plane filter uses Qsum/Qdif/Tsum/Tdif/Y, not direct X; check actual resolved limits and Tdif->X and population in M001 read-only diagnostic. Calibration legend previously included absent historical/fallback references; new plotting code hides missing reference series and marks fallback selected values, no changes to comparison numerics.
+
+Integrated selected ancillary files from review/correlation-diagnostics cfe8e18dde60b65be1efc4ade04bb7081383edd2 and review/multistation-diagnostics 56fb7a9df8a22ecee7aeaf662034d2d600d91620 on actual A001R base, code checkpoint 2f883486faa798965c559c575aa5bea01d3a384d. Shared triangular hist/hexbin matrices retain zeros and full support, local topology, Task4 narrow opt-in listed identity/masks join. Dispatcher correlation-v1 profile, exact dynamic matrix inventory validated against counts, source identity output-only record, no data content reads by dispatcher itself, separate lock and atomic output leaf publication. No task/guide/physics/config or production/main changes. Provisional 600s timeout per child; no live cron. New code reviewed via remote files, uncompiled/unexecuted by ChatGPT. See [correlation design](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL_CORRELATION_DIAGNOSTICS.md) and [station/scheduler design](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL_MULTISTATION_DIAGNOSTICS.md). Main 4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4, PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. Next bounded validation M001. Preserve all earlier evidence and PNGs.
+
+## Active Codex execution packet — M-001 (three-station validation and correlation matrices)
+
+**Status: READY. Next actor: LOCAL CODEX.** Applicable to code 2f883486faa798965c559c575aa5bea01d3a384d plus this documentation-only dispatch. Safely synchronize isolated /home/mingo/mingo-step1-essential, preserve stash. No source/test/config edits, no repairs, no production/cron/main/PR5/Task5 changes. Fresh external /home/mingo/m001-multistation-20261209 (fail if exists; no overwrite). Reuse validated Station1 independent A, no A/B or calibration replay. At most one new simulation DAT (station0) and one new physical DAT (station2). No default grouping/policy changes. Stop on first actual code/test failure; station-specific missing input or incompatible config: report BLOCKED for that station, continue other independent stations where safe. If a scientific replay fails, preserve exact evidence, do not repeat or repair. Command-only path errors may be corrected after verification, record both.
+
+1. Compile tracked ancillary modules and run three exact test files. Verify code ancestor, diff vs 5688017be7db2f7861f25db71dd857e3660fd24f confined to ANCILLARY and documentation. No J006 full regression repeat; reconstruction unchanged. Log exits, counts, warnings, environment.
+
+```bash
+set -euo pipefail
+cd /home/mingo/mingo-step1-essential
+PY=/home/mingo/mingo-computing/.venv/bin/python
+D=PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/ANCILLARY
+M=PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.STEP_1.ANCILLARY
+OUT=/home/mingo/m001-multistation-20261209
+mkdir "$OUT"
+mkdir "$OUT/logs" "$OUT/DIAGNOSTICS"
+export OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg
+git merge-base --is-ancestor 2f883486faa798965c559c575aa5bea01d3a384d HEAD
+git ls-files --error-unmatch "$D/test_ancillary.py" "$D/test_correlation_matrices.py" "$D/test_plot_latest.py"
+git ls-files -z "$D/*.py" | xargs -0 "$PY" -m py_compile
+"$PY" -u -m pytest -q "$D/test_ancillary.py" "$D/test_correlation_matrices.py" "$D/test_plot_latest.py" | tee "$OUT/logs/pytest.log"
+```
+
+2. Source preflight. Reuse S1=/home/mingo/j006-task-local-lake-20261209/independent/station1 (A mi0126317171353). Pin its all eight product bytes/archives, DAT, metadata, actual relevant config paths/hashes before/after. Reuse A001R independent B and joint A/B only for read-only outlier count comparison if necessary; no replay. Identify exactly one genuine existing simulated DAT for station0 and explicit compatible registry CSV, one existing station2 physical DAT and authoritative compatible run dictionary. Use bounded existing local test/source collections, not a broad production scan. If no verified source/config, report that station blocked. Record actual absolute source paths, SHA256, acquisition name/start, resolved settings (station0 actual param_hash and geometry from registry; station2 actual date-specific wiring and geometry); no guessed Station2 dictionary path, no invented geometry or truth matching. Pin all source/config bytes. Default count1, keep flags false, make modes. No station0 joining.
+
+3. For each of station0 and station2 with valid inputs, initialize fresh OUT/station0 or OUT/station2 using actual essential guide, stage exact input bytes via temporary inbox filename then rename to canonical DAT, run one acquisition with verified explicit registry/dictionary. Use pinned interpreter and actual J006 clean environment from /tmp (env -i HOME=/home/mingo PATH=/usr/bin:/bin OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg), absolute guide path. Trace file operations if available. Example after assigning actual verified absolute variables SRC0 REG0 SRC2 DICT2 and corresponding acquisition basename:
+
+```bash
+G=/home/mingo/mingo-step1-essential/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py
+# For verified station 0:
+(
+ cd /tmp
+ env -i HOME=/home/mingo PATH=/usr/bin:/bin OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg "$PY" -u "$G" -s 0 --root "$OUT/station0" --initialize
+ cp "$SRC0" "$OUT/station0/inbox/.$(basename "$SRC0").tmp"
+ mv "$OUT/station0/inbox/.$(basename "$SRC0").tmp" "$OUT/station0/inbox/$(basename "$SRC0")"
+ env -i HOME=/home/mingo PATH=/usr/bin:/bin OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg "$PY" -u "$G" -s 0 --root "$OUT/station0" --simulation-registry "$REG0"
+)
+# For verified station 2, same initialize/stage/run pattern with -s 2,
+# OUT/station2, SRC2 and --run-config "$DICT2"; never use station1 dictionary.
+```
+
+Validate each successful acquisition independently: exact widths 71/71/75/27/36 +25 sidecar, all trigger populations, all four identities, event alignment, 15 local masks, four predecessor transitions and ten recoverable projections (derive from owner PRE, no persisted duplicates), normalized homogeneous geometry, correct station mapping or simulated param_hash, all eight links, archive DAT hash, calibration fit provenance/fallback counts, actual finite/NaN support including residual plane support, detector and track acceptance, independent final chi2/NDF computation using effective Task4 uncertainties/offset/speed convention. Use J006 validation logic as reference, no speculative equality against different stations. If same-algorithm reference exists report parity; otherwise distinguish internal contract validation from truth/reference validation. Simulation truth matching is separate. Pin new completed products. No extra acquisition replays.
+
+4. Invoke one latest dispatcher per task for all successful stations, including Station1 reused A. One fresh profile namespace OUT/DIAGNOSTICS/correlation-v1, no old figures overwritten. Use actual --station-root arguments only for successful roots. Example (roots array assembled from verified successes):
+
+```bash
+cd /home/mingo/mingo-step1-essential
+roots=(--station-root 1 /home/mingo/j006-task-local-lake-20261209/independent/station1)
+# Append --station-root 0 "$OUT/station0" and/or --station-root 2 "$OUT/station2" only after successful validation.
+for task in 0 1 2 3 4; do
+  /usr/bin/strace -f -e trace=%file -o "$OUT/logs/latest_$task.strace" \
+    "$PY" -u -m "$M.plot_latest" --task "$task" "${roots[@]}" \
+      --output-root "$OUT/DIAGNOSTICS" --timeout 600
+done
+```
+
+If strace unavailable, same commands without wrapper, document reduced evidence. If a particular station plotting fails, preserve its error and other completed outputs, no silent fallback to older acquisition; stop actual common scientific defect. Dispatcher only reads metadata and output inventory. Trace child scientific reads: Task0 raw, Task1 cleaned, Task2 calibrated, Task3 listed, Task4 fitted+science and exactly restricted Task3 identity/mask join (check explicit columns via instrumentation or source/test, strace alone cannot prove columns). No DAT/calibration/status metadata reads by plotters. No input writes, no writer lock. Per station/task report actual duration, PNG counts and bytes, all activity counts exact. Expected base 20 PNGs per station; variable additional matrices, up to 31/19/12 Task2/3/4. Verify exact matrix-index and 16 pattern counts against authoritative local POS/Task3 POS, individual element counts and pooled hit counts, accepted track counts per pattern, all diagonal/pair sample counts, independently recomputed Pearson r where defined, zero measurements retained, fixed full ranges and nonfinite handling; actual representative PNGs visually readable. No exhaustive --element-patterns run in this packet. Repeat same five dispatcher commands once, verify already_rendered, no child plot rerun, no modified artifact hashes. Record elapsed time and total disk usage; evaluate whether staggered hourly 10-minute slots realistic, 600s per child provisional, no live cron. Manual plotters remain independent.
+
+5. Bounded read-only outlier audit on Station1 A and other successful stations (use existing B/joint only if needed for comparison). Configured physics strip_length_mm=300 in tracked source; verify actual resolved geometry/length and coordinate origin. Count accepted X outside nominal strip half-length per plane (strict abs(X)>L/2, plus abs(X)>L and report extremes; do not treat as new acceptance cut), and subset accepted final tracks by same event IDs. Use actual measured plane POS and Task2 strip POS; inspect at most 10 largest abs(X) events per station locally, report aggregate or compact representative numerical summaries, no raw event rows uploaded. Reconstruct plane weighted Tdif from actual calibrated strip support/weights, verify X=Tdif*actual tdiff_to_x (check script/config; do not assume speed), check actual self/pair filter limits and candidate cause. Compare whether outliers arise from finite accepted strip Tdif, weighting, incorrect units or configuration; if insufficient evidence mark unknown. Inspect full finite range matrices; no silent zero/tail exclusion, no threshold/fit changes. This is diagnostic only. External residual RMS not intrinsic resolution.
+
+6. Temporary PNG export, user-authorized, on existing separate evidence branch review/diagnostic-pngs-20261209, verified head 026ca0acf9c08d7217e25c1f883991955aa8fa32. Use separate temporary worktree, preserve prior A001R images/index unchanged. Append under DIAGNOSTIC_EVIDENCE/20261209/M001/ with new index. For each successful station export at most FIVE actual matrices: Task2 one per-strip (prefer p1_s1 if populated, otherwise explicitly selected), Task2 one populated pattern, Task3 one per-plane and one populated pattern, Task4 one populated accepted-track pattern (or tracks_all if no populated pattern is available and explain). Prefer common 1111 if populated across tasks; otherwise choose most populous accepted-track pattern with matching support in Tasks2/3 when possible, report exact label and counts, never fabricate a group. Maximum 15 new PNGs. Each <=1 MiB (actual original bytes preferred, if needed documented rescale of rendered figure, retain local original). Record station, acq, task/family/pattern, generating commit, original/export SHA256/dimensions, local/Git paths, rescaling. No raw scientific files/logs/credentials, no automatic recurring uploads. Normal push, verify evidence SHA and files, no merge. If transfer fails, report limitation; scientific data remain local. Preserve earlier evidence branch and A001R PNGs. No deletion until user requests.
+
+7. Verify pre-existing source/config/product hashes, new pinned products and figure hashes unchanged after validation/repeat; exact main/PR5 remote unaffected. Commit only CONTINUATION.md, DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/M001_VALIDATION_REPORT.md and M001_VALIDATION_EVIDENCE.json on active rewrite, compact numeric results and actual paths, per-station status, actual command exits, timings, counts, outlier diagnosis and limitations, evidence branch SHA and PNG paths. Mark EXECUTED or BLOCKED (including per-station blockers) and next CHATGPT. Push and verify. No repairs or next packet. No new reconstruction, extra station, simulation truth, held-out calibration, Task5, production or live cron changes.
+
+## ChatGPT reasoning queue — M-001
+
+Review measured matrices and actual station-specific scientific results, investigate demonstrated outlier cause and any plot failures; do not mask them with range cuts. Review hourly measured time/space budget and distinct operational activation plan after user approval, no legacy matrix flip. Held-out pooling study remains separate; no default policy change. Task5/Step2 migration, inventory scaling and multi-link publication durability remain production blockers. No main merge or deployment.
+
+## Archived checkpoint — 2026-12-09 (Codex, A-001R executed)
 
 Safely synchronized from `803c741a9b135fcf8631c3bb118a5949e40b3c13` through ChatGPT's A-001R dispatch `a66b1a369d42291c5be7cd6eb447b2932b80f0a8`. The accepted ancillary correction is code commit `a3b58abd01d17d2b4647700db5c822801f69795b`; no source changes occurred during A-001R. Tracked ancillary compilation passed (exit 0; corrected 16/16 pytest evidence reused). All 17 real-data plot commands passed, yielding 66 readable PNGs and 17 activity CSVs exactly matching task-local Parquet counts. Traces confirm task-scoped content reads, no input writes, and eight intact archive/lake links per acquisition. Task0 empty auxiliary handled gracefully. Full results, B replay and matched calibration comparison are in [A001R report](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/A001R_VALIDATION_REPORT.md) and [machine evidence](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/A001R_VALIDATION_EVIDENCE.json).
 
@@ -10,7 +85,7 @@ The sole isolated independent B reconstruction exited 0 in 16.458 s; widths 71/7
 
 Five representative measured station1 PNGs and four calibration figures are pushed only on separate evidence branch `review/diagnostic-pngs-20261209`; final evidence commit `026ca0acf9c08d7217e25c1f883991955aa8fa32`. The branch is unmerged. No Task 5, other stations, simulation, held-out acquisition, production, main, cron or PR #5 changes. Local output and logs: `/home/mingo/a001-real-data-20261209/`.
 
-## Active Codex execution packet — A-001R
+## Archived Codex execution packet — A-001R
 
 **Status: EXECUTED. Next actor: CHATGPT.** A-001R ran on the accepted corrected code checkpoint `a3b58abd01d17d2b4647700db5c822801f69795b` plus documentation-only dispatch `a66b1a369d42291c5be7cd6eb447b2932b80f0a8`. Compilation exit 0; all prescribed plot, immutable-input, independent-B and calibration-comparison operations completed successfully. Exact commands, exits, timing, full data/acceptance/residual/calibration summaries, local paths and PNG evidence commits are in the report/evidence linked above. Preserve the A-001 original failure/fix report and JSON unchanged. The separate evidence branch contains nine approved PNGs and its index only. No scientific fixes or extra runs are pending from this packet.
 
