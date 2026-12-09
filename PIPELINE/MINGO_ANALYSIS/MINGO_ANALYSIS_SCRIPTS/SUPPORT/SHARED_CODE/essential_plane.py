@@ -12,7 +12,7 @@ from .task3_plane_observables import (
     aggregate_plane_observables, reconstruct_plane_y, reference_plane_times,
 )
 from .reconstruction_numerics import acquisition_event_uniform
-from .step1_shared import select_exact_minimum_vertex_cover
+from .reconstruction_vertex_cover import select_exact_minimum_vertex_cover
 
 PLANE_COMPONENTS = ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos")
 FILTER_COMPONENTS = ("qsum", "qdif", "tsum", "tdif", "ypos")

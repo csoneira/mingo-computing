@@ -2,7 +2,7 @@
 from collections import defaultdict
 import numpy as np
 from .reconstruction_activity import CHANNEL_KEYS, MEASUREMENT_COLUMNS
-from .step1_shared import select_exact_minimum_vertex_cover
+from .reconstruction_vertex_cover import select_exact_minimum_vertex_cover
 
 RELATIONS = ("self", "same_strip", "same_plane", "any")
 LIMITS = ("q_sum_left", "q_sum_right", "q_dif_threshold",

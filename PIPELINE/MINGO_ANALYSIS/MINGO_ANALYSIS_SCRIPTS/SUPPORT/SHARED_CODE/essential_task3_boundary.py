@@ -11,8 +11,11 @@ from .essential_reconstruction import CONTRACT, reconstruction_input_activity, v
 from .essential_strip import STRIP_KEYS, STRIP_COMPONENTS, strip_support
 from .input_file_config import validate_detector_z
 from .raw_activation import ACTIVITY_SCHEMA, validate_activity_patterns
-from .empty_acquisition import ENVELOPE, acquisition_envelope
-from .step1_shared import require_event_ids
+from .reconstruction_artifact import (
+    ENVELOPE,
+    acquisition_envelope,
+    require_event_ids,
+)
 
 STRIP_SCHEMA = "calibrated-strip-pre-support-v1"
 PLANE_SCHEMA = "reconstructed-plane-pre-support-v1"

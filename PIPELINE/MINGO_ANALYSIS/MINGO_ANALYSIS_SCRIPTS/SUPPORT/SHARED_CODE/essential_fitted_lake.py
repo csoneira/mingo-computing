@@ -20,13 +20,16 @@ from .essential_reconstruction import CONTRACT, reconstruction_input_activity, v
 from .essential_task4_boundary import EVENT_SCHEMA, PLANE_COLUMNS
 from .essential_task3_boundary import validate_geometry
 from .essential_event import CORE
-from .empty_acquisition import ENVELOPE, acquisition_envelope
+from .reconstruction_artifact import (
+    ENVELOPE,
+    acquisition_envelope,
+    require_event_ids,
+)
 from .raw_activation import ACTIVITY_SCHEMA, validate_activity_patterns
 from .reconstruction_activity import (
     accepted_plane_event_charge, plane_topology, strips_in_accepted_planes,
     validate_task5_activity,
 )
-from .step1_shared import require_event_ids
 from .essential_artifact_identity import sha256_file
 
 

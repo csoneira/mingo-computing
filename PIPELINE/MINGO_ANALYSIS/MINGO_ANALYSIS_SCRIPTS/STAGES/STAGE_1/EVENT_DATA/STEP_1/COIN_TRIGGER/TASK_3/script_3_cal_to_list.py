@@ -33,9 +33,12 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_artifact_identity import (
     sha256_file, checked_input_sha256,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
-    atomic_write_parquet,capture_event_population,reconstruction_input_metadata,
-    stamp_reconstruction_artifact,validate_event_population,
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import (
+    atomic_write_parquet,
+    capture_event_population,
+    reconstruction_input_metadata,
+    stamp_reconstruction_artifact,
+    validate_event_population,
 )
 
 DEFAULT_CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_3"

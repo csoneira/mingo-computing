@@ -24,21 +24,10 @@ from .step1_shared import (
     stamp_reconstruction_artifact,
 )
 
-ENVELOPE = "acquisition_envelope"
+from .reconstruction_artifact import ENVELOPE, acquisition_envelope
 NO_ACCEPTED_CHANNELS = "valid_no_accepted_channels"
 TOPOLOGIES = ("tt_task0_raw", "tt_task1_clean", "tt_task2_cal", "tt_task3_list",
               "tt_task4_fit", "tt_task5_gated")
-
-
-def acquisition_envelope(basename, population, frame):
-    return {
-        "version": 1,
-        "acquisition": basename,
-        "trigger_population": population,
-        "recorded_rows": len(frame),
-        "coverage_basis": "task0_parsed_acquisition_span",
-        "recorded_intervals_utc": frame.attrs.get("acquisition_intervals_utc"),
-    }
 
 
 def _validate_stage_envelope(frame, *, basename, task):

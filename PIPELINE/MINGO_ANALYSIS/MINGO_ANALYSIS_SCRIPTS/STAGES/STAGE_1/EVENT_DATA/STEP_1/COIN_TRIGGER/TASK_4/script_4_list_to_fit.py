@@ -38,9 +38,12 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import (
     publish_scratch_fitted_lake,append_scratch_fitted_lake,require_scratch_lake,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
-    atomic_write_parquet,capture_event_population,reconstruction_input_metadata,
-    stamp_reconstruction_artifact,validate_event_population,
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import (
+    atomic_write_parquet,
+    capture_event_population,
+    reconstruction_input_metadata,
+    stamp_reconstruction_artifact,
+    validate_event_population,
 )
 
 DEFAULT_CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_4"

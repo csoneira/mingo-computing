@@ -9,8 +9,11 @@ from .essential_reconstruction import CONTRACT,reconstruction_input_activity,val
 from .essential_plane import PLANE_COMPONENTS,plane_support,accepted_strip_inputs
 from .essential_task3_boundary import PLANE_SCHEMA,validate_geometry
 from .raw_activation import ACTIVITY_SCHEMA,validate_activity_patterns
-from .empty_acquisition import ENVELOPE,acquisition_envelope
-from .step1_shared import require_event_ids
+from .reconstruction_artifact import (
+    ENVELOPE,
+    acquisition_envelope,
+    require_event_ids,
+)
 
 EVENT_SCHEMA="reconstructed-event-pre-support-v1"
 PLANE_COLUMNS=tuple(f"p{p}_{k}" for p in range(1,5) for k in PLANE_COMPONENTS)

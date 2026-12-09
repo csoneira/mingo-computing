@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from .reconstruction_activity import eligible_component_pair, positive_calibrated_strip
-from .step1_shared import select_exact_minimum_vertex_cover
+from .reconstruction_vertex_cover import select_exact_minimum_vertex_cover
 from .task2_calibration_population import _task2_strip_component_columns_map
 
 

@@ -28,14 +28,18 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     MEASUREMENT_COLUMNS, measurement_activity,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import (
-    ACQUISITION_EXPOSURE_COLUMNS, atomic_write_parquet, build_step1_raw_input_dataframe,
-    capture_event_population, reconstruction_input_metadata, stamp_acquisition_exposure,
-    stamp_reconstruction_artifact, validate_event_population,
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import (
+    ACQUISITION_EXPOSURE_COLUMNS,
+    atomic_write_parquet,
+    capture_event_population,
+    reconstruction_input_metadata,
+    stamp_acquisition_exposure,
+    stamp_reconstruction_artifact,
+    validate_event_population,
+    ENVELOPE,
+    acquisition_envelope,
 )
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.empty_acquisition import (
-    ENVELOPE, acquisition_envelope,
-)
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_shared import build_step1_raw_input_dataframe
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.input_file_config import (
     select_input_file_configuration,
 )

@@ -20,7 +20,7 @@ import shutil
 import stat
 import tempfile
 import json
-from typing import Callable, Dict, Iterable, List, Mapping, Sequence, Tuple, TypeVar
+from typing import Callable, Dict, Iterable, List, Mapping, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -44,65 +44,14 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_con
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reprocessing_utils import infer_station_number_from_processing_name
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.selection_config import load_yaml_mapping
 
-def atomic_write_parquet(frame, destination, **kwargs):
-    """Write a parquet beside its destination, then atomically replace it."""
-    destination = Path(destination)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    handle = tempfile.NamedTemporaryFile(
-        prefix=f".{destination.stem}.", suffix=destination.suffix or ".parquet",
-        dir=destination.parent, delete=False,
-    )
-    temporary = Path(handle.name)
-    handle.close()
-    try:
-        frame.to_parquet(temporary, **kwargs)
-        os.replace(temporary, destination)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
-    return destination
-
-
-def require_event_ids(frame: pd.DataFrame, *, source: str | Path) -> pd.Series:
-    """Validate acquisition-local identity; never invent IDs from filtered row order."""
-    guidance = "Reprocess from the acquisition artifact that preserves original event IDs."
-    if "event_id" not in frame.columns:
-        raise ValueError(f"{source}: missing event_id. {guidance}")
-    ids = frame["event_id"]
-    if (
-        not isinstance(ids, pd.Series)
-        or not pd.api.types.is_integer_dtype(ids.dtype)
-        or ids.isna().any()
-        or (ids < 0).any()
-        or (ids > np.iinfo(np.int64).max).any()
-    ):
-        raise ValueError(f"{source}: event_id must contain nonnegative int64-compatible integers. {guidance}")
-    if ids.duplicated().any():
-        raise ValueError(f"{source}: duplicate event_id within acquisition. {guidance}")
-    return ids
-
-
-def capture_event_population(frame, *, source):
-    """Snapshot acquisition-local identity and all already-defined activity masks."""
-    ids = require_event_ids(frame, source=source).to_numpy(copy=True)
-    masks = {
-        name: frame[name].to_numpy(copy=True)
-        for name in frame.columns
-        if name.startswith(("pre_", "pos_")) and "activity" in name
-    }
-    return ids, masks
-
-
-def validate_event_population(frame, expected, *, source):
-    """Fail closed before publication if rows or upstream masks were changed."""
-    actual = require_event_ids(frame, source=source).to_numpy()
-    ids, masks = expected
-    if not np.array_equal(actual, ids):
-        raise ValueError(f"{source}: event population changed (input={len(ids)}, output={len(actual)}); refusing publication")
-    for name, values in masks.items():
-        if (name not in frame or frame[name].dtype != values.dtype
-                or not np.array_equal(frame[name].to_numpy(), values)):
-            raise ValueError(f"{source}: upstream activity changed or lost: {name}")
+# Compatibility exports for historical task scripts and analysis consumers.
+from .reconstruction_artifact import (
+    ACQUISITION_EXPOSURE_COLUMNS, acquisition_exposure_intervals,
+    atomic_write_parquet, capture_event_population, require_event_ids,
+    reconstruction_input_metadata, stamp_acquisition_exposure,
+    stamp_reconstruction_artifact, validate_event_population,
+)
+from .reconstruction_vertex_cover import VertexKeyT, select_exact_minimum_vertex_cover
 
 
 def validate_joined_event_populations(frame, expected, *, source_column=None):
@@ -204,53 +153,6 @@ def same_reconstruction_generation(target_attrs, source_attrs, *, task):
     target = target_attrs.get("reconstruction_provenance", {}).get(key, {}).get("generation_id")
     source = source_attrs.get("reconstruction_provenance", {}).get(key, {}).get("generation_id")
     return isinstance(target, str) and bool(target) and target == source
-
-
-def reconstruction_input_metadata(frame):
-    """Retain exposure and per-stage provenance even after all rows are removed."""
-    inherited = dict(frame.attrs)
-    # Event timestamp bounds represent recorded span, not measured DAQ live time.
-    inherited.setdefault("acquisition_exposure_is_measured_live_time", False)
-    if "acquisition_intervals_utc" not in inherited:
-        inherited["acquisition_intervals_utc"] = [
-            [start.isoformat(), end.isoformat()] for start, end in acquisition_exposure_intervals(frame)
-        ]
-    return inherited
-
-
-def stamp_reconstruction_artifact(frame, inherited, *, task, source_path, config,
-                                  execution_timestamp=None, generation_id=None):
-    """Record the executing source and resolved config alongside the archive ID.
-
-    A caller may reserve a generation ID before writing linked metadata.
-    """
-    import hashlib
-    from uuid import uuid4
-
-    from .execution_provenance import execution_provenance
-
-    if generation_id is not None and (not isinstance(generation_id, str) or not generation_id.strip()):
-        raise ValueError("Invalid reserved reconstruction generation ID")
-    frame.attrs.update(inherited)
-    stages = dict(inherited.get("reconstruction_provenance", {}))
-    stage = {
-        **execution_provenance(get_repo_root(), "task_scripts"),
-        "script": Path(source_path).name,
-        "generation_id": generation_id if generation_id is not None else uuid4().hex,
-        "script_sha256": hashlib.sha256(Path(source_path).read_bytes()).hexdigest(),
-        "effective_config_sha256": hashlib.sha256(
-            json.dumps(config, sort_keys=True, default=str).encode()
-        ).hexdigest(),
-    }
-    if execution_timestamp is not None:
-        stage["execution_timestamp"] = execution_timestamp
-    # Re-running an upstream stage invalidates any downstream stamps inherited from it.
-    stages = {key: value for key, value in stages.items() if int(key) < task}
-    stages[str(task)] = stage
-    frame.attrs["reconstruction_provenance"] = stages
-    frame.attrs["angular_units"] = "rad"
-    frame.attrs["azimuth_frame"] = "detector"
-    return frame
 
 
 def atomic_move_file(source, destination):
@@ -390,7 +292,6 @@ CANONICAL_TT_LABELS: frozenset[str] = frozenset(
 )
 TT_RATE_COLUMN_RE = re.compile(r"^(?P<prefix>.+_tt)_(?P<label>[^_]+)_rate_hz$")
 METADATA_MAX_FULL_SCAN_BYTES = 128 * 1024 * 1024
-VertexKeyT = TypeVar("VertexKeyT")
 UPSTREAM_OFFENDER_COUNT_COLUMNS: Tuple[str, ...] = (
     "task1_problematic_channel_count",
     "task2_problematic_strip_count",
@@ -865,229 +766,6 @@ def normalize_tt_label(value: object, default: str = "0") -> str:
     if numeric.is_integer():
         return str(int(numeric))
     return text
-
-
-def select_exact_minimum_vertex_cover(
-    weighted_edges: Sequence[tuple[VertexKeyT, VertexKeyT, float]],
-    order_key_fn: Callable[[VertexKeyT], tuple],
-) -> List[VertexKeyT]:
-    """Return a deterministic exact minimum vertex cover for a weighted edge list.
-
-    The primary objective is minimum cardinality. When multiple minimum-cardinality
-    covers exist, ties are broken deterministically by preferring the cover whose
-    selected vertices touch the largest number of failed pairs, then the largest
-    summed failure severity, and finally the lexicographically-smallest vertex
-    list under *order_key_fn*.
-    """
-    if not weighted_edges:
-        return []
-
-    vertex_keys = sorted(
-        {
-            vertex_key
-            for edge in weighted_edges
-            for vertex_key in edge[:2]
-        },
-        key=order_key_fn,
-    )
-    if not vertex_keys:
-        return []
-
-    index_by_vertex = {vertex_key: idx for idx, vertex_key in enumerate(vertex_keys)}
-    n_vertices = len(vertex_keys)
-    adjacency_masks = [0] * n_vertices
-    severity_matrix = [[0.0] * n_vertices for _ in range(n_vertices)]
-    incident_edge_counts = [0] * n_vertices
-    incident_severity_sums = [0.0] * n_vertices
-
-    for vertex_a, vertex_b, raw_severity in weighted_edges:
-        idx_a = index_by_vertex[vertex_a]
-        idx_b = index_by_vertex[vertex_b]
-        if idx_a == idx_b:
-            continue
-        try:
-            severity = float(raw_severity)
-        except (TypeError, ValueError):
-            severity = 1.0
-        if not math.isfinite(severity) or severity <= 0:
-            severity = 1.0
-
-        adjacency_masks[idx_a] |= 1 << idx_b
-        adjacency_masks[idx_b] |= 1 << idx_a
-        severity_matrix[idx_a][idx_b] = severity
-        severity_matrix[idx_b][idx_a] = severity
-        incident_edge_counts[idx_a] += 1
-        incident_edge_counts[idx_b] += 1
-        incident_severity_sums[idx_a] += severity
-        incident_severity_sums[idx_b] += severity
-
-    full_mask = (1 << n_vertices) - 1
-
-    def _iter_bits(mask: int):
-        while mask:
-            bit = mask & -mask
-            yield bit.bit_length() - 1
-            mask ^= bit
-
-    @lru_cache(maxsize=None)
-    def _vertex_remaining_score(active_mask: int, vertex_idx: int) -> tuple[int, float]:
-        neighbors_mask = adjacency_masks[vertex_idx] & active_mask
-        if neighbors_mask == 0:
-            return (0, 0.0)
-        severity_sum = 0.0
-        temp_mask = neighbors_mask
-        while temp_mask:
-            bit = temp_mask & -temp_mask
-            neighbor_idx = bit.bit_length() - 1
-            severity_sum += severity_matrix[vertex_idx][neighbor_idx]
-            temp_mask ^= bit
-        return (neighbors_mask.bit_count(), severity_sum)
-
-    @lru_cache(maxsize=None)
-    def _pick_uncovered_edge(active_mask: int) -> tuple[int, int] | None:
-        best_vertex = -1
-        best_rank: tuple[int, float, int] | None = None
-        for vertex_idx in _iter_bits(active_mask):
-            degree_count, severity_sum = _vertex_remaining_score(active_mask, vertex_idx)
-            if degree_count == 0:
-                continue
-            rank = (degree_count, severity_sum, -vertex_idx)
-            if best_rank is None or rank > best_rank:
-                best_rank = rank
-                best_vertex = vertex_idx
-        if best_vertex < 0:
-            return None
-
-        best_neighbor = -1
-        best_neighbor_rank: tuple[int, float, int] | None = None
-        for neighbor_idx in _iter_bits(adjacency_masks[best_vertex] & active_mask):
-            degree_count, severity_sum = _vertex_remaining_score(active_mask, neighbor_idx)
-            rank = (degree_count, severity_sum, -neighbor_idx)
-            if best_neighbor_rank is None or rank > best_neighbor_rank:
-                best_neighbor_rank = rank
-                best_neighbor = neighbor_idx
-        if best_neighbor < 0:
-            return None
-        return (best_vertex, best_neighbor)
-
-    @lru_cache(maxsize=None)
-    def _maximal_matching_lower_bound(active_mask: int) -> int:
-        unmatched_mask = active_mask
-        used_mask = 0
-        matching_size = 0
-        while unmatched_mask:
-            bit = unmatched_mask & -unmatched_mask
-            vertex_idx = bit.bit_length() - 1
-            unmatched_mask ^= bit
-            if used_mask & (1 << vertex_idx):
-                continue
-            neighbor_mask = adjacency_masks[vertex_idx] & active_mask & ~used_mask
-            if neighbor_mask == 0:
-                continue
-            neighbor_bit = neighbor_mask & -neighbor_mask
-            neighbor_idx = neighbor_bit.bit_length() - 1
-            used_mask |= (1 << vertex_idx) | (1 << neighbor_idx)
-            matching_size += 1
-        return matching_size
-
-    def _greedy_cover_mask(active_mask: int) -> int:
-        selected_mask = 0
-        working_mask = active_mask
-        while True:
-            uncovered_edge = _pick_uncovered_edge(working_mask)
-            if uncovered_edge is None:
-                return selected_mask
-
-            best_vertex = -1
-            best_rank: tuple[int, float, int] | None = None
-            for vertex_idx in _iter_bits(working_mask):
-                degree_count, severity_sum = _vertex_remaining_score(working_mask, vertex_idx)
-                if degree_count == 0:
-                    continue
-                rank = (degree_count, severity_sum, -vertex_idx)
-                if best_rank is None or rank > best_rank:
-                    best_rank = rank
-                    best_vertex = vertex_idx
-
-            if best_vertex < 0:
-                return selected_mask
-            selected_mask |= 1 << best_vertex
-            working_mask &= ~(1 << best_vertex)
-
-    @lru_cache(maxsize=None)
-    def _cover_rank(selected_mask: int) -> tuple[int, int, float, tuple[int, ...]]:
-        selected_indices = tuple(_iter_bits(selected_mask))
-        degree_sum = sum(incident_edge_counts[idx] for idx in selected_indices)
-        severity_sum = sum(incident_severity_sums[idx] for idx in selected_indices)
-        return (
-            len(selected_indices),
-            -degree_sum,
-            -severity_sum,
-            selected_indices,
-        )
-
-    @lru_cache(maxsize=None)
-    def _can_cover(active_mask: int, remaining_budget: int) -> bool:
-        if remaining_budget < 0:
-            return False
-        uncovered_edge = _pick_uncovered_edge(active_mask)
-        if uncovered_edge is None:
-            return True
-        if _maximal_matching_lower_bound(active_mask) > remaining_budget:
-            return False
-
-        vertex_a, vertex_b = uncovered_edge
-        return _can_cover(active_mask & ~(1 << vertex_a), remaining_budget - 1) or _can_cover(
-            active_mask & ~(1 << vertex_b), remaining_budget - 1
-        )
-
-    @lru_cache(maxsize=None)
-    def _best_cover(active_mask: int, remaining_budget: int) -> int | None:
-        if remaining_budget < 0:
-            return None
-        uncovered_edge = _pick_uncovered_edge(active_mask)
-        if uncovered_edge is None:
-            return 0
-        if _maximal_matching_lower_bound(active_mask) > remaining_budget:
-            return None
-
-        vertex_a, vertex_b = uncovered_edge
-        branch_vertices = sorted(
-            (vertex_a, vertex_b),
-            key=lambda vertex_idx: (
-                -_vertex_remaining_score(active_mask, vertex_idx)[0],
-                -_vertex_remaining_score(active_mask, vertex_idx)[1],
-                vertex_idx,
-            ),
-        )
-
-        best_mask: int | None = None
-        for vertex_idx in branch_vertices:
-            next_mask = active_mask & ~(1 << vertex_idx)
-            if not _can_cover(next_mask, remaining_budget - 1):
-                continue
-            submask = _best_cover(next_mask, remaining_budget - 1)
-            if submask is None:
-                continue
-            candidate_mask = submask | (1 << vertex_idx)
-            if best_mask is None or _cover_rank(candidate_mask) < _cover_rank(best_mask):
-                best_mask = candidate_mask
-        return best_mask
-
-    greedy_mask = _greedy_cover_mask(full_mask)
-    greedy_size = greedy_mask.bit_count()
-    lower_bound = _maximal_matching_lower_bound(full_mask)
-    optimum_size = greedy_size
-    for candidate_size in range(lower_bound, greedy_size + 1):
-        if _can_cover(full_mask, candidate_size):
-            optimum_size = candidate_size
-            break
-
-    best_mask = _best_cover(full_mask, optimum_size)
-    if best_mask is None:
-        best_mask = greedy_mask
-
-    return [vertex_keys[idx] for idx in _iter_bits(best_mask)]
 
 
 def _normalize_metadata_tt_key(key: str) -> str:
@@ -3317,52 +2995,6 @@ def save_metadata(
                 handle.write(f"{basename}\n")
 
     return metadata_path
-
-
-ACQUISITION_EXPOSURE_COLUMNS = (
-    "acquisition_start_utc",
-    "acquisition_end_utc",
-    "acquisition_exposure_basis",
-)
-
-
-def stamp_acquisition_exposure(frame: pd.DataFrame, *, basis: str) -> pd.DataFrame:
-    """Preserve available DAQ bounds before event selection, including legacy inputs."""
-    start_col, end_col, basis_col = ACQUISITION_EXPOSURE_COLUMNS
-    seen = [column in frame for column in (start_col, end_col)]
-    if not any(seen):
-        times = pd.to_datetime(frame["datetime"], errors="coerce", utc=True)
-        return frame.assign(**{start_col: times.min(), end_col: times.max(), basis_col: basis})
-    if not all(seen):
-        raise ValueError("Acquisition exposure has only one interval endpoint.")
-    return frame
-
-
-def acquisition_exposure_intervals(frame: pd.DataFrame) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
-    """Return disjoint inclusive recorded-second intervals without bridging acquisition gaps."""
-    stored = frame.attrs.get("acquisition_intervals_utc")
-    if stored is not None:
-        pairs = pd.DataFrame(stored, columns=["start", "end"])
-        starts = pd.to_datetime(pairs["start"], errors="coerce", utc=True)
-        ends = pd.to_datetime(pairs["end"], errors="coerce", utc=True)
-    else:
-        start_col, end_col, _ = ACQUISITION_EXPOSURE_COLUMNS
-        if not all(column in frame for column in (start_col, end_col)):
-            return []
-        pairs = frame[[start_col, end_col]].drop_duplicates()
-        starts = pd.to_datetime(pairs[start_col], errors="coerce", utc=True)
-        ends = pd.to_datetime(pairs[end_col], errors="coerce", utc=True)
-    if starts.isna().any() or ends.isna().any() or (ends < starts).any():
-        raise ValueError("Invalid acquisition exposure interval.")
-    starts = starts.dt.floor("s")
-    ends = ends.dt.floor("s")
-    intervals = []
-    for start, end in sorted(zip(starts, ends)):
-        if intervals and (start - intervals[-1][1]).total_seconds() <= 1:
-            intervals[-1] = (intervals[-1][0], max(end, intervals[-1][1]))
-        else:
-            intervals.append((start, end))
-    return intervals
 
 
 def build_events_per_second_metadata(

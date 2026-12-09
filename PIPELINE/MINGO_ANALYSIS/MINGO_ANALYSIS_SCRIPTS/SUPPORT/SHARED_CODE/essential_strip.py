@@ -7,7 +7,7 @@ from collections import defaultdict
 import numpy as np
 
 from .reconstruction_activity import MEASUREMENT_COLUMNS
-from .step1_shared import select_exact_minimum_vertex_cover
+from .reconstruction_vertex_cover import select_exact_minimum_vertex_cover
 
 STRIP_COMPONENTS = ("qsum", "qdif", "tsum", "tdif")
 STRIP_KEYS = tuple((p, s) for p in range(1, 5) for s in range(1, 5))
