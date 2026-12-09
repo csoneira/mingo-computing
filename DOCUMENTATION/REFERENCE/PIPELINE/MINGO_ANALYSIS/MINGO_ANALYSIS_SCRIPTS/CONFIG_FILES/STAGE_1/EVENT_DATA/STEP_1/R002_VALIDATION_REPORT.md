@@ -1,6 +1,6 @@
 # R-002 ingress and storage validation
 
-**Status: EXECUTED. Next reviewer: ChatGPT.** Validation was run from `/home/mingo/mingo-step1-essential` on `rewrite/step1-essential`. Starting revision: `63051707106d8cff3e562e78a3db13783069f3eb`; source checkpoint: `ac51c4edce6447d354692f209f08bbe136f296cf`. The final documentation revision is recorded in `CONTINUATION.md` and the remote branch.
+**Status: EXECUTED. Next reviewer: ChatGPT.** Validation was run from `/home/mingo/mingo-step1-essential` on `rewrite/step1-essential`. Starting revision: `63051707106d8cff3e562e78a3db13783069f3eb`; source checkpoint: `ac51c4edce6447d354692f209f08bbe136f296cf`. The documentation-only handover is the resulting branch HEAD; its exact revision is verified after push and reported in the session handover.
 
 ## Validation results
 
@@ -42,6 +42,8 @@ git diff --name-only -z 95d626f11999567f565447c73de33a88937dfb21 HEAD -- '*.py' 
   PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/test_ingest_essential.py \
   PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_physical_configuration.py \
   PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_boundary.py
+cp -- /home/mingo/s003-two-arm-20261208/no_slew/FINAL/FILES/mi0000001000000.dat \
+  /home/mingo/r002-ingress-preflight-20261209/sealed/mi0000001000000.dat
 env -i HOME=/home/mingo PATH=/usr/bin:/bin OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg \
   /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py \
   -s 0 --root /home/mingo/r002-ingress-preflight-20261209/station0 --initialize --minimum-free-bytes 67108864
@@ -63,6 +65,12 @@ env -i HOME=/home/mingo PATH=/usr/bin:/bin OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREA
   0 --input-file /home/mingo/r002-ingress-preflight-20261209/station0/inbox/mi0000001000000.dat \
   --output-dir /home/mingo/r002-ingress-preflight-20261209/task0_station0 \
   --simulation-registry /home/mingo/s003-two-arm-20261208/no_slew/FINAL/step_final_simulation_params.csv
+/home/mingo/mingo-computing/.venv/bin/python \
+  /home/mingo/r002-ingress-preflight-20261209/compare_task0.py
+FIX=/dev/shm/r002-ingress-DHwhd7
+mkdir "$FIX"
+printf 'R002 cross-device opaque ingress fixture; no scientific event data.\n' \
+  > "$FIX/mi0126317171353.dat"
 env -i HOME=/home/mingo PATH=/usr/bin:/bin OPENBLAS_NUM_THREADS=1 BLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 MPLBACKEND=Agg \
   /home/mingo/mingo-computing/.venv/bin/python -u PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py \
   -s 1 --root /home/mingo/r002-ingress-preflight-20261209/cross_device_station1 --initialize --minimum-free-bytes 67108864
