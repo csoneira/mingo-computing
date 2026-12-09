@@ -7,7 +7,7 @@ from .reconstruction_activity import MEASUREMENT_COLUMNS
 from .raw_activation import WIDTHS, LEVELS
 
 IDENTITY = ("event_id","datetime","acquisition_type","param_hash")
-Z = ("z1","z2","z3","z4")
+from .essential_geometry import Z_COLUMNS as Z
 STRIPS = tuple(f"p{p}_s{s}_{k}_cal" for p in range(1,5) for s in range(1,5)
                for k in ("qsum","qdif","tsum","tdif"))
 PLANES = tuple(f"p{p}_{k}" for p in range(1,5)
@@ -15,7 +15,7 @@ PLANES = tuple(f"p{p}_{k}" for p in range(1,5)
 TRACK_INPUT = tuple(f"p{p}_{k}" for p in range(1,5)
                     for k in ("qsum","tsum","xpos","ypos"))
 TRACK = ("x0","y0","t0","s","xp","yp")
-TRACK_STATES = ("track_fit_eligible","track_fit_attempted","track_fit_successful","track_fit_accepted")
+TRACK_STATES = ("track_fit_accepted",)
 RESIDUALS = tuple(f"tim_{k}_{p}" for k in (
     "res_x","res_y","res_t","ext_res_x","ext_res_y","ext_res_t")
     for p in range(1,5))
@@ -52,7 +52,7 @@ def column_roles(task):
     """Disjoint roles for this stage, including still-live inherited fields.
 
     All agreed activity masks remain scientific data, even after their local
-    numerical use. PREVIOUS means expired magnitudes, not identity or masks.
+    numerical use. Pre-core means expired magnitudes, not identity or masks.
     """
     if task not in range(5):
         raise ValueError("Require task 0..4")
@@ -67,21 +67,21 @@ def column_roles(task):
         live+=("activity_16bit_pos","activity_4bit_pos")
     science=tuple(name for name in masks if name not in live)
     if task==4:
-        science+=(*TRACK_STATES[:3],*RESIDUALS)
+        science+=RESIDUALS
     previous=(() if task<2 else MEASUREMENT_COLUMNS if task==2 else
               (*MEASUREMENT_COLUMNS,*STRIPS))
-    return {"NEXT":live,"SCIENCE":science,"PREVIOUS":previous,
-            "ANCILLARY":DIAGNOSTICS if task==4 else ()}
+    return {"core":live,"non-core":science,"pre-core":previous,
+            "ancillary":DIAGNOSTICS if task==4 else ()}
 
 
 def output_columns(task,keep_previous=False,keep_ancillary=False):
     """Exact ordered schema; no transient or duplicated fields."""
     roles=column_roles(task)
-    allowed=set(roles["NEXT"])|set(roles["SCIENCE"])
+    allowed=set(roles["core"])|set(roles["non-core"])
     if keep_previous:
-        allowed.update(roles["PREVIOUS"])
+        allowed.update(roles["pre-core"])
     if keep_ancillary:
-        allowed.update(roles["ANCILLARY"])
+        allowed.update(roles["ancillary"])
     return tuple(name for block in GENERATED[:task+1] for name in block if name in allowed)
 
 

@@ -150,7 +150,7 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     t4.main()
     fitted_path=fitted_dir/f"fitted_{basename}.parquet"
     fitted=pd.read_parquet(fitted_path)
-    assert fitted.shape==(3,83) and fitted.attrs=={}
+    assert fitted.shape==(3,80) and fitted.attrs=={}
     assert tuple(fitted.columns)==output_columns(4)
     assert set(exposure).isdisjoint(fitted.columns)
     inherited=[key for key in listed.columns if key in fitted]
@@ -167,9 +167,15 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     reference=t4.reconstruct_events(full_planes,config,geometry,compact=False)
     pd.testing.assert_frame_equal(fitted[list(TRACK)],
         reference[["x","y","t0","s","xp","yp"]].rename(columns={"x":"x0","y":"y0"}),check_exact=True)
-    for name in ("track_fit_eligible","track_fit_attempted","track_fit_successful","track_fit_accepted"):
-        np.testing.assert_array_equal(fitted[name],reference[name])
+    np.testing.assert_array_equal(fitted["track_fit_accepted"],reference["track_fit_accepted"])
+    assert tuple(key for key in fitted if key.startswith("track_fit_"))==("track_fit_accepted",)
     np.testing.assert_array_equal(validate_row_fitted(fitted,basename),[0.,90.,190.,420.])
+    # Force acceptance for a single-plane event; detector presence is not fit acceptance.
+    single=fitted.copy()
+    row=np.flatnonzero(single["activity_4bit_pos"].to_numpy()==4)[0]
+    single.iloc[row,single.columns.get_loc("track_fit_accepted")]=True
+    with pytest.raises(ValueError,match="Invalid track acceptance"):
+        validate_row_fitted(single,basename)
     with pytest.raises(ValueError,match="Task5 consumer migration"):
         prepare_task5_fitted_input(fitted,basename,source_path=fitted_path)
     assert "tt_task4_fit" not in fitted
@@ -182,17 +188,17 @@ def test_geometry_columns_reject_invalid_acquisition(kind):
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import (
         geometry_from_rows,load_physics,
     )
-    frame=pd.DataFrame({"z1":[0.,0.],"z2":[90.,90.],"z3":[190.,190.],"z4":[420.,420.]})
+    frame=pd.DataFrame({"p1_zpos":[0.,0.],"p2_zpos":[90.,90.],"p3_zpos":[190.,190.],"p4_zpos":[420.,420.]})
     if kind=="missing":
-        frame=frame.drop(columns="z4")
+        frame=frame.drop(columns="p4_zpos")
     elif kind=="mixed":
-        frame.loc[1,"z2"]=100.
+        frame.loc[1,"p2_zpos"]=100.
     elif kind=="nonfinite":
-        frame.loc[0,"z2"]=np.nan
+        frame.loc[0,"p2_zpos"]=np.nan
     elif kind=="unordered":
-        frame["z3"]=40.
+        frame["p3_zpos"]=40.
     else:
-        frame["z2"]=frame["z2"].astype(np.float32)
+        frame["p2_zpos"]=frame["p2_zpos"].astype(np.float32)
     with pytest.raises(ValueError):
         geometry_from_rows(frame,load_physics())
 

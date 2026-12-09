@@ -39,8 +39,12 @@ from .essential_join_policy import acquisition_timestamp
 
 def is_row_fitted(frame):
     """The new scientific schema is recognized by its ordinary geometry columns."""
-    return all(key in frame for key in (*Z_COLUMNS,"track_fit_accepted")) and (
-        "activity_1bit_pos" in frame or "pos_event_activity" in frame)
+    # Detect compact products, including superseded candidates, before any
+    # historical fallback. Malformed compact products fail schema validation.
+    return ("activity_1bit_pos" in frame or
+            ("pos_event_activity" in frame and
+             (any(key in frame for key in Z_COLUMNS) or
+              all(key in frame for key in ("z1","z2","z3","z4")))))
 
 
 def is_essential_fitted(frame):
@@ -169,15 +173,13 @@ def validate_row_fitted(frame,basename):
     values=data[list(TRACK_INPUT)].to_numpy(dtype=float).reshape(len(data),4,4)
     if not np.isnan(values[~pre]).all() or not np.isfinite(values[active]).all() or np.any(values[...,0][active]<=0):
         raise ValueError("Invalid fitted plane magnitude support")
-    eligible,attempted,success,accepted=(data[key].to_numpy() for key in
-        ("track_fit_eligible","track_fit_attempted","track_fit_successful","track_fit_accepted"))
-    if any(array.dtype!=bool for array in (eligible,attempted,success,accepted)):
-        raise ValueError("Invalid track lifecycle dtype")
+    accepted=data["track_fit_accepted"].to_numpy()
+    if accepted.dtype!=bool:
+        raise ValueError("Invalid track acceptance dtype")
+    eligible=active.sum(axis=1)>=2
     finite=np.isfinite(data[list(TRACK)].to_numpy(dtype=float)).all(axis=1)
-    if (not np.array_equal(eligible,active.sum(axis=1)>=2) or np.any(attempted&~eligible)
-            or not np.array_equal(success,attempted&finite)
-            or np.any(accepted&(~success|(data.pos_event_activity.to_numpy()==0)|(data.s.to_numpy()==0)))):
-        raise ValueError("Invalid track lifecycle")
+    if np.any(accepted&(~eligible|~finite|(data.pos_event_activity.to_numpy()==0)|(data.s.to_numpy()==0))):
+        raise ValueError("Invalid track acceptance")
     residuals=data[list(RESIDUALS)].to_numpy(dtype=float).reshape(len(data),6,4)
     if np.isinf(residuals).any() or np.any(np.isfinite(residuals)&~active[:,None,:]):
         raise ValueError("TimTrack residual outside accepted plane support")

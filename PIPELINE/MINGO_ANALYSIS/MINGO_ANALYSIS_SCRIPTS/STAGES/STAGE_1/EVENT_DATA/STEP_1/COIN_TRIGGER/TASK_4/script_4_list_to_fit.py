@@ -94,8 +94,11 @@ def reconstruct_events(data,config,geometry,*,compact=True):
 
     # LOCAL EVENT CONDITIONS: charge acceptance and fit acceptance are distinct.
     states=event_and_fit_conditions(pre,charge,fit,eligible,det_attempted,iterations,config["bounds"])
-    columns={"pre_event_activity":pre,**states}
     if compact:
+        # Keep detector acceptance separate from final track acceptance.
+        # Eligibility, attempt and success are private computational states.
+        columns={"pre_event_activity":pre,**{key:states[key] for key in
+            ("passes_task_4","pos_event_activity","track_fit_accepted")}}
         # Six resulting parameters, no angle/total-charge/method-error aliases.
         # TimTrack residuals are those of TimTrack, not averages of two fits.
         for key,source in (("x0","x"),("y0","y"),("t0","t0"),("s","s"),("xp","xp"),("yp","yp")):
@@ -104,7 +107,7 @@ def reconstruct_events(data,config,geometry,*,compact=True):
             columns[key]=fit[key].to_numpy() if key in fit else np.full(len(data),np.nan)
     else:
         # Historical test fixture interface only; never used by essential CLI.
-        columns["event_charge"]=charge
+        columns={"pre_event_activity":pre,**states,"event_charge":charge}
         for key in FIT_COLUMNS:
             columns[key]=fit[key].to_numpy() if key in fit else np.full(len(data),np.nan)
     if set(columns)&set(data.columns):

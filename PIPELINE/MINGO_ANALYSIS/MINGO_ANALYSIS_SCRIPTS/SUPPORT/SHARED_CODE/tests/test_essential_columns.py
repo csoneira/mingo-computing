@@ -12,7 +12,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import activity_patterns
 
-@pytest.mark.parametrize("task,normal,full",[(0,75,75),(1,81,81),(2,90,154),(3,46,174),(4,83,214)])
+@pytest.mark.parametrize("task,normal,full",[(0,75,75),(1,81,81),(2,90,154),(3,46,174),(4,80,211)])
 def test_roles_and_widths(task,normal,full):
     roles=column_roles(task)
     names=[name for group in roles.values() for name in group]
@@ -20,7 +20,7 @@ def test_roles_and_widths(task,normal,full):
     assert len(output_columns(task))==normal
     assert len(output_columns(task,True,True))==full
     assert set(names)==set(output_columns(task,True,True))
-    assert set(output_columns(task))==set(roles["NEXT"])|set(roles["SCIENCE"])
+    assert set(output_columns(task))==set(roles["core"])|set(roles["non-core"])
     assert schema_matches(output_columns(task),task)
     assert not schema_matches((*output_columns(task),"unapproved"),task)
     assert not any(key.endswith("_or") or key.startswith("tt_task") for key in names)
@@ -38,8 +38,12 @@ def test_lifetimes_and_retention():
     assert set(ACTIVITY_MAP.values())<=set(output_columns(4))
     assert set(TRACK)|set(RESIDUALS)<=set(output_columns(4))
     assert set(DIAGNOSTICS).isdisjoint(output_columns(4))
-    assert len(output_columns(4,False,True))==86
-    assert len(output_columns(4,True,False))==211
+    assert len(output_columns(4,False,True))==83
+    assert len(output_columns(4,True,False))==208
+    assert set(column_roles(4))=={"core","non-core","pre-core","ancillary"}
+    assert tuple(name for name in output_columns(4) if name.startswith("track_fit_"))==("track_fit_accepted",)
+    assert all(f"p{p}_zpos" in output_columns(2) for p in range(1,5))
+    assert not any(f"z{p}" in output_columns(2) for p in range(1,5))
     internal=[INTERNAL_ACTIVITY.get(key,key) for key in output_columns(4,True,True)]
     frame=pd.DataFrame({key:[i] for i,key in enumerate(internal)})
     for previous in (False,True):
