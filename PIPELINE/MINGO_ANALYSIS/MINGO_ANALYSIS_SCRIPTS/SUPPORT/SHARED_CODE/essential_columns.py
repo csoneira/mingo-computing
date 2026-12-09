@@ -17,7 +17,7 @@ TRACK_INPUT = tuple(f"p{p}_{k}" for p in range(1,5)
 TRACK = ("x0","y0","t0","s","xp","yp")
 TRACK_STATES = ("track_fit_eligible","track_fit_attempted","track_fit_successful","track_fit_accepted")
 RESIDUALS = tuple(f"tim_{k}_{p}" for k in (
-    "res_ystr","res_tsum","res_tdif","ext_res_ystr","ext_res_tsum","ext_res_tdif")
+    "res_x","res_y","res_t","ext_res_x","ext_res_y","ext_res_t")
     for p in range(1,5))
 DIAGNOSTICS = ("timtrack_iterations","timtrack_conv_distance","timtrack_converged")
 

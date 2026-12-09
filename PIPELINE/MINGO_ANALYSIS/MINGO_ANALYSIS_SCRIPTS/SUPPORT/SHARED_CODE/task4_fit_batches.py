@@ -140,12 +140,12 @@ def run_timtrack_batch(
         n_rows = len(working_df)
         if not compact:
             charge_arr = np.zeros((n_rows, 4), dtype=float)
-        res_ystr_arr = np.full((n_rows, 4), np.nan, dtype=float)
-        res_tsum_arr = np.full((n_rows, 4), np.nan, dtype=float)
-        res_tdif_arr = np.full((n_rows, 4), np.nan, dtype=float)
-        ext_res_ystr_arr = np.full((n_rows, 4), np.nan, dtype=float)
-        ext_res_tsum_arr = np.full((n_rows, 4), np.nan, dtype=float)
-        ext_res_tdif_arr = np.full((n_rows, 4), np.nan, dtype=float)
+        res_y_arr = np.full((n_rows, 4), np.nan, dtype=float)
+        res_t_arr = np.full((n_rows, 4), np.nan, dtype=float)
+        res_x_arr = np.full((n_rows, 4), np.nan, dtype=float)
+        ext_res_y_arr = np.full((n_rows, 4), np.nan, dtype=float)
+        ext_res_t_arr = np.full((n_rows, 4), np.nan, dtype=float)
+        ext_res_x_arr = np.full((n_rows, 4), np.nan, dtype=float)
 
         if not compact:
             event_charge_arr = np.zeros(n_rows, dtype=float)
@@ -252,7 +252,7 @@ def run_timtrack_batch(
 
             # RESIDUAL ANALYSIS -------------------------------------------------------------
             _tt_t = time.perf_counter()
-            res_ystr_arr[pos], res_tsum_arr[pos], res_tdif_arr[pos], chi2, ndf = fitter.residuals(
+            res_x_arr[pos], res_y_arr[pos], res_t_arr[pos], chi2, ndf = fitter.cartesian_residuals(
                 plane_idx_arr, _x_row, _y_row, _ts_row, vsf,
                 sigma_x=anc_sx, sigma_y=anc_sy, sigma_t=anc_sts,
             )
@@ -291,10 +291,10 @@ def run_timtrack_batch(
                         _tt_loo_timtrack_iterations_total += int(loo.iterations)
                         if loo.usable and plane_idx_ref < 4:
                             (
-                                ext_res_ystr_arr[pos, plane_idx_ref],
-                                ext_res_tsum_arr[pos, plane_idx_ref],
-                                ext_res_tdif_arr[pos, plane_idx_ref],
-                            ) = fitter.hidden_residuals(
+                                ext_res_x_arr[pos, plane_idx_ref],
+                                ext_res_y_arr[pos, plane_idx_ref],
+                                ext_res_t_arr[pos, plane_idx_ref],
+                            ) = fitter.cartesian_hidden_residuals(
                                 plane_idx_ref, _x_row, _y_row, _ts_row, loo.parameters,
                             )
                     _tt_residual_loo_s += time.perf_counter() - _tt_t
@@ -305,12 +305,21 @@ def run_timtrack_batch(
             col_suffix = plane_idx + 1
             if not compact:
                 working_df[f'tim_charge_{col_suffix}'] = charge_arr[:, plane_idx]
-            working_df[f'tim_res_ystr_{col_suffix}'] = res_ystr_arr[:, plane_idx]
-            working_df[f'tim_res_tsum_{col_suffix}'] = res_tsum_arr[:, plane_idx]
-            working_df[f'tim_res_tdif_{col_suffix}'] = res_tdif_arr[:, plane_idx]
-            working_df[f'tim_ext_res_ystr_{col_suffix}'] = ext_res_ystr_arr[:, plane_idx]
-            working_df[f'tim_ext_res_tsum_{col_suffix}'] = ext_res_tsum_arr[:, plane_idx]
-            working_df[f'tim_ext_res_tdif_{col_suffix}'] = ext_res_tdif_arr[:, plane_idx]
+            if compact:
+                working_df[f'tim_res_x_{col_suffix}'] = res_x_arr[:, plane_idx]
+                working_df[f'tim_res_y_{col_suffix}'] = res_y_arr[:, plane_idx]
+                working_df[f'tim_res_t_{col_suffix}'] = res_t_arr[:, plane_idx]
+                working_df[f'tim_ext_res_x_{col_suffix}'] = ext_res_x_arr[:, plane_idx]
+                working_df[f'tim_ext_res_y_{col_suffix}'] = ext_res_y_arr[:, plane_idx]
+                working_df[f'tim_ext_res_t_{col_suffix}'] = ext_res_t_arr[:, plane_idx]
+            else:
+                # Historical consumers still expect the strip-time representation.
+                working_df[f'tim_res_ystr_{col_suffix}'] = res_y_arr[:, plane_idx]
+                working_df[f'tim_res_tsum_{col_suffix}'] = res_t_arr[:, plane_idx]
+                working_df[f'tim_res_tdif_{col_suffix}'] = res_x_arr[:, plane_idx] * ss
+                working_df[f'tim_ext_res_ystr_{col_suffix}'] = ext_res_y_arr[:, plane_idx]
+                working_df[f'tim_ext_res_tsum_{col_suffix}'] = ext_res_t_arr[:, plane_idx]
+                working_df[f'tim_ext_res_tdif_{col_suffix}'] = ext_res_x_arr[:, plane_idx] * ss
 
         if not compact:
             working_df['tim_event_charge'] = event_charge_arr

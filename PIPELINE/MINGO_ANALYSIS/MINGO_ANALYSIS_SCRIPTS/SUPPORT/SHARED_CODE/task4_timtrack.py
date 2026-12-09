@@ -147,36 +147,49 @@ class TimTrackFitter:
 
         return self._iterate(vs, build_system, d0=d0, cut=cut, iter_max=iter_max)
 
-    def residuals(self, plane_indices, x, y, tsum, parameters, *, sigma_x, sigma_y, sigma_t):
-        """Return full-track residuals (Y mm, Tsum/Tdif ns), chi2 and NDF."""
+    def cartesian_residuals(self, plane_indices, x, y, tsum, parameters, *, sigma_x, sigma_y, sigma_t):
+        """Return X/Y residuals (mm), T residuals (ns), chi2 and NDF."""
         x0, xp, y0, yp, t0 = parameters[:5]
         s0 = self.sc if self.fixed_speed else parameters[5]
         kz = math.sqrt(1.0 + xp * xp + yp * yp)
         ts_base = t0 + self.half_lenx_ss
+        res_x = np.full(4, np.nan)
         res_y = np.full(4, np.nan)
-        res_ts = np.full(4, np.nan)
-        res_td = np.full(4, np.nan)
-        chi2_y = chi2_tsum = chi2_tdif = 0.0
+        res_t = np.full(4, np.nan)
+        chi2_y = chi2_t = chi2_x = 0.0
         for plane_idx in plane_indices:
             zi = self.z[plane_idx]
             xfit = x0 + xp * zi
             yr = y[plane_idx] - (y0 + yp * zi)
             tsr = tsum[plane_idx] - (ts_base + s0 * kz * zi)
             x_residual = x[plane_idx] - xfit
-            tdr = x_residual * self.ss
             chi2_y += (yr / sigma_y) ** 2
-            chi2_tsum += (tsr / sigma_t) ** 2
-            chi2_tdif += (x_residual / sigma_x) ** 2
+            chi2_t += (tsr / sigma_t) ** 2
+            chi2_x += (x_residual / sigma_x) ** 2
             if plane_idx < 4:
+                res_x[plane_idx] = x_residual
                 res_y[plane_idx] = yr
-                res_ts[plane_idx] = tsr
-                res_td[plane_idx] = tdr
-        return res_y, res_ts, res_td, chi2_y + chi2_tsum + chi2_tdif, 3 * len(plane_indices) - self.npar
+                res_t[plane_idx] = tsr
+        # Preserve the established summation order for numerical parity.
+        return res_x, res_y, res_t, chi2_y + chi2_t + chi2_x, 3 * len(plane_indices) - self.npar
 
-    def hidden_residuals(self, hidden, x, y, tsum, parameters):
-        """Residuals at the hidden plane (the shifted fit origin)."""
+    def cartesian_hidden_residuals(self, hidden, x, y, tsum, parameters):
+        """X/Y (mm) and T (ns) residuals at the shifted hidden-plane origin."""
         return (
+            x[hidden] - parameters[0],
             y[hidden] - parameters[2],
             tsum[hidden] - (parameters[4] + self.half_lenx_ss),
-            (x[hidden] - parameters[0]) * self.ss,
         )
+
+    def residuals(self, plane_indices, x, y, tsum, parameters, *, sigma_x, sigma_y, sigma_t):
+        """Historical Y/Tsum/Tdif residual interface (mm/ns/ns)."""
+        rx, ry, rt, chi2, ndf = self.cartesian_residuals(
+            plane_indices, x, y, tsum, parameters,
+            sigma_x=sigma_x, sigma_y=sigma_y, sigma_t=sigma_t,
+        )
+        return ry, rt, rx * self.ss, chi2, ndf
+
+    def hidden_residuals(self, hidden, x, y, tsum, parameters):
+        """Historical residual interface at the shifted hidden-plane origin."""
+        rx, ry, rt = self.cartesian_hidden_residuals(hidden, x, y, tsum, parameters)
+        return ry, rt, rx * self.ss

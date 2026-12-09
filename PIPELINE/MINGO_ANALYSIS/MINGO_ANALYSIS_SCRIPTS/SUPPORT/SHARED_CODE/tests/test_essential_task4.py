@@ -223,13 +223,24 @@ def test_compact_residuals_are_actual_timtrack_values(monkeypatch):
     reference=module.reconstruct_events(data,cfg,geometry,compact=False)
     compact=module.reconstruct_events(data,cfg,geometry,compact=True)
     pd.testing.assert_frame_equal(compact[list(TRACK)],reference[["x","y","t0","s","xp","yp"]].rename(columns={"x":"x0","y":"y0"}),check_exact=True)
-    assert np.isfinite(compact["tim_res_tsum_1"].iloc[0])
-    pd.testing.assert_frame_equal(compact[list(RESIDUALS)],captured[0][list(RESIDUALS)],check_exact=True)
+    assert np.isfinite(compact["tim_res_t_1"].iloc[0])
     pd.testing.assert_frame_equal(compact[list(RESIDUALS)],captured[1][list(RESIDUALS)],check_exact=True)
+    for prefix in ("tim_res", "tim_ext_res"):
+        for p in range(1,5):
+            np.testing.assert_array_equal(compact[f"{prefix}_x_{p}"] * cfg["ss"],
+                                          captured[0][f"{prefix}_tdif_{p}"])
+            np.testing.assert_array_equal(compact[f"{prefix}_y_{p}"], captured[0][f"{prefix}_ystr_{p}"])
+            np.testing.assert_array_equal(compact[f"{prefix}_t_{p}"], captured[0][f"{prefix}_tsum_{p}"])
     residual=lambda k: compact[[f"tim_res_{k}_{p}" for p in range(1,5)]].to_numpy()
-    chi=np.sum((residual("ystr")/cfg["anc_sy"])**2+
-               (residual("tsum")/cfg["anc_sts"])**2+
-               (residual("tdif")/(cfg["ss"]*cfg["anc_sx"]))**2,axis=1)
+    # Independent X-coordinate prediction from the actual TimTrack parameters.
+    tt=captured[0].iloc[0]
+    np.testing.assert_array_equal(residual("x")[0], x-(tt.tim_x+tt.tim_xp*z))
+    chi=np.sum((residual("x")/cfg["anc_sx"])**2+
+               (residual("y")/cfg["anc_sy"])**2+
+               (residual("t")/cfg["anc_sts"])**2,axis=1)
+    assert not any(key.startswith(("tim_res_tdif_", "tim_ext_res_tdif_",
+                                    "tim_res_ystr_", "tim_ext_res_ystr_",
+                                    "tim_res_tsum_", "tim_ext_res_tsum_")) for key in compact)
     np.testing.assert_allclose(chi,captured[0]["tim_th_chi"],rtol=1e-12,atol=1e-12)
     assert "tim_event_charge" not in captured[1]
     assert "tim_tt_task3_list" not in captured[1]

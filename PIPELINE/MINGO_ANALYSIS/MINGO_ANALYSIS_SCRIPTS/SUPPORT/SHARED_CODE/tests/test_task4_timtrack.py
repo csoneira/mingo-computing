@@ -64,6 +64,10 @@ def test_hidden_plane_prediction_uses_shifted_origin_and_no_hidden_measurement(f
         assert result.converged
     assert result.iterations >= 1
     np.testing.assert_allclose(
+        fitter.cartesian_hidden_residuals(hidden, x, y, tsum, result.parameters),
+        [18., -9., .4], atol=1e-9, rtol=0,
+    )
+    np.testing.assert_allclose(
         fitter.hidden_residuals(hidden, x, y, tsum, result.parameters),
         [-9., .4, 18. * fitter.ss], atol=1e-9, rtol=0,
     )
@@ -105,3 +109,30 @@ def test_current_attempt_required_even_for_finite_inherited_values():
     attempted, success = track_fit_state(np.ones(5, dtype=bool), det_attempted, iterations, selected)
     np.testing.assert_array_equal(attempted, [False, True, True, True, True])
     np.testing.assert_array_equal(success, [False, True, True, True, False])
+
+
+@pytest.mark.parametrize("fixed", [True, False])
+def test_cartesian_residuals_have_direct_spatial_units(fixed):
+    fitter, truth, x, y, tsum = track_fixture(fixed)
+    planes = np.array([0, 1, 3])
+    dx = np.array([5., -10., 99., 15.])
+    dy = np.array([-3., 6., 99., -9.])
+    dt = np.array([.1, -.2, 99., .3])
+    rx, ry, rt, chi2, ndf = fitter.cartesian_residuals(
+        planes, x + dx, y + dy, tsum + dt, truth,
+        sigma_x=5., sigma_y=10., sigma_t=.2,
+    )
+    for residual, expected in ((rx, dx), (ry, dy), (rt, dt)):
+        np.testing.assert_allclose(residual[planes], expected[planes], atol=1e-12, rtol=0)
+        assert np.isnan(residual[2])
+    expected_chi2 = np.sum((dx[planes]/5.)**2 + (dy[planes]/10.)**2 + (dt[planes]/.2)**2)
+    assert chi2 == pytest.approx(expected_chi2, abs=1e-12)
+    assert ndf == 3*len(planes) - len(truth)
+    old_y, old_t, old_td, old_chi2, old_ndf = fitter.residuals(
+        planes, x + dx, y + dy, tsum + dt, truth,
+        sigma_x=5., sigma_y=10., sigma_t=.2,
+    )
+    np.testing.assert_array_equal(old_y, ry)
+    np.testing.assert_array_equal(old_t, rt)
+    np.testing.assert_array_equal(old_td, rx * fitter.ss)
+    assert (old_chi2, old_ndf) == (chi2, ndf)

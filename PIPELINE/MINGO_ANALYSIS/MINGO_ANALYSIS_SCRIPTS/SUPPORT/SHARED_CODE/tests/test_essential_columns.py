@@ -72,3 +72,15 @@ def test_physical_hierarchy():
     np.testing.assert_array_equal(matrix["activity_64bit_16bit"],[0,0,1,17])
     np.testing.assert_array_equal(matrix["activity_64bit_4bit"],[0,0,1,3])
     np.testing.assert_array_equal(matrix["activity_64bit_1bit"],[0,0,1,1])
+
+
+def test_cartesian_residual_schema_has_no_strip_specific_aliases():
+    expected = tuple(f"tim_{kind}_{axis}_{plane}"
+                     for kind in ("res","ext_res")
+                     for axis in ("x","y","t") for plane in range(1,5))
+    assert RESIDUALS == expected
+    for previous in (False,True):
+        for ancillary in (False,True):
+            names=output_columns(4,previous,ancillary)
+            assert set(expected)<=set(names)
+            assert not any(key.startswith(("tim_res_","tim_ext_res_")) and key not in expected for key in names)
