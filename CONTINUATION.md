@@ -1,6 +1,6 @@
 # MINGO current handover
 
-**2026-12-09 — ChatGPT. R-002 accepted; R-003 READY. Next actor: LOCAL CODEX, only after user initiates.**
+**2026-12-09 — ChatGPT. R-002 accepted; storage retention preview P-001 READY. R-003 paused. Next actor: LOCAL CODEX, only after user initiates.**
 
 Branch `rewrite/step1-essential`; code checkpoint `bb3728a802c60385fa594c147c6be44d52660536`. Previous Codex handover `8c6951a02c40da88409fd5b9c6994078327a868b`. Main `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4`, PR5 open unchanged at `c44b8cee314b2a20190a1332365e27cda946ad21`. No new rewrite CI runs/statuses. Prior full history is in Git at `8c6951a02c40da88409fd5b9c6994078327a868b` (CONTINUATION.md, AGENTS.md); do not reread or append it. See [AGENTS.md](AGENTS.md) for compact binding policy.
 
@@ -13,9 +13,21 @@ Branch `rewrite/step1-essential`; code checkpoint `bb3728a802c60385fa594c147c6be
 - Added compact Task5 default gate kernel, standalone script and focused tests at `bb3728a802c60385fa594c147c6be44d52660536`. Reads Task2/3/4 identity/geometry/local masks from completed acquisition, exact join, checks PRE transitions; derives effective strip support and six existing YAML gate bits without using track acceptance or charge-based occupancy. Output only four identity fields + uint64 gate_mask, all rows. No custom gate profiles, legacy consumer replacement, Step6/7 or production integration claimed. New code not locally executed.
 - User reports 25-minute Codex sessions. Previous root AGENTS/CONTINUATION had 44,254/511,733 characters. Now compact; archive is immutable Git history, all reports retained. One small packet only; no plots, full replay, broad searches, duplicate JSON or elaborate reporting.
 
+## P-001 — production results retention preview
+
+**READY, read-only.** User wishes to reclaim storage from historical derived products and keep recent executions for checks. Proposed first pass: retain newest 100 completed legacy Parquets per station regardless of age, instead of the prior 720-hour AND newest-100 rule. The new irreversible removal scope/retention count is not yet explicitly approved. Do not delete anything. This packet replaces R-003 execution temporarily, not its implementation.
+
+One metadata-only directory listing of the actual previously verified legacy backing store `/home/data/mingo/PARQUET_LAKES`, direct MINGO00/01/02 directories only (previous cleanup report above). No recursive production scan, no opening scientific file contents, no other root, no plots/tests, no process changes. Use 30-second command timeout, no retry or expanded investigation. Reuse earlier report: 1,523/1,141/2 remaining files at prior snapshot, 82.23GB allocated in later du. Current counts may differ.
+
+Compute a read-only candidate manifest under a fresh local scratch directory `/home/mingo/p001-retention-preview-20261209` (never inside production). Verify actual resolved backing store/directories, reject symlinks or unexpected device/mount, classify only direct regular completed legacy .parquet outputs with confirmed final product naming convention. Do not include hidden/temp/unrecognized files, any v3 task-partitioned lake, hard-linked products (nlink != 1), or queues. Sort completed products per station descending by (mtime_ns, name), retaining at least the newest 100, including any protected files. For older eligible files record absolute path, dev/inode, size, allocated bytes (st_blocks*512), mtime_ns, nlink. Keep manifest local, not Git. Record counts, logical/allocated candidate bytes per station and current df available bytes. If final product naming or directory ownership is uncertain, report BLOCKED, no guessed candidates. The manifest is a capacity estimate, not proof of regenerability or permission to delete. Before any later approved deletion, require actual dependency/consumer and open-file checks, revalidate candidate identity and current retention, account for concurrent writers, and verify any required historical information/raw/config sources remain protected. Metadata records are preserved; intentional retention gaps must be recognized by legacy checkers, not repaired by fake metadata. No source or test edits.
+
+Report only the table, exact manifest path, actual elapsed time and limitations in current CONTINUATION, set P-001 EXECUTED or BLOCKED and next CHATGPT. Commit/push once, verify, stop. No R003 tests in this session. No changes to cron, main, production data or existing backups. No automatic follow-on cleanup.
+
 ## R-003 — compact default Task5 gate validation
 
-**READY.** One objective, one focused test and one existing-data smoke. Use exact commands below after safe fetch/fast-forward in isolated worktree. No edits to source/tests/config. No production writes, plot calls, full reconstruction, repeated previous tests or inventory. Stop if unexpected error; no extra investigation. Aim for <3 minutes, stop/report by 5 minutes if exceeded. Command timeouts 60s. Keep log locally only if useful.
+**PAUSED (not execution authority):** resume only after ChatGPT reviews P-001 and user decides retention. Original packet follows.
+
+ One objective, one focused test and one existing-data smoke. Use exact commands below after safe fetch/fast-forward in isolated worktree. No edits to source/tests/config. No production writes, plot calls, full reconstruction, repeated previous tests or inventory. Stop if unexpected error; no extra investigation. Aim for <3 minutes, stop/report by 5 minutes if exceeded. Command timeouts 60s. Keep log locally only if useful.
 
 ```bash
 set -euo pipefail
