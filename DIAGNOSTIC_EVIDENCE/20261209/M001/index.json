@@ -1,0 +1,323 @@
+{
+  "packet": "M-001",
+  "evidence_branch": "review/diagnostic-pngs-20261209",
+  "base_commit": "026ca0acf9c08d7217e25c1f883991955aa8fa32",
+  "generation_code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+  "figures": [
+    {
+      "station": "0",
+      "acquisition": "mi0000001000000",
+      "task": 2,
+      "family": "per_strip",
+      "group": "p1_s1",
+      "selection": "p1_s1, all patterns",
+      "event_count": 3073,
+      "sample_or_hit_count": 3073,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo00/TASK_2/mi0000001000000/correlations/element_p1_s1.png",
+      "source_sha256": "139d7e610ccb28a831f602c4d8197a25bb4cb249c1c34b979eb47b190b1f97a6",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station0_mi0000001000000_task2_per_strip_p1_s1.png",
+      "export_sha256": "139d7e610ccb28a831f602c4d8197a25bb4cb249c1c34b979eb47b190b1f97a6",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 233768,
+      "rescaled": false
+    },
+    {
+      "station": "0",
+      "acquisition": "mi0000001000000",
+      "task": 2,
+      "family": "pattern",
+      "group": "1100",
+      "selection": "P1\u2013P4=1100, pooled accepted hits",
+      "event_count": 6484,
+      "sample_or_hit_count": 13470,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo00/TASK_2/mi0000001000000/correlations/pattern_1100.png",
+      "source_sha256": "37000902bcc3c350ff4ed047ef5a9858795d780ba0804e7ccf54d05343f7a202",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station0_mi0000001000000_task2_pattern_1100.png",
+      "export_sha256": "37000902bcc3c350ff4ed047ef5a9858795d780ba0804e7ccf54d05343f7a202",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 235819,
+      "rescaled": false
+    },
+    {
+      "station": "0",
+      "acquisition": "mi0000001000000",
+      "task": 3,
+      "family": "per_plane",
+      "group": "p2",
+      "selection": "p2, all patterns",
+      "event_count": 28008,
+      "sample_or_hit_count": 28008,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo00/TASK_3/mi0000001000000/correlations/element_p2.png",
+      "source_sha256": "d65d4db11140ff244a990bc4df499772e83bd1e7662d19f709bd5682ab76cb79",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station0_mi0000001000000_task3_per_plane_p2.png",
+      "export_sha256": "d65d4db11140ff244a990bc4df499772e83bd1e7662d19f709bd5682ab76cb79",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 386581,
+      "rescaled": false
+    },
+    {
+      "station": "0",
+      "acquisition": "mi0000001000000",
+      "task": 3,
+      "family": "pattern",
+      "group": "1100",
+      "selection": "P1\u2013P4=1100, pooled accepted hits",
+      "event_count": 6484,
+      "sample_or_hit_count": 12968,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo00/TASK_3/mi0000001000000/correlations/pattern_1100.png",
+      "source_sha256": "6c09d668d0f6be9b694bf7139d063a87630f50c3383452fba2cc49b37da5e7f6",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station0_mi0000001000000_task3_pattern_1100.png",
+      "export_sha256": "6c09d668d0f6be9b694bf7139d063a87630f50c3383452fba2cc49b37da5e7f6",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 316244,
+      "rescaled": false
+    },
+    {
+      "station": "0",
+      "acquisition": "mi0000001000000",
+      "task": 4,
+      "family": "accepted_track_pattern",
+      "group": "1100",
+      "selection": "P1\u2013P4=1100, accepted tracks",
+      "event_count": 6484,
+      "sample_or_hit_count": 6484,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo00/TASK_4/mi0000001000000/correlations/pattern_1100.png",
+      "source_sha256": "3c6300d8e65f03d72f4d529adceaf0ae9361caebeb79afad7fd11e9bddbb3eda",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station0_mi0000001000000_task4_accepted_track_pattern_1100.png",
+      "export_sha256": "3c6300d8e65f03d72f4d529adceaf0ae9361caebeb79afad7fd11e9bddbb3eda",
+      "dimensions_px": [
+        1852,
+        1625
+      ],
+      "bytes": 416940,
+      "rescaled": false
+    },
+    {
+      "station": "1",
+      "acquisition": "mi0126317171353",
+      "task": 2,
+      "family": "per_strip",
+      "group": "p1_s1",
+      "selection": "p1_s1, all patterns",
+      "event_count": 1043,
+      "sample_or_hit_count": 1043,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo01/TASK_2/mi0126317171353/correlations/element_p1_s1.png",
+      "source_sha256": "46b2aa002fa4799aacbb71a067a5f2f1a7a0658a4ede42959f4a14ee05ebc252",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station1_mi0126317171353_task2_per_strip_p1_s1.png",
+      "export_sha256": "46b2aa002fa4799aacbb71a067a5f2f1a7a0658a4ede42959f4a14ee05ebc252",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 217443,
+      "rescaled": false
+    },
+    {
+      "station": "1",
+      "acquisition": "mi0126317171353",
+      "task": 2,
+      "family": "pattern",
+      "group": "1110",
+      "selection": "P1\u2013P4=1110, pooled accepted hits",
+      "event_count": 1351,
+      "sample_or_hit_count": 4203,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo01/TASK_2/mi0126317171353/correlations/pattern_1110.png",
+      "source_sha256": "041058cb03f39861bc18470ef90511c7a935554915a88b5f4663266c556528b8",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station1_mi0126317171353_task2_pattern_1110.png",
+      "export_sha256": "041058cb03f39861bc18470ef90511c7a935554915a88b5f4663266c556528b8",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 244643,
+      "rescaled": false
+    },
+    {
+      "station": "1",
+      "acquisition": "mi0126317171353",
+      "task": 3,
+      "family": "per_plane",
+      "group": "p2",
+      "selection": "p2, all patterns",
+      "event_count": 7797,
+      "sample_or_hit_count": 7797,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo01/TASK_3/mi0126317171353/correlations/element_p2.png",
+      "source_sha256": "075856d8bd7f805a18e8434157ce200f151174dcbdcc88d0b024a656594e99aa",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station1_mi0126317171353_task3_per_plane_p2.png",
+      "export_sha256": "075856d8bd7f805a18e8434157ce200f151174dcbdcc88d0b024a656594e99aa",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 257652,
+      "rescaled": false
+    },
+    {
+      "station": "1",
+      "acquisition": "mi0126317171353",
+      "task": 3,
+      "family": "pattern",
+      "group": "1110",
+      "selection": "P1\u2013P4=1110, pooled accepted hits",
+      "event_count": 1351,
+      "sample_or_hit_count": 4053,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo01/TASK_3/mi0126317171353/correlations/pattern_1110.png",
+      "source_sha256": "14ff0af788012c1f4acc31ad42575a11b2bf6e1a959d1d8e09272f8bb327eb6e",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station1_mi0126317171353_task3_pattern_1110.png",
+      "export_sha256": "14ff0af788012c1f4acc31ad42575a11b2bf6e1a959d1d8e09272f8bb327eb6e",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 241693,
+      "rescaled": false
+    },
+    {
+      "station": "1",
+      "acquisition": "mi0126317171353",
+      "task": 4,
+      "family": "accepted_track_pattern",
+      "group": "1100",
+      "selection": "P1\u2013P4=1100, accepted tracks",
+      "event_count": 2013,
+      "sample_or_hit_count": 2013,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo01/TASK_4/mi0126317171353/correlations/pattern_1100.png",
+      "source_sha256": "c669b98675de3e821cae81821c33e080eab17b108b43da23bf0cc9c9b29e91ff",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station1_mi0126317171353_task4_accepted_track_pattern_1100.png",
+      "export_sha256": "c669b98675de3e821cae81821c33e080eab17b108b43da23bf0cc9c9b29e91ff",
+      "dimensions_px": [
+        1852,
+        1625
+      ],
+      "bytes": 295976,
+      "rescaled": false
+    },
+    {
+      "station": "2",
+      "acquisition": "mi0226307211752",
+      "task": 2,
+      "family": "per_strip",
+      "group": "p1_s1",
+      "selection": "p1_s1, all patterns",
+      "event_count": 317,
+      "sample_or_hit_count": 317,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo02/TASK_2/mi0226307211752/correlations/element_p1_s1.png",
+      "source_sha256": "8674342489754d35ed08e1561b5f0cb97966fb55f4d037dfd8f15a7fa7b1c0e4",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station2_mi0226307211752_task2_per_strip_p1_s1.png",
+      "export_sha256": "8674342489754d35ed08e1561b5f0cb97966fb55f4d037dfd8f15a7fa7b1c0e4",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 163264,
+      "rescaled": false
+    },
+    {
+      "station": "2",
+      "acquisition": "mi0226307211752",
+      "task": 2,
+      "family": "pattern",
+      "group": "0011",
+      "selection": "P1\u2013P4=0011, pooled accepted hits",
+      "event_count": 1845,
+      "sample_or_hit_count": 3784,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo02/TASK_2/mi0226307211752/correlations/pattern_0011.png",
+      "source_sha256": "e260abe38e8cf1d6dbd075b47e70722aefb6f127ad1067df04979de4859f25f4",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station2_mi0226307211752_task2_pattern_0011.png",
+      "export_sha256": "e260abe38e8cf1d6dbd075b47e70722aefb6f127ad1067df04979de4859f25f4",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 188437,
+      "rescaled": false
+    },
+    {
+      "station": "2",
+      "acquisition": "mi0226307211752",
+      "task": 3,
+      "family": "per_plane",
+      "group": "p2",
+      "selection": "p2, all patterns",
+      "event_count": 6918,
+      "sample_or_hit_count": 6918,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo02/TASK_3/mi0226307211752/correlations/element_p2.png",
+      "source_sha256": "0f6d041b1c09e8d775d99f045e4873db42353f0924e3afa088a0a6d3ea7824e8",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station2_mi0226307211752_task3_per_plane_p2.png",
+      "export_sha256": "0f6d041b1c09e8d775d99f045e4873db42353f0924e3afa088a0a6d3ea7824e8",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 258054,
+      "rescaled": false
+    },
+    {
+      "station": "2",
+      "acquisition": "mi0226307211752",
+      "task": 3,
+      "family": "pattern",
+      "group": "0011",
+      "selection": "P1\u2013P4=0011, pooled accepted hits",
+      "event_count": 1845,
+      "sample_or_hit_count": 3690,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo02/TASK_3/mi0226307211752/correlations/pattern_0011.png",
+      "source_sha256": "a15670a153be037c8d05c745612c322bc5b187739bcab5ce6fb1bb176f8390de",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station2_mi0226307211752_task3_pattern_0011.png",
+      "export_sha256": "a15670a153be037c8d05c745612c322bc5b187739bcab5ce6fb1bb176f8390de",
+      "dimensions_px": [
+        1508,
+        1300
+      ],
+      "bytes": 243197,
+      "rescaled": false
+    },
+    {
+      "station": "2",
+      "acquisition": "mi0226307211752",
+      "task": 4,
+      "family": "accepted_track_pattern",
+      "group": "0011",
+      "selection": "P1\u2013P4=0011, accepted tracks",
+      "event_count": 1845,
+      "sample_or_hit_count": 1845,
+      "code_checkpoint": "2f883486faa798965c559c575aa5bea01d3a384d",
+      "source_path": "/home/mingo/m001-multistation-20261209/DIAGNOSTICS/correlation-v1/mingo02/TASK_4/mi0226307211752/correlations/pattern_0011.png",
+      "source_sha256": "f52e3de59da8bb7eb097073475dc23cf377b202e6033347aab7e95f80fdcdd08",
+      "export_path": "DIAGNOSTIC_EVIDENCE/20261209/M001/station2_mi0226307211752_task4_accepted_track_pattern_0011.png",
+      "export_sha256": "f52e3de59da8bb7eb097073475dc23cf377b202e6033347aab7e95f80fdcdd08",
+      "dimensions_px": [
+        1852,
+        1625
+      ],
+      "bytes": 405305,
+      "rescaled": false
+    }
+  ]
+}
