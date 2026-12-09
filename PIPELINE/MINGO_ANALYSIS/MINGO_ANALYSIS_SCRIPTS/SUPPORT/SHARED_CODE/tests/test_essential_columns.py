@@ -12,7 +12,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import activity_patterns
 
-@pytest.mark.parametrize("task,normal,full",[(0,75,75),(1,81,81),(2,90,154),(3,54,182),(4,83,222)])
+@pytest.mark.parametrize("task,normal,full",[(0,75,75),(1,81,81),(2,90,154),(3,46,174),(4,83,214)])
 def test_roles_and_widths(task,normal,full):
     roles=column_roles(task)
     names=[name for group in roles.values() for name in group]
@@ -32,13 +32,14 @@ def test_lifetimes_and_retention():
     assert set(STRIPS)<=set(output_columns(2))
     assert set(STRIPS).isdisjoint(output_columns(3))
     assert set(TRACK_INPUT)<=set(output_columns(4))
-    assert set(PLANES)-set(TRACK_INPUT)==set(column_roles(4)["PREVIOUS"])-set(MEASUREMENT_COLUMNS)-set(STRIPS)
+    assert (set(PLANES)-set(TRACK_INPUT)).isdisjoint(output_columns(3,True,True))
+    assert (set(PLANES)-set(TRACK_INPUT)).isdisjoint(output_columns(4,True,True))
     assert len(ACTIVITY_MAP)==25
     assert set(ACTIVITY_MAP.values())<=set(output_columns(4))
     assert set(TRACK)|set(RESIDUALS)<=set(output_columns(4))
     assert set(DIAGNOSTICS).isdisjoint(output_columns(4))
     assert len(output_columns(4,False,True))==86
-    assert len(output_columns(4,True,False))==219
+    assert len(output_columns(4,True,False))==211
     internal=[INTERNAL_ACTIVITY.get(key,key) for key in output_columns(4,True,True)]
     frame=pd.DataFrame({key:[i] for i,key in enumerate(internal)})
     for previous in (False,True):

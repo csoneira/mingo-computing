@@ -138,7 +138,7 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     t3.main()
     listed_path=listed_dir/f"listed_{basename}.parquet"
     listed=pd.read_parquet(listed_path)
-    assert listed.shape==(3,54) and listed.attrs=={}
+    assert listed.shape==(3,46) and listed.attrs=={}
     assert tuple(listed.columns)==output_columns(3)
     assert set(exposure).isdisjoint(listed.columns)
     inherited=[key for key in data.columns if key in listed]
@@ -161,7 +161,10 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     config=t4.load_config(t4.DEFAULT_CONFIG,"1",geometry)
     expected=publication_frame(t4.reconstruct_events(private,config,geometry,compact=True),4)
     pd.testing.assert_frame_equal(fitted,expected,check_exact=True)
-    reference=t4.reconstruct_events(private,config,geometry,compact=False)
+    # Only the historical in-memory reference needs the two extra plane quantities.
+    full_planes=t3.reconstruct_planes(data.rename(columns=INTERNAL_ACTIVITY),
+        t3.load_config(t3.DEFAULT_CONFIG,"1"),geometry,basename)
+    reference=t4.reconstruct_events(full_planes,config,geometry,compact=False)
     pd.testing.assert_frame_equal(fitted[list(TRACK)],
         reference[["x","y","t0","s","xp","yp"]].rename(columns={"x":"x0","y":"y0"}),check_exact=True)
     for name in ("track_fit_eligible","track_fit_attempted","track_fit_successful","track_fit_accepted"):

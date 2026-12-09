@@ -81,7 +81,7 @@ def run_detached_batch(
                 all_res['det_ext_res_tdif_4'] = det_ext_res_tdif_arr[:, 3]
                 all_res['det_th_chi'] = all_res['det_chi2_pos'] + all_res['det_chi2_tsum']
                 all_res['det_tt_task3_list'] = det_tt_task3_list_arr
-    
+
             new_cols = pd.DataFrame(all_res, index=working_df.index)
             dupes = new_cols.columns.intersection(working_df.columns)
             working_df = working_df.drop(columns=dupes, errors='ignore')
@@ -329,7 +329,7 @@ def run_timtrack_batch(
         working_df['tim_s'] = s_arr
         if not compact:
             working_df[['tim_res_y', 'tim_res_ts', 'tim_res_td']] = np.nan
-    
+
             possible_ndf = {nvar * planes - npar for planes in range(2, nplan + 1)}
             possible_ndf = {ndf for ndf in possible_ndf if ndf >= 0}
             for ndf in possible_ndf:

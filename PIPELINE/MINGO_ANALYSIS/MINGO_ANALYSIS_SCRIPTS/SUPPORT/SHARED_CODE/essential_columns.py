@@ -42,7 +42,8 @@ GENERATED=(
     (*IDENTITY,*MEASUREMENT_COLUMNS,*ACTIVITY_OWNED[0]),
     ACTIVITY_OWNED[1],
     (*ACTIVITY_OWNED[2],*Z,*STRIPS),
-    (*ACTIVITY_OWNED[3],*PLANES),
+    # Qdif/Tdif are used for the local plane filter, not stored after it.
+    (*ACTIVITY_OWNED[3],*TRACK_INPUT),
     (*ACTIVITY_OWNED[4],*TRACK_STATES,*TRACK,*RESIDUALS,*DIAGNOSTICS),
 )
 
@@ -65,13 +66,10 @@ def column_roles(task):
     if task==4:
         live+=("activity_16bit_pos","activity_4bit_pos")
     science=tuple(name for name in masks if name not in live)
-    if task==3:
-        science+=tuple(name for name in PLANES if name not in TRACK_INPUT)
     if task==4:
         science+=(*TRACK_STATES[:3],*RESIDUALS)
     previous=(() if task<2 else MEASUREMENT_COLUMNS if task==2 else
-              (*MEASUREMENT_COLUMNS,*STRIPS) if task==3 else
-              (*MEASUREMENT_COLUMNS,*STRIPS,*(name for name in PLANES if name not in TRACK_INPUT)))
+              (*MEASUREMENT_COLUMNS,*STRIPS))
     return {"NEXT":live,"SCIENCE":science,"PREVIOUS":previous,
             "ANCILLARY":DIAGNOSTICS if task==4 else ()}
 

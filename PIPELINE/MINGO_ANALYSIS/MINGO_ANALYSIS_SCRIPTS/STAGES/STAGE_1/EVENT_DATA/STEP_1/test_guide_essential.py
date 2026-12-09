@@ -212,6 +212,17 @@ def test_retention_settings_are_forwarded_to_tasks(tmp_path):
     config=tmp_path/"config_step_1.yaml"
     config.write_text("joined_analysis_files: 1\njoined_analysis_time_tolerance_hours: 2\nkeep_previous: true\nkeep_ancillary: true\n")
     assert guide.load_step1_settings(config)==(1,2.0,True,True)
+    ready(root,A)
+    run=dictionary(tmp_path)
+    observed=[]
+    stub=stub_executor([])
+    def execute(argv):
+        task=guide.NAMES.index(Path(argv[1]).stem)
+        observed.append((task,"--keep-previous" in argv,"--keep-ancillary" in argv))
+        stub(argv)
+    assert len(list(guide.process_ready(root,"1",run,None,step1_config=config,execute=execute)))==1
+    assert observed==[(0,False,False),(1,False,False),(2,True,False),
+                      (3,True,False),(4,True,True)]
     config.write_text(config.read_text().replace("keep_previous: true","keep_previous: 'true'"))
     with pytest.raises(ValueError,match="Retention flags"):
         guide.load_step1_settings(config)
