@@ -1,0 +1,112 @@
+{
+  "branch": "rewrite/step1-essential",
+  "commands": [
+    {
+      "argv": [
+        "git",
+        "ls-files",
+        "--error-unmatch",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/ANCILLARY/test_ancillary.py"
+      ],
+      "exit_status": 0,
+      "log": "/home/mingo/a001-ancillary-20261209/logs/tracked_test_path.txt"
+    },
+    {
+      "argv": [
+        "git",
+        "ls-files",
+        "-z",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/ANCILLARY/*.py",
+        "|",
+        "xargs",
+        "-0",
+        "/home/mingo/mingo-computing/.venv/bin/python",
+        "-m",
+        "py_compile"
+      ],
+      "environment": {
+        "BLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "MPLBACKEND": "Agg",
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1"
+      },
+      "exit_status": 0,
+      "log": "/home/mingo/a001-ancillary-20261209/logs/py_compile.log"
+    },
+    {
+      "argv": [
+        "/home/mingo/mingo-computing/.venv/bin/python",
+        "-u",
+        "-m",
+        "pytest",
+        "-q",
+        "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/ANCILLARY/test_ancillary.py"
+      ],
+      "duration_seconds": 3.78,
+      "environment": {
+        "BLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "MPLBACKEND": "Agg",
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1"
+      },
+      "exit_status": 1,
+      "failed": 7,
+      "log": "/home/mingo/a001-ancillary-20261209/logs/pytest.log",
+      "passed": 8,
+      "warnings": 0
+    }
+  ],
+  "diagnosis": "CompletedAcquisition.__init__ reuses its task parameter in the for task,prefix loop over PREFIXES; afterward task is 4. allowed_products consequently resolves to fitted/fitted_science for every scope, including task=None. This causes the seven failures above.",
+  "exception": "ValueError: Product outside diagnostic task scope",
+  "exception_site": "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/ANCILLARY/completed.py:147",
+  "failures": [
+    "test_read_only_task_plot_smoke[0-ANCILLARY.plot_task_0-products0-raw_endpoint_charge.png]",
+    "test_read_only_task_plot_smoke[1-ANCILLARY.plot_task_1-products1-channel_q.png]",
+    "test_read_only_task_plot_smoke[2-ANCILLARY.plot_task_2-products2-strip_qsum.png]",
+    "test_read_only_task_plot_smoke[3-ANCILLARY.plot_task_3-products3-plane_charge_and_hit_maps.png]",
+    "test_empty_task0_population[selftrigger_raw]",
+    "test_empty_task0_population[auxiliary]",
+    "test_paired_observables_require_identical_cleaned_input"
+  ],
+  "next_responsible_agent": "CHATGPT",
+  "output_root": "/home/mingo/a001-ancillary-20261209",
+  "packet": "A-001",
+  "remaining": [
+    "ChatGPT corrects the allowlist defect and issues a replacement READY packet.",
+    "Then rerun ancillary tests first; only on success proceed with pinned J006 hash checks, per-task plots and allowed independent-B calibration comparison."
+  ],
+  "report": "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/A001_VALIDATION_REPORT.md",
+  "repository": "csoneira/mingo-computing",
+  "repository_diff_since_j006": "Only supplied ancillary modules/tests and design/continuation documentation; no Task0\u20134 scripts, guide, numerical kernels, or tracked reconstruction configurations changed.",
+  "revisions": {
+    "ancillary_code_checkpoint": "68e2b561553fd7f7b88b5e1e7aa4066591746a85",
+    "final_dispatch_descendant": "530ada69252575e315ee931fec5910dd310719ea",
+    "starting_local_before_sync": "69b39a107c4137facd98e71bff59bf890e6e3c06",
+    "synchronized_head": "530ada69252575e315ee931fec5910dd310719ea"
+  },
+  "scope_stopped": {
+    "calibration_comparison_executed": false,
+    "independent_B_reconstruction_executed": false,
+    "j006_roots_hashed_pre_post": false,
+    "pngs_generated_from_j006": false,
+    "production_main_cron_pr5_changes": false,
+    "real_j006_products_read": false,
+    "source_or_test_repairs": false,
+    "task_clis_executed": false
+  },
+  "stash": {
+    "entry": "stash@{0}: On main: preserve unrelated workspace changes during docs push",
+    "modified_or_dropped": false
+  },
+  "status": "BLOCKED",
+  "sync": {
+    "fetch_exit_status": 0,
+    "ff_only_exit_status": 0,
+    "final_local_equals_remote_before_handover": true,
+    "initial_worktree_clean": true,
+    "remote_advanced_two_commits": true
+  },
+  "worktree": "/home/mingo/mingo-step1-essential"
+}
