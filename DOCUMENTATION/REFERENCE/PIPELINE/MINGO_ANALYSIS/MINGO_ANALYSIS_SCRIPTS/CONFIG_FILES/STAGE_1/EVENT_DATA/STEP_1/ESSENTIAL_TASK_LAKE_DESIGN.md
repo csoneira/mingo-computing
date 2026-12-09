@@ -1,5 +1,7 @@
 # Task-partitioned Step 1 scientific Parquet lake (J-006)
 
+> R-001 durability update: guide now fsyncs the new DAT claim, new regular products and calibration/status files, working/metadata/archival directories and lake link directories before removing the durable publication guard; final working-directory fsync follows guard removal. This is a local Linux filesystem durability barrier, not a transactional group publication or verified power-loss guarantee. Only new group files are synchronized; no historical content reads. R001 tests/parity pending. Earlier statements about lack of explicit synchronization describe J006 historical baseline.
+
 User-approved final schema, 2026-12-09. Supersedes the detached earlier proposal af5c921 and review publication commit 4801bdb. Code candidate is based on J005 evidence at 341ae8a, with no numerical estimator, configuration or acceptance changes. Real replay pending J006.
 
 ## File lifecycle and ownership
