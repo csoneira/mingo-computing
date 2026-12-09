@@ -1,6 +1,6 @@
 # MINGO current handover
 
-**2026-12-09 — Codex. P-001 read-only storage retention preview EXECUTED. R-003 remains paused. Next actor: CHATGPT.**
+**2026-12-09 — ChatGPT. P-001 accepted. P-002 AWAITING EXPLICIT USER APPROVAL; R-003 paused. No READY Codex packet.**
 
 Branch `rewrite/step1-essential`; code checkpoint `bb3728a802c60385fa594c147c6be44d52660536`. Previous Codex handover `8c6951a02c40da88409fd5b9c6994078327a868b`. Main `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4`, PR5 open unchanged at `c44b8cee314b2a20190a1332365e27cda946ad21`. No new rewrite CI runs/statuses. Prior full history is in Git at `8c6951a02c40da88409fd5b9c6994078327a868b` (CONTINUATION.md, AGENTS.md); do not reread or append it. See [AGENTS.md](AGENTS.md) for compact binding policy.
 
@@ -31,6 +31,16 @@ Compute a read-only candidate manifest under a fresh local scratch directory `/h
 Manifest: `/home/mingo/p001-retention-preview-20261209/candidate_manifest.json`. Actual enumeration elapsed: 0.027 s; overall session approximately 2 minutes. `/home/data` had 2,149,249,024 available bytes at the scan. Limitations: this is metadata-only candidate capacity; it does not establish regenerability, downstream references, or permission to delete. Prior retention was age plus newest-100; this preview drops the age test but still retains newest 100. No tests, source changes, queue scans, production writes, or deletions. Exact root/device and Station 0–2 backing symlink targets were checked; only direct regular `postprocessed_mi0<acquisition>.parquet` files with link count 1 were candidates. No hard-linked older products or unrecognized direct entries were found.
 
 P-001 is EXECUTED; next actor CHATGPT to review the preview and obtain any required explicit retention authorization. Commit/push this handover once, verify, stop. No R003 tests in this session. No changes to cron, main, production data or existing backups. No automatic follow-on cleanup.
+
+## P-002 — proposed one-time retention cleanup (NOT READY)
+
+ChatGPT reviewed P001 at bab320ffdcb2fa3a28ab89090a2c68aa5f140a3a: 2,474 candidate legacy Parquets, 76,219,715,584 allocated bytes (76.22 GB), 2,149,249,024 available bytes at preview, potential 78.37 GB available if all eligible and no concurrent growth. No new CI results; main and PR5 unchanged. User requested fewer historical derived products; the exact proposed deletion scope is now known but requires explicit approval before READY. No deletion, schedule change or R003 execution until authorized.
+
+Proposed scope: only entries in existing P001 local candidate_manifest.json, at most 1,431 MINGO00 and 1,043 MINGO01 files, direct legacy postprocessed_*.parquet in verified /home/data/mingo/PARQUET_LAKES backing directories. Retain at least newest 100 per station by recorded execution mtime (all if fewer), plus anything protected; do not extend manifest to newly eligible files. Never delete original DAT, input queues, calibration/registry/config, metadata, pinned scientific references, backup roots, other stations, v3 lake or any file outside manifest. No permanent cleaner or cron changes.
+
+After explicit approval and a new READY handover: bounded preflight using existing evidence, verify actual consumer/maintenance behavior (no pending dependency, no automatic requeue caused by intentional retention, no active reader/writer touching candidates; if unable to establish safe ownership and coordinate relevant existing locks, BLOCKED rather than race or stop live services). Protect any non-reproducible scientific records and any required raw/config sources; do not assume all old products reproducible. Revalidate each candidate's resolved parent, regular-file status, original device/inode/size/mtime/nlink=1, current retention and absence of open handles under established exclusive access before removal. Skip protected/changed entries, no replacement candidates. If preflight cannot establish safety within short execution budget, report exact blocker and no removal. Preserve local manifest and durable deletion ledger, actual per-station counts/allocated bytes and df before/after, directory fsync. No metadata falsification; recognize intentional retention separately from missing-file faults, and do not initiate reconstruction of deleted results. Report partial completion truthfully if interrupted, no blind retry. Source changes and operational lock/schedule changes are separate reviewed work if needed.
+
+Next ChatGPT after approval: issue concise READY packet for the exact authorized subset, or resume R003 if user declines. Keep speed policy; do not repeat P001 scan except necessary candidate/retention revalidation at deletion.
 
 ## R-003 — compact default Task5 gate validation
 
