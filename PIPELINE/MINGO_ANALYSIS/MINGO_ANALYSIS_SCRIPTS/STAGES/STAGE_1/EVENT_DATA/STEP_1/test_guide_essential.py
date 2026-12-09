@@ -61,21 +61,19 @@ def test_empty_queue_and_wrong_station(tmp_path):
     assert guide.choose_work(root,"1") is None
 
 
-@pytest.mark.parametrize("tamper_earlier",[False,True])
-def test_archive_input_lineage_survives_rename_and_relocation(tmp_path, monkeypatch, tamper_earlier):
-    root=guide.prepare_root(tmp_path/"station","1",True)
-    dat=root/"inbox/mi0126317171353.dat"
-    dat.write_bytes(b"ready")
-    acquisition=dat.stem
+def stub_executor(root,monkeypatch,*,tamper_earlier=False,fail_task=None):
     calls=[]
     def execute(argv):
         task=guide.NAMES.index(Path(argv[1]).stem)
         calls.append(task)
+        if fail_task is not None and task==fail_task[0] and len(calls)==fail_task[1]:
+            raise RuntimeError("injected interruption before stage output")
         source=Path(argv[argv.index("--input-file")+1])
+        acquisition=(source.stem if task==0 else source.stem.removeprefix(guide.PREFIX[task-1]+"_"))
         marker={"contract":guide.CONTRACT,"task":task,
-                "generation_id":f"g{task}","input":str(source),
+                "generation_id":f"{acquisition}:g{task}","input":str(source),
                 "input_sha256":guide.sha256_file(source),"rows":{"coincidence":2},
-                "upstream_generation_id":f"g{task-1}",
+                "upstream_generation_id":f"{acquisition}:g{task-1}",
                 "config":{},"geometry":{},"calibration":{}}
         name=f"{guide.PREFIX[task]}_{acquisition}.parquet"
         marker["output"]=name
@@ -88,8 +86,11 @@ def test_archive_input_lineage_survives_rename_and_relocation(tmp_path, monkeypa
                     (directory/f"{prefix}_{acquisition}.parquet").write_bytes(b"raw")
             guide.write_json(directory/"complete.json",marker)
         else:
-            directory=root/"lake/FITTED_LAKE"
-            directory.mkdir(parents=True)
+            lake=root/"lake"
+            flag="--append-scratch-lake-root" if lake.exists() else "--scratch-lake-root"
+            assert argv[-2:]==[flag,str(lake)]
+            directory=lake/"FITTED_LAKE"
+            directory.mkdir(parents=True,exist_ok=True)
             target=directory/name
             target.write_bytes(b"fitted")
             guide.write_json(guide.fitted_manifest_path(target),marker)
@@ -99,6 +100,16 @@ def test_archive_input_lineage_survives_rename_and_relocation(tmp_path, monkeypa
     monkeypatch.setattr(guide,"require_scratch_lake",lambda *args: None)
     monkeypatch.setattr(guide,"validate_fitted_product",
         lambda target: (range(2),json.loads(guide.fitted_manifest_path(target).read_text())))
+    return calls,execute
+
+
+@pytest.mark.parametrize("tamper_earlier",[False,True])
+def test_archive_input_lineage_survives_rename_and_relocation(tmp_path, monkeypatch, tamper_earlier):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    dat=root/"inbox/mi0126317171353.dat"
+    dat.write_bytes(b"ready")
+    acquisition=dat.stem
+    calls,execute=stub_executor(root,monkeypatch,tamper_earlier=tamper_earlier)
     if tamper_earlier:
         with pytest.raises(ValueError,match="input changed"):
             guide.process_one(root,"1",None,None,execute=execute)
@@ -143,3 +154,147 @@ def test_resume_rejects_unbound_or_changed_input(tmp_path, recorded_hash):
         guide.process_one(root,"1",None,None,execute=fail)
     assert (work/dat.name).read_bytes()==b"ready"
     assert not list((root/"completed").iterdir())
+
+
+def test_bounded_batch_preserves_independent_acquisitions(tmp_path,monkeypatch):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    names=["mi0126317171353","mi0126317181353","mi0126317191353"]
+    names.append("mi0126317201353")
+    for name in reversed(names):
+        (root/"inbox"/(name+".dat")).write_bytes(name.encode())
+    (root/"inbox/mi0226317171353.dat").write_bytes(b"other station")
+    (root/"inbox/mi0126317000000.dat.part").write_bytes(b"not ready")
+    calls,execute=stub_executor(root,monkeypatch)
+    first,second,third,fourth=names
+    def snapshot(name):
+        archive=root/"completed"/name
+        lake=root/"lake/FITTED_LAKE"
+        paths=[p for p in archive.rglob("*") if p.is_file()]
+        paths.extend([lake/f"fitted_{name}.parquet",
+                      lake/f"fitted_{name}.complete.json",
+                      root/"metadata"/f"calibration_{name}.json"])
+        return {p:guide.sha256_file(p) for p in paths}
+    batch=guide.process_ready(root,"1",None,None,max_files=2,execute=execute)
+    assert next(batch).stem=="fitted_"+first
+    before=snapshot(first)
+    assert next(batch).stem=="fitted_"+second
+    with pytest.raises(StopIteration):
+        next(batch)
+    assert calls==list(range(5))*2
+    assert (root/"inbox"/(third+".dat")).is_file()
+    assert before==snapshot(first)
+    assert len(guide.verify_archived_inputs(root,first))==5
+    assert len(guide.verify_archived_inputs(root,second))==5
+    for task in range(5):
+        with (root/"metadata"/f"task_{task}.csv").open() as f:
+            rows=list(csv.DictReader(f))
+        assert [row["acquisition"] for row in rows]==names[:2]
+        assert all(row["completion_fraction"]=="1.0" for row in rows)
+    # Omit max_files: exactly one independent acquisition, as before.
+    assert [p.stem for p in guide.process_ready(root,"1",None,None,execute=execute)]==["fitted_"+third]
+    assert (root/"inbox"/(fourth+".dat")).is_file()
+    assert [p.stem for p in guide.process_ready(root,"1",None,None,max_files=5,execute=execute)]==["fitted_"+fourth]
+    assert list(guide.process_ready(root,"1",None,None,max_files=5,execute=execute))==[]
+    assert calls==list(range(5))*4
+    assert before==snapshot(first)
+    assert not list((root/"working").iterdir())
+    assert sorted(p.name for p in (root/"inbox").iterdir())==[
+        "mi0126317000000.dat.part","mi0226317171353.dat"]
+
+
+def test_batch_stops_on_failure_and_resumes_completed_stages(tmp_path,monkeypatch):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    names=["mi0126317171353","mi0126317181353","mi0126317191353"]
+    for name in names:
+        (root/"inbox"/(name+".dat")).write_bytes(name.encode())
+    calls,execute=stub_executor(root,monkeypatch,fail_task=(2,8))
+    batch=guide.process_ready(root,"1",None,None,max_files=3,execute=execute)
+    assert next(batch).stem=="fitted_"+names[0]
+    with pytest.raises(RuntimeError,match="injected interruption"):
+        next(batch)
+    assert calls==[0,1,2,3,4,0,1,2]
+    work=root/"working"/names[1]
+    prior={p:guide.sha256_file(p) for p in work.rglob("*") if p.is_file()}
+    assert (root/"inbox"/(names[2]+".dat")).is_file()
+    with (root/"metadata/task_2.csv").open() as f:
+        assert [row["completion_fraction"] for row in csv.DictReader(f)]==["1.0","-1.0"]
+    # No partial stage exists, so only the unstarted output stage and its
+    # successors run. Existing completed products are not reconstructed.
+    assert [p.stem for p in guide.process_ready(root,"1",None,None,max_files=2,execute=execute)]==[
+        "fitted_"+names[1],"fitted_"+names[2]]
+    assert calls==[0,1,2,3,4,0,1,2,2,3,4,0,1,2,3,4]
+    archive=root/"completed"/names[1]
+    assert all(guide.sha256_file(archive/p.relative_to(work))==digest
+               for p,digest in prior.items())
+    for task in range(5):
+        with (root/"metadata"/f"task_{task}.csv").open() as f:
+            rows=list(csv.DictReader(f))
+        assert [row["acquisition"] for row in rows]==names
+        assert all(row["completion_fraction"]=="1.0" for row in rows)
+
+
+@pytest.mark.parametrize("entry",["completed","parquet","manifest"])
+def test_duplicate_or_incomplete_publication_not_claimed(tmp_path,entry):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    dat=root/"inbox/mi0126317171353.dat"
+    dat.write_bytes(b"ready")
+    if entry=="completed":
+        (root/"completed"/dat.stem).mkdir()
+    else:
+        lake=root/"lake/FITTED_LAKE"
+        lake.mkdir(parents=True)
+        target=lake/f"fitted_{dat.stem}.parquet"
+        (target if entry=="parquet" else guide.fitted_manifest_path(target)).write_bytes(b"existing")
+    with pytest.raises(FileExistsError,match="already published or incomplete"):
+        guide.choose_work(root,"1")
+    assert dat.read_bytes()==b"ready"
+    assert not list((root/"working").iterdir())
+
+
+def test_nonpositive_batch_limit_rejected(tmp_path):
+    with pytest.raises(ValueError,match="positive"):
+        list(guide.process_ready(tmp_path,"1",None,None,max_files=0))
+
+
+def test_working_source_symlink_rejected(tmp_path):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    dat=root/"inbox/mi0126317171353.dat"
+    dat.write_bytes(b"ready")
+    work=guide.choose_work(root,"1")
+    source=work/dat.name
+    outside=tmp_path/"outside.dat"
+    source.rename(outside)
+    source.symlink_to(outside)
+    with pytest.raises(ValueError,match="Incomplete input claim"):
+        guide.choose_work(root,"1")
+    assert outside.read_bytes()==b"ready"
+
+
+def test_main_keeps_station_lock_for_batch(tmp_path,monkeypatch):
+    import fcntl
+    import sys
+
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    dictionary=tmp_path/"run.csv"
+    dictionary.touch()
+    monkeypatch.setattr(guide,"get_repo_root",lambda: guide.CHECKOUT)
+    monkeypatch.setattr(sys,"argv",["guide","-s","1","--root",str(root),
+        "--run-config",str(dictionary),"--max-files","2"])
+    calls=[]
+    def batch(root_arg,station,config,registry,max_files):
+        assert (root_arg,station,config,registry,max_files)==(root,"1",dictionary,None,2)
+        for i in range(2):
+            with (root/".step1.lock").open("a") as other:
+                with pytest.raises(BlockingIOError):
+                    fcntl.flock(other,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            calls.append(i)
+            yield root/f"fitted_{i}.parquet"
+    monkeypatch.setattr(guide,"process_ready",batch)
+    with (root/".step1.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        guide.main()
+        assert calls==[]
+    guide.main()
+    assert calls==[0,1]
+    with (root/".step1.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

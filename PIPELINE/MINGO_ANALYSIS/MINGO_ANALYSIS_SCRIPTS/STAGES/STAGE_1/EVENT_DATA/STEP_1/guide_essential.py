@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One bounded coincidence acquisition per invocation, in an isolated station root.
+"""Bounded sequential coincidence acquisitions in an isolated station root.
 
 Scientific operations remain in Tasks 0–4. This runner only selects, moves,
 records execution, and verifies completed products. No legacy queue, plots,
@@ -151,7 +151,8 @@ def choose_work(root,station):
         work=existing[0]
         if not station_matches_file(work.name+".dat",station):
             raise ValueError("Wrong station in working directory")
-        if not (work/(work.name+".dat")).is_file():
+        source=work/(work.name+".dat")
+        if not source.is_file() or source.is_symlink():
             raise ValueError("Incomplete input claim; manual review required")
         return work
     # The inbox is a ready queue: producers must atomically rename completed
@@ -162,8 +163,10 @@ def choose_work(root,station):
         return None
     source=ready[0]
     work=root/"working"/source.stem
-    if (root/"completed"/source.stem).exists() or (root/"lake/FITTED_LAKE"/f"fitted_{source.stem}.parquet").exists():
-        raise FileExistsError(f"Acquisition already published: {source.name}")
+    target=root/"lake/FITTED_LAKE"/f"fitted_{source.stem}.parquet"
+    if any(p.exists() or p.is_symlink() for p in
+           (root/"completed"/source.stem,target,fitted_manifest_path(target))):
+        raise FileExistsError(f"Acquisition already published or incomplete: {source.name}")
     work.mkdir()
     source.rename(work/source.name)
     return work
@@ -317,6 +320,20 @@ def process_one(root,station,run_config,simulation_registry,execute=run_task):
     return target
 
 
+def process_ready(root,station,run_config,simulation_registry,max_files=1,execute=run_task):
+    """Yield each completed acquisition; caller holds the station lock.
+
+    No pooling of events or calibration, no retries, and no work after failure.
+    """
+    if max_files < 1:
+        raise ValueError("max_files must be positive")
+    for _ in range(max_files):
+        target=process_one(root,station,run_config,simulation_registry,execute=execute)
+        if target is None:
+            return
+        yield target
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-s","--station",choices=("0","1","2","3","4"),required=True)
@@ -324,7 +341,10 @@ def main():
     parser.add_argument("--initialize",action="store_true",help="Create empty isolated station root and exit")
     parser.add_argument("--run-config",type=Path)
     parser.add_argument("--simulation-registry",type=Path)
+    parser.add_argument("--max-files",type=int,default=1,help="Maximum independent acquisitions per invocation (default: 1)")
     args=parser.parse_args()
+    if args.max_files < 1:
+        parser.error("--max-files must be positive")
     if get_repo_root().resolve()!=CHECKOUT:
         parser.error("Path configuration must identify executing checkout")
     root=prepare_root(args.root,args.station,args.initialize)
@@ -341,9 +361,8 @@ def main():
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        target=process_one(root,args.station,run_config,registry)
-        if target is not None:
-            print(target)
+        for target in process_ready(root,args.station,run_config,registry,args.max_files):
+            print(target,flush=True)
 
 
 if __name__=="__main__":
