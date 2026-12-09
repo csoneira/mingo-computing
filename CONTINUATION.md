@@ -1,6 +1,6 @@
 # MINGO current handover
 
-**2026-12-09 — ChatGPT. P-003 accepted; P-004 READY. P-002 cleanup not yet active; R-003 paused. Next actor: LOCAL CODEX, only after user initiates.**
+**2026-12-09 — Local Codex. P-004 validation BLOCKED by one focused test failure. P-002 cleanup not active; R-003 paused. Next actor: CHATGPT for review.**
 
 Branch `rewrite/step1-essential`; code checkpoint `29e04401bb25b3764a557bbcf59bb1c4994becbd`. Previous handover `52f97766bd58685990d4395119a8ff33ef4e92d1`: P003 bash syntax passed, 18 tests passed in 0.15s, no warnings. Main `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4`, PR5 open unchanged at `c44b8cee314b2a20190a1332365e27cda946ad21`; no new CI statuses/workflows. See AGENTS.md. Previous P001/P002 exact manifest authorization and blocked preflight, plus original R003 command, preserved at 1f45ee53793500ba9af0ccc3659d567d552a6a6c:CONTINUATION.md; P003 contract at 52f97766bd58685990d4395119a8ff33ef4e92d1:CONTINUATION.md. No rereading historical full audit unless needed.
 
@@ -16,22 +16,9 @@ Code fb6e88411d385ead04619109b548d9c21b7ae82b and 29e04401bb25b3764a557bbcf59bb1
 
 Persist complete pending plan and journal before unlink. Use directory-relative unlink and revalidate identity. Sync lake directory and outcome journal (also ordinary exception); publish no-clobber durable receipt ledger only after successful full selected subset; preserve plan as .plan.json, journal as .journal.jsonl, clear pending last. Crash/exception leaves pending guard and exact intent; journal tail may be incomplete on abrupt crash, manual reconciliation required; no retry or automatic recovery. One-time transaction per station, no overwrite of existing ledger. Patched deep/realtime/processed-list tracker and physical Stage0 refuse unresolved pending state; simulation importer now explicitly loads retired basenames (separate from history), skips them, rejects pending before moving data. These are cooperating-consumer checks, not a universal scheduler lock. Actual legacy checkout remains unchanged; coordinated deployment and maintenance window still required.
 
-## P-004 validation — READY
+## P-004 validation — BLOCKED
 
-Only one focused pytest invocation and shell syntax check. All filesystem mutations confined to pytest temporary fixtures, no real retention invocation, no production path access, no cleanup, tests outside listed files, source/test edits, plot/reconstruction or inventory. Target <3 min, stop/report by 5 min. Safe synchronization as AGENTS.md. Commands:
-
-```bash
-set -euo pipefail
-cd /home/mingo/mingo-step1-essential
-PY=/home/mingo/mingo-computing/.venv/bin/python
-D=CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER
-B=PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_0/REPROCESSING/STEP_1/bring_reprocessing_files.sh
-git merge-base --is-ancestor 29e04401bb25b3764a557bbcf59bb1c4994becbd HEAD
-bash -n "$B"
-timeout 60s "$PY" -m pytest -q "$D/tests/test_file_flow_tracker.py" "$D/tests/test_retire_legacy_archives.py"
-```
-
-Record exact exits, test count/time, session duration, any traceback. Tests verify protected/newest retention, changed source, invalid manifest, partial failure and pending guard, receipts, and simulation ledger behavior. No test fixes by Codex. Mark EXECUTED/BLOCKED in this short handover, next CHATGPT, commit/push once, verify, stop.
+Starting revision `49f66e019c81a41739a169b2ddefafefd07feb1f`; checkpoint `29e04401bb25b3764a557bbcf59bb1c4994becbd` is an ancestor (exit 0). `bash -n PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_0/REPROCESSING/STEP_1/bring_reprocessing_files.sh` passed (exit 0). The authorized focused invocation, `timeout 60s /home/mingo/mingo-computing/.venv/bin/python -m pytest -q CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/tests/test_file_flow_tracker.py CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/tests/test_retire_legacy_archives.py`, exited 1 after **22 passed, 1 failed in 0.20s**; session duration about 1 second. Failure: `test_unapproved_or_changed_source_never_removed` expected `identity_changed_or_missing`, received `retained_or_protected` after modifying a fixture source. Exact assertion at `CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/tests/test_retire_legacy_archives.py:59`. No rerun or repair attempted. All mutations were confined to pytest temporary fixtures; no production path was accessed, no real retention invocation, source/test edit, cleanup, plot, reconstruction, or inventory occurred. No output log was created. Next actor: CHATGPT to diagnose and decide the next packet.
 
 ## Next ChatGPT (not execution authority)
 
