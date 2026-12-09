@@ -69,8 +69,8 @@ def test_joined_products_fit_once_and_preserve_local_ids(tmp_path,monkeypatch):
         conditions=np.array([0xFFFF,0xFFFE,0xFFFF],dtype=np.uint16)
         return values,{"fixture":"one fit"},conditions,pre&conditions
     monkeypatch.setattr(task2,"reconstruct_strips",fit)
-    monkeypatch.setattr(task2,"validate_activity_patterns",lambda *a:None)
-    def save(frame,output,source,path,record):
+    monkeypatch.setattr(task2,"validate_activity_patterns",lambda *a,**k:None)
+    def save(frame,output,source,path,record,*,keep_previous=False):
         saved[source]=(frame.copy(),record)
     monkeypatch.setattr(task2,"save_data",save)
     config={"geometry_constants":{},"calibration_file":None,"outside_domain_mode":"clip"}

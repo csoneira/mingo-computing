@@ -112,11 +112,16 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     )
     historical,_=fixture()
     exposure=("acquisition_start_utc","acquisition_end_utc","acquisition_exposure_basis")
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import publication_frame
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import (
+        INTERNAL_ACTIVITY,output_columns,TRACK,RESIDUALS,
+    )
     data=historical.drop(columns=list(exposure))
     data.attrs={}
     for key,value in zip(Z_COLUMNS,(0.,90.,190.,420.)):
         data[key]=np.full(len(data),value,dtype=np.float64)
-    assert data.shape==(3,161)
+    data=publication_frame(data,2)
+    assert data.shape==(3,90) and tuple(data.columns)==output_columns(2)
     basename="mi0126317171353"
     source=tmp_path/f"calibrated_{basename}.parquet"
     data.to_parquet(source,index=False)
@@ -133,9 +138,11 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     t3.main()
     listed_path=listed_dir/f"listed_{basename}.parquet"
     listed=pd.read_parquet(listed_path)
-    assert listed.shape==(3,189) and listed.attrs=={}
+    assert listed.shape==(3,54) and listed.attrs=={}
+    assert tuple(listed.columns)==output_columns(3)
     assert set(exposure).isdisjoint(listed.columns)
-    pd.testing.assert_frame_equal(listed[data.columns],data,check_exact=True)
+    inherited=[key for key in data.columns if key in listed]
+    pd.testing.assert_frame_equal(listed[inherited],data[inherited],check_exact=True)
     (listed_dir/"complete.json").write_text("also invalid")
     t4=entry()
     fitted_dir=tmp_path/"task4"
@@ -143,17 +150,25 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     t4.main()
     fitted_path=fitted_dir/f"fitted_{basename}.parquet"
     fitted=pd.read_parquet(fitted_path)
-    assert fitted.shape==(3,277) and fitted.attrs=={}
+    assert fitted.shape==(3,83) and fitted.attrs=={}
+    assert tuple(fitted.columns)==output_columns(4)
     assert set(exposure).isdisjoint(fitted.columns)
-    pd.testing.assert_frame_equal(fitted[listed.columns],listed,check_exact=True)
+    inherited=[key for key in listed.columns if key in fitted]
+    pd.testing.assert_frame_equal(fitted[inherited],listed[inherited],check_exact=True)
     assert not (fitted_dir/"complete.json").exists()
     geometry=geometry_from_rows(listed,load_physics())
-    expected=t4.reconstruct_events(listed,t4.load_config(t4.DEFAULT_CONFIG,"1",geometry),geometry)
+    private=listed.rename(columns=INTERNAL_ACTIVITY)
+    config=t4.load_config(t4.DEFAULT_CONFIG,"1",geometry)
+    expected=publication_frame(t4.reconstruct_events(private,config,geometry,compact=True),4)
     pd.testing.assert_frame_equal(fitted,expected,check_exact=True)
+    reference=t4.reconstruct_events(private,config,geometry,compact=False)
+    pd.testing.assert_frame_equal(fitted[list(TRACK)],
+        reference[["x","y","t0","s","xp","yp"]].rename(columns={"x":"x0","y":"y0"}),check_exact=True)
+    for name in ("track_fit_eligible","track_fit_attempted","track_fit_successful","track_fit_accepted"):
+        np.testing.assert_array_equal(fitted[name],reference[name])
     np.testing.assert_array_equal(validate_row_fitted(fitted,basename),[0.,90.,190.,420.])
-    receiver=prepare_task5_fitted_input(fitted,basename,source_path=fitted_path)
-    assert receiver.shape==(3,279)
-    assert receiver.tt_task4_fit.tolist()==[13,4,0]
+    with pytest.raises(ValueError,match="Task5 consumer migration"):
+        prepare_task5_fitted_input(fitted,basename,source_path=fitted_path)
     assert "tt_task4_fit" not in fitted
     with pytest.raises(FileExistsError):
         t4.main()

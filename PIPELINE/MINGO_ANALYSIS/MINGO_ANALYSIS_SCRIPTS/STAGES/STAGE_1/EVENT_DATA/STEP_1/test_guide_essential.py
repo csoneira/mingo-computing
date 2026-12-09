@@ -172,13 +172,13 @@ def test_nonpositive_limit_and_unvalidated_simulation_join(tmp_path):
 
 
 def test_tracked_join_policy_default():
-    assert guide.load_join_policy(guide.STEP1_CONFIG)==(1,2.0)
+    assert guide.load_step1_settings(guide.STEP1_CONFIG)==(1,2.0,False,False)
 
 
 def test_join_policy_reads_central_values(tmp_path):
     path=tmp_path/"config_step_1.yaml"
     path.write_text("joined_analysis_files: 3\njoined_analysis_time_tolerance_hours: 1.5\n")
-    assert guide.load_join_policy(path)==(3,1.5)
+    assert guide.load_step1_settings(path)==(3,1.5,False,False)
 
 
 @pytest.mark.parametrize("config",[
@@ -201,6 +201,6 @@ def test_invalid_join_policy(tmp_path,config):
     path=tmp_path/"config_step_1.yaml"
     path.write_text(yaml.safe_dump(config))
     with pytest.raises(ValueError):
-        guide.load_join_policy(path)
+        guide.load_step1_settings(path)
 
 
