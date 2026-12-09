@@ -204,3 +204,14 @@ def test_invalid_join_policy(tmp_path,config):
         guide.load_step1_settings(path)
 
 
+
+
+def test_retention_settings_are_forwarded_to_tasks(tmp_path):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    # Exercise the shared policy validation independently of file execution.
+    config=tmp_path/"config_step_1.yaml"
+    config.write_text("joined_analysis_files: 1\njoined_analysis_time_tolerance_hours: 2\nkeep_previous: true\nkeep_ancillary: true\n")
+    assert guide.load_step1_settings(config)==(1,2.0,True,True)
+    config.write_text(config.read_text().replace("keep_previous: true","keep_previous: 'true'"))
+    with pytest.raises(ValueError,match="Retention flags"):
+        guide.load_step1_settings(config)

@@ -20,7 +20,7 @@ from .reconstruction_numerics import slopes_from_angles
 def run_detached_batch(
     working_df, measured_planes, x, y, tsum, *,
     z_positions, tdiff_to_x, anc_sx, anc_sy, anc_sz, anc_sts,
-    lenx, ss, run_detached_fit, number_of_det_executions,
+    lenx, ss, run_detached_fit, number_of_det_executions, compact=False,
 ):
     """Run the detached method and return its columns and attempt mask."""
     n, nplan = measured_planes.shape
@@ -48,7 +48,8 @@ def run_detached_batch(
             det_ext_res_ystr_arr = np.full((n, 4), np.nan, dtype=float)
             det_ext_res_tsum_arr = np.full((n, 4), np.nan, dtype=float)
             det_ext_res_tdif_arr = np.full((n, 4), np.nan, dtype=float)
-            det_tt_task3_list_arr = working_df.get("tt_task3_list", pd.Series([0]*n)).astype(int).to_numpy()
+            if not compact:
+                det_tt_task3_list_arr = working_df.get("tt_task3_list", pd.Series([0]*n)).astype(int).to_numpy()
 
             detached_attempted |= _detached_vectorized(
                 _det_Q, _det_X, _det_Y, _det_Tsum,
@@ -61,22 +62,26 @@ def run_detached_batch(
             )
 
             # 4.  Assemble all results and join once
-            all_res = {**fit_res, **slow_res}
-            all_res['det_ext_res_ystr_1'] = det_ext_res_ystr_arr[:, 0]
-            all_res['det_ext_res_ystr_2'] = det_ext_res_ystr_arr[:, 1]
-            all_res['det_ext_res_ystr_3'] = det_ext_res_ystr_arr[:, 2]
-            all_res['det_ext_res_ystr_4'] = det_ext_res_ystr_arr[:, 3]
-            all_res['det_ext_res_tsum_1'] = det_ext_res_tsum_arr[:, 0]
-            all_res['det_ext_res_tsum_2'] = det_ext_res_tsum_arr[:, 1]
-            all_res['det_ext_res_tsum_3'] = det_ext_res_tsum_arr[:, 2]
-            all_res['det_ext_res_tsum_4'] = det_ext_res_tsum_arr[:, 3]
-            all_res['det_ext_res_tdif_1'] = det_ext_res_tdif_arr[:, 0]
-            all_res['det_ext_res_tdif_2'] = det_ext_res_tdif_arr[:, 1]
-            all_res['det_ext_res_tdif_3'] = det_ext_res_tdif_arr[:, 2]
-            all_res['det_ext_res_tdif_4'] = det_ext_res_tdif_arr[:, 3]
-            all_res['det_th_chi'] = all_res['det_chi2_pos'] + all_res['det_chi2_tsum']
-            all_res['det_tt_task3_list'] = det_tt_task3_list_arr
-
+            if compact:
+                all_res = {k: fit_res[k] for k in ("det_x","det_y","det_theta","det_phi")}
+                all_res.update({k: slow_res[k] for k in ("det_s","det_s_ordinate")})
+            else:
+                all_res = {**fit_res, **slow_res}
+                all_res['det_ext_res_ystr_1'] = det_ext_res_ystr_arr[:, 0]
+                all_res['det_ext_res_ystr_2'] = det_ext_res_ystr_arr[:, 1]
+                all_res['det_ext_res_ystr_3'] = det_ext_res_ystr_arr[:, 2]
+                all_res['det_ext_res_ystr_4'] = det_ext_res_ystr_arr[:, 3]
+                all_res['det_ext_res_tsum_1'] = det_ext_res_tsum_arr[:, 0]
+                all_res['det_ext_res_tsum_2'] = det_ext_res_tsum_arr[:, 1]
+                all_res['det_ext_res_tsum_3'] = det_ext_res_tsum_arr[:, 2]
+                all_res['det_ext_res_tsum_4'] = det_ext_res_tsum_arr[:, 3]
+                all_res['det_ext_res_tdif_1'] = det_ext_res_tdif_arr[:, 0]
+                all_res['det_ext_res_tdif_2'] = det_ext_res_tdif_arr[:, 1]
+                all_res['det_ext_res_tdif_3'] = det_ext_res_tdif_arr[:, 2]
+                all_res['det_ext_res_tdif_4'] = det_ext_res_tdif_arr[:, 3]
+                all_res['det_th_chi'] = all_res['det_chi2_pos'] + all_res['det_chi2_tsum']
+                all_res['det_tt_task3_list'] = det_tt_task3_list_arr
+    
             new_cols = pd.DataFrame(all_res, index=working_df.index)
             dupes = new_cols.columns.intersection(working_df.columns)
             working_df = working_df.drop(columns=dupes, errors='ignore')
@@ -93,7 +98,7 @@ def run_timtrack_batch(
     d0, cocut, iter_max, run_timtrack_fit, number_of_tt_executions,
     crontab_execution, detached_attempted, seed_columns, seed_slope_abs_max,
     res_ana_removing_planes, tt_loo_every_n, tt_loo_iter_max, tt_loo_cocut,
-    tt_loo_mode,
+    tt_loo_mode, compact=False,
 ):
     """Run TimTrack/LOO and return columns, current iterations and diagnostics."""
     nplan = measured_planes.shape[1]
@@ -133,7 +138,8 @@ def run_timtrack_batch(
             print(f"TimTrack iteration {iteration+1} out of {number_of_tt_executions}")
 
         n_rows = len(working_df)
-        charge_arr = np.zeros((n_rows, 4), dtype=float)
+        if not compact:
+            charge_arr = np.zeros((n_rows, 4), dtype=float)
         res_ystr_arr = np.full((n_rows, 4), np.nan, dtype=float)
         res_tsum_arr = np.full((n_rows, 4), np.nan, dtype=float)
         res_tdif_arr = np.full((n_rows, 4), np.nan, dtype=float)
@@ -141,19 +147,22 @@ def run_timtrack_batch(
         ext_res_tsum_arr = np.full((n_rows, 4), np.nan, dtype=float)
         ext_res_tdif_arr = np.full((n_rows, 4), np.nan, dtype=float)
 
-        event_charge_arr = np.zeros(n_rows, dtype=float)
+        if not compact:
+            event_charge_arr = np.zeros(n_rows, dtype=float)
         timtrack_iterations_arr = np.zeros(n_rows, dtype=np.int32)
         timtrack_conv_distance_arr = np.full(n_rows, np.nan, dtype=float)
         timtrack_converged_arr = np.full(n_rows, np.nan, dtype=float)
-        if "tt_task3_list" in working_df.columns:
-            tt_task3_list_arr = pd.to_numeric(
-                working_df["tt_task3_list"],
-                errors="coerce",
-            ).fillna(0).to_numpy(dtype=np.int32)
-        else:
-            tt_task3_list_arr = np.zeros(n_rows, dtype=np.int32)
+        if not compact:
+            if "tt_task3_list" in working_df.columns:
+                tt_task3_list_arr = pd.to_numeric(
+                    working_df["tt_task3_list"],
+                    errors="coerce",
+                ).fillna(0).to_numpy(dtype=np.int32)
+            else:
+                tt_task3_list_arr = np.zeros(n_rows, dtype=np.int32)
 
-        th_chi_arr = np.full(n_rows, np.nan, dtype=float)
+        if not compact:
+            th_chi_arr = np.full(n_rows, np.nan, dtype=float)
         x_arr = np.full(n_rows, np.nan, dtype=float)
         xp_arr = np.full(n_rows, np.nan, dtype=float)
         y_arr = np.full(n_rows, np.nan, dtype=float)
@@ -161,7 +170,8 @@ def run_timtrack_batch(
         t0_arr = np.full(n_rows, np.nan, dtype=float)
         s_arr = np.full(n_rows, np.nan, dtype=float)
 
-        th_chi_ndf_arrays = {}
+        if not compact:
+            th_chi_ndf_arrays = {}
 
         iterator = range(n_rows)
         if not crontab_execution:
@@ -187,15 +197,17 @@ def run_timtrack_batch(
                 & np.isfinite(_y_row)
             )
             plane_idx_arr = np.flatnonzero(_valid_plane_mask)
-            if plane_idx_arr.size > 0:
-                event_charge = float(np.sum(_q_row[plane_idx_arr], dtype=float))
-                plane_idx_4 = plane_idx_arr[plane_idx_arr < 4]
-                if plane_idx_4.size > 0:
-                    charge_arr[pos, plane_idx_4] = _q_row[plane_idx_4]
-            else:
-                event_charge = 0.0
+            if not compact:
+                if plane_idx_arr.size > 0:
+                    event_charge = float(np.sum(_q_row[plane_idx_arr], dtype=float))
+                    plane_idx_4 = plane_idx_arr[plane_idx_arr < 4]
+                    if plane_idx_4.size > 0:
+                        charge_arr[pos, plane_idx_4] = _q_row[plane_idx_4]
+                else:
+                    event_charge = 0.0
             _tt_intro_s += time.perf_counter() - _tt_t
-            event_charge_arr[pos] = event_charge
+            if not compact:
+                event_charge_arr[pos] = event_charge
 
             # FITTING -----------------------------------------------------------------------
             if plane_idx_arr.size <= 1:
@@ -206,7 +218,8 @@ def run_timtrack_batch(
                 t0_arr[pos] = np.nan
                 s_arr[pos] = np.nan
                 timtrack_conv_distance_arr[pos] = np.nan
-                th_chi_arr[pos] = np.nan
+                if not compact:
+                    th_chi_arr[pos] = np.nan
                 continue
             _tt_events_with_2plus_planes += 1
             _tt_t = time.perf_counter()
@@ -243,10 +256,11 @@ def run_timtrack_batch(
                 plane_idx_arr, _x_row, _y_row, _ts_row, vsf,
                 sigma_x=anc_sx, sigma_y=anc_sy, sigma_t=anc_sts,
             )
-            th_chi_arr[pos] = chi2
-            if ndf not in th_chi_ndf_arrays:
-                th_chi_ndf_arrays[ndf] = np.full(n_rows, np.nan, dtype=float)
-            th_chi_ndf_arrays[ndf][pos] = chi2
+            if not compact:
+                th_chi_arr[pos] = chi2
+                if ndf not in th_chi_ndf_arrays:
+                    th_chi_ndf_arrays[ndf] = np.full(n_rows, np.nan, dtype=float)
+                th_chi_ndf_arrays[ndf][pos] = chi2
 
             x_arr[pos] = vsf[0]
             xp_arr[pos] = vsf[1]
@@ -289,7 +303,8 @@ def run_timtrack_batch(
         _tt_t = time.perf_counter()
         for plane_idx in range(4):
             col_suffix = plane_idx + 1
-            working_df[f'tim_charge_{col_suffix}'] = charge_arr[:, plane_idx]
+            if not compact:
+                working_df[f'tim_charge_{col_suffix}'] = charge_arr[:, plane_idx]
             working_df[f'tim_res_ystr_{col_suffix}'] = res_ystr_arr[:, plane_idx]
             working_df[f'tim_res_tsum_{col_suffix}'] = res_tsum_arr[:, plane_idx]
             working_df[f'tim_res_tdif_{col_suffix}'] = res_tdif_arr[:, plane_idx]
@@ -297,26 +312,28 @@ def run_timtrack_batch(
             working_df[f'tim_ext_res_tsum_{col_suffix}'] = ext_res_tsum_arr[:, plane_idx]
             working_df[f'tim_ext_res_tdif_{col_suffix}'] = ext_res_tdif_arr[:, plane_idx]
 
-        working_df['tim_event_charge'] = event_charge_arr
+        if not compact:
+            working_df['tim_event_charge'] = event_charge_arr
         current_timtrack_iterations = timtrack_iterations_arr
         working_df['tim_timtrack_iterations'] = timtrack_iterations_arr
         working_df['tim_timtrack_conv_distance'] = timtrack_conv_distance_arr
         working_df['tim_timtrack_converged'] = timtrack_converged_arr
-        working_df['tim_tt_task3_list'] = tt_task3_list_arr
-
-        working_df['tim_th_chi'] = th_chi_arr
+        if not compact:
+            working_df['tim_tt_task3_list'] = tt_task3_list_arr
+            working_df['tim_th_chi'] = th_chi_arr
         working_df['tim_x'] = x_arr
         working_df['tim_xp'] = xp_arr
         working_df['tim_y'] = y_arr
         working_df['tim_yp'] = yp_arr
         working_df['tim_t0'] = t0_arr
         working_df['tim_s'] = s_arr
-        working_df[['tim_res_y', 'tim_res_ts', 'tim_res_td']] = np.nan
-
-        possible_ndf = {nvar * planes - npar for planes in range(2, nplan + 1)}
-        possible_ndf = {ndf for ndf in possible_ndf if ndf >= 0}
-        for ndf in possible_ndf:
-            working_df[f'th_chi_{ndf}'] = th_chi_ndf_arrays.get(ndf, np.full(n_rows, np.nan, dtype=float))
+        if not compact:
+            working_df[['tim_res_y', 'tim_res_ts', 'tim_res_td']] = np.nan
+    
+            possible_ndf = {nvar * planes - npar for planes in range(2, nplan + 1)}
+            possible_ndf = {ndf for ndf in possible_ndf if ndf >= 0}
+            for ndf in possible_ndf:
+                working_df[f'th_chi_{ndf}'] = th_chi_ndf_arrays.get(ndf, np.full(n_rows, np.nan, dtype=float))
         _tt_writeback_s += time.perf_counter() - _tt_t
     _prof = {}
     _prof["s_tt_intro_s"] = round(_tt_intro_s, 2)
@@ -373,7 +390,8 @@ def combine_task4_fits(working_df, detached_attempted, current_timtrack_iteratio
             det_fit_valid, tim_fit_valid, circular=name == "phi",
         )
         combined_columns[name] = avg
-        combined_columns[f"{name}_err"] = error
+        if combine_residuals:
+            combined_columns[f"{name}_err"] = error
 
     residual_sets = [
         ("res_ystr", "det_res_ystr_", "tim_res_ystr_"),
@@ -415,6 +433,9 @@ def combine_task4_fits(working_df, detached_attempted, current_timtrack_iteratio
 
     # Defrag after all combined-column writes are complete
     working_df = working_df.copy()
+
+    if not combine_residuals:
+        return working_df
 
     # Preserve the legacy signed fitter-disagreement convention, consistently
     # using the same half-difference computed for all other combined components.

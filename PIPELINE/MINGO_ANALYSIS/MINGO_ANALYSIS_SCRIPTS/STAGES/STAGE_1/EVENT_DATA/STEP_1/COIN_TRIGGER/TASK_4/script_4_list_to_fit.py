@@ -30,9 +30,9 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fi
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.task4_fit_kernels import calculate_angles
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import capture_event_population,validate_event_population
 
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import RESIDUALS as TIMTRACK_RESIDUALS, DIAGNOSTICS
-
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import GENERATED, column_roles
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import (
+    GENERATED,column_roles,RESIDUALS as TIMTRACK_RESIDUALS,DIAGNOSTICS,
+)
 
 # Explicit ownership and retention roles for this task's published schema.
 GENERATED_COLUMNS=GENERATED[4]
@@ -49,7 +49,7 @@ FIT_COLUMNS=(
 )
 
 
-def reconstruct_events(data,config,geometry,*,compact=False):
+def reconstruct_events(data,config,geometry,*,compact=True):
     # INCOMING PROJECTION: accepted planes -> one-bit event PRE.
     plane_pos=data.pos_plane_activity.to_numpy()
     pre=reconstruction_input_activity(plane_pos,4)
@@ -66,7 +66,7 @@ def reconstruct_events(data,config,geometry,*,compact=False):
         tdiff_to_x=geometry["tdiff_to_x"],anc_sx=config["anc_sx"],anc_sy=config["anc_sy"],
         anc_sz=config["anc_sz"],anc_sts=config["anc_sts"],lenx=config["lenx"],ss=config["ss"],
         run_detached_fit=config["fit_method"] in ("detached","both"),
-        number_of_det_executions=config["det_executions"])
+        number_of_det_executions=config["det_executions"],compact=compact)
     fit["det_t0"]=fit.get("det_s_ordinate",np.nan)
     for k in CORE:
         if f"det_{k}" not in fit:
@@ -82,7 +82,8 @@ def reconstruct_events(data,config,geometry,*,compact=False):
         number_of_tt_executions=config["tim_executions"],crontab_execution=True,
         detached_attempted=det_attempted,seed_columns=seed,seed_slope_abs_max=config["seed_slope_abs_max"],
         res_ana_removing_planes=config["loo"],tt_loo_every_n=config["loo_every_n"],
-        tt_loo_iter_max=config["loo_iter_max"],tt_loo_cocut=config["loo_cocut"],tt_loo_mode=config["loo_mode"])
+        tt_loo_iter_max=config["loo_iter_max"],tt_loo_cocut=config["loo_cocut"],tt_loo_mode=config["loo_mode"],
+        compact=compact)
     fit["tim_theta"],fit["tim_phi"]=calculate_angles(
         np.asarray(fit.get("tim_xp",np.full(len(data),np.nan))),
         np.asarray(fit.get("tim_yp",np.full(len(data),np.nan))))

@@ -55,7 +55,7 @@ def test_exact_tracks_and_single_plane_presence():
     data=pd.DataFrame(values.reshape(5,24),columns=PLANE_COLUMNS)
     data["pos_plane_activity"]=pos
     data["event_id"]=np.arange(5,dtype=np.int64)
-    out=module.reconstruct_events(data,cfg,geometry)
+    out=module.reconstruct_events(data,cfg,geometry,compact=False)
     pd.testing.assert_frame_equal(data,out.iloc[:,:len(data.columns)],check_exact=True)
     assert out.pre_event_activity.tolist()==[1,1,1,1,0]
     assert out.pos_event_activity.tolist()==[1,1,1,1,0]
@@ -72,7 +72,7 @@ def test_exact_tracks_and_single_plane_presence():
     np.testing.assert_allclose(out.theta[:3],np.arctan(np.hypot(.1,.2)),atol=1e-8)
     np.testing.assert_allclose(out.phi[:3],np.arctan2(.2,.1),atol=1e-8)
     cfg["bounds"]["s"]=[.01,.02]
-    filtered=module.reconstruct_events(data,cfg,geometry)
+    filtered=module.reconstruct_events(data,cfg,geometry,compact=False)
     np.testing.assert_array_equal(filtered.pos_event_activity,out.pos_event_activity)
     assert not filtered.track_fit_accepted.any()
 
@@ -192,3 +192,44 @@ def test_geometry_columns_reject_invalid_acquisition(kind):
         frame["z2"]=frame["z2"].astype(np.float32)
     with pytest.raises(ValueError):
         geometry_from_rows(frame,load_physics())
+
+
+def test_compact_residuals_are_actual_timtrack_values(monkeypatch):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import TRACK,RESIDUALS
+    module=entry()
+    z=np.array([0.,90.,190.,420.])
+    c=299.792458
+    scale=.666666667*c
+    geometry={"z_mm":z.tolist(),"c_mm_ns":c,"tdiff_to_x":scale,"strip_length_mm":300.}
+    cfg=module.load_config(module.DEFAULT_CONFIG,"1",geometry)
+    # Imperfect observations: residuals need not agree between fitting methods.
+    x=10+.1*z+np.array([.5,-1.,2.,.7])
+    y=-20+.2*z+np.array([1.,-.6,-1.2,.3])
+    t=1+(1/c)*np.sqrt(1+.1**2+.2**2)*z+np.array([.05,-.02,.04,-.03])
+    plane=np.column_stack((np.full(4,20.),np.zeros(4),t,x/scale,x,y))
+    data=pd.DataFrame([plane.ravel()],columns=PLANE_COLUMNS)
+    data["pos_plane_activity"]=np.array([15],dtype=np.uint8)
+    data["event_id"]=np.array([0],dtype=np.int64)
+    original=module.run_timtrack_batch
+    captured=[]
+    def record(*args,**kwargs):
+        fit,iterations,profile=original(*args,**kwargs)
+        captured.append(fit.copy())
+        return fit,iterations,profile
+    monkeypatch.setattr(module,"run_timtrack_batch",record)
+    reference=module.reconstruct_events(data,cfg,geometry,compact=False)
+    compact=module.reconstruct_events(data,cfg,geometry,compact=True)
+    pd.testing.assert_frame_equal(compact[list(TRACK)],reference[["x","y","t0","s","xp","yp"]].rename(columns={"x":"x0","y":"y0"}),check_exact=True)
+    assert np.isfinite(compact["tim_res_tsum_1"].iloc[0])
+    pd.testing.assert_frame_equal(compact[list(RESIDUALS)],captured[0][list(RESIDUALS)],check_exact=True)
+    pd.testing.assert_frame_equal(compact[list(RESIDUALS)],captured[1][list(RESIDUALS)],check_exact=True)
+    residual=lambda k: compact[[f"tim_res_{k}_{p}" for p in range(1,5)]].to_numpy()
+    chi=np.sum((residual("ystr")/cfg["anc_sy"])**2+
+               (residual("tsum")/cfg["anc_sts"])**2+
+               (residual("tdif")/(cfg["ss"]*cfg["anc_sx"]))**2,axis=1)
+    np.testing.assert_allclose(chi,captured[0]["tim_th_chi"],rtol=1e-12,atol=1e-12)
+    assert "tim_event_charge" not in captured[1]
+    assert "tim_tt_task3_list" not in captured[1]
+    assert "det_tt_task3_list" not in captured[1]
+    assert "tim_th_chi" not in captured[1]
+    assert "s_err" not in compact

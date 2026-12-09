@@ -49,7 +49,7 @@ def fitted():
     listed.attrs.update(task3_geometry=geometry,essential_task3_config=cfg3,essential_task3_magnitude_schema=PLANE_SCHEMA)
     t4=entry4()
     cfg4=t4.load_config(t4.DEFAULT_CONFIG,"1",{**geometry,"strip_length_mm":300.})
-    out=t4.reconstruct_events(listed,cfg4,geometry)
+    out=t4.reconstruct_events(listed,cfg4,geometry,compact=False)
     out.attrs=copy.deepcopy(listed.attrs)  # historical fixture only
     out.attrs["reconstruction_provenance"]={**out.attrs["reconstruction_provenance"],
         "4":{"generation_id":"g4","effective_config_sha256":digest(cfg4,geometry)}}
