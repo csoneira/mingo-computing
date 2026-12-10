@@ -1,0 +1,171 @@
+{
+  "packet": "R-001",
+  "status": "EXECUTED",
+  "next_responsible_agent": "CHATGPT",
+  "repository": "csoneira/mingo-computing",
+  "branch": "rewrite/step1-essential",
+  "starting_code_revision": "0c57a8497a6668de1ad3a96eea055033628baf0c",
+  "final_code_revision_before_handover_commit": "0c57a8497a6668de1ad3a96eea055033628baf0c",
+  "worktree": "/home/mingo/mingo-step1-essential",
+  "scratch_root": "/home/mingo/r001-release-preflight-20261209",
+  "synchronization": {
+    "command": "git fetch origin && git merge --ff-only origin/rewrite/step1-essential",
+    "exit_status": 0,
+    "result": "Already up to date; worktree clean before validation"
+  },
+  "changed_python_paths_compiled": [
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/guide_essential.py",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/test_guide_essential.py",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_calibration_steps.py",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_calibration_steps.py",
+    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task2_flow.py"
+  ],
+  "validation": {
+    "python_interpreter": "/home/mingo/mingo-computing/.venv/bin/python",
+    "py_compile_exit_status": 0,
+    "pytest": {
+      "exact_test_paths_file": "/home/mingo/r001-release-preflight-20261209/test_paths.txt",
+      "test_count_paths": 22,
+      "plot_test_scan": "No plot calls found; no plot-producing test was run",
+      "exit_status": 0,
+      "passed": 179,
+      "warnings": 15,
+      "elapsed_seconds": 10.73,
+      "warning_summary": "13 NumPy timedelta deprecations; 2 SciPy covariance optimization warnings"
+    },
+    "guide_replay": {
+      "command_log": "/home/mingo/r001-release-preflight-20261209/logs/independent_A_guide.log",
+      "exit_status": 0,
+      "input_dat": "/home/mingo/j006-task-local-lake-20261209/independent/station1/completed/mi0126317171353/mi0126317171353.dat",
+      "input_sha256": "d3def52ce35e9416510ccf2ca8eb66e6d173531541654d1827f210c716218e6a",
+      "run_dictionary": "/home/mingo/mingo-c003-normal-current/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_0/ONLINE_RUN_DICTIONARY/STATION_1/input_file_mingo01.csv",
+      "run_dictionary_sha256": "044074d5a45f3c9ad891ec154f1298f40ee9b5dd48028ccdf7cd1dceb9d87a23",
+      "fresh_output_root": "/home/mingo/r001-release-preflight-20261209/station1_attempt3",
+      "comparison_json": "/home/mingo/r001-release-preflight-20261209/independent_A_comparison.json",
+      "products_exact_dataframe_and_parquet_byte_parity": 8,
+      "populations": {
+        "task0_raw": [12137, 71],
+        "task0_selftrigger_raw": [54347, 71],
+        "task0_auxiliary": [0, 71],
+        "task1_cleaned": [12137, 71],
+        "task2_calibrated": [12137, 75],
+        "task3_listed": [12137, 27],
+        "task4_fitted": [12137, 36],
+        "task4_science": [12137, 25]
+      },
+      "calibration_json_exact_and_byte_identical": true,
+      "calibration_json_sha256": "8d1b3e7f3c4cb20b1df2258ef34fa668fd5a6dde7a6f05a37122d7e1faee98f7",
+      "all_eight_archive_lake_pairs_same_inode": true,
+      "archived_dat_matches_input": true,
+      "working_directory_empty": true,
+      "empty_repeat_exit_status": 0,
+      "empty_repeat_files": 25,
+      "empty_repeat_changed_paths": [],
+      "fsync_trace": "/home/mingo/r001-release-preflight-20261209/logs/independent_A_durability.strace",
+      "fsync_successes": 38,
+      "fdatasync_calls": 0,
+      "failed_sync_calls": 0,
+      "historical_J006_reference_opens": 0,
+      "durability_limit": "Observed syscall acceptance/order only; no power-loss or hardware durability test; publication is not a multi-link transaction",
+      "pre_replay_setup_failures": [
+        {
+          "exit_status": 1,
+          "log": "/home/mingo/r001-release-preflight-20261209/logs/independent_A_initialize_precondition_failure_1.log",
+          "cause": "Target root already existed; guide prepare_root requires a nonexistent path",
+          "reconstruction_started": false
+        },
+        {
+          "exit_status": 1,
+          "log": "/home/mingo/r001-release-preflight-20261209/logs/independent_A_initialize_precondition_failure_2.log",
+          "cause": "Shell setup created the target while attempting to create its parent",
+          "reconstruction_started": false
+        }
+      ],
+      "pre_replay_empty_paths_preserved": [
+        "/home/mingo/r001-release-preflight-20261209/station1",
+        "/home/mingo/r001-release-preflight-20261209/station1_replay"
+      ]
+    },
+    "task2_parity": {
+      "comparison_json": "/home/mingo/r001-release-preflight-20261209/task2_comparisons.json",
+      "all_dataframes_exact": true,
+      "all_parquet_bytes_identical": true,
+      "all_calibration_payloads_exact": true,
+      "all_calibration_bytes_identical": true,
+      "cases": [
+        {"label": "station1_A_joint", "acquisition": "mi0126317171353", "input": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_1/cleaned_mi0126317171353.parquet", "rows": 12137, "columns": 75, "exit_status": 0, "elapsed_seconds": 5.47, "output": "/home/mingo/r001-release-preflight-20261209/task2/station1/A/calibrated_mi0126317171353.parquet", "sha256": "69f74317cbd42ca2a438a9efa4714c6b64a5de16ab8a3e4f65a311ca4ca9f2f1"},
+        {"label": "station1_B_joint", "acquisition": "mi0126317172949", "input": "/home/mingo/j006-task-local-lake-20261209/joint/station1/lake/PARQUET_LAKE/TASK_1/cleaned_mi0126317172949.parquet", "rows": 38299, "columns": 75, "exit_status": 0, "elapsed_seconds": 5.47, "output": "/home/mingo/r001-release-preflight-20261209/task2/station1/B/calibrated_mi0126317172949.parquet", "sha256": "f15c4b182deb9985bd90475d665fcb2424df60f93884ffc0c745764b3f13b17c"},
+        {"label": "station0", "acquisition": "mi0000001000000", "input": "/home/mingo/m001-multistation-20261209/station0/lake/PARQUET_LAKE/TASK_1/cleaned_mi0000001000000.parquet", "rows": 49700, "columns": 75, "exit_status": 0, "elapsed_seconds": 6.80, "output": "/home/mingo/r001-release-preflight-20261209/task2/station0/output/calibrated_mi0000001000000.parquet", "sha256": "fa56157b91446bbc99b1fa4d4785f0adfd5de935af60fd892999d00bf2f73aa5"},
+        {"label": "station2", "acquisition": "mi0226307211752", "input": "/home/mingo/m001-multistation-20261209/station2/lake/PARQUET_LAKE/TASK_1/cleaned_mi0226307211752.parquet", "rows": 15518, "columns": 75, "exit_status": 0, "elapsed_seconds": 2.38, "output": "/home/mingo/r001-release-preflight-20261209/task2/station2/output/calibrated_mi0226307211752.parquet", "sha256": "a3f7a0d337bfbc850c6b548024cfbfe8baa7b3e6787b9bddccdb231879caf50c"}
+      ],
+      "task2_command_logs": [
+        "/home/mingo/r001-release-preflight-20261209/logs/task2_station1_joint.log",
+        "/home/mingo/r001-release-preflight-20261209/logs/task2_station0.log",
+        "/home/mingo/r001-release-preflight-20261209/logs/task2_station2.log"
+      ]
+    },
+    "pinned_hashes": {
+      "station1_source_reference_and_config_paths": 56,
+      "station1_all_unchanged": true,
+      "task2_reference_and_config_paths": 16,
+      "task2_all_unchanged": true,
+      "station1_before": "/home/mingo/r001-release-preflight-20261209/pinned_source_reference.before.json",
+      "station1_after": "/home/mingo/r001-release-preflight-20261209/pinned_source_reference.after.json",
+      "task2_before": "/home/mingo/r001-release-preflight-20261209/task2_pins.before.json",
+      "task2_after": "/home/mingo/r001-release-preflight-20261209/task2_pins.after.json"
+    }
+  },
+  "release_inventory": {
+    "production_checkout": "/home/mingo/mingo-computing",
+    "production_main_revision": "4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4",
+    "pr5_head": "c44b8cee314b2a20190a1332365e27cda946ad21",
+    "rewrite_remote_head_before_handover": "0c57a8497a6668de1ad3a96eea055033628baf0c",
+    "main_vs_rewrite_unique_commits": {"main_only": 0, "rewrite_only": 433},
+    "main_to_rewrite_changed_paths": 401,
+    "path_category_counts": {
+      "reference_pipeline_documentation": 180,
+      "mingo_analysis_scripts": 188,
+      "digital_twin_master_steps": 10,
+      "other_documentation_and_legacy": 7,
+      "remaining_config_operations_comparison_validation": 16
+    },
+    "worktrees": 83,
+    "dirty_worktrees": 39,
+    "preserved_stash": "stash@{0} 7bee1b87122c6f031136bf6ace5188a7ec722efa",
+    "worktree_inventory": "/home/mingo/r001-release-preflight-20261209/git_worktree_inventory.json",
+    "production_filesystem": {"device": "/dev/sda1", "type": "ext4", "mount": "/home/data", "used_percent": 100, "available_bytes": 0},
+    "working_filesystem": {"device": "/dev/nvme0n1p2", "type": "ext4", "mount": "/", "used_percent": 84, "available_kib_approx": 36740612},
+    "stage0_physical_source": "/home/data/mingo/UNPACKER_WORKSPACES/MINGO01/daqData/asci",
+    "stage0_physical_target": "/home/data/mingo/MINGO_ANALYSIS_STATIONS/MINGO01/STAGE_0_TO_1",
+    "physical_source_target_device": 2049,
+    "simulation_ingester_history_identity": "basename registry",
+    "essential_lake_validation_benchmark": [
+      {"root": "/home/mingo/m001-multistation-20261209/station0", "seconds": 0.0011194711551070213},
+      {"root": "/home/mingo/j006-task-local-lake-20261209/independent/station1", "seconds": 0.0006063971668481827},
+      {"root": "/home/mingo/m001-multistation-20261209/station2", "seconds": 0.0005843769758939743},
+      {"root": "/home/mingo/r001-release-preflight-20261209/station1_attempt3", "seconds": 0.0005764011293649673}
+    ],
+    "metadata_only_scale_benchmark": {"acquisition_counts": [100, 1000], "seconds": [0.04339327197521925, 0.4347383240237832], "files": 9000, "parquet_content_created": false},
+    "release_blockers": [
+      "Production /home/data filesystem is full",
+      "Legacy physical and self-trigger guide processes remain active",
+      "No explicit physical ready-file handoff contract was verified",
+      "Simulation registry identity is basename-based; source-to-production move is cross-filesystem",
+      "Task5/legacy monitoring and maintenance target legacy fitted/parquet lake locations",
+      "39 dirty worktrees and the preserved stash are not verified for archival"
+    ],
+    "no_production_writes_or_cleanup": true,
+    "no_code_changes": true,
+    "no_separate_task3_task4_replay_beyond_guide": true,
+    "no_main_merge": true
+  },
+  "scratch_logs_directory": "/home/mingo/r001-release-preflight-20261209/logs",
+  "scratch_inventory_files": [
+    "/home/mingo/r001-release-preflight-20261209/inventory_jobs_processes.json",
+    "/home/mingo/r001-release-preflight-20261209/production_paths.json",
+    "/home/mingo/r001-release-preflight-20261209/git_worktree_inventory.json",
+    "/home/mingo/r001-release-preflight-20261209/audit_only_commit_dispositions.json",
+    "/home/mingo/r001-release-preflight-20261209/github_workflows_index.txt"
+  ]
+}

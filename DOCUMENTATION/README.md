@@ -15,6 +15,10 @@ mingo-computing/
 └── .github/workflows/deploy-documentation.yml
 ```
 
+## Audit and release documentation
+
+[Audit workspace](AUDIT/README.md) contains the agent collaboration protocol, Codex instructions, reusable ChatGPT starting message and an index of the preserved scientific validation evidence. The active handover is linked there. This is repository-facing documentation, separate from the published MkDocs site and component-specific manuals in REFERENCE.
+
 ## Contributing
 
 Contributions are made through pull requests against the main repository.

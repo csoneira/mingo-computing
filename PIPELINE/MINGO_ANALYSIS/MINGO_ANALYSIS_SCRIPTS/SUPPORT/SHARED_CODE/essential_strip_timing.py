@@ -1,0 +1,214 @@
+"""Geometry-corrected timing and strip-local slewing on temporary fit support.
+
+No plots, CRT studies, residual statistics or mutation of event activity.
+"""
+import numpy as np
+import pandas as pd
+
+from .essential_strip import STRIP_KEYS, _validate_values
+from .essential_strip_calibration import topology_rows
+from .input_file_config import validate_detector_z
+from .reconstruction_numerics import (
+    gaussian_timing_fit, timing_graph_offsets, validate_tsum_offset_matrix,
+)
+from .task2_slewing import charge_coordinate
+
+LABELS = tuple(f"P{p}s{s}" for p,s in STRIP_KEYS)
+PAIR_COLUMNS = ("label1","label2","Q_sum_1","Q_sum_2","delta_t_corrected")
+# Preserve the reference Tsum estimator's exact directed strip-pair allowlist.
+# Its missing (4,1) pair is not silently restored in this transfer.
+TSUM_STRIP_PAIRS = ((1,1),(2,2),(3,3),(4,4),(1,2),(2,1),(2,3),(3,2),
+                    (3,4),(4,3),(1,3),(3,1),(2,4),(4,2),(1,4))
+TSUM_PLANE_PAIRS = ((1,3),(1,4),(2,4),(3,4),(1,2),(2,3))
+
+
+def timing_pairs(values, support, *, fit_topology, y_mm, z_mm, tdiff_to_x, c_mm_ns):
+    """Build the minimal transient pair table for fitting, not for publication.
+
+    R = T2 - T1 - distance/c with planes ordered by physical index,
+    matching the reference down-going timing convention. Explicit support
+    replaces the historical zero Tdif/Tsum missing-value tests.
+    """
+    active = _validate_values(values,support)
+    y = np.asarray(y_mm,dtype=float)
+    z = validate_detector_z(z_mm,source="essential Task 2")
+    if y.shape!=(4,4) or not np.isfinite(y).all():
+        raise ValueError("Require finite 4x4 strip centers in mm")
+    if not np.isfinite([tdiff_to_x,c_mm_ns]).all() or tdiff_to_x==0 or c_mm_ns<=0:
+        raise ValueError("Invalid timing geometry conversion")
+    keep = topology_rows(support,fit_topology["plane_combination"],fit_topology["strip_topology"])
+    selected = active & keep[:,None] & np.isfinite(values[:,:,[0,2,3]]).all(axis=2)
+    result=[]
+    for a,(p,s) in enumerate(STRIP_KEYS):
+        for b,(p2,s2) in enumerate(STRIP_KEYS):
+            if p2<=p:
+                continue
+            rows=selected[:,a]&selected[:,b]
+            if not rows.any():
+                continue
+            va,vb=values[rows,a].astype(float),values[rows,b].astype(float)
+            dx=va[:,3]*tdiff_to_x-vb[:,3]*tdiff_to_x
+            dy=y[p-1,s-1]-y[p2-1,s2-1]
+            dz=z[p-1]-z[p2-1]
+            flight=np.sqrt(dx**2+dy**2+dz**2)/c_mm_ns
+            result.append(pd.DataFrame({"label1":LABELS[a],"label2":LABELS[b],
+                "Q_sum_1":va[:,0],"Q_sum_2":vb[:,0],
+                "delta_t_corrected":vb[:,2]-va[:,2]-flight}))
+    if result:
+        return pd.concat(result,ignore_index=True)
+    return pd.DataFrame({name:pd.Series(dtype=str if name.startswith("label") else float)
+                         for name in PAIR_COLUMNS})
+
+
+def _fit_pair_data(pairs):
+    """Keep the legacy nonzero charge criterion explicitly as estimator support."""
+    data=pairs.loc[:,list(PAIR_COLUMNS)]
+    values=data.loc[:,list(PAIR_COLUMNS[2:])].to_numpy(dtype=float)
+    keep=np.isfinite(values).all(axis=1)&(values[:,0]!=0)&(values[:,1]!=0)
+    if not data["label1"].isin(LABELS).all() or not data["label2"].isin(LABELS).all():
+        raise ValueError("Unknown timing pair strip label")
+    return data.loc[keep]
+
+
+def estimate_tsum_offsets(pairs, *, use_high_common_charge_cut, q_cut_quantiles,
+                          min_events_per_pair, min_events_per_q_cut,
+                          gaussian_tail_probability):
+    """Retain reference centroid/weighting/gauge; omit resolution studies."""
+    data=_fit_pair_data(pairs)
+    if min(min_events_per_pair,min_events_per_q_cut)<1 or not 0<=gaussian_tail_probability<.5:
+        raise ValueError("Invalid timing fit support or tail probability")
+    cuts=np.array([],dtype=float)
+    if use_high_common_charge_cut:
+        quantiles=np.asarray(q_cut_quantiles,dtype=float)
+        if quantiles.ndim!=1 or not len(quantiles) or not np.isfinite(quantiles).all() or np.any((quantiles<0)|(quantiles>=1)):
+            raise ValueError("Invalid common-charge quantiles")
+        if not data.empty:
+            cuts=np.unique(np.quantile(np.minimum(data["Q_sum_1"],data["Q_sum_2"]),quantiles))
+    offsets,uncertainties,provenance={},{},{}
+    for p,p2 in TSUM_PLANE_PAIRS:
+        for s,s2 in TSUM_STRIP_PAIRS:
+            a,b=f"P{p}s{s}",f"P{p2}s{s2}"
+            group=data.loc[(data["label1"]==a)&(data["label2"]==b)]
+            if len(group)<max(2,min_events_per_pair):
+                continue
+            sample=group["delta_t_corrected"].to_numpy(dtype=float)
+            chosen=None
+            for cut in cuts:
+                cut_values=group.loc[(group["Q_sum_1"]>cut)&(group["Q_sum_2"]>cut),"delta_t_corrected"]
+                if len(cut_values)>=min_events_per_q_cut:
+                    sample=cut_values.to_numpy(dtype=float)
+                    chosen=float(cut)
+            mean=float(np.mean(sample))
+            _,width=gaussian_timing_fit(sample,gaussian_tail_probability)
+            if len(sample)<2 or not np.isfinite([mean,width]).all():
+                continue
+            sigma=max(0.001,np.sqrt(np.pi/2)*width/np.sqrt(len(sample)))
+            offsets[a,b]=mean
+            offsets[b,a]=-mean
+            uncertainties[a,b]=uncertainties[b,a]=sigma
+            provenance[f"{a}:{b}"]={"offset_ns":mean,"weight_scale_ns":float(sigma),
+                                      "fit_n":len(sample),"charge_cut":chosen}
+    solved,components=timing_graph_offsets(LABELS,offsets,uncertainties)
+    if components!=1:
+        raise ValueError(f"Tsum calibration has {components} disconnected strip groups")
+    return validate_tsum_offset_matrix(solved.reshape(4,4)), {
+        "gauge":"P1s1=0","pairs":provenance,"connected_components":components,
+    }
+
+
+def estimate_slewing(pairs, *, degree, use_log_qsum):
+    """Centered pair-difference least squares with no additive intercept.
+
+    Missing or rank-deficient fits return explicit unavailable status; the
+    caller must record whether any correction is applied. No partial-residual
+    sample arrays or statistical validation products are constructed.
+    """
+    if not isinstance(degree,int) or isinstance(degree,bool) or degree<1:
+        raise ValueError("Slewing degree must be a positive integer")
+    data=_fit_pair_data(pairs)
+    q1=charge_coordinate(data["Q_sum_1"].to_numpy(dtype=float),use_log_qsum=use_log_qsum)
+    q2=charge_coordinate(data["Q_sum_2"].to_numpy(dtype=float),use_log_qsum=use_log_qsum)
+    a=data["label1"].to_numpy()
+    b=data["label2"].to_numpy()
+    # Preserve observation ordering within each label for centering.
+    samples={label:[] for label in LABELS}
+    for l,r,x,y in zip(a,b,q1,q2):
+        samples[l].append(float(x))
+        samples[r].append(float(y))
+    labels=sorted(label for label,values in samples.items() if len(values)>=degree+1)
+    if len(labels)<2:
+        return {},{"status":"insufficient_support"}
+    means,domains={},{}
+    for label in labels:
+        x=np.asarray(samples[label],dtype=float)
+        means[label]={p:float(np.mean(x**p)) for p in range(1,degree+1)}
+        domains[label]={"min":float(x.min()),"max":float(x.max())}
+    keep=np.isin(a,labels)&np.isin(b,labels)
+    a,b,q1,q2=a[keep],b[keep],q1[keep],q2[keep]
+    rhs=data["delta_t_corrected"].to_numpy(dtype=float)[keep]
+    if not len(rhs):
+        return {},{"status":"insufficient_support"}
+    matrix=np.zeros((len(rhs),len(labels)*degree),dtype=float)
+    # R=s_right(Q2)-s_left(Q1). Use the same centered powers as the reference.
+    for i,label in enumerate(labels):
+        left,right=a==label,b==label
+        for p in range(1,degree+1):
+            matrix[left,i*degree+p-1]-=q1[left]**p-means[label][p]
+            matrix[right,i*degree+p-1]+=q2[right]**p-means[label][p]
+    if not np.isfinite(matrix).all():
+        return {},{"status":"nonfinite_design"}
+    try:
+        solution,_,rank,_=np.linalg.lstsq(matrix,rhs,rcond=None)
+    except np.linalg.LinAlgError:
+        return {},{"status":"solve_failed"}
+    if rank<matrix.shape[1] or not np.isfinite(solution).all():
+        return {},{"status":"rank_deficient_or_nonfinite","rank":int(rank),"unknowns":matrix.shape[1]}
+    model={"degree":degree,"charge_coordinate":"signed_log1p(Q_sum)" if use_log_qsum else "Q_sum",
+           "residual_column":"delta_t_corrected",
+           "coefficients":{label:solution[i*degree:(i+1)*degree].tolist() for i,label in enumerate(labels)},
+           "basis_means":means,"domains":domains}
+    return model,{"status":"fit_succeeded","fit_n":len(rhs),"rank":int(rank),
+                  "unknowns":matrix.shape[1]}
+
+
+def apply_slewing(values,pre,model,*,outside_domain_mode):
+    """Subtract strip-local charge-dependent response, without requiring pairs."""
+    active=_validate_values(values,pre)
+    if outside_domain_mode not in ("clip","skip"):
+        raise ValueError("Unknown slewing domain policy")
+    result=np.where(active[:,:,None],values,np.nan)
+    if not model:
+        # Explicit unavailable model is owned by the caller's calibration policy.
+        return result
+    degree=model["degree"]
+    coordinate=model["charge_coordinate"]
+    if not isinstance(degree,int) or degree<1 or coordinate not in ("Q_sum","signed_log1p(Q_sum)"):
+        raise ValueError("Invalid slewing model basis")
+    coeffs=model["coefficients"]
+    if set(coeffs)-set(LABELS) or set(model["basis_means"])!=set(coeffs) or set(model["domains"])!=set(coeffs):
+        raise ValueError("Inconsistent slewing model labels")
+    for bit,label in enumerate(LABELS):
+        if label not in coeffs:
+            continue
+        coeff=np.asarray(coeffs[label],dtype=float)
+        means=np.array([model["basis_means"][label][p] for p in range(1,degree+1)],dtype=float)
+        lo,hi=(float(model["domains"][label][key]) for key in ("min","max"))
+        if coeff.shape!=(degree,) or not np.isfinite(coeff).all() or not np.isfinite(means).all() or not np.isfinite([lo,hi]).all() or lo>hi:
+            raise ValueError(f"Invalid slewing curve {label}")
+        q=result[:,bit,0].astype(float)
+        t=result[:,bit,2].astype(float)
+        eligible=active[:,bit]&np.isfinite(q)&np.isfinite(t)&(q!=0)
+        x=charge_coordinate(q[eligible],use_log_qsum=coordinate=="signed_log1p(Q_sum)")
+        rows=np.flatnonzero(eligible)
+        if outside_domain_mode=="skip":
+            keep=(x>=lo)&(x<=hi)
+            rows,x=rows[keep],x[keep]
+        else:
+            x=np.clip(x,lo,hi)
+        correction=np.zeros(len(rows),dtype=float)
+        for p in range(1,degree+1):
+            correction+=coeff[p-1]*(x**p-means[p-1])
+        if not np.isfinite(correction).all():
+            raise ValueError(f"Nonfinite slewing correction {label}")
+        result[rows,bit,2]=t[rows]-correction
+    return result

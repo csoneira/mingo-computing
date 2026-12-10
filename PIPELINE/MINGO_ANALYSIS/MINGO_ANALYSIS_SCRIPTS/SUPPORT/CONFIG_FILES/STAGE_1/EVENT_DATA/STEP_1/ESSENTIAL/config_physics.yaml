@@ -1,0 +1,8 @@
+# Authoritative physical configuration for essential coincidence Tasks 2–4.
+# Values preserve the previously validated detector geometry and scale.
+speed_of_light_mm_per_ns: 299.792458
+strip_signal_velocity_fraction_of_c: 0.666666667
+strip_length_mm: 300.0
+narrow_strip_width_mm: 63.0
+wide_strip_width_mm: 98.0
+interstrip_gap_mm: 1.0
