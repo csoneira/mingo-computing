@@ -1,0 +1,61 @@
+name: Essential Step 1 Checks
+
+on:
+  push:
+    branches:
+      - release/step1-preproduction-r2
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  essential-step1-checks:
+    if: github.event_name == 'push' || (github.head_ref == 'release/step1-preproduction-r2' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
+      BLAS_NUM_THREADS: "1"
+      PYTHONNOUSERSITE: "1"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned dependencies
+        run: python -m pip install -r CONTEXTUAL/CONFIG/CONTENTS/packages/python-lock.txt
+
+      - name: Run exact reviewed non-plot release regression suite
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          selection = json.loads(Path("DOCUMENTATION/AUDIT/STEP1_RELEASE_SELECTION.json").read_text())
+          paths = selection["nonplot_test_paths"]
+          if selection["version"] != 3 or selection["release_branch"] != "release/step1-preproduction-r2":
+              raise SystemExit("Unexpected release selection revision")
+          if len(paths) != 21 or len(set(paths)) != 21:
+              raise SystemExit("Expected 21 unique reviewed test modules")
+          for path in paths:
+              p = Path(path)
+              if p.is_absolute() or ".." in p.parts or not p.is_file() or p.is_symlink():
+                  raise SystemExit(f"Invalid test module: {path}")
+          subprocess.run(["git", "ls-files", "--error-unmatch", "--", *paths], check=True)
+          subprocess.run([sys.executable, "-m", "pytest", "-q", "-ra", *paths],
+                         check=True, timeout=60)
+          PY

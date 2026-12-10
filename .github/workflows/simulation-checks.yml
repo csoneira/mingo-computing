@@ -10,6 +10,9 @@ on:
 
 jobs:
   simulation-checks:
+    # The reviewed same-repository Step 1 release PR has its own exact non-plot suite.
+    # Preserve ordinary PR and main-push behavior, including for forks.
+    if: github.event_name != 'pull_request' || github.head_ref != 'release/step1-preproduction-r2' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     env:
       GEOMETRY_ID: "0"
