@@ -1,6 +1,6 @@
 # MINGO current handover
 
-**2026-12-10 — ChatGPT. H002 BLOCKED/SUPERSEDED; H002R READY under existing user authorization, exact historical non-Git archive allowlist with local verification. Next actor LOCAL CODEX. No deletion, worktree move, production update or activation authorized.**
+**2026-12-10 — Codex. H002R EXECUTED: 55 verified non-Git historical directories moved atomically to the same-device archive. Next actor CHATGPT. No deletion, worktree move, production update or activation authorized.**
 
 Read [AGENT_PROTOCOL.md](AGENT_PROTOCOL.md). Active rewrite/step1-essential; R005 handover e465d68a2c1f989ecefdf54ee7be9a518187417d. Remote main e8107e4bc7aeed8aad0a4d909327eba3d03e50b2, maintenance CI passed, PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. No rewrite CI. Scope Step1 Tasks0–4, 36-column fitted +25 science, R004 accepted; prior results [evidence index](EVIDENCE.md). No Step2, plots, production changes, deletion or main merge. Emergency cleanup final state unknown, separate user process; no production access except stat device of /home/data for isolation. Preserve all history.
 
@@ -161,7 +161,7 @@ No scientific evidence, files, hard links, data, production checkout, Git worktr
 
 Confirmed remote handover e1c9176300843c01847a3ca0ec8bde103ea0380f changed only this file. H002 correctly failed closed: all 144 manifest entries carry the default KEEP/UNKNOWN pending review, so no relocation or archive creation occurred. The mismatch is ChatGPT's packet prerequisite, not a local move failure. Main/candidate/PR5 refs and main CI unchanged. Local manifest contents still not directly accessible through GitHub. User's previous H002 authorization permits a corrected equivalent archival pass; it does not permit Git worktree moves or deletion.
 
-## H002R — READY: corrected explicit historical directory selection
+## H002R — EXECUTED: corrected explicit historical directory selection
 
 Replace H002's impossible requirement for pre-existing ARCHIVE_NON_GIT classification with the following explicit per-basename ChatGPT classification authorization: each of the 73 names below is an ARCHIVE_NON_GIT candidate **only if** its exact /home/mingo/<basename> entry appears in the original H001 manifest as a same-device directory and current preflight confirms all H002 safeguards. This is a fixed allowlist taken from the user's directory listing, not a claim that every entry is a non-Git directory. A Git root, registered worktree (including nested registration), mount, symlink, active or uncertain path always overrides this conditional classification to KEEP. Unknown/absent/duplicate or malformed manifest record is excluded; never add a name by prefix, glob or inference. All nonlisted entries KEEP. This explicitly supersedes only the classification prerequisite of H002; no other safety requirement is relaxed. In particular retain all original H002 protected reference roots, maintenance records, Git checkouts, regular-file pointers and pytest scratch. R004, R006 series, R007 failed evidence, M001 and other historical scientific results are eligible for preservation by archive, never deletion; historical absolute path references must remain interpretable via journal. If a current live pointer or operational dependency refers to any candidate, KEEP it (historical pointer files may be retained and their archived target mapping recorded; do not rewrite pointers).
 
@@ -244,3 +244,75 @@ r007-step1-equivalence-20261210
 ```
 
 Start on clean rewrite, fetch/ff-only, verify pins as in H002. Read original H001 manifest without editing; create an exclusive derived per-path classification/plan for this pass only, recording original manifest SHA256 (small JSON only), original record identifier, full path, H001 usage, current dev/inode, explicit allowlist status, preflight findings, final decision and destination. Use the actual manifest schema; do not require a classification value already in H001. Preflight all candidates before first rename; retain all uncertain paths. Treat a historical path mentioned in an accepted report as provenance, not automatically a live dependency; preserve the mapping, but unresolved active dependencies still block moves. Check known path-pointer files for targets, current worktree registrations, mount metadata, scoped directory trees for nested Git metadata and escaping relative symlinks, and bounded process/path checks. No dereferencing links into production, no inspecting /home/data except device stat, no content hashing of datasets. Use H002 exclusive archive root, atomic same-device no-clobber rename, fsynced write-ahead journal and per-move inode verification. Derived plan and journal may be stored in archive root once nonempty eligible set verified; no archive creation if zero. One bounded script timeout 120s; if validation cannot finish, stop before moves, or stop at first unexpected execution failure with durable journal and exact moved/remaining list. No automatic rollback or further pass. Report counts for allowlisted, manifest-matched, eligible, moved and skipped by reason, exact moved basenames, H001 allocated bytes moved (not freed), journal/plan location, elapsed time. Commit only this handover, push once, verify remote and clean rewrite; return control. No Git worktree relocation, deletion, production update or H003/H004 execution.
+
+## H002R execution record — completed same-device archival pass
+
+Synced on `/home/mingo/mingo-step1-essential`, branch `rewrite/step1-essential`. Starting HEAD `e1c9176300843c01847a3ca0ec8bde103ea0380f`; `git fetch origin` and `git merge --ff-only origin/rewrite/step1-essential` both exited 0, advancing to `aa16d4d4468c16060c79c0aefdc3322f524f7ad3`. Verified clean rewrite tree and pinned refs: remote/local `main=99767170d6f8a111c33cff456a3e642fa7a06db6`, candidate `76d118700797af07fdbb731a93a1b1009cc6e8a1`. The allowlist parsed as 73 unique basenames; 73 exact entries matched the original H001 manifest, whose SHA256 was `e81bc51e8ad6d1ab17498c74eae39bba2e45fcf3da8ad79d8eb396a53f9cce35`.
+
+One bounded script (`timeout 120s /usr/bin/python3 -`) completed in 2.21 s with exit 0. Preflight checked current real-directory type, H001 device, destination absence, all current Git worktree registrations, mount metadata, nested `.git` metadata, scoped symlinks, current path-pointer contents, and a bounded process/cwd snapshot. No dataset content hashes were taken. Fifty-five paths passed every check and were moved; 18 were kept. The archive `/home/mingo/mingo-audit-archive` was created mode `0700` on device 66306; exclusive plan and append-only journal files are mode `0600`. The plan records all 73 candidates and their decisions at `/home/mingo/mingo-audit-archive/H002R-plan.json`. The fsynced write-ahead journal is `/home/mingo/mingo-audit-archive/H002R-journal.jsonl` (111 records: start, 55 before-rename, 55 verified-move).
+
+All 55 moves used Linux `renameat2(RENAME_NOREPLACE)` on the same filesystem; there was no copy fallback or overwrite. For each, the journal records the original and archived paths, device and inode. Post-move verification confirmed all 55 destinations remain directories with the original device/inode and every old source path is absent. The candidate trees contained no symlinks; internal file contents and hard links were preserved by the same-filesystem rename. H001 allocated-byte estimate represented by moved directories: **2,864,222,208 bytes** (not freed; data remains on the same filesystem).
+
+Moved basenames (each from `/home/mingo/` to `/home/mingo/mingo-audit-archive/`):
+
+```text
+mingo-pr4-operations-bs4dbm0f
+mingo-pr4-operations-9dw8df_9
+mingo-pr4-operations-uybcderz
+mingo-pr4-audit-resources-kz295iqi
+mingo-pr5-replay-preserved.vrVbg2
+mingo-pr5-replay-preserved.Xc3eUS
+c005-evidence
+c006-evidence
+c007-evidence
+e001-task0-replay-20261207
+e002-task1-replay-20261207
+e003-forward-activity-20261207
+e004-task2-essential-20261207
+e005-task2-visible-calibration-20261207
+e006-g-y-geometry-20261208
+e007-h-timing-holdout-20261208
+e008-task3-essential-20261208
+e009-s001-20261208
+e009-r-task4-essential-20261208
+e009-task4-essential-20261208
+s002-rounded-slewing-20261208
+l001-fitted-lake-20261208
+s003-generation-validation-20261208
+s003-generation-retry-validation-20261208
+s003-generation-retry2-validation-20261208
+s003-two-arm-20261208
+s003-final-reconstruction-validation-20261208
+s003-geometry-truth-20261208
+s004-slew-identification-20261208
+s004-slew-identification-retry-20261208
+l002-direct-lake-validation-20261208
+l003-append-lake-validation-20261208
+l004-fitted-reader-validation-20261208
+s005-lake-slowness-20261208
+s005-histogram-validation-20261208
+o001-essential-guide-20261208
+o002-essential-provenance-20261209
+o003-essential-dependencies-20261209
+o004-essential-batch-20261209
+j001-central-join-policy-20261209
+j002-joint-calibration-20261209
+j003-essential-row-contract-20261209
+j004-compact-schema-20261209
+j005-cartesian-residuals-20261209
+a001-ancillary-20261209
+a001-fix-rerun-20261209
+a001-real-data-20261209
+m001-multistation-20261209
+r002-ingress-preflight-20261209
+r003-compact-gates-20261209
+r004-step1-release-20261210
+r006-step1-release-20261210
+r006r-step1-release-20261210
+r006r2-step1-release-20261210
+r007-step1-equivalence-20261210
+```
+
+The 18 skipped entries and reasons are recorded individually in the plan. `mingo-pr5-baseline-replay.sTf1ze` and `a001r-png-evidence` are registered worktrees. `c008-r1-run-n9ke1i3k`, `c010-candidate-nd1lg87z`, `c011-tdif-20261207T103732Z`, `c012-application-20261207T112722Z`, `c013-task2-20261207T120344Z`, `c014-task4-20261207T122515Z`, `c015-run-20261207T`, `c016-stage1-step2-20261207TULu1ag`, `c017-stage1-chain-20261207Tyd8QMV`, `c018-step2-reference-20261207T911475a`, `c020-task2-pair-event-20261207T150402Z`, `c021-task2-calibrated-source-20261207T`, `c023-task2-strip-local-20261207T154112Z`, `c024-r1-replay-u93xheax`, `c025-task2-9t2af2gv` and `c026-linear-replay-20261207` contain registered worktrees/nested Git metadata. Eight among those also have current path-pointer references. Every skipped source remains at its original path; no pointers were rewritten.
+
+No production path or `/home/data` contents were accessed. No file or dataset was deleted, copied, compressed or hashed; no Git worktree or branch was modified; no H003/H004 work was done. H002R status: **EXECUTED**. Next responsible agent: CHATGPT. Stop here.
