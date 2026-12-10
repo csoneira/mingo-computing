@@ -1,6 +1,6 @@
 # MINGO current handover
 
-**2026-12-10 — ChatGPT. H003BR BLOCKED/SUPERSEDED; H003BR2 READY under existing user archival authorization. LOCAL CODEX may repair and rerun strictly read-only driver preflight within this packet, then execute one verified archival batch. No deletion, branch retirement, production update or activation authorized.**
+**2026-12-10 — Local Codex. H003BR2 EXECUTED: all 36 remaining authorized historical directories and 12 files were reversibly archived; no scope candidates were excluded. Worktree registrations and production state verified. Next actor CHATGPT for closure review. No deletion, branch retirement, production update or activation authorized.**
 
 Read [AGENT_PROTOCOL.md](AGENT_PROTOCOL.md). Active rewrite/step1-essential; R005 handover e465d68a2c1f989ecefdf54ee7be9a518187417d. Remote main e8107e4bc7aeed8aad0a4d909327eba3d03e50b2, maintenance CI passed, PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. No rewrite CI. Scope Step1 Tasks0–4, 36-column fitted +25 science, R004 accepted; prior results [evidence index](EVIDENCE.md). No Step2, plots, production changes, deletion or main merge. Emergency cleanup final state unknown, separate user process; no production access except stat device of /home/data for isolation. Preserve all history.
 
@@ -600,10 +600,150 @@ r007r-step1-equivalence-20261210
 snap
 ```
 
-## H003BR2 — READY: finish archival, with bounded local preflight debugging authority
+## H003BR2 — EXECUTED: final authorized historical archival batch
 
 H003BR report at 2c36369c1988113a7b86059b62b8f97a44c532aa confirms eight prior H003B moves reconciled, no new mutation; blocked by KeyError 'HEAD' in temporary /tmp/h003br_driver.py. Actual H003B plan canonical_main_before has branch, head, status_b64, not HEAD/status_hex. Main/candidate/PR5 and successful main checks unchanged. Accept factual blocker; prior H003BR superseded. No need for user reauthorization. User repeatedly requested completing home consolidation, not repeated micro-handoffs.
 
 Retain exact H003B/H003BR authorized path scope, destination mapping, all preservation/isolation requirements, eight already-completed moves and existing immutable journals. Up to 36 remaining historical top-level directories and 12 regular files, never new paths, deletion or production checkout/data updates. Correct canonical snapshot using actual keys branch/head/status_b64, strictly decode base64 (validate=True) to original bytes and compare to current raw porcelain status bytes with matching Git flags; compare exact branch/head separately. Inspect actual local JSON keys/types for all consumed manifest, plan, journal and fingerprint records before accessing them; explicitly validate schema and required values, never substitute a guessed default or skip a preservation check. Do not edit historical records. Normalize worktree records/path comparisons as in H003BR; dirty status alone is not exclusion. Verify all branch refs and stash, canonical status, registrations and completed moves, with source/destination identity. If actual evidence differs stop or retain affected group as originally specified.
 
 **Explicit local driver debugging exception to ordinary one-invocation/no-repair policy:** for this packet only, Codex may edit or replace the temporary archival driver in /tmp, inspect local small JSON schemas, run synthetic helper assertions, and rerun strictly read-only preflight to correct programming/schema/serialization errors before any archival mutation. No repository source/test edits. Separate preflight from apply structurally: preflight must not invoke git worktree move, rename, mkdir in source/archive trees, write live journal, or change Git/worktree metadata; may produce a private temporary plan in /tmp. Exercise real H001/H003A/H003B schemas and all code paths (including dirty fingerprints, nested descendant detection, pointer mappings, no-clobber checks, JSON serialization) using read-only actual state or synthetic fixtures; verify an exact complete plan, with normal unsafe exclusions, before apply. Fix ordinary driver bugs locally and rerun preflight within a maximum 5 minute overall debugging/archival budget, rather than stop for each KeyError/AttributeError. Do not relax safeguards, invent values, or bypass a real safety blocker. If unable to finish within budget report exact remaining issue. This explicit packet exception overrides previous stop-on-first-error rule only during nonmutating preflight; after first archival mutation, strict stop-on-unexpected-error applies, no retry/rollback. Apply once with a 120s bounded command and remaining overall budget; revalidate safety-critical state immediately before moves. Reuse prior evidence and avoid full inventory. Write new exclusive H003BR2-plan.json and H003BR2-journal.jsonl, fsync as specified; preserve all prior records. Complete all safe groups and report exact remaining visible top-level directory names, actual removed entries and reasons for any exclusions. Commit only handover once, verify remote and clean rewrite; return control. No scientific tests, new cleanup stages, branch retirement, deletion or production synchronization. If all eligible work completed, mark EXECUTED and recommend closure.
+
+
+## H003BR2 execution record — completed reversible consolidation
+
+Synced on `/home/mingo/mingo-step1-essential`, branch `rewrite/step1-essential`. Starting revision before sync: `2c36369c1988113a7b86059b62b8f97a44c532aa`; `git fetch origin` and `git merge --ff-only origin/rewrite/step1-essential` both exited 0, reaching packet-start revision `805a0b130a201feddb0bdff8357fc183e5fb371c`, clean and equal to origin. This handover is the final revision for the packet; its exact commit and remote match are included in the final response.
+
+Validated actual H001, H003B plan, H003B journal and fingerprint field schemas before apply. Corrected only `/tmp/h003br_driver.py`; no repository source/test edits. Two read-only preflight programming assumptions were corrected under H003BR2 authority: the production snapshot schema uses `branch/head/status_b64`, and the rewrite ref had advanced through committed handovers after the H003B snapshot. The final read-only preflight (`H003BR2_PREFLIGHT_ONLY=1 timeout 120s /usr/bin/python3 -u /tmp/h003br_driver.py`) exited 0: parser/descendant helper assertions passed, eight earlier moves reconciled without replay, 17 dirty worktrees, 16 nested parent groups (27 remaining child worktrees), 3 non-Git reference roots and 12 files were eligible; no candidates were skipped. It confirmed zero registered descendants beneath the residual C008 parent and no readable process cwd/root/fd path references to candidates.
+
+The apply command `timeout 120s /usr/bin/python3 -u /tmp/h003br_driver.py` exited 0 in **16.99 s**. New exclusive plan and fsynced journal: `/home/mingo/mingo-audit-archive/H003BR2-plan.json` and `/home/mingo/mingo-audit-archive/H003BR2-journal.jsonl`. The journal records 44 before/verified Git worktree moves, 16 before/verified nested-parent renames, 3 reference-directory renames and 12 regular-file renames; all 75 operations verified. All use same-device moves with original directory/file device and inode preserved, and all old source paths are absent. Dirty modifications were preserved: HEAD/branch, porcelain status including untracked files, unstaged/cached binary diff hashes, ignored/untracked path listings, index hash/inode and root inode/device matched before and after. No full dataset content was hashed or copied; same-filesystem renames preserve file contents and hard links.
+
+**36 top-level directories relocated in this packet (no exclusions):**
+
+Dirty linked worktrees (17):
+
+```text
+c005-make-topology
+c005-make-tsum
+c005-null-control
+c005-null-list-tsum
+c005-null-scalar-topology
+c006-null-A
+c006-null-B
+c006-null-C
+mingo-c002-stage2-pair
+mingo-dec6-full.M0kxtT
+mingo-dec6-full.VOpp6H
+mingo-dec6-joined-false.JTKGBW
+mingo-dec6-joined-true.R8i3Po
+mingo-dec6-task4-compact-after.tCDFaq
+mingo-dec6-task4-compact-before.6S6SQ9
+mingo-zero-replay.oUMVzV
+mingo-zero-self-replay.zfTkuv
+```
+
+Nested-worktree parent directories (16):
+
+```text
+c008-r1-run-n9ke1i3k
+c010-candidate-nd1lg87z
+c012-application-20261207T112722Z
+c014-task4-20261207T122515Z
+c011-tdif-20261207T103732Z
+c013-task2-20261207T120344Z
+c015-run-20261207T
+c016-stage1-step2-20261207TULu1ag
+c017-stage1-chain-20261207Tyd8QMV
+c018-step2-reference-20261207T911475a
+c020-task2-pair-event-20261207T150402Z
+c021-task2-calibrated-source-20261207T
+c023-task2-strip-local-20261207T154112Z
+c024-r1-replay-u93xheax
+c025-task2-9t2af2gv
+c026-linear-replay-20261207
+```
+
+Pinned non-Git reference directories (3):
+
+```text
+j006-task-local-lake-20261209
+r001-release-preflight-20261209
+r007r-step1-equivalence-20261210
+```
+
+The 27 newly moved nested worktrees, each mapped to `/home/mingo/mingo-audit-archive/worktrees/nested/<parent>/<relative-path>`:
+
+```text
+/home/mingo/c010-candidate-nd1lg87z/worktree -> /home/mingo/mingo-audit-archive/worktrees/nested/c010-candidate-nd1lg87z/worktree
+/home/mingo/c012-application-20261207T112722Z/worktree -> /home/mingo/mingo-audit-archive/worktrees/nested/c012-application-20261207T112722Z/worktree
+/home/mingo/c014-task4-20261207T122515Z/coin -> /home/mingo/mingo-audit-archive/worktrees/nested/c014-task4-20261207T122515Z/coin
+/home/mingo/c014-task4-20261207T122515Z/self -> /home/mingo/mingo-audit-archive/worktrees/nested/c014-task4-20261207T122515Z/self
+/home/mingo/c011-tdif-20261207T103732Z/insufficient-make/worktree -> /home/mingo/mingo-audit-archive/worktrees/nested/c011-tdif-20261207T103732Z/insufficient-make/worktree
+/home/mingo/c011-tdif-20261207T103732Z/invalid-file/worktree -> /home/mingo/mingo-audit-archive/worktrees/nested/c011-tdif-20261207T103732Z/invalid-file/worktree
+/home/mingo/c011-tdif-20261207T103732Z/normal/worktree -> /home/mingo/mingo-audit-archive/worktrees/nested/c011-tdif-20261207T103732Z/normal/worktree
+/home/mingo/c013-task2-20261207T120344Z/invalid -> /home/mingo/mingo-audit-archive/worktrees/nested/c013-task2-20261207T120344Z/invalid
+/home/mingo/c013-task2-20261207T120344Z/normal -> /home/mingo/mingo-audit-archive/worktrees/nested/c013-task2-20261207T120344Z/normal
+/home/mingo/c015-run-20261207T/run -> /home/mingo/mingo-audit-archive/worktrees/nested/c015-run-20261207T/run
+/home/mingo/c016-stage1-step2-20261207TULu1ag/run -> /home/mingo/mingo-audit-archive/worktrees/nested/c016-stage1-step2-20261207TULu1ag/run
+/home/mingo/c017-stage1-chain-20261207Tyd8QMV/run -> /home/mingo/mingo-audit-archive/worktrees/nested/c017-stage1-chain-20261207Tyd8QMV/run
+/home/mingo/c018-step2-reference-20261207T911475a/run -> /home/mingo/mingo-audit-archive/worktrees/nested/c018-step2-reference-20261207T911475a/run
+/home/mingo/c020-task2-pair-event-20261207T150402Z/baseline/run -> /home/mingo/mingo-audit-archive/worktrees/nested/c020-task2-pair-event-20261207T150402Z/baseline/run
+/home/mingo/c020-task2-pair-event-20261207T150402Z/candidate/run -> /home/mingo/mingo-audit-archive/worktrees/nested/c020-task2-pair-event-20261207T150402Z/candidate/run
+/home/mingo/c021-task2-calibrated-source-20261207T/run -> /home/mingo/mingo-audit-archive/worktrees/nested/c021-task2-calibrated-source-20261207T/run
+/home/mingo/c023-task2-strip-local-20261207T154112Z/run -> /home/mingo/mingo-audit-archive/worktrees/nested/c023-task2-strip-local-20261207T154112Z/run
+/home/mingo/c024-r1-replay-u93xheax/task2 -> /home/mingo/mingo-audit-archive/worktrees/nested/c024-r1-replay-u93xheax/task2
+/home/mingo/c024-r1-replay-u93xheax/task3 -> /home/mingo/mingo-audit-archive/worktrees/nested/c024-r1-replay-u93xheax/task3
+/home/mingo/c024-r1-replay-u93xheax/task4 -> /home/mingo/mingo-audit-archive/worktrees/nested/c024-r1-replay-u93xheax/task4
+/home/mingo/c025-task2-9t2af2gv/coincidence -> /home/mingo/mingo-audit-archive/worktrees/nested/c025-task2-9t2af2gv/coincidence
+/home/mingo/c025-task2-9t2af2gv/selftrigger -> /home/mingo/mingo-audit-archive/worktrees/nested/c025-task2-9t2af2gv/selftrigger
+/home/mingo/c026-linear-replay-20261207/task1_coin_code -> /home/mingo/mingo-audit-archive/worktrees/nested/c026-linear-replay-20261207/task1_coin_code
+/home/mingo/c026-linear-replay-20261207/task1_self_code -> /home/mingo/mingo-audit-archive/worktrees/nested/c026-linear-replay-20261207/task1_self_code
+/home/mingo/c026-linear-replay-20261207/task2_coin_code -> /home/mingo/mingo-audit-archive/worktrees/nested/c026-linear-replay-20261207/task2_coin_code
+/home/mingo/c026-linear-replay-20261207/task3_coin_code -> /home/mingo/mingo-audit-archive/worktrees/nested/c026-linear-replay-20261207/task3_coin_code
+/home/mingo/c026-linear-replay-20261207/task4_coin_code -> /home/mingo/mingo-audit-archive/worktrees/nested/c026-linear-replay-20261207/task4_coin_code
+```
+
+The 12 historical regular files moved without rewriting their contents:
+
+```text
+c012-latest-path
+c014-latest-path
+c013_agents_readback.txt
+c019-monitoring-results.txt
+c019-monitoring-evidence.json
+codex-continuation-note-fd3b96.diff
+c011-latest-path
+c013-latest-path
+c016-current-path
+c017-current-path
+c018-current-path
+c020-current-path
+```
+
+The eight earlier H003B relocations remain at their verified destinations and were not replayed. Cumulative H002R/H003A/H003B/H003BR2 directory relocations: **122 original top-level directories**. These are relocations, not reclaimed storage.
+
+Post-apply read-only checks: 83 Git worktree registrations before/after; 44 moved Git worktrees registered at their new locations; all refs unchanged during the packet; stash remains `7bee1b87122c6f031136bf6ace5188a7ec722efa`; canonical `/home/mingo/mingo-computing` remains at `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4` with empty status. The production checkout/data were not modified. No deletion, copy, source/test change, branch retirement, main merge or later cleanup stage occurred.
+
+Process scan found no readable cwd/root/fd path under a candidate. `/proc` denied fd-directory access for 270 PIDs during the apply-time preflight (the earlier inventory likewise recorded inaccessible process descriptors); this limits direct observation of those descriptors but produced no evidence of a candidate reference. No archival candidate was excluded on that basis. H003BR2 status: **EXECUTED**. No authorized H003BR2 candidate remains; only protected/unknown entries remain. Next responsible agent: **CHATGPT** for closure review.
+
+Final visible `/home/mingo` entry listing (names only; hidden entries omitted per packet):
+
+```text
+Desktop
+STRATOS_XY_DIRECTORY
+TIDPAN_2026
+cleanup_old_parquets.py
+data
+h001-consolidation-inventory-20261210.json
+mingo-audit-archive
+mingo-computing
+mingo-step1-essential
+p001-retention-preview-20261209
+p005-retention-window-20261209
+p005r-retention-window-20261210
+parquet-age-cleanup-20261210
+parquet_cleanup_20261210T072559Z_2838902
+parquet_cleanup_20261210T072722Z_2852821
+parquet_cleanup_20261210T075523Z_2987466
+pytest-of-mingo
+snap
+```
