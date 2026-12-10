@@ -8,7 +8,7 @@ In the authorized development checkout, the user may simply say:
 
 > Continue the current READY packet. Read AGENTS.md and the audit protocol, synchronize the authorized branch safely, execute only the active handover, record the actual results, commit/push the handover, verify the remote revision and stop.
 
-The current checkout is `/home/mingo/mingo-step1-essential` until H005 relocation is verified, then `/home/mingo/mingo-development/worktrees/mingo-step1-essential` (resolve through the live handover; never recreate the old checkout), branch `rewrite/step1-essential`, and shared interpreter `/home/mingo/mingo-computing/.venv/bin/python`. Verify actual paths and branch. Do not switch production or operate in a dirty/diverged tree; preserve existing local work. No reset, forced update, stash manipulation or automatic cleanup.
+The current checkout is `/home/mingo/mingo-development/worktrees/mingo-step1-essential` (H005 verified; never recreate the former top-level checkout), branch `rewrite/step1-essential`, and shared interpreter `/home/mingo/mingo-computing/.venv/bin/python`. Verify actual paths and branch. Do not switch production or operate in a dirty/diverged tree; preserve existing local work. No reset, forced update, stash manipulation or automatic cleanup.
 
 ## Execution
 
