@@ -3,6 +3,7 @@ import csv
 import fcntl
 import json
 import os
+import shutil
 
 import numpy as np
 import pandas as pd
@@ -136,3 +137,45 @@ def test_counts_use_packed_masks_and_exact_denominator():
     assert row["pre_components"] == 64 and row["pos_components"] == 1
     assert row["rejected_components"] == 63
     assert row["component_retention_fraction"] == 1 / 64
+
+
+def test_root_symlink_and_nested_output_are_refused(tmp_path):
+    root = completed(tmp_path)
+    alias = tmp_path / "alias"
+    alias.symlink_to(root, target_is_directory=True)
+    with pytest.raises(ValueError, match="Symlink station root"):
+        qa.publish_metadata(alias, "1", tmp_path / "qa")
+    with pytest.raises(ValueError, match="separate trees"):
+        qa.publish_metadata(root, "1", root / "qa")
+    assert not (tmp_path / "qa").exists()
+
+
+def test_joined_calibration_group_is_one_observation(tmp_path):
+    root = completed(tmp_path)
+    other = "mi0126317172949"
+    original = root / "completed" / A
+    second = root / "completed" / other
+    second.mkdir()
+    (second / f"{other}.dat").write_bytes(b"fixture")
+    for relative, target in qa.guide.task_lake_products(root, other):
+        destination = second / relative
+        destination.parent.mkdir(exist_ok=True)
+        shutil.copyfile(original / str(relative).replace(other, A), destination)
+        os.link(destination, target)
+    for task in range(5):
+        qa.guide.record_status(root, task, other, DATE, 0.)
+        qa.guide.record_status(root, task, other, DATE, 1.)
+    first_record = root / "metadata" / f"calibration_{A}.json"
+    second_record = root / "metadata" / f"calibration_{other}.json"
+    record = json.loads(first_record.read_text())
+    record["acquisitions"] = [A, other]
+    for path in (first_record, second_record):
+        path.write_text(json.dumps(record))
+    tables = qa.collect_metadata(root, "1")
+    rows = tables["task_2_metadata_calibration.csv"]
+    assert len(rows) == 1 and rows[0]["group_size"] == 2
+    assert len(tables["task_2_metadata_activity.csv"]) == 2
+    record["calibration"]["qf_pedestal"][0][0] = 2.
+    second_record.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="Joined calibration records disagree"):
+        qa.collect_metadata(root, "1")

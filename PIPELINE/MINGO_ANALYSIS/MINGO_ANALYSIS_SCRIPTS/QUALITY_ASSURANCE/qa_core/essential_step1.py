@@ -215,7 +215,8 @@ def collect_metadata(root, station):
 
 def publish_metadata(root, station, output):
     """Fresh, external report only. The final manifest denotes a complete run."""
-    root = Path(root).resolve(strict=True)
+    # Preserve the guide root guard before resolving an explicit input path.
+    root = guide.prepare_root(root, station)
     output = external_output(output, guide.CHECKOUT)
     if output == root or root in output.parents or output in root.parents:
         raise ValueError("QA output and essential station root must be separate trees")
