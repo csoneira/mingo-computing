@@ -103,10 +103,8 @@ def test_completed_task3_boundary_and_manifest():
         validate_task3(bad,manifest,"mi0126317171353","1")
 
 
-def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
-    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import (
-        validate_row_fitted,prepare_task5_fitted_input,
-    )
+def _check_metadata_free_task3_task4(tmp_path,monkeypatch):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_validation import validate_row_fitted
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import (
         Z_COLUMNS,load_physics,geometry_from_rows,
     )
@@ -185,14 +183,14 @@ def test_metadata_free_task3_task4_and_receiver(tmp_path,monkeypatch):
     bad.loc[0,"track_ndf"]=-1.
     with pytest.raises(ValueError,match="track acceptance or quality"):
         validate_row_fitted(bad,basename)
-    # A superseded or malformed public compact product must never route to legacy.
-    with pytest.raises(ValueError,match="Invalid compact fitted column schema"):
-        prepare_task5_fitted_input(fitted.drop(columns=["p1_zpos"]),basename)
-    with pytest.raises(ValueError,match="Task5 consumer migration"):
-        prepare_task5_fitted_input(fitted,basename,source_path=fitted_path)
     assert "tt_task4_fit" not in fitted
     with pytest.raises(FileExistsError):
         t4.main()
+    return fitted,basename,fitted_path
+
+
+def test_metadata_free_task3_task4(tmp_path,monkeypatch):
+    _check_metadata_free_task3_task4(tmp_path,monkeypatch)
 
 
 @pytest.mark.parametrize("kind",["missing","mixed","nonfinite","unordered","wrong_dtype"])

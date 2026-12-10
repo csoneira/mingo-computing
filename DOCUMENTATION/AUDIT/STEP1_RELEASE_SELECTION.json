@@ -1,9 +1,9 @@
 {
-  "version": 1,
+  "version": 2,
   "base": "e8107e4bc7aeed8aad0a4d909327eba3d03e50b2",
   "implementation_checkpoint": "5b93ec7ace1a5772f3a11eb1bf34036fa50a0517",
   "reviewed_manifest": "e465d68a2c1f989ecefdf54ee7be9a518187417d",
-  "release_branch": "release/step1-preproduction",
+  "release_branch": "release/step1-preproduction-r1",
   "scope": "Stage 1 Step 1 Tasks 0–4; no legacy source/config changes or operational activation",
   "source_paths": [
     "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_0/script_0_acq_to_raw.py",
@@ -52,7 +52,6 @@
     "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_fitted_validation.py",
     "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task3_boundary.py",
     "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_task4_boundary.py",
-    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/empty_acquisition.py",
     "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/essential_artifact_identity.py",
     "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/ANCILLARY/__init__.py",
     "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_1/ANCILLARY/completed.py",
@@ -135,5 +134,6 @@
     "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/R002_VALIDATION_REPORT.md",
     "DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/R001_DATA_CLEANUP_20261209.md"
   ],
-  "notes": "Implementation/config/test paths from checkpoint; audit documentation from current dispatched HEAD. Only listed docs may overwrite main paths. No other additions, modifications, renames, deletions. Legacy config_loader.py and four unchanged modules stay at main. Preserve rewrite history separately. Candidate is not active collaboration branch."
+  "notes": "Source/config paths from implementation checkpoint; tests and documentation from exact dispatched rewrite HEAD. Legacy-only fixture wrapper empty_acquisition.py excluded; direct reconstruction_artifact import replaces it. Historical activity/receiver/renderer tests retained separately on rewrite and excluded from candidate. Only listed docs may overwrite main paths. No other additions, modifications, renames, deletions. Legacy config_loader.py and four unchanged modules stay at main. Preserve rewrite history and blocked local candidate separately. Candidate is not active collaboration branch.",
+  "test_revision": "dispatch_head"
 }
