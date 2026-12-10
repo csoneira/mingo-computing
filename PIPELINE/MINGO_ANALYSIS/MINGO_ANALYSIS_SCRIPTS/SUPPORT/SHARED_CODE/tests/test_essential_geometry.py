@@ -44,7 +44,7 @@ def test_transverse_geometry_changes_active_timing_residual():
     values[0, 0] = [20., 0., -110., 0.]
     values[0, 5] = [30., 0., -109., 0.]
     support = np.array([0x21], dtype=np.uint16)
-    cfg = dict(fit_topology={"plane_combination": [12], "strip_topology": ["1000", "0100"]},
+    cfg = dict(fit_topology={"plane_combination": ["1100"], "strip_topology": ["1000", "0100"]},
                z_mm=[0., 150., 300., 450.], tdiff_to_x=100., c_mm_ns=300.)
     new_pairs = timing_pairs(values, support, y_mm=centers, **cfg)
     old_pairs = timing_pairs(values, support, y_mm=old, **cfg)

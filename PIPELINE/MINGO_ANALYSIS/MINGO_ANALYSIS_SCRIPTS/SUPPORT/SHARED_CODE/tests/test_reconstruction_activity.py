@@ -112,7 +112,14 @@ def test_activity_topology_rejects_invalid_plane_bits():
 
 
 def _task4_handoff_frame():
-    frame = _task5_activity_frame()
+    # The second row is a rejected detector event with retained measured planes.
+    frame = pd.DataFrame({
+        "pos_strip_activity": np.array([0x0043, 0x8000, 0], dtype=np.uint16),
+        "pos_strip_activity_in_accepted_planes": np.array([3, 0x8000, 0], dtype=np.uint16),
+        "pos_plane_activity": np.array([1, 8, 0], dtype=np.uint8),
+        "pos_event_activity": np.array([1, 0, 0], dtype=np.uint8),
+        "tt_task4_fit": [1, 4, 0],
+    })
     for plane in range(1, 5):
         for variable in ("qsum", "qdif", "tsum", "tdif", "xpos", "ypos"):
             name = f"p{plane}_{variable}"
