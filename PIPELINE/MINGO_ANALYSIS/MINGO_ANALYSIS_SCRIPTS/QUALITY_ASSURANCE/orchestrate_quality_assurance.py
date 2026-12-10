@@ -393,7 +393,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--aggregate-only", action="store_true", help="Only rebuild TOTAL_SUMMARY from existing outputs.")
     parser.add_argument("--skip-total-summary", action="store_true", help="Run steps only.")
+    parser.add_argument("--essential-root", type=Path, help="Explicit completed essential Step 1 station root")
+    parser.add_argument("--essential-output-dir", type=Path, help="Fresh isolated essential QA report directory")
     args = parser.parse_args(argv)
+
+    if args.essential_root is not None or args.essential_output_dir is not None:
+        stations = _parse_station_list(args.stations)
+        if (args.essential_root is None or args.essential_output_dir is None
+                or args.mode != "often" or not stations or len(stations) != 1
+                or stations[0] not in {f"MINGO0{i}" for i in range(5)}
+                or args.steps is not None or args.aggregate_only or args.skip_total_summary):
+            parser.error("Essential QA requires --mode often, one station, both explicit paths, and no legacy step/summary flags")
+        from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE.qa_core.essential_step1 import publish_metadata
+        manifest = publish_metadata(args.essential_root, stations[0][-1], args.essential_output_dir)
+        print(f"Essential Step 1 QA: {manifest['acquisitions']} completed acquisitions")
+        return 0
 
     root_config = load_yaml_mapping(QA_ROOT / "config.yaml", required=True)
     pipeline_steps = _load_pipeline_steps(QA_ROOT)
