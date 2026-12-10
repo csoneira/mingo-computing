@@ -1,0 +1,6 @@
+# Provisional broad raw acquisition-validity limits, not channel physics cuts.
+# Inclusive endpoints; finite values required. Zero is absent in the raw pre-mask.
+expected_columns: 71
+measurement_bounds:
+  q: [-1000, 1000]
+  t: [-1000, 1000]

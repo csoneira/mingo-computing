@@ -38,7 +38,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 GENERATED_COLUMNS=GENERATED[4]
 COLUMN_ROLES=column_roles(4)
 
-DEFAULT_CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_4"
+DEFAULT_CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL/TASK_4"
 RESIDUALS=tuple(f"{k}_{p}" for k in ("res_ystr","res_tsum","res_tdif","ext_res_ystr","ext_res_tsum","ext_res_tdif") for p in range(1,5))
 FIT_COLUMNS=(
     *CORE,*(f"{k}_err" for k in CORE),"xp","yp",

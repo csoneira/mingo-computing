@@ -10,7 +10,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 
 def test_active_station1_configuration():
     scripts=Path(__file__).resolve().parents[3]
-    config=load_config(scripts/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2","1")
+    config=load_config(scripts/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL/TASK_2","1")
     assert config["charge_bounds"]["channel"]==[65.,100000.]
     assert config["raw_tsum_bounds"]==[-180.,-70.]
     assert config["tdif"]["fit_topology"]["plane_combination"]==["1111","1110","0111","1101","1011"]

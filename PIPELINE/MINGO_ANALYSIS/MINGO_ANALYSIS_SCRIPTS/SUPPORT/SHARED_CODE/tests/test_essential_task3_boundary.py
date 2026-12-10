@@ -44,7 +44,7 @@ def geometry_manifest():
 
 
 def test_station1_actual_filter_limits():
-    cfg=load_config(SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_3","1")
+    cfg=load_config(SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL/TASK_3","1")
     assert cfg["weighted"] is True and cfg["charge_weighted_y"] is False
     expected={"qsum":[0.,500.],"qdif":[-8.,8.],"tsum":[-15.,10.],
               "tdif":[-2.,2.],"ypos":[-200.,200.]}

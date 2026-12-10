@@ -30,7 +30,7 @@ def transverse_strip_geometry(*, narrow_mm, wide_mm, gap_mm):
     return centers, widths
 
 
-PHYSICS_CONFIG=Path(__file__).resolve().parents[2]/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/config_physics.yaml"
+PHYSICS_CONFIG=Path(__file__).resolve().parents[2]/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL/config_physics.yaml"
 Z_COLUMNS=tuple(f"p{p}_zpos" for p in range(1,5))
 
 
