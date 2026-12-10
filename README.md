@@ -9,6 +9,10 @@ Repository for the MINGO detector software, including production processing, sim
 - `OUT_OF_PIPELINE/PHYSICAL_TESTS/` contains standalone studies that do not participate in the production dataflow, including energy-from-timing studies and detector-physics investigations.
 - `DOCUMENTATION/`, `FOR_MINGO_SYSTEMS/`, and `legacy/` contain documentation, station software, and preserved historical material.
 
+## Scientific audit and release work
+
+See [DOCUMENTATION/AUDIT](DOCUMENTATION/AUDIT/README.md) for the current audit protocol, Codex guide, reusable ChatGPT starting message, scientific evidence and active handover.
+
 ## Scientific architecture
 
 The diagram below records the intended flow and the relationship between simulation-derived calibration LUTs and their later use by analysis. The LUT generation studies belong with simulation comparisons; accepted LUTs used by calibration belong with analysis calibration assets.

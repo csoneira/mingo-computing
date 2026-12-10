@@ -1,0 +1,84 @@
+"""Explicit essential event column ownership and lifetime.
+
+The numerical kernels retain their existing private mask names. Only the
+file boundary translates them to one public activity family, without aliases.
+"""
+from .reconstruction_activity import MEASUREMENT_COLUMNS
+from .raw_activation import WIDTHS, LEVELS
+from .essential_geometry import Z_COLUMNS as Z
+
+IDENTITY = ("event_id","datetime","acquisition_type","param_hash")
+STRIPS = tuple(f"p{p}_s{s}_{k}_cal" for p in range(1,5) for s in range(1,5)
+               for k in ("qsum","qdif","tsum","tdif"))
+PLANES = tuple(f"p{p}_{k}" for p in range(1,5)
+               for k in ("qsum","qdif","tsum","tdif","xpos","ypos"))
+TRACK_INPUT = tuple(f"p{p}_{k}" for p in range(1,5)
+                    for k in ("qsum","tsum","xpos","ypos"))
+TRACK = ("x0","y0","t0","s","xp","yp")
+TRACK_STATES = ("track_fit_accepted",)
+TRACK_QUALITY = ("track_chi2","track_ndf")
+RESIDUALS = tuple(f"tim_{k}_{p}" for k in (
+    "res_x","res_y","res_t","ext_res_x","ext_res_y","ext_res_t")
+    for p in range(1,5))
+DIAGNOSTICS = ("timtrack_iterations","timtrack_conv_distance","timtrack_converged")
+
+
+def activity_name_map(task):
+    """Old kernel names -> one consistent public activity family."""
+    width=WIDTHS[task]
+    level=LEVELS[task]
+    prefix=f"activity_{width}bit"
+    names={f"pre_{level}_activity":f"{prefix}_pre",
+           f"passes_task_{task}":f"{prefix}_filter",
+           f"pos_{level}_activity":f"{prefix}_pos"}
+    return names
+
+
+ACTIVITY_MAP={key:value for task in range(5) for key,value in activity_name_map(task).items()}
+INTERNAL_ACTIVITY={value:key for key,value in ACTIVITY_MAP.items()}
+ACTIVITY_OWNED=tuple(tuple(activity_name_map(task).values()) for task in range(5))
+GENERATED=(
+    (*IDENTITY,*MEASUREMENT_COLUMNS,*ACTIVITY_OWNED[0]),
+    ACTIVITY_OWNED[1],
+    (*ACTIVITY_OWNED[2],*Z,*STRIPS),
+    # Qdif/Tdif are used for the local plane filter, not stored after it.
+    (*ACTIVITY_OWNED[3],*TRACK_INPUT),
+    (*ACTIVITY_OWNED[4],*TRACK_STATES,*TRACK,*TRACK_QUALITY,*RESIDUALS,*DIAGNOSTICS),
+)
+
+
+def column_roles(task):
+    """Primary and sidecar column ownership; prior masks never persist."""
+    if task not in range(5):
+        raise ValueError("Require task 0..4")
+    live=(*IDENTITY,*(
+        MEASUREMENT_COLUMNS if task<2 else
+        (*Z,*STRIPS) if task==2 else
+        (*Z,*TRACK_INPUT) if task==3 else
+        (*Z,*TRACK_INPUT,*TRACK,*TRACK_STATES,*TRACK_QUALITY)
+    ),ACTIVITY_OWNED[task][2])
+    previous=(() if task<2 else MEASUREMENT_COLUMNS if task==2 else
+              (*MEASUREMENT_COLUMNS,*STRIPS))
+    return {"core":live,"non-core":ACTIVITY_OWNED[task][:2],
+            "pre-core":previous,"science":RESIDUALS if task==4 else (),
+            "ancillary":DIAGNOSTICS if task==4 else ()}
+
+
+def output_columns(task,keep_previous=False,keep_ancillary=False):
+    """Exact primary schema. Ancillary fields belong only to fitted science."""
+    roles=column_roles(task)
+    allowed=set(roles["core"])|set(roles["non-core"])
+    if keep_previous:
+        allowed.update(roles["pre-core"])
+    return tuple(name for block in GENERATED[:task+1] for name in block if name in allowed)
+
+
+def science_columns(keep_ancillary=False):
+    """Task4 scientific sidecar, keyed by acquisition-local event_id."""
+    return ("event_id",*RESIDUALS,*(DIAGNOSTICS if keep_ancillary else ()))
+
+
+def schema_matches(columns,task):
+    """Accept only the default or explicitly optional retention schemas."""
+    actual=tuple(columns)
+    return any(actual==output_columns(task,p,a) for p in (False,True) for a in (False,True))
