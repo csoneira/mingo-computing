@@ -1,6 +1,6 @@
 # MINGO current handover
 
-**2026-12-10 — ChatGPT. H003A ACCEPTED; H003B READY with explicit user authorization for final reversible historical workspace consolidation. Next actor LOCAL CODEX. No deletion, branch retirement, production update or activation authorized.**
+**2026-12-10 — Local Codex. H003B PARTIALLY EXECUTED, then BLOCKED by an unexpected archival-driver exception; 8 worktrees were verified relocated. No retry or further moves performed. Next actor CHATGPT to review and, if appropriate, issue a corrected continuation. No deletion, branch retirement, production update or activation authorized.**
 
 Read [AGENT_PROTOCOL.md](AGENT_PROTOCOL.md). Active rewrite/step1-essential; R005 handover e465d68a2c1f989ecefdf54ee7be9a518187417d. Remote main e8107e4bc7aeed8aad0a4d909327eba3d03e50b2, maintenance CI passed, PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. No rewrite CI. Scope Step1 Tasks0–4, 36-column fitted +25 science, R004 accepted; prior results [evidence index](EVIDENCE.md). No Step2, plots, production changes, deletion or main merge. Emergency cleanup final state unknown, separate user process; no production access except stat device of /home/data for isolation. Preserve all history.
 
@@ -381,10 +381,129 @@ Remaining consolidation obstacles: 17 dirty worktrees and five protected top-lev
 
 Reviewed committed report b33e999224bc6205f3309fb02bbf1bd1a6a3f65f; exact 27 unique moved names, 22 exclusions = 49 inspected top-level linked roots. Local journal/plan not directly accessible; accept reported inode/device, HEAD/branch, clean status and ignored-list checks; 83 registrations, stash 7bee1b87122c6f031136bf6ace5188a7ec722efa and branch refs unchanged. Canonical checkout still 4e9a1d0; origin/main 99767170d6f8a111c33cff456a3e642fa7a06db6, candidate 76d1187, PR5 unchanged; main CI/deploy success. Across H002R/H003A 82 top-level directories relocated, 10,839,007,232 B (~10.09 GiB) H001 allocated estimate, not freed. No further clean-worktree pass needed.
 
-## H003B — READY: final reversible historical workspace consolidation
+## H003B — BLOCKED/PARTIAL: final reversible historical workspace consolidation
 
 User explicitly authorized the entire remaining archival scope below and emphasized removing the excessive top-level directory count. Execute this final archival pass, not deletion or production synchronization. Retain canonical /home/mingo/mingo-computing (checked-out contents/index/HEAD/config/services untouched), active /home/mingo/mingo-step1-essential, /home/mingo/data, all maintenance/cleanup scripts and records, H001 inventory, personal directories, dotfiles, pytest scratch, /tmp registrations and unknown paths. Existing archive and prior journals remain intact. Necessary shared Git worktree registration updates only. No force, remove, prune, clean, reset, stash manipulation, branch deletion, commit/push of dirty historical files, submodule change, production access, dataset copying/compression/hashing or new reconstruction. No later deletion stage required merely to tidy HOME; disk reclamation separately authorized if desired.
 
 Authorized candidate scope: (1) exact 17 dirty top-level basenames and four historical protected linked roots c007-coin, c007-self, mingo-c003-normal-current, mingo-task2-contract from H003A report (active rewrite excluded); (2) exact 16 nested-worktree parent basenames excluded by H002R, intersect registered child paths and original manifest, no other nested path groups; (3) three remaining pinned historical non-Git reference roots j006-task-local-lake-20261209, r001-release-preflight-20261209, r007r-step1-equivalence-20261210, only if not Git roots/nested and no live dependency; (4) historical regular audit pointer/evidence files present in exact H001 records, c011/c012/c013/c014 latest-path, c016/c017/c018/c020 current-path, c013_agents_readback.txt, c019-monitoring-results.txt, c019-monitoring-evidence.json, codex-continuation-note-fd3b96.diff, only if inactive, not maintenance, and target mappings known. No wildcard mutation. Historical protected references may be relocated only if original and new paths are journaled, pinned DAT/dictionary/reference artifacts remain intact by inode and same-device moves, no active dependency; if unsure retain. Preserve PR5 branch and history regardless of relocation.
 
 Use prior H001/H002R/H003A data; no full repeat inventory. Preflight exact source records and fresh registration/HEAD/status/ignored listings, mount/device/symlink/open-file/process checks and existing pointers as in H003A. Historical pointers are provenance only if verified; do not rewrite them, map their original targets, retain if active/unclear. For dirty worktrees preserve entire directory with ordinary git worktree move only, no --force; record before/after status --porcelain=v1 -z --untracked-files=all, SHA256 of binary full-index git diff (unstaged) and git diff --cached (staged), index checksum if feasible without changing index, ignored and untracked path listings and root dev/inode, HEAD and branch/detached registration; compare exact before/after and stop on unexpected differences. No copying or hashing full datasets. Git may reject moves of some roots: fail closed, journal partial progress, no repair/force. For 16 nested groups, preflight all registered children before moving any in that group; exclude submodules, nested children within other registered children, missing/locked/prunable roots, live dependencies or uncertain relative-link semantics. Move child worktrees individually through git worktree move to archive/worktrees/nested/<original-parent>/<relative-child-path> (preserve relative hierarchy among children), then verify no registered or unregistered Git metadata remains beneath parent; only then atomic rename the residual parent to archive/<parent-basename>. Map child original path to its separate archived location using longest-prefix mapping, parent to residual archive location. Do not plain-move any parent containing registered Git metadata; do not move a group if splitting it changes live/relative path semantics. Skip unsafe groups intact. Top-level linked roots use archive/worktrees/<basename>. Non-Git reference roots and regular historical files use archive/<basename>. All destinations must be absent, same device, no mounts/symlinks, owned by current user, no overwrite. Use H002R renameat2(RENAME_NOREPLACE) for non-Git paths and H003A Git-aware moves for linked roots. Preflight all planned groups before mutation; one exclusive H003B-plan.json and fsynced journal under archive with source/dest, dev/inode, git verification, reverse operation, known pointer mapping; fsync parents. Preserve exact registration count, all local refs including two earlier local-only candidate commits, stash SHA, canonical checkout state; compare before/after. One bounded script timeout 120s, stop/review within 5min; safe partial completion acceptable, report exact skipped reasons and remaining top-level audit paths. No automatic rollback or retries after unexpected failure. Commit only handover, verify rewrite and remote refs, stop. Execute this READY packet only. Prioritize removal of eligible top-level clutter; process every independently safe group within the bounded invocation, not merely one example. Before the first mutation distinguish ordinary preflight exclusions from unexpected execution errors: skip the former and process the remaining eligible groups; stop on the latter. At end provide an exact current top-level directory listing (names only, no recursive scan, no symlink traversal), counts of removed top-level entries and remaining audit-related directories with specific reasons, and count of registrations. No additional inventory or intermediate packet needed. After completion, review remaining genuinely active/protected paths and close organizational consolidation without additional cleanup stages unless user explicitly requests disk-space recovery or production synchronization.
+
+
+## H003B execution record — partial relocation; stopped on driver exception
+
+Synced in `/home/mingo/mingo-step1-essential` on `rewrite/step1-essential`. Starting local revision before fetch/fast-forward: `b33e999224bc6205f3309fb02bbf1bd1a6a3f65f`; `git fetch origin` exited 0 and `git merge --ff-only origin/rewrite/step1-essential` exited 0, reaching packet-start revision `7f9f7ab93acf5228968bce3baaf7e7e1a77e95e8`. At packet start the worktree was clean and local rewrite matched origin. Final handover revision is this commit; its exact object ID is verified in the final response and remote check.
+
+The bounded execution was `timeout 120s /usr/bin/python3 -` (inline H003B archival driver), exit **1** after about **5.7 s**. It wrote the exclusive plan and append-only journal before relocating anything. Plan: `/home/mingo/mingo-audit-archive/H003B-plan.json`; journal: `/home/mingo/mingo-audit-archive/H003B-journal.jsonl`. The plan contains 17 eligible `MOVE` actions and 35 normal `KEEP` preflight exclusions. The driver completed and verified four top-level worktree moves and four nested C008 child moves. It then raised `AttributeError: 'dict' object has no attribute 'startswith'` while testing for registered descendants beneath `/home/mingo/c008-r1-run-n9ke1i3k`; the code iterated registration records as strings. Per packet, this unexpected error ends mutation; no retry, repair, rollback or further move was attempted.
+
+Verified moves (same device 66306, source absent, original device/inode retained at destination; all eight have `MOVED_VERIFIED` journal records):
+
+| Source | Destination | Inode |
+| --- | --- | ---: |
+| `/home/mingo/c007-coin` | `/home/mingo/mingo-audit-archive/worktrees/c007-coin` | 6846827 |
+| `/home/mingo/c007-self` | `/home/mingo/mingo-audit-archive/worktrees/c007-self` | 6852957 |
+| `/home/mingo/mingo-c003-normal-current` | `/home/mingo/mingo-audit-archive/worktrees/mingo-c003-normal-current` | 6426235 |
+| `/home/mingo/mingo-task2-contract` | `/home/mingo/mingo-audit-archive/worktrees/mingo-task2-contract` | 5383531 |
+| `/home/mingo/c008-r1-run-n9ke1i3k/coin-after` | `/home/mingo/mingo-audit-archive/worktrees/nested/c008-r1-run-n9ke1i3k/coin-after` | 6947461 |
+| `/home/mingo/c008-r1-run-n9ke1i3k/coin-before` | `/home/mingo/mingo-audit-archive/worktrees/nested/c008-r1-run-n9ke1i3k/coin-before` | 6855109 |
+| `/home/mingo/c008-r1-run-n9ke1i3k/self-after` | `/home/mingo/mingo-audit-archive/worktrees/nested/c008-r1-run-n9ke1i3k/self-after` | 6951562 |
+| `/home/mingo/c008-r1-run-n9ke1i3k/self-before` | `/home/mingo/mingo-audit-archive/worktrees/nested/c008-r1-run-n9ke1i3k/self-before` | 6856533 |
+
+Post-stop read-only verification: 8/8 journaled destinations retain recorded device/inode and all source paths are absent; Git reports 83 worktree registrations, equal to plan baseline; all seven pinned branch refs equal their pre-run values; stash remains `7bee1b87122c6f031136bf6ace5188a7ec722efa`; canonical `/home/mingo/mingo-computing` remains at `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4` with empty porcelain status. No scientific source, production checkout content, production data, or Git branch refs were changed. Git worktree registration metadata was necessarily updated for the eight moved worktrees.
+
+The 35 normal preflight exclusions remained untouched: 17 dirty top-level worktrees (dirty/untracked state is explicitly permitted by H003B only when fingerprinted and moved); 12 nested groups with dirty/nonignored untracked children; and six path-pointer files whose target had no approved archive mapping. After the exception, the following planned actions were not run: residual C008 parent and nested groups C010, C012, C014; three pinned non-Git reference directories `j006-task-local-lake-20261209`, `r001-release-preflight-20261209`, `r007r-step1-equivalence-20261210`; and six eligible regular evidence files `c012-latest-path`, `c014-latest-path`, `c013_agents_readback.txt`, `c019-monitoring-results.txt`, `c019-monitoring-evidence.json`, `codex-continuation-note-fd3b96.diff`. The C008 parent remains under `/home/mingo` after its four child worktrees moved. No eligible path was deleted or copied. H003B is **BLOCKED/PARTIAL**, not complete. Next responsible agent: **CHATGPT** to review this actual failure and decide whether to prepare a corrected, explicitly resumed packet. No later packet executed.
+
+At the end of the run there were four fewer top-level home entries, all four historical linked worktrees listed above. The exact top-level `/home/mingo` entry listing after the partial execution (names only):
+
+```text
+.MINGO_ANALYSIS_STATIONS.preoffload-2026-11-05
+.Xauthority
+.bash_history
+.bash_logout
+.bashrc
+.cache
+.cdsapirc
+.codex
+.config
+.copilot
+.dotnet
+.gitconfig
+.lesshst
+.local
+.npm
+.profile
+.python_history
+.safe-mingo-computing
+.ssh
+.sudo_as_admin_successful
+.vscode-server
+.w3m
+.wget-hsts
+.xsession-errors
+Desktop
+STRATOS_XY_DIRECTORY
+TIDPAN_2026
+c005-make-topology
+c005-make-tsum
+c005-null-control
+c005-null-list-tsum
+c005-null-scalar-topology
+c006-null-A
+c006-null-B
+c006-null-C
+c008-r1-run-n9ke1i3k
+c010-candidate-nd1lg87z
+c011-latest-path
+c011-tdif-20261207T103732Z
+c012-application-20261207T112722Z
+c012-latest-path
+c013-latest-path
+c013-task2-20261207T120344Z
+c013_agents_readback.txt
+c014-latest-path
+c014-task4-20261207T122515Z
+c015-run-20261207T
+c016-current-path
+c016-stage1-step2-20261207TULu1ag
+c017-current-path
+c017-stage1-chain-20261207Tyd8QMV
+c018-current-path
+c018-step2-reference-20261207T911475a
+c019-monitoring-evidence.json
+c019-monitoring-results.txt
+c020-current-path
+c020-task2-pair-event-20261207T150402Z
+c021-task2-calibrated-source-20261207T
+c023-task2-strip-local-20261207T154112Z
+c024-r1-replay-u93xheax
+c025-task2-9t2af2gv
+c026-linear-replay-20261207
+cleanup_old_parquets.py
+codex-continuation-note-fd3b96.diff
+data
+h001-consolidation-inventory-20261210.json
+j006-task-local-lake-20261209
+mingo-audit-archive
+mingo-c002-stage2-pair
+mingo-computing
+mingo-dec6-full.M0kxtT
+mingo-dec6-full.VOpp6H
+mingo-dec6-joined-false.JTKGBW
+mingo-dec6-joined-true.R8i3Po
+mingo-dec6-task4-compact-after.tCDFaq
+mingo-dec6-task4-compact-before.6S6SQ9
+mingo-step1-essential
+mingo-zero-replay.oUMVzV
+mingo-zero-self-replay.zfTkuv
+p001-retention-preview-20261209
+p005-retention-window-20261209
+p005r-retention-window-20261210
+parquet-age-cleanup-20261210
+parquet_cleanup_20261210T072559Z_2838902
+parquet_cleanup_20261210T072722Z_2852821
+parquet_cleanup_20261210T075523Z_2987466
+pytest-of-mingo
+r001-release-preflight-20261209
+r007r-step1-equivalence-20261210
+snap
+```
