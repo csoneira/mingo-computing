@@ -12,6 +12,10 @@
 - Existing five independent ancillary plot entry points, shared plot utilities, prior actual PNG evidence retained; no plot execution or new plotting features. Evidence branch review/diagnostic-pngs-20261209 stays separate, linked in documentation; never merge binary diagnostics indiscriminately.
 - All nine documentation links in current AGENTS verified to resolve on rewrite. Existing reports retain actual numerical validation and provenance. Root AGENTS/CONTINUATION stay compact; historical versions in Git, not appended repeatedly.
 
+## P-005R update (2026-12-10)
+
+P005 blocked before local install/deletion at 0b0362f1ea9650a4bb9117a8c658a997e969182d. Temporary 15-line cron pause restored byte-identically; persistent legacy guides had run ~six days and did not exit. Actual main guide source reloads the two run matrices; enabled:false bypasses matrix, enabled:true whitelist with empty default/stations yields no task pairs and outer sleep. P005R uses temporary reversible empty whitelist on both flows and requires positive idle-branch/drain evidence for each existing guide, not process killing. Original config/schedule preserved/restored exactly if safe. All original dependency, manifest and receipt safeguards remain binding. No storage recovered yet; no tests repeated. See active CONTINUATION. If cooperative parking fails, defer cleanup and resume downstream validation rather than repeat the same attempt.
+
 ## Release gates (actual status, not promises)
 
 | Gate | Status and next requirement |
