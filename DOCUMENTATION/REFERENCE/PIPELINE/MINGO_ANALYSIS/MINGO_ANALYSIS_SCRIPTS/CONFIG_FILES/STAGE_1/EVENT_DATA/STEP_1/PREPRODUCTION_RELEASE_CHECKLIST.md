@@ -20,6 +20,10 @@ P005 blocked before local install/deletion at 0b0362f1ea9650a4bb9117a8c658a997e9
 
 P005R blocked read-only at 42a37dc1d56cbe70d2c101dd36d1bdedd917360d, no local install, configuration/schedule change or deletion. Production /home/data reported zero available bytes. All 2474 candidates have completed-directory counterparts; error-directory overlaps 1271/962 and processing overlaps 2/1 for stations0/1 (categories overlap, not proven pending work). No verified dependency protection set. The queue scan took 5.4s. The hotfix remains remotely merged and CI passed, not installed. Preserve the authorized manifest; no repeated cleanup attempts without a concrete reconciliation rule for error/manual-review/processing and retained source evidence. Do not interpret stale error entries as proof of safety or delete them. Capacity still blocks production activation, not isolated downstream validation on NVMe. Resume R003 only, no plots or reconstruction replay.
 
+## Independent emergency storage recovery (user report, 2026-12-10)
+
+User reports an independently running deletion of all Parquets older than 2h under /home/data, preserving metadata, with 42,577 planned files. Final outcome not yet available. This scope differs from P001/P005; do not interpret older candidate manifests as actual deletion receipts. R003 is explicitly allowed to run in parallel on isolated /home/mingo NVMe evidence after resolved path/device checks. No production scans, new deletion, reprocessing, maintenance or deployment during R003. When user reports completion, reconcile actual deletion log and final capacity by product class before any operational activation. No fabricated receipt, metadata pruning or recovery claim. The earlier capacity and queue dependency findings are historical until new evidence.
+
 ## Release gates (actual status, not promises)
 
 | Gate | Status and next requirement |

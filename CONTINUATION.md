@@ -1,12 +1,18 @@
 # MINGO current handover
 
-**2026-12-10 — ChatGPT. P-005R accepted as BLOCKED; retention deferred. R-003 READY. Next actor LOCAL CODEX, only after user initiates.**
+**2026-12-10 — ChatGPT. R-003 READY on isolated NVMe evidence; user-directed emergency Parquet deletion is running independently. Next actor LOCAL CODEX, only after user initiates.**
 
 Branch rewrite/step1-essential; previous handover 42a37dc1d56cbe70d2c101dd36d1bdedd917360d. Remote main e8107e4bc7aeed8aad0a4d909327eba3d03e50b2 (maintenance hotfix only), main CI Simulation Checks/Deploy Documentation both successful, PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. No rewrite CI runs. See AGENTS and [release checklist](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/PREPRODUCTION_RELEASE_CHECKLIST.md). Historical reports/authorizations retained; no rereading full history.
 
 P005R: /home/data zero available bytes; canonical main still 4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4, no local install/ledger/deletion/config/schedule changes, exact backups at /home/mingo/p005r-retention-window-20261210. All candidates have COMPLETED_DIRECTORY counterparts; ERROR_DIRECTORY overlaps 1271/962 and PROCESSING_DIRECTORY 2/1 for station0/1. Dependency semantics unresolved; categories overlap, no verified protection set. Original 2474-file approved manifest unchanged, no new deletion scope. Defer cleanup; production activation remains blocked on disk and ownership. No production mutation authority in R003. Do not repeat P005/P005R or erase error/processing entries. Complete historical evidence and previous packet at 42a37dc1d56cbe70d2c101dd36d1bdedd917360d:CONTINUATION.md.
 
 Accepted J006 lake, A001R ancillary plots/calibration study, M001 three-station validation, R001 exact modular calibration and fsync (179 tests), R002 ingestion/identity (70 tests), P004R maintenance (24 tests). No repeats. R003 code bb3728a802c60385fa594c147c6be44d52660536 unchanged scientifically; current tests strengthened for exact identity/geometry, duplicates/local mask, both predecessor transitions and effective gap/rejected detector. Reviewed actual default gate YAML and legacy topology function. Updated [Step2 contract](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/STAGE1_STEP2_SECONDARY_ANALYSIS.md) to distinguish compact v3 from historical FITTED_LAKE. Fixed default-only gate product is not a legacy consumer replacement; Task6/7 and operational integration still pending.
+
+## Independent emergency cleanup boundary
+
+User reports an independently running emergency deletion of Parquets under /home/data older than 2h, preserving metadata; reported plan 42,577 files, not a verified final count. This is separate from the previous 2,474-file retention proposal. Do not monitor, wait for, stop, restart, duplicate or extend that process in R003. No assumption about completed deletion, retained products, disk capacity, metadata integrity or safe production recovery. No old P005 retry. The user explicitly permits isolated Codex scientific work while the deletion process runs. Sequential ChatGPT/Codex source-editing protocol remains binding.
+
+R003 may use only the previously accepted independent J006 evidence under /home/mingo and the isolated rewrite checkout, with temporary/output data on NVMe. Verify actual resolved paths and filesystem separation before pytest/smoke; a path named /home/mingo is not itself proof. Do not scan/read production Parquets or run tracker, cleaner, ingestion, scheduler, reconstruction or any production recovery. If scratch evidence, interpreter or output resolves to /home/data, or is missing, BLOCKED; no replacement from production. Keep one thread per BLAS/OpenMP setting and no parallel test workers. Ordinary contention from the external deletion is possible; timeout means report, not rerun.
 
 ## R-003 — compact default Task5 gate validation
 
@@ -22,7 +28,33 @@ ROOT=/home/mingo/j006-task-local-lake-20261209/independent/station1
 A=mi0126317171353
 OUT=/home/mingo/r003-compact-gates-20261209
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
-git merge-base --is-ancestor 42a37dc1d56cbe70d2c101dd36d1bdedd917360d HEAD
+git merge-base --is-ancestor e73819a2a1b6713892d044f5f6c547f604535efa HEAD
+# Read-only preflight: resolve actual paths, require a different device from /home/data.
+timeout 15s "$PY" - "$ROOT" "$OUT" "$PY" <<'PY'
+import os
+import sys
+from pathlib import Path
+root, out, interpreter = map(Path, sys.argv[1:])
+production = Path("/home/data").resolve(strict=True)
+device = production.stat().st_dev
+for original in (Path.cwd(), root, out.parent, interpreter):
+    resolved = original.resolve(strict=True)
+    if resolved == production or production in resolved.parents or resolved.stat().st_dev == device:
+        raise SystemExit(f"Not isolated from production filesystem: {resolved}")
+    print("isolated", resolved)
+if out.exists() or out.is_symlink():
+    raise SystemExit(f"Output already exists: {out}")
+# Only direct expected J006 files, no recursive inventory. The completed
+# reader validates archive/lake identity and refuses internal symlinks.
+for directory in (root/"lake", root/"completed"):
+    resolved = directory.resolve(strict=True)
+    if resolved.stat().st_dev == device or production in resolved.parents:
+        raise SystemExit(f"Evidence is not isolated: {resolved}")
+    if not resolved.is_relative_to(root.resolve(strict=True)):
+        raise SystemExit(f"Unexpected evidence root: {resolved}")
+PY
+# Place pytest temporary files on the same verified external scratch device.
+export TMPDIR=/home/mingo
 timeout 60s "$PY" -m pytest -q "$S/tests/test_essential_task5_gates.py"
 time timeout 60s "$PY" "$T/script_5_compact_gates.py" --root "$ROOT" --acquisition "$A" --output-dir "$OUT"
 timeout 60s "$PY" - "$ROOT" "$OUT" "$A" <<'PY'
@@ -72,4 +104,4 @@ Record actual pytest count, exit, duration, gate counts, exact parity, output pa
 
 ## Next ChatGPT (not execution authority)
 
-Review R003; then compact Task6 topology/activation and justified Task7 efficiency inputs, operational producer/scheduler/monitoring isolation, affected CI and release consolidation. Capacity remains a live activation blocker; separate storage solution/dependency reconciliation from scientific development. Preserve all history and local unique work before retiring branches/worktrees. No new plots or unapproved production changes.
+Review R003; then compact Task6 topology/activation and justified Task7 efficiency inputs, operational producer/scheduler/monitoring isolation, affected CI and release consolidation. Continue independent scratch work even if emergency cleanup still running. Once user reports deletion finished, use actual final exit status, deletion manifest/outcome log, before/after df, preserved metadata evidence and affected product classes to prepare a separate bounded reconciliation packet. No new inventory until necessary; no fabricated receipts, no automatic requeue, no old P005 manifest reuse as proof of this operation. Explicitly distinguish completed legacy products, intermediate/queued Parquets, backup/evidence and any v3 products; protect DAT/config/calibration/registry and metadata. Current validated hotfix handles only confirmed legacy retirement receipts; canonical installation and safe resume still need verification. Capacity and queue/consumer compatibility remain live activation blockers until evidenced. Preserve all history and local unique work before retiring branches/worktrees. No new plots or unapproved production changes.
