@@ -508,7 +508,7 @@ r007r-step1-equivalence-20261210
 snap
 ```
 
-## H003B independent review and H003BR — READY: finish the authorized archival batch
+## H003B independent review and H003BR — BLOCKED: preflight driver schema error
 
 Reviewed committed report 5dc1498c345f6da7bf24591e96747c1cb4b17964 (only this handover changed). Accept eight verified moves, four top-level and four C008 children, not entire H003B. Cumulative 86 historical top-level directories relocated; no storage reclamation claimed. Main/candidate/PR5 refs and main CI/deploy unchanged. Actual local plan/journal not directly accessible; use them locally and retain unchanged. H003B was stopped correctly after driver AttributeError, but its dirty-state preflight also contradicted the explicitly approved packet by treating dirty/untracked status alone as exclusion. Neither issue warrants additional user approval. Resume only this existing authorized archival scope; H003B is superseded by H003BR, with all original preservation and isolation constraints retained except the corrected driver/classification logic below.
 
@@ -519,3 +519,83 @@ Reviewed committed report 5dc1498c345f6da7bf24591e96747c1cb4b17964 (only this ha
 3. Rebuild remaining candidate decisions from exact H003B authorization list and H001 manifest, not H003B's erroneous KEEP labels. Remaining directory candidates: exact 17 dirty top-level roots and 16 original nested parent groups (C008 residual plus 15 others), plus three pinned non-Git reference roots; four previously moved historical top-level worktrees excluded as complete. No new names. Dirty/staged/unstaged/untracked status by itself is **not** a reason to exclude either top-level or nested worktree under this packet. Git worktree move ordinarily supports dirty linked worktrees without --force. Fingerprint before/after: HEAD/branch, porcelain -z status including untracked, binary full-index unstaged and cached diff SHA256 with --no-ext-diff --no-textconv, ignored and untracked path listings, root inode/device, index checksum if feasible without changing index. For untracked/ignored files preserve full tree by same-device move; no content hashing of whole datasets. Use read-only git options/no optional locks; verify exact dirty fingerprints after relocation. If fingerprint can't be computed within bounds or actual other safety criterion fails retain specific path/group. Do not blanket-exclude historical dirty states, and never invoke --force or alter tracked files to facilitate move. Preflight every child of each nested parent including dirty children; preserve topology and check residual parent only after all children safely relocated. Use existing H003B destination layout and longest-prefix historical mapping, not a new layout. No group splitting if live/relative path semantics cannot be preserved. Confirm old pointers are historical vs active; plan prospective mappings for groups eligible to move, then archive only pointer/evidence files whose targets are confirmed mapped after all directory moves. Six previously excluded pointer files may qualify if their targets move in this pass. If mapping not established retain. No pointer rewriting or symlink substitute. Retain active rewrite, canonical production, maintenance, unknown entries, H001 inventory, personal directories, pytest scratch, /tmp registrations. Existing scope is up to 36 remaining top-level directories and 12 historical regular files, not a mandate to move unsafe entries.
 
 4. Preflight exact plan and destination conflicts, prior completed moves, parser/fingerprint checks before first mutation; ordinary exclusions are not execution errors. Process every independently safe group in one bounded invocation, not just first example. Use new exclusive H003BR-plan.json and H003BR-journal.jsonl, never overwrite H003B files. Journal fsync before/after each operation, same-device Git-aware moves and non-Git renameat2(RENAME_NOREPLACE) only; preserve inodes, refs, stash, registration count, canonical HEAD/status. Verify all recorded completed and newly moved paths; stop on first unexpected execution failure, no auto retry or rollback, report partial state. Original 120s bounded command and 5min session; no scientific tests or new inventory beyond safety checks and final top-level names. Report exact newly moved top-level dirs, nested child moves, regular files, retained dirs with specific safety reasons, total original dirs removed, actual final visible top-level directory listing (no hidden entries needed), and final registration count. Commit only handover, push once, verify remote/clean rewrite. Close organizational consolidation after this batch unless concrete remaining safety issue requires user decision; no extra cleanup stages or production updates. No deletion authorized.
+
+
+## H003BR execution record — blocked before mutation
+
+Synced in `/home/mingo/mingo-step1-essential`, branch `rewrite/step1-essential`. `git fetch origin` exited 0; `git merge --ff-only origin/rewrite/step1-essential` exited 0, advancing from `5dc1498c345f6da7bf24591e96747c1cb4b17964` to packet-start revision `5492a1cf1e2cbeed2d3496d5ed43dcea2c73412a`. The checkout was clean and local/remote HEAD matched before work.
+
+Read-only H003BR reconciliation verified that all eight H003B `MOVED_VERIFIED` entries remain at their recorded destinations and inodes, with their original sources absent and registrations preserved. The Git worktree count remains 83. The first bounded invocation, `timeout 120s /usr/bin/python3 -u /tmp/h003br_driver.py`, exited **1** before creating an H003BR plan or journal and before any archival mutation. Python traceback: `KeyError: 'HEAD'` at `/tmp/h003br_driver.py`, when reading `old['canonical_main_before']['HEAD']`. The actual H003B plan schema stores `canonical_main_before` keys `branch`, lowercase `head`, and `status_b64`; the preflight driver incorrectly assumed uppercase `HEAD` and `status_hex`. Confirmed read-only afterward: `/home/mingo/mingo-audit-archive/H003BR-plan.json` and `H003BR-journal.jsonl` do not exist; registration count is still 83; visible `/home/mingo` listing is unchanged. No H003BR directory or file was moved. No production, scientific source, branch refs, or data were modified.
+
+H003BR directs stopping on the first unexpected execution failure. Therefore I did not edit or rerun the temporary driver, create a replacement plan, or retry any operation. This is a driver/preflight blocker rather than a safety-based exclusion: none of the remaining eligible candidates was evaluated to completion or moved. The 17 dirty worktrees, 16 nested parents, three non-Git reference directories and 12 historical files remain in place, except the eight prior relocations already recorded under H003B. Next responsible agent: **CHATGPT** to correct the schema handling and issue the next authorized execution packet. H003BR status: **BLOCKED**.
+
+Current visible `/home/mingo` entry listing (names only; hidden entries omitted as authorized):
+
+```text
+Desktop
+STRATOS_XY_DIRECTORY
+TIDPAN_2026
+c005-make-topology
+c005-make-tsum
+c005-null-control
+c005-null-list-tsum
+c005-null-scalar-topology
+c006-null-A
+c006-null-B
+c006-null-C
+c008-r1-run-n9ke1i3k
+c010-candidate-nd1lg87z
+c011-latest-path
+c011-tdif-20261207T103732Z
+c012-application-20261207T112722Z
+c012-latest-path
+c013-latest-path
+c013-task2-20261207T120344Z
+c013_agents_readback.txt
+c014-latest-path
+c014-task4-20261207T122515Z
+c015-run-20261207T
+c016-current-path
+c016-stage1-step2-20261207TULu1ag
+c017-current-path
+c017-stage1-chain-20261207Tyd8QMV
+c018-current-path
+c018-step2-reference-20261207T911475a
+c019-monitoring-evidence.json
+c019-monitoring-results.txt
+c020-current-path
+c020-task2-pair-event-20261207T150402Z
+c021-task2-calibrated-source-20261207T
+c023-task2-strip-local-20261207T154112Z
+c024-r1-replay-u93xheax
+c025-task2-9t2af2gv
+c026-linear-replay-20261207
+cleanup_old_parquets.py
+codex-continuation-note-fd3b96.diff
+data
+h001-consolidation-inventory-20261210.json
+j006-task-local-lake-20261209
+mingo-audit-archive
+mingo-c002-stage2-pair
+mingo-computing
+mingo-dec6-full.M0kxtT
+mingo-dec6-full.VOpp6H
+mingo-dec6-joined-false.JTKGBW
+mingo-dec6-joined-true.R8i3Po
+mingo-dec6-task4-compact-after.tCDFaq
+mingo-dec6-task4-compact-before.6S6SQ9
+mingo-step1-essential
+mingo-zero-replay.oUMVzV
+mingo-zero-self-replay.zfTkuv
+p001-retention-preview-20261209
+p005-retention-window-20261209
+p005r-retention-window-20261210
+parquet-age-cleanup-20261210
+parquet_cleanup_20261210T072559Z_2838902
+parquet_cleanup_20261210T072722Z_2852821
+parquet_cleanup_20261210T075523Z_2987466
+pytest-of-mingo
+r001-release-preflight-20261209
+r007r-step1-equivalence-20261210
+snap
+```
