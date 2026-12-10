@@ -1,25 +1,78 @@
 # MINGO current handover
 
-**2026-12-10 — Local Codex. R-003 EXECUTED on isolated NVMe evidence. P-005R remains blocked; emergency cleanup final state is unverified. Next actor CHATGPT for scientific review.**
+**2026-12-10 — ChatGPT. User narrowed release to Step1 Tasks0–4 only. R003 accepted and Step2 deferred. R-004 READY: final Step1 source-release boundary review. Next actor LOCAL CODEX, only after user initiates.**
 
-Branch rewrite/step1-essential; previous handover 42a37dc1d56cbe70d2c101dd36d1bdedd917360d. Remote main e8107e4bc7aeed8aad0a4d909327eba3d03e50b2 (maintenance hotfix only), main CI Simulation Checks/Deploy Documentation both successful, PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. No rewrite CI runs. See AGENTS and [release checklist](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/PREPRODUCTION_RELEASE_CHECKLIST.md). Historical reports/authorizations retained; no rereading full history.
+Branch rewrite/step1-essential, accepted Codex handover e74c1d150343b432cf93893f1731c3060ae47397. Remote main e8107e4bc7aeed8aad0a4d909327eba3d03e50b2 (maintenance hotfix only; CI Simulation Checks/Deploy Documentation success), PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. Rewrite was 471 ahead/0 behind at handover, GitHub comparison displayed only 300 paths; full local diff needed for release review. No rewrite CI. See AGENTS and [release checklist](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/PREPRODUCTION_RELEASE_CHECKLIST.md). New immediate target: clean pre-production source consolidation ending at Task4; no Task5/6/7, downstream/scheduler integration or live producer cutover required for this scoped release. Source merge and live activation separate; no main merge yet. Do not add columns or features to accommodate future analyses.
 
-P005R: /home/data zero available bytes; canonical main still 4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4, no local install/ledger/deletion/config/schedule changes, exact backups at /home/mingo/p005r-retention-window-20261210. All candidates have COMPLETED_DIRECTORY counterparts; ERROR_DIRECTORY overlaps 1271/962 and PROCESSING_DIRECTORY 2/1 for station0/1. Dependency semantics unresolved; categories overlap, no verified protection set. Original 2474-file approved manifest unchanged, no new deletion scope. Defer cleanup; production activation remains blocked on disk and ownership. No production mutation authority in R003. Do not repeat P005/P005R or erase error/processing entries. Complete historical evidence and previous packet at 42a37dc1d56cbe70d2c101dd36d1bdedd917360d:CONTINUATION.md.
+Accepted J006/M001 3-station exact identity/masks/quality/lake, R001 179 tests, exact eight-product Station1 and four Task2 parity, R002 70 tests/ingress, P004R maintenance 24 tests. R003 **11 passed 0.76s**, 12,137 rows, smoke 0.472s, detector12055, gates [12137,11031,11943,11956,11956,99], exact YAML per-row parity; accepted and frozen, no more Step2 work. Detailed historical handover e74c1d150343b432cf93893f1731c3060ae47397:CONTINUATION.md. No plots, no repeat reconstruction/calibration, no broad test replay.
 
-Accepted J006 lake, A001R ancillary plots/calibration study, M001 three-station validation, R001 exact modular calibration and fsync (179 tests), R002 ingestion/identity (70 tests), P004R maintenance (24 tests). No repeats. R003 code bb3728a802c60385fa594c147c6be44d52660536 unchanged scientifically; current tests strengthened for exact identity/geometry, duplicates/local mask, both predecessor transitions and effective gap/rejected detector. Reviewed actual default gate YAML and legacy topology function. Updated [Step2 contract](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/STAGE1_STEP2_SECONDARY_ANALYSIS.md) to distinguish compact v3 from historical FITTED_LAKE. Fixed default-only gate product is not a legacy consumer replacement; Task6/7 and operational integration still pending.
+Emergency cleanup separate: first attempt exit143; 8591/42577 planned paths absent,33982 still matching,4 changed,103142047744 available bytes at snapshot only. Plan /home/mingo/parquet-age-cleanup-20261210/plan.jsonl, partial outcomes.jsonl; manual script /home/mingo/cleanup_old_parquets.py user-controlled. Final state unknown. No production access beyond stat device of /home/data, no cleanup, receipts, metadata pruning, installation, schedule changes or recovery. Original P005/P005R blocked, deferred. User permits independent NVMe scientific work while cleanup proceeds. Historical scope/authorization and exact results preserved at e74c1d150343b432cf93893f1731c3060ae47397:CONTINUATION.md. Do not reuse P001 as proof.
 
-## Independent emergency cleanup boundary
+## R-004 — READY: final Step1 boundary and complete release diff
 
-User authorized deletion of regular `.parquet` files anywhere under `/home/data` older than 2 hours, preserving separate metadata. This broad scope is separate from the 2,474-file P001/P002 proposal and has no receipt ledger. One local attempt scanned 42,577 candidates with cutoff `2026-12-10T05:12:10.974928Z`; after the user requested a manual script it was terminated (exit 143) after reporting 8,500 processed. A read-only reconciliation then found 8,591 planned paths absent, 33,982 still matching old identities, and 4 changed/newer; `/home/data` showed 103,142,047,744 available bytes at that snapshot. These are an interrupted-run snapshot, not a verified final count or attribution of every missing path. Plan `/home/mingo/parquet-age-cleanup-20261210/plan.jsonl`; partial journal `/home/mingo/parquet-age-cleanup-20261210/outcomes.jsonl`. Executable manual script `/home/mingo/cleanup_old_parquets.py` defaults to dry-run and requires `--apply`; syntax parsed successfully, not run by Codex. The user may run it independently. Do not monitor, wait for, stop, restart, duplicate, extend, or inspect that operation or `/home/data` in R003. No assumption about current deletion completion, retained products, capacity, metadata integrity or safe production recovery. No old P005 retry. The user explicitly permits isolated Codex scientific work while cleanup proceeds. Sequential ChatGPT/Codex source-editing protocol remains binding.
+One bounded, non-mutating release-readiness check on isolated rewrite and accepted R001 evidence (no new science). Target <3 min, stop/report by 5 min, commands max60s. No tests/reconstruction/plots or production data reads; earlier numerical tests accepted. No source changes, no main merge, no branch deletion, no new worktree. Preserve exact historical output. Safe fetch/fast-forward per AGENTS. Use prior R001 Station1 replay, not rerun. Create fresh private output directory only on NVMe for local Git diff record, do not commit machine-local logs or raw data.
 
-R003 may use only the previously accepted independent J006 evidence under /home/mingo and the isolated rewrite checkout, with temporary/output data on NVMe. Verify actual resolved paths and filesystem separation before pytest/smoke; a path named /home/mingo is not itself proof. Do not scan/read production Parquets or run tracker, cleaner, ingestion, scheduler, reconstruction or any production recovery. If scratch evidence, interpreter or output resolves to /home/data, or is missing, BLOCKED; no replacement from production. Keep one thread per BLAS/OpenMP setting and no parallel test workers. Ordinary contention from the external deletion is possible; timeout means report, not rerun.
+```bash
+set -euo pipefail
+cd /home/mingo/mingo-step1-essential
+PY=/home/mingo/mingo-computing/.venv/bin/python
+ROOT=/home/mingo/r001-release-preflight-20261209/station1_attempt3
+A=mi0126317171353
+OUT=/home/mingo/r004-step1-release-20261210
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+git merge-base --is-ancestor e74c1d150343b432cf93893f1731c3060ae47397 HEAD
+test "$(git rev-parse origin/main)" = e8107e4bc7aeed8aad0a4d909327eba3d03e50b2
+timeout 60s "$PY" - "$ROOT" "$A" "$OUT" "$PY" <<'PY'
+import os,sys
+from pathlib import Path
+import numpy as np
+import pandas as pd
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.STEP_1.ANCILLARY.completed import CompletedAcquisition
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import output_columns,science_columns
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_fitted_lake import validate_row_fitted
+root,a,out,interpreter=Path(sys.argv[1]),sys.argv[2],Path(sys.argv[3]),Path(sys.argv[4])
+prod=Path("/home/data").resolve(strict=True)
+device=prod.stat().st_dev
+def isolated(p):
+    p=p.resolve(strict=True)
+    assert p.stat().st_dev!=device and p!=prod and prod not in p.parents, p
+    return p
+root=isolated(root)
+for p in (Path.cwd(),interpreter,out.parent):
+    isolated(p)
+assert not out.exists() and not out.is_symlink()
+view=CompletedAcquisition(root,a)
+# Verify actual all-eight archive/lake paths before content reads.
+for p in view.signatures:
+    assert isolated(p).is_relative_to(root)
+f=pd.read_parquet(view.paths["fitted"])
+l=pd.read_parquet(view.paths["listed"])
+s=pd.read_parquet(view.paths["fitted_science"])
+assert tuple(f.columns)==output_columns(4) and tuple(s.columns)==science_columns()
+assert f.shape==(12137,36) and l.shape==(12137,27) and s.shape==(12137,25)
+assert f.event_id.equals(l.event_id) and f.event_id.equals(s.event_id)
+assert "gate_mask" not in f and not f.attrs
+z=validate_row_fitted(f,a,listed=l,science=s)
+assert int(f.activity_1bit_pos.sum())==12055
+assert int(f.track_fit_accepted.sum())==8560
+assert np.all(~f.track_fit_accepted.to_numpy() | (f.activity_1bit_pos.to_numpy()==1))
+view.verify_unchanged()
+assert len(view.paths)==8 and len(view.signatures)==16
+assert not any((root/"working").iterdir())
+print("Step1 closed",a,"fitted",f.shape,"science",s.shape,"z_mm",z.tolist(),"detector",int(f.activity_1bit_pos.sum()),"tracks",int(f.track_fit_accepted.sum()),"eight archive/lake pairs unchanged")
+out.mkdir(mode=0o700,exist_ok=False)
+PY
+# Full tracked diff only, no filesystem data scan. Record actual complete path list
+# (GitHub connector returns at most 300 files). Use rename detection and exact refs.
+timeout 30s git diff --name-status -M origin/main HEAD > "$OUT/main_to_step1.name-status"
+timeout 30s git diff --stat origin/main HEAD > "$OUT/main_to_step1.stat"
+timeout 30s git diff --name-status -M ac51c4edce6447d354692f209f08bbe136f296cf HEAD > "$OUT/since_r002.name-status"
+git rev-list --left-right --count origin/main...HEAD
+wc -l "$OUT/"*.name-status
+```
 
-## R-003 — compact default Task5 gate validation — EXECUTED
-
-Starting audit revision `6845e9743fc6ab7245e9948ff6d1ba3d324066f4`; checkpoint `e73819a2a1b6713892d044f5f6c547f604535efa` was an ancestor (exit 0). Read-only path preflight resolved the J006 input, `/home/mingo` scratch, interpreter and checkout to NVMe device 66306, distinct from `/home/data`; output path was absent. One focused command passed: `/home/mingo/mingo-computing/.venv/bin/python -m pytest -q PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/tests/test_essential_task5_gates.py` — **11 passed in 0.76s**, exit 0, no warnings shown. Existing-data smoke command for acquisition `mi0126317171353` passed in 0.472s: produced 12,137 rows at `/home/mingo/r003-compact-gates-20261209/gated_mi0126317171353.parquet`, exit 0.
-
-Quantitative validation passed: exact event identity columns `event_id`, `datetime`, `acquisition_type`, `param_hash` matched Task4 by exact frame comparison; schema was those four columns plus `uint64 gate_mask`; detector POS accepted 12,055/12,137; rejected detector events had only unconditional bit 0; all masks were below 64 and unconditional bit 0 set. Gate counts by bit were `[12137, 11031, 11943, 11956, 11956, 99]`. Independently reconstructed geometry features from Task2 strip masks and Task3 plane masks and matched every gate bit exactly against the default Task5 YAML. Parity command exit 0. Approximate command session duration 2s. No production Parquet was read; no cleanup process was inspected or modified. No source/test/config changes, plots, reconstruction, calibration or extra inventory. Next actor: CHATGPT for scientific review.
+Record actual exit/output/time and compact diff classification: total paths; source/test/docs/config/operations/simulation changes; paths under .github, CONTEXTUAL/CONFIG or installed legacy entrypoints changed/deleted/renamed; any unexpected Task0–4 kernel/config changes after R002 checkpoint (do not assume absence, note exact paths). Use recorded Git diff only, no broad worktree inventory. Existing main-to-rewrite history contains much more than Step1; report any obvious unrelated/unsafe changes for ChatGPT release review. If evidence missing/validation fails, BLOCKED with exact error, no alternate data. No repeat prior tests; no edits to source or output data. Keep compact CONTINUATION report only, EXECUTED/BLOCKED and next CHATGPT, commit/push once, verify, stop.
 
 ## Next ChatGPT (not execution authority)
 
-Review R003; then compact Task6 topology/activation and justified Task7 efficiency inputs, operational producer/scheduler/monitoring isolation, affected CI and release consolidation. Continue independent scratch work even if emergency cleanup still running. Once user reports deletion finished, use actual final exit status, deletion manifest/outcome log, before/after df, preserved metadata evidence and affected product classes to prepare a separate bounded reconciliation packet. No new inventory until necessary; no fabricated receipts, no automatic requeue, no old P005 manifest reuse as proof of this operation. Explicitly distinguish completed legacy products, intermediate/queued Parquets, backup/evidence and any v3 products; protect DAT/config/calibration/registry and metadata. Current validated hotfix handles only confirmed legacy retirement receipts; canonical installation and safe resume still need verification. Capacity and queue/consumer compatibility remain live activation blockers until evidenced. Preserve all history and local unique work before retiring branches/worktrees. No new plots or unapproved production changes.
+Review R004 and full diff classification; prepare narrowly scoped Step1 source release with preserved ancestry and reviewed non-plot validation, resolve actual release blockers only. Existing Simulation Checks PR workflow runs broad suites including potential plot tests; do not trigger plot-producing tests without explicit authorization, choose appropriate scoped CI/release checks. Preserve unique PR5 history and archive refs, later verified local archive/retirement (no force cleanup). Do not require Task5–7, live producer wiring, scheduler/monitoring or emergency deletion reconciliation for the isolated source release. No claim of whole-system readiness; operational activation remains separately gated. User wants tidy main after validation; do not merge unrelated superseded branches blindly.
