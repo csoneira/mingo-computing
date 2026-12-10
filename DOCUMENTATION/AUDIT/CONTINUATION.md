@@ -1,6 +1,6 @@
 # MINGO current handover
 
-**2026-12-10 — ChatGPT. H002R ACCEPTED; H003A READY with explicit user authorization for reversible clean historical linked-worktree relocation and required registration metadata updates only. Next actor LOCAL CODEX. No deletion, dirty/nested worktree move, production checkout update or activation authorized.**
+**2026-12-10 — Codex. H003A EXECUTED: moved all 27 eligible clean top-level historical worktrees with Git-aware moves; 22 remain protected or dirty. Next actor CHATGPT. No deletion, branch retirement, production activation or data changes authorized.**
 
 Read [AGENT_PROTOCOL.md](AGENT_PROTOCOL.md). Active rewrite/step1-essential; R005 handover e465d68a2c1f989ecefdf54ee7be9a518187417d. Remote main e8107e4bc7aeed8aad0a4d909327eba3d03e50b2, maintenance CI passed, PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. No rewrite CI. Scope Step1 Tasks0–4, 36-column fitted +25 science, R004 accepted; prior results [evidence index](EVIDENCE.md). No Step2, plots, production changes, deletion or main merge. Emergency cleanup final state unknown, separate user process; no production access except stat device of /home/data for isolation. Preserve all history.
 
@@ -322,10 +322,57 @@ No production path or `/home/data` contents were accessed. No file or dataset wa
 
 Reviewed actual committed report 88d2b751bb7c650a8e92d473334776301e95de61 and independently compared the 73 authorized names to the 55 reported unique moved names: all 55 in allowlist, exact 18-name complement matches exclusions, no extra names. Reported 2,864,222,208 B (~2.67 GiB) relocated, not freed, 55 same-device/inode verifications, no symlinks, no copies/deletions, all protected roots retained. 2.21s exit0. Original H001 manifest preserved; SHA256 and 111-record journal reported. Local H002R-plan.json and H002R-journal.jsonl not directly accessible through GitHub; accept reported outcome, do not claim independent local inode/hash verification. Main 99767170d6f8a111c33cff456a3e642fa7a06db6 unchanged, main CI/deploy success, candidate and PR5 unchanged. Historical path mappings recorded in handover and private journal. No further non-Git pass authorized.
 
-## H003A — READY: first reversible clean historical linked-worktree consolidation
+## H003A — EXECUTED: first reversible clean historical linked-worktree consolidation
 
 User explicitly authorized H003A and requested expediting consolidation. Goal: reduce top-level Git checkout clutter by moving only eligible clean, inactive, top-level historical linked worktrees into /home/mingo/mingo-audit-archive/worktrees/<original-basename>. This is preservation by relocation, not worktree retirement or disk reclamation. Unlike H002R, Git's shared worktree registration metadata will necessarily change, potentially under /home/mingo/mingo-computing/.git; authorization must cover that metadata only, never the canonical checked-out files, index, HEAD, config, services or production data. No branch deletion, force, prune, clean, reset, stash manipulation, submodule changes, content copying/compression, or production synchronization.
 
 Selection: exact top-level /home/mingo/<basename> directory records in original H001 manifest intersect current git worktree list --porcelain -z, excluding canonical/main, active rewrite, task2 contract, protected c007-coin/c007-self, mingo-c003-normal-current, j006/R001/R007R reference roots, all 17 historically dirty roots and any newly dirty root, locked/prunable/missing registrations, any root with nested checkout/Git metadata, submodules, mounts, active process or unresolved live pointer/dependency, foreign device or escaping relative symlink. Non-Git and unknown entries remain untouched. Include only exact manifest path matches, not new paths inferred from prefixes or default H001 classification; use a derived explicit decision list. Nested worktree parents (16 excluded in H002R) and /tmp registrations are out of scope. H001's 49 inspected linked roots imply at most 32 historically clean roots before all exclusions, not a confirmed eligible count.
 
 Preflight from clean isolated rewrite; fetch origin and ff-only, pin main and candidate as in H002R. Read original H001 manifest and H002R journal without modifying them. Verify current worktree registry and common Git dir, current branch/HEAD, all local branch refs including both local-only release commits, stash SHA, canonical checkout HEAD and status read-only (GIT_OPTIONAL_LOCKS=0), all current worktree status including untracked files for candidate roots. Preserve ignored files intact: record bounded ignored-path listing and root dev/inode before and after, no deletion or content hashing of datasets. Exclude candidates with submodules, nested .git (other than expected root .git link file), unexpected registration/HEAD, lock, prunable flag, dirty/untracked status, or external relative links that would change semantics. Ignore historical absolute path mentions only if clearly provenance and map them; never move live dependencies or rewrite existing pointers. Do not follow symlinks or enumerate production files or data. Check process cwd/command and readable open-file path references immediately before moves; uncertainty means KEEP. Preflight all candidates before any move, derive exact non-colliding destinations in existing verified private archive, create worktrees subdir only if nonempty eligible set; all same-device, real dirs, owned by current user, no symlinks/mounts. Use Git's ordinary git worktree move <exact-source> <exact-destination> (no --force, no plain mv, no remove) from isolated rewrite, only where destination absent and no concurrent Git operation; if git rejects stop, do not repair. Write exclusive fsynced H003A plan and append-only journal before/after each move with source/destination, original device/inode, branch/detached HEAD, expected Git metadata, status and ignored-path evidence. Verify old path absent, original inode/device, destination registered at same HEAD/branch, clean status and unchanged ignored-path listing; ensure other registrations, local refs, stash, canonical checkout HEAD/status and remote pins unchanged. Record reverse operation git worktree move <destination> <source>, no automated rollback. Bound execution to 120s and session 5min; stop on first unexpected failure or timeout and report actual partial state, no retries. No new archive if no eligible paths. Report exact moved/skipped names, reasons, H001 usage moved (not freed), journal, elapsed time, verified registration counts and preservation results. Commit only live handover once, verify remote/clean rewrite. H003B nested/dirty worktree treatment and eventual retirement/deletion require separate reviewed preservation plans and approval. Execution authority is limited to this H003A READY packet. To expedite, process the entire eligible batch in one bounded invocation, reusing H001/H002R evidence and checking only safety-critical current state. Do not repeat already accepted inventories or scientific tests. Report a compact exact moved/skipped list and the remaining obstacles to final consolidation; do not extend to dirty/nested worktrees, retirement, deletion or production updates without separate authority. If time budget expires, retain partial journal and stop. No unnecessary intermediate handovers.
+
+
+## H003A execution record — clean linked-worktree relocation
+
+Synced on `/home/mingo/mingo-step1-essential`, branch `rewrite/step1-essential`. Starting HEAD `e1c9176300843c01847a3ca0ec8bde103ea0380f`; `git fetch origin` and `git merge --ff-only origin/rewrite/step1-essential` exited 0, advancing to packet-start HEAD `1dccccfe938c4cd695cfdfdaf252d73b9719ad53`. Verified `origin/main=99767170d6f8a111c33cff456a3e642fa7a06db6`, candidate `76d118700797af07fdbb731a93a1b1009cc6e8a1`, correct branch and clean rewrite tree.
+
+The single bounded operation `timeout 120s /usr/bin/python3 -` exited 0 in 6.694 s. It reused the H001 inventory and confirmed H002R’s 55 verified moves from its journal. The 49 exact top-level H001 Git worktree roots were rechecked for current registration, clean tracked/untracked status, ignored-path listing, nested Git metadata/submodules, mounts/devices, symlink semantics, live path pointers and process cwd/command/readable open-file references. Twenty-seven were eligible; 22 were retained. All current per-worktree ignored-path listings were captured and remained unchanged across each move.
+
+Moved via `git worktree move` to `/home/mingo/mingo-audit-archive/worktrees/<basename>` (all on device 66306):
+
+```text
+a001r-png-evidence
+c005-normal
+c006-normal
+mingo-c002-empty-coin.fisPgD
+mingo-c002-empty-self.wBCwFZ
+mingo-c002-normal-current
+mingo-c002-zero-coin.3bW44v
+mingo-c002-zero-self.dpslRY
+mingo-c003-empty-coin
+mingo-c003-empty-self
+mingo-c003-inactive-coin
+mingo-c003-inactive-self
+mingo-dec6-baseline.dLedta
+mingo-dec6-empty.31DBAQ
+mingo-dec6-normal.aEynYW
+mingo-dec6-second-after.wxnATa
+mingo-dec6-second-before.PNbI9J
+mingo-final-zero-coin.RaLJ9O
+mingo-final-zero-self.fr9Deq
+mingo-inactive-followup.CcAmfP
+mingo-pr5-baseline-replay.sTf1ze
+mingo-projection-followup.NuMTfE
+mingo-second-followup.um5emr
+mingo-serial-after.GsaG9T
+mingo-serial-before.l7jFOF
+mingo-station2-after.We2wJc
+mingo-station2-before.lglxC4
+```
+
+All 27 source paths are absent; all destinations are registered at their original HEAD/branch and have the same root device/inode, clean status and unchanged ignored-path listing. The H003A plan is `/home/mingo/mingo-audit-archive/worktrees/H003A-plan.json`; the fsynced journal is `/home/mingo/mingo-audit-archive/worktrees/H003A-journal.jsonl`. The journal has 55 records (start plus 27 before/verified pairs). The moved paths represent **7,974,785,024 bytes** of H001 allocated usage, not freed; relocation remains on the same filesystem. Directory contents were not copied or hashed, so tracked, ignored and hard-linked content stays intact.
+
+Skipped top-level H001 roots (all remain in place): dirty/untracked and historically dirty—`c005-make-topology`, `c005-make-tsum`, `c005-null-control`, `c005-null-list-tsum`, `c005-null-scalar-topology`, `c006-null-A`, `c006-null-B`, `c006-null-C`, `mingo-c002-stage2-pair`, `mingo-dec6-full.M0kxtT`, `mingo-dec6-full.VOpp6H`, `mingo-dec6-joined-false.JTKGBW`, `mingo-dec6-joined-true.R8i3Po`, `mingo-dec6-task4-compact-after.tCDFaq`, `mingo-dec6-task4-compact-before.6S6SQ9`, `mingo-zero-replay.oUMVzV`, `mingo-zero-self-replay.zfTkuv`; protected—`c007-coin`, `c007-self`, `mingo-c003-normal-current`, active `mingo-step1-essential`, and `mingo-task2-contract`. Full per-root status, ignored paths, refs and reasons are preserved in the plan.
+
+Post-move checks confirmed 83 worktree registrations before/after, all branch refs unchanged, stash SHA `7bee1b87122c6f031136bf6ace5188a7ec722efa` unchanged, and canonical `/home/mingo/mingo-computing` still on `main` at `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4` with unchanged clean status. The only H001-versus-current registry HEAD difference is the expected `mingo-step1-essential` rewrite advancement from earlier audit commits; there were no extra registrations. Git necessarily updated linked-worktree registration metadata in the shared `/home/mingo/mingo-computing/.git`; the production checkout files, index, HEAD, config and data were not modified. No deletion, branch retirement, H003B/H004 work or production synchronization occurred.
+
+Remaining consolidation obstacles: 17 dirty worktrees and five protected top-level worktrees listed above; 16 nested-worktree parent roots retained by H002R (their child worktrees remain registered in place); and two `/tmp/c009-task2-901rztim` worktree registrations outside this H003A scope. The canonical production main checkout also remains separate and unchanged. H003A status: **EXECUTED**. Next responsible agent: CHATGPT. Stop without running later packets.
