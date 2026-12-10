@@ -12,13 +12,13 @@ The current checkout is `/home/mingo/mingo-step1-essential`, branch `rewrite/ste
 
 ## Execution
 
-Use the exact commands, inputs, outputs, timeouts and permissions in the active packet. One objective, one focused test invocation and at most one existing-data smoke when authorized. Aim for 3 minutes, review/stop by 5 minutes unless the packet expressly provides a different bounded procedure. No repeated inventory, plot generation, extra numerical replay or autonomous code repair. The current R-004 is a read-only release boundary check, not new reconstruction.
+Use the exact commands, inputs, outputs, timeouts and permissions in the active packet. One objective, one focused test invocation and at most one existing-data smoke when authorized. Aim for 3 minutes, review/stop by 5 minutes unless the packet expressly provides a different bounded procedure. No repeated inventory, plot generation, extra numerical replay or autonomous code repair. The current release work concerns Step 1 source consolidation, not new reconstruction.
 
 If the packet is EXECUTED, BLOCKED or SUPERSEDED, or there is no READY packet, return control to ChatGPT. Never re-execute old commands from Git history.
 
 ## Reporting template
 
-Update only the single active handover (currently root CONTINUATION.md, not a second file in this directory). Keep the existing scope, exact source revision and necessary accepted baseline; replace the execution section with the actual outcome. Record:
+Update only the single active handover (DOCUMENTATION/AUDIT/CONTINUATION.md; root CONTINUATION.md is a pointer, never a second active file). Keep the existing scope, exact source revision and necessary accepted baseline; replace the execution section with the actual outcome. Record:
 
 - Packet ID, EXECUTED/BLOCKED, date, starting and tested revision.
 - Exact commands/exits, test count, actual durations, outputs/paths and comparisons.

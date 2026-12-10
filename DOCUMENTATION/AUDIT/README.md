@@ -9,11 +9,11 @@ This directory is the central entry point for the scientific, numerical, archite
 | [Agent protocol](AGENT_PROTOCOL.md) | Binding common workflow, authorization boundaries and frozen scientific contracts. |
 | [Codex guide](CODEX.md) | Short local execution and reporting instructions. |
 | [ChatGPT starting message](CHATGPT_START.md) | Copy into a fresh ChatGPT conversation to recover the actual project state. |
-| [Active handover](../../CONTINUATION.md) | The sole current READY/EXECUTED/BLOCKED packet. |
+| [Active handover](CONTINUATION.md) | The sole current READY/EXECUTED/BLOCKED packet. |
 | [Evidence and history index](EVIDENCE.md) | Accepted scientific evidence, historical checkpoints, and links to the original reports. |
 | [Release checklist](../REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/PREPRODUCTION_RELEASE_CHECKLIST.md) | Current release gates and branch/worktree disposition. |
 
-Root [AGENTS.md](../../AGENTS.md) is a small bootstrap for agent discovery. The current R-004 handover stays at the established root path to avoid breaking an in-flight packet or local Codex reporting. After R-004 is completed, move the single live handover into this directory if desired, update root pointers in one reviewed commit, and keep only a forwarding pointer at the old location. Do not create two writable handovers.
+Root [AGENTS.md](../../AGENTS.md) is a small bootstrap for agent discovery. R-004 completed, and the sole live handover now resides in this directory. Root CONTINUATION.md is a compatibility pointer only. Do not write a second handover.
 
 ## Documentation policy
 

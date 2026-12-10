@@ -2,7 +2,7 @@
 
 ## Workflow (binding)
 
-Root [AGENTS.md](../../AGENTS.md) is the bootstrap; this file is the durable instruction source. The [live handover](../../CONTINUATION.md) is the only mutable packet until R-004 is completed. Afterwards, a coordinated handover migration may place the single live file here, with a root pointer. Never maintain two active copies.
+Root [AGENTS.md](../../AGENTS.md) is the bootstrap; this file is the durable instruction source. The [live handover](CONTINUATION.md) is the sole mutable packet. Root CONTINUATION.md is only a forwarding pointer; update the audit-directory file, never both.
 
 Strictly sequential collaboration on `rewrite/step1-essential` in `/home/mingo/mingo-step1-essential`. ChatGPT leads scientific/architectural reasoning and implements substantive code and tests; local Codex executes the single active READY packet and reports results. A user request to continue resumes that packet, not earlier work. Never work concurrently on source edits or the same execution packet. The user-authorized independent emergency storage deletion may run alongside strictly isolated scientific validation on NVMe; do not interact with its process or production filesystem. Do not change the production checkout `/home/mingo/mingo-computing` without an active, explicitly authorized operational packet (no scientific rewrite installation). Keep the scientific rewrite and PR5 separate until approved release integration.
 
