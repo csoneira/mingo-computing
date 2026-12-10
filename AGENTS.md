@@ -2,7 +2,7 @@
 
 ## Workflow (binding, 2026-12-09)
 
-Strictly sequential collaboration on `rewrite/step1-essential` in `/home/mingo/mingo-step1-essential`. ChatGPT leads scientific/architectural reasoning and implements substantive code and tests; local Codex executes the single active READY packet and reports results. A user request to continue resumes that packet, not earlier work. Never work concurrently. Do not change the production checkout `/home/mingo/mingo-computing` except the explicit P-005/P-005R authorized maintenance hotfix/cleanup packet (no scientific rewrite installation). Keep the scientific rewrite and PR5 separate until approved release integration.
+Strictly sequential collaboration on `rewrite/step1-essential` in `/home/mingo/mingo-step1-essential`. ChatGPT leads scientific/architectural reasoning and implements substantive code and tests; local Codex executes the single active READY packet and reports results. A user request to continue resumes that packet, not earlier work. Never work concurrently. Do not change the production checkout `/home/mingo/mingo-computing` without an active, explicitly authorized operational packet (no scientific rewrite installation). Keep the scientific rewrite and PR5 separate until approved release integration.
 
 At each turn read this short file and current [CONTINUATION.md](CONTINUATION.md) ONLY. Retrieve specific source/report sections if required by the packet; do not reread the entire audit history. Check Git status and fetch origin; fast-forward safely only on the correct clean branch; preserve stashes, dirty trees, unique commits. Stop unsafe divergence, no reset/force push. ChatGPT checks remote main/PR/CI at scientific handover; Codex need not repeat remote inventories on each small test packet. Before pushing use the actual remote state; verify resulting remote revision.
 
@@ -10,7 +10,7 @@ At each turn read this short file and current [CONTINUATION.md](CONTINUATION.md)
 
 READY = execute; EXECUTED = do not repeat; BLOCKED = factual obstacle and next ChatGPT; SUPERSEDED = follow replacement. No active READY packet means return control. Current explicit user instructions override older instructions.
 
-**No manual plots, plot-producing tests, PNG exports or new plotting features unless explicitly requested.** Preserve prior measured evidence. No live hourly scheduling, production jobs, deletion, cleanup, branch retirement, main merge, or deployment without separate authorization and verified prerequisites. P-005/P-005R is a narrowly authorized exception for the already merged legacy maintenance hotfix, temporary competing-job pause (P-005R includes reversible empty-whitelist run-matrix parking with exact restore), and the original approved legacy Parquet manifest subset only; all safety gates in current CONTINUATION remain binding.
+**No manual plots, plot-producing tests, PNG exports or new plotting features unless explicitly requested.** Preserve prior measured evidence. No live hourly scheduling, production jobs, deletion, cleanup, branch retirement, main merge, or deployment without separate authorization and verified prerequisites. The previously approved legacy retention subset and maintenance window remain recorded, but P-005/P-005R are BLOCKED and deferred; no active production mutation authority. R-003 and subsequent validation remain isolated. Do not retry cleanup or alter production without a new READY packet satisfying the original safeguards.
 
 ## Frozen reconstruction and release contracts
 

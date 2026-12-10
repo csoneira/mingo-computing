@@ -16,6 +16,10 @@
 
 P005 blocked before local install/deletion at 0b0362f1ea9650a4bb9117a8c658a997e969182d. Temporary 15-line cron pause restored byte-identically; persistent legacy guides had run ~six days and did not exit. Actual main guide source reloads the two run matrices; enabled:false bypasses matrix, enabled:true whitelist with empty default/stations yields no task pairs and outer sleep. P005R uses temporary reversible empty whitelist on both flows and requires positive idle-branch/drain evidence for each existing guide, not process killing. Original config/schedule preserved/restored exactly if safe. All original dependency, manifest and receipt safeguards remain binding. No storage recovered yet; no tests repeated. See active CONTINUATION. If cooperative parking fails, defer cleanup and resume downstream validation rather than repeat the same attempt.
 
+## P-005R outcome and release priority (2026-12-10)
+
+P005R blocked read-only at 42a37dc1d56cbe70d2c101dd36d1bdedd917360d, no local install, configuration/schedule change or deletion. Production /home/data reported zero available bytes. All 2474 candidates have completed-directory counterparts; error-directory overlaps 1271/962 and processing overlaps 2/1 for stations0/1 (categories overlap, not proven pending work). No verified dependency protection set. The queue scan took 5.4s. The hotfix remains remotely merged and CI passed, not installed. Preserve the authorized manifest; no repeated cleanup attempts without a concrete reconciliation rule for error/manual-review/processing and retained source evidence. Do not interpret stale error entries as proof of safety or delete them. Capacity still blocks production activation, not isolated downstream validation on NVMe. Resume R003 only, no plots or reconstruction replay.
+
 ## Release gates (actual status, not promises)
 
 | Gate | Status and next requirement |
@@ -24,12 +28,12 @@ P005 blocked before local install/deletion at 0b0362f1ea9650a4bb9117a8c658a997e9
 | Task2 modularization | ACCEPTED R001 179 tests and exact independent/pooled/calibration parity; no further numerical replay absent changed science |
 | Lake/ingress durability | ACCEPTED within tests and observed fsync/real transfer evidence R001/R002 (70 tests); no power-loss or global atomicity claim |
 | Diagnostic plots | ACCEPTED existing M001 evidence; suspended per user |
-| Legacy retention | PATCH MERGED, local hotfix/cleanup pending P005 |
+| Legacy retention | PATCH MERGED, local install/cleanup BLOCKED and deferred after P005R |
 | Compact Task5 | CODE, R003 untested; then connect actual consumer contract |
 | Task6/7 | PENDING compatibility, scientific denominator and unavailable exposure handling |
 | Operational Stage0 handoff | PENDING explicit producer/queue ownership, registry and duplicate reconciliation; safe ingress library exists, not wired |
 | Operational scheduler/monitoring/cleaner | PENDING separate v3 activation; existing legacy owner remains active; do not point existing cleaner at v3 |
-| Capacity and retention | PENDING actual P005 storage recovery, incremental expansion budget and operating reserve |
+| Capacity and retention | BLOCKED production disk zero available at P005R; approved cleanup deferred pending queue/dependency reconciliation and safe window; incremental expansion budget and operating reserve still needed |
 | Release CI | PENDING full affected rewrite CI (not the successful maintenance-only CI); run appropriate non-plot tests; existing plot evidence accepted, no manual rendering |
 | Consolidated main | PENDING normal reviewed integration after gates, preserve ancestry and pre-merge rollback; separate release from operational activation |
 | Local archive and worktrees | PENDING local verification/preservation; previous R001 snapshot 83 worktrees including 39 dirty, no independent archive destination; ten R002 candidates blocked by ignored/untracked/stash/dependency uncertainty |
@@ -54,4 +58,4 @@ Local: keep canonical production checkout and shared venv, at most one clean dev
 
 ## Next sequence
 
-P005 operational retention, then R003 compact gate validation (reuse exact historical command, no full reconstruction). Resolve only necessary compact downstream and producer/maintenance integration; no new scientific feature expansion. Review full actual local diff, final affected CI/non-plot tests, release PR with preserved history, separate approved cutover and verified cleanup. User wants a clean pre-production baseline; that label is not justified until remaining gates are closed or explicit scoped limitations approved. Keep each Codex packet short, one objective, no redundant experiments or plots.
+R003 compact gate validation now; P005 operational retention deferred pending dependency reconciliation (reuse exact historical command, no full reconstruction). Resolve only necessary compact downstream and producer/maintenance integration; no new scientific feature expansion. Review full actual local diff, final affected CI/non-plot tests, release PR with preserved history, separate approved cutover and verified cleanup. User wants a clean pre-production baseline; that label is not justified until remaining gates are closed or explicit scoped limitations approved. Keep each Codex packet short, one objective, no redundant experiments or plots.

@@ -61,17 +61,45 @@ def test_gate_product_alignment_and_rejected_plane():
     assert len(out.columns)==5
 
 
-@pytest.mark.parametrize("defect",["identity","population","transition"])
-def test_bad_companion_refused(defect):
+@pytest.mark.parametrize("defect,message",[
+    ("identity","identity/geometry mismatch: param_hash"),
+    ("geometry","identity/geometry mismatch: p1_zpos"),
+    ("population","event population mismatch"),
+    ("duplicate","duplicate event_id"),
+    ("local_mask","Task 3 activity transition mismatch"),
+    ("strip_plane_transition","Task 2 POS to Task 3 PRE mismatch"),
+    ("plane_detector_transition","Task 3 POS to Task 4 PRE mismatch"),
+])
+def test_bad_companion_refused(defect,message):
     a,b,c=fixture()
     if defect=="identity":
         a.loc[0,"param_hash"]="wrong"
+    elif defect=="geometry":
+        a.loc[0,Z[0]]=99.
     elif defect=="population":
         a.loc[0,"event_id"]=99
-    else:
+    elif defect=="duplicate":
+        a.loc[0,"event_id"]=a.loc[1,"event_id"]
+    elif defect=="local_mask":
+        b.loc[0,"activity_4bit_pos"]=np.uint8(3)
+    elif defect=="strip_plane_transition":
+        # Local PRE & FILTER = POS remains valid, predecessor link fails.
         b.loc[0,"activity_4bit_pre"]=np.uint8(1)
-    with pytest.raises(ValueError):
+    else:
+        # Keep detector's local relation valid but violate plane POS -> PRE.
+        c.loc[0,"activity_1bit_pre"]=np.uint8(0)
+        c.loc[0,"activity_1bit_pos"]=np.uint8(0)
+    with pytest.raises(ValueError,match=message):
         gate_product(a,b,c)
+
+
+def test_nonadjacent_effective_support_and_detector_rejection():
+    strips=np.array([5,5,0x51,0x51],dtype=np.uint16)
+    planes=np.array([1,1,1,3],dtype=np.uint8)
+    events=np.array([1,0,1,1],dtype=np.uint8)
+    # A gap within an accepted plane sets only all_events and bit 5.
+    # Rejecting that plane removes its gap; rejecting the detector leaves bit 0.
+    np.testing.assert_array_equal(default_gate_mask(strips,planes,events),[33,1,31,33])
 
 
 def test_empty_and_unsupported_plane():

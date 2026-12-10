@@ -1,6 +1,14 @@
 # Stage 1 reconstruction and analysis-task contract
 
-## Current scientific architecture (supersedes prior single-script design)
+## Current compact v3 boundary (2026-12-10)
+
+The accepted J006/M001/R001 Step 1 implementation supersedes the older single fitted-lake layout described below. An external station root contains `lake/PARQUET_LAKE/TASK_0..4` with task-local PRE/FILTER/POS masks, archive hard links and a Task4 SCIENCE sidecar. See [task lake design](ESSENTIAL_TASK_LAKE_DESIGN.md). The older FITTED_LAKE/generation-based Step2 guide is **not compatible** with this schema and remains disabled; do not activate or silently adapt with fabricated columns. Earlier sections are historical specifications of retained legacy behavior, not an installed compact interface.
+
+R003 candidate `PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/TASK_5/script_5_compact_gates.py` explicitly reads the completed acquisition's calibrated, listed and fitted identity/geometry/local masks, checks exact event-ID population and PRE transitions, and publishes a disjoint five-column gated Parquet (event_id, datetime, acquisition_type, param_hash, uint64 gate_mask). Six fixed default v1 gates correspond to config_gates_task_5.yaml: bit0 all rows, bits1–4 progressively bounded strip multiplicity/contiguity, bit5 nonadjacent strips. Topology is Task2 POS restricted to Task3 POS planes, gated by detector Task4 POS (not accepted track). No charge-nonzero inference, no filtering rows or rewriting inputs, no added inherited masks. Custom profiles or modified YAML are not supported by this fixed-default entry point; changing the default requires kernel/test review. Output is an independent scratch product, not the historical postprocessed Parquet or an operational lake publication. R003 validation pending, with exhaustive 65,536-pattern YAML equivalence and one real existing acquisition comparison. No plots.
+
+Task6 and Task7 compact consumers are still pending. Raw trigger topology may use charge-only occupancy as historically defined; reconstruction channel Q AND T is not a substitute. Efficiency must use justified measured plane sample, actual geometry and resolved estimator context; missing exposure/context explicitly unavailable. Keep legacy consumers isolated and preserve original products. Source release is separate from operational activation.
+
+## Historical reconstruction and analysis-task contract (pre-v3)
 
 **Current development priority (user, 2026-12-07):** establish the scientifically correct, simple universal reconstruction and its fitted Parquet interface before expanding independent studies or ancillary infrastructure. Step 2 grows progressively by extracting recoverable studies from Step 1, not by imposing analysis-specific dependencies on reconstruction.
 

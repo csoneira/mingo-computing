@@ -1,47 +1,75 @@
 # MINGO current handover
 
-**2026-12-10 — Local Codex. P-005R BLOCKED before config/schedule changes, installation or deletion. R-003 paused. Next actor CHATGPT to resolve queue/dependency semantics.**
+**2026-12-10 — ChatGPT. P-005R accepted as BLOCKED; retention deferred. R-003 READY. Next actor LOCAL CODEX, only after user initiates.**
 
-Branch rewrite/step1-essential; accepted handover 0b0362f1ea9650a4bb9117a8c658a997e969182d. Remote main e8107e4bc7aeed8aad0a4d909327eba3d03e50b2, authorized exact seven-file hotfix, local P004R 24 passed (0.16s), main Simulation Checks 48409074878 and Deploy Documentation 48409074961 successful. Main ancestry already in rewrite; previous main 4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4 preserved at archive/main-pre-retention-20261209. PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. See [release checklist](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/PREPRODUCTION_RELEASE_CHECKLIST.md). No full rewrite CI claimed. Original P005 execution rules and actual blocked evidence at 0b0362f1ea9650a4bb9117a8c658a997e969182d:CONTINUATION.md; P002/P001 evidence and exact R003 commands at 1f45ee53793500ba9af0ccc3659d567d552a6a6c:CONTINUATION.md. No repeat tests, plots, broad scans or historical reconstruction.
+Branch rewrite/step1-essential; previous handover 42a37dc1d56cbe70d2c101dd36d1bdedd917360d. Remote main e8107e4bc7aeed8aad0a4d909327eba3d03e50b2 (maintenance hotfix only), main CI Simulation Checks/Deploy Documentation both successful, PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. No rewrite CI runs. See AGENTS and [release checklist](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/PREPRODUCTION_RELEASE_CHECKLIST.md). Historical reports/authorizations retained; no rereading full history.
 
-## Accepted P005 outcome and actual cause
+P005R: /home/data zero available bytes; canonical main still 4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4, no local install/ledger/deletion/config/schedule changes, exact backups at /home/mingo/p005r-retention-window-20261210. All candidates have COMPLETED_DIRECTORY counterparts; ERROR_DIRECTORY overlaps 1271/962 and PROCESSING_DIRECTORY 2/1 for station0/1. Dependency semantics unresolved; categories overlap, no verified protection set. Original 2474-file approved manifest unchanged, no new deletion scope. Defer cleanup; production activation remains blocked on disk and ownership. No production mutation authority in R003. Do not repeat P005/P005R or erase error/processing entries. Complete historical evidence and previous packet at 42a37dc1d56cbe70d2c101dd36d1bdedd917360d:CONTINUATION.md.
 
-Codex saved and temporarily paused 15 conflicting cron lines; found persistent guides already running about six days (then PIDs 1528796 self-trigger 0/1, 1528798 station1, 1528799 station3, 1528802 station0; NOT reusable PID targets). All original cron bytes restored, marker present, canonical clean main still 4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4. No files deleted/installed, no retention ledger. Prior backup /home/mingo/p005-retention-window-20261209/crontab.before SHA256 6490689c9efbde0cc2339bff8d6463547a9cee7f61f9b8574bfe7a7baed69bb8, paused backup b9c9fba6d2d444b1529a7bce2db5078148d20ac58bbbdba5973d69fedbde0035. Recheck actual schedule; do not install stale backup blindly.
+Accepted J006 lake, A001R ancillary plots/calibration study, M001 three-station validation, R001 exact modular calibration and fsync (179 tests), R002 ingestion/identity (70 tests), P004R maintenance (24 tests). No repeats. R003 code bb3728a802c60385fa594c147c6be44d52660536 unchanged scientifically; current tests strengthened for exact identity/geometry, duplicates/local mask, both predecessor transitions and effective gap/rejected detector. Reviewed actual default gate YAML and legacy topology function. Updated [Step2 contract](DOCUMENTATION/REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/STAGE1_STEP2_SECONDARY_ANALYSIS.md) to distinguish compact v3 from historical FITTED_LAKE. Fixed default-only gate product is not a legacy consumer replacement; Task6/7 and operational integration still pending.
 
-ChatGPT inspected actual MAIN legacy `PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/guide_raw_to_corrected.sh` (not the rewrite guide). Lines 578–774 reload config on changed mtime or refresh interval; embedded Python lines 698–730: enabled:false means ALL requested pairs; enabled:true mode:whitelist, default_tasks:[], stations:{} means NO pairs. Both flow matrices use same config file `PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/config_step_1.yaml`. Lines 1098–1107: no pairs -> log "No enabled station-task pairs (...). Sleeping Ns..." and sleep, loop persists. Per-pair refresh occurs BEFORE acquiring heavy task lock/resources, so an already selected task can still start after config pause. No normal stop interface found; exit trap releases locks only. A parked shell holding its argument lock is expected; must positively observe each at the no-pair outer idle state, not just absence of a task child. Config missing/invalid or missing PyYAML falls back to all tasks; never remove config or publish invalid/intermediate YAML. main hotfix does not change legacy guide/config, so temporary config can be restored exactly across hotfix fast-forward. Existing tmux setup is monitor, not assumed producer; qualify actual panes/readers.
+## R-003 — compact default Task5 gate validation
 
-## P-005R — BLOCKED: cooperative pause and original retention transaction
+**READY.** One focused test invocation and one existing-data smoke. No source/test/config edits, production writes, plotting, reconstruction, calibration, inventory or deletion. Safe fetch/fast-forward per AGENTS. Target <3 min, stop/report by 5 min, command timeouts 60s. Use fresh external output, fail if exists; no guessed alternate input.
 
-User explicit authorization already covers installation of validated hotfix and temporary suspension of relevant production jobs for approved cleanup. Temporary reversible run-matrix change below is the implementation of that pause, not permanent config or scientific policy change. Exact subset only: /home/mingo/p001-retention-preview-20261209/candidate_manifest.json, max1431 MINGO00 and1043 MINGO01, 2474 total, 76.22GB allocated at preview, direct regular legacy postprocessed_*.parquet at /home/data/mingo/PARQUET_LAKES/MINGO00 and MINGO01, device2049 previously. Keep newest100 per station and protected/outstanding/changed/uncertain files. MINGO02 untouched; no other raw DAT/queues/config/calibration/registry/metadata/pinned evidence/backups/v3 deletion. Earlier 338 removed files NOT new receipts. All original P005 dependency, exact identity, ownership, receipt, pause/restoration and partial failure safeguards remain binding; use original handover sections only as needed. This replaces P005 drain step, not a bypass. No kill/signal, SIGSTOP, sudo, arbitrary service stop or full rewrite install.
+```bash
+set -euo pipefail
+cd /home/mingo/mingo-step1-essential
+PY=/home/mingo/mingo-computing/.venv/bin/python
+S=PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE
+T=PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/STEP_2/TASK_5
+ROOT=/home/mingo/j006-task-local-lake-20261209/independent/station1
+A=mi0126317171353
+OUT=/home/mingo/r003-compact-gates-20261209
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+git merge-base --is-ancestor 42a37dc1d56cbe70d2c101dd36d1bdedd917360d HEAD
+timeout 60s "$PY" -m pytest -q "$S/tests/test_essential_task5_gates.py"
+time timeout 60s "$PY" "$T/script_5_compact_gates.py" --root "$ROOT" --acquisition "$A" --output-dir "$OUT"
+timeout 60s "$PY" - "$ROOT" "$OUT" "$A" <<'PY'
+import sys
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import yaml
+root,out,a=map(Path,sys.argv[1:])
+g=pd.read_parquet(out/f"gated_{a}.parquet")
+lake=root/"lake/PARQUET_LAKE"
+identity=["event_id","datetime","acquisition_type","param_hash"]
+f=pd.read_parquet(lake/"TASK_4"/f"fitted_{a}.parquet",columns=identity+["activity_1bit_pos"])
+pd.testing.assert_frame_equal(g[identity],f[identity],check_exact=True)
+assert g.columns.tolist()==identity+["gate_mask"]
+m=g.gate_mask.to_numpy()
+assert len(g)==12137 and m.dtype==np.uint64
+assert np.all((m&1)==1) and np.all(m<64)
+events=f.activity_1bit_pos.to_numpy()
+assert int(events.sum())==12055
+assert np.all(m[events==0]==1)
+def aligned(task,prefix,col):
+    v=pd.read_parquet(lake/f"TASK_{task}"/f"{prefix}_{a}.parquet",columns=["event_id",col])
+    assert len(v)==len(f) and v.event_id.is_unique
+    return v.set_index("event_id").loc[f.event_id,col].to_numpy()
+strips=aligned(2,"calibrated","activity_16bit_pos")
+planes=aligned(3,"listed","activity_4bit_pos")
+# Independent explicit strip-index enumeration, using actual source masks.
+counts=[]; contiguous=[]
+for strip,plane in zip(strips,planes):
+    clusters=[[j for j in range(4) if (int(strip)>>(4*p+j))&1] if (int(plane)>>p)&1 else [] for p in range(4)]
+    counts.append(max(map(len,clusters)))
+    contiguous.append(all(not c or c==list(range(c[0],c[-1]+1)) for c in clusters))
+reference=pd.DataFrame({"event_id":f.event_id.to_numpy(),"pos_event_activity":events,
+    "task5_gate_max_strips_per_plane":counts,"task5_gate_all_planes_adjacent":contiguous,
+    "task5_gate_any_plane_nonadjacent":np.logical_not(contiguous)})
+config=Path("PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_2/TASK_5/config_gates_task_5.yaml")
+expected=np.zeros(len(f),dtype=np.uint64)
+for gate in yaml.safe_load(config.read_text())["gates"].values():
+    expected[reference.eval(gate["expression"],engine="python").to_numpy()]|=np.uint64(1<<gate["bit"])
+np.testing.assert_array_equal(m,expected)
+print("rows",len(g),"detector accepted",int(events.sum()),"gate counts",[int(((m>>i)&1).sum()) for i in range(6)],"exact YAML membership parity")
+PY
+```
 
-One objective. Fresh private /home/mingo/p005r-retention-window-20261210 (mode700). Preflight/metadata commands max30s. Aim short; exceptionally allow up to 360s cooperative drain (main coincidence idle sleep was 300s, self-trigger default 60s; actual tasks may take longer). No endless polling or expansion. If drain not established within 360s, restore exactly and stop; do not retry unchanged. Do not interrupt a deletion transaction simply for clock budget. Record actual elapsed time.
-
-1. Preflight on current canonical clean tracked main 4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4 or e8107e4bc7aeed8aad0a4d909327eba3d03e50b2, exact origin/main e8107e4bc7aeed8aad0a4d909327eba3d03e50b2, all seven approved paths and no untracked collisions, actual runtime NVMe/free ledger space, no prior retention transaction. Verify actual installed guide and config source paths, guide hash matches main legacy, current process ancestry/arguments, actual config path per running guide, actual python3/PyYAML availability under its execution environment (do not dump environment/secrets). Read exact original manifest and normalize original identities only, no replacement. Qualify actual consumers and outstanding pending/active/QA/reprocessing/queue dependencies, required raw/config preservation, and consistency-report warnings cannot trigger destructive recovery. Do not assume regenerability. Protect uncertain individual entries; systemic uncertainty -> BLOCKED before deleting. No broad content scan.
-
-2. Save new exact installed crontab, marker state and original config bytes/mode/owner/hash/mtime privately. Use prior 15-line pause as reference, verify actual active entries, prevent all competing starts including bypass/realtime/setup/watchdog and actual relevant downstream readers. Preserve unrelated lines. Verify paused schedule and no uncontrolled launcher. Do not use prior PIDs as identities. Existing gate alone insufficient. If backup/restore or current ownership uncertain, no mutation.
-
-3. **Cooperative parking:** only after launch exclusion and backup, atomically replace canonical tracked config with a temporary YAML document that changes ONLY event_data_step1_run_matrix and self_trigger_step1_run_matrix: set enabled:true, mode:whitelist, default_tasks:[], stations:{}, idle_sleep_seconds:17, config_refresh_seconds:1 in BOTH. Preserve every other parsed field exactly. Original bytes, comments, file mode/owner to be restored at end; temporary safe_dump formatting is acceptable only inside window. Use same-directory private temp regular file, preserve mode/uid/gid (no sudo), write/fsync, verify parsed object and exact actual embedded Python selector on temporary path before os.replace, then fsync parent. No symlink, no missing/partially-written config, verify published hash/mtime (different integer-second mtime from original; if same use verified distinct mtime). Actual embedded selector can be extracted from guide between the exact `result=$(python3 - "$cfg_path" "$stations_csv" "$tasks_csv" "$RUN_MATRIX_KEY" <<'PY'` and following line exactly PY; run that Python body with temporary file, stations "0,1,2,3,4", requested tasks "0,1,2,3,4,5" and each matrix key using actual interpreter. Require exit0 and only one @CFG line, zero station-task pairs, idle_sleep_seconds=17 and config_refresh_seconds=1. Verify PyYAML import in actual guide environment; absence is fail-open, do not park. Do not execute entire guide. Do not alter source script or production marker unnecessarily. Verify config remains expected bytes throughout window.
-
-4. **Positive drain evidence:** observe each identified persistent guide reach the actual no-pair idle branch AFTER publication (new log timestamp where available, direct sleep 17 child of exact guide with no other task/wrapper children; 17 is deliberately distinctive and not used by other waits under verified actual config). Record actual PID plus start identity, flow/station args, observed sleep and timestamp. Confirm all guide instances are parked, no pending heavy-lock/resource wait or selected task, no other conflicting in-flight processes, no candidate open descriptors, no other launcher or relevant reader touching targets. Recheck all are idle with unchanged config immediately before installation and deletion. A shell argument lock held while parked is allowed; do not require these shells exit or release that lifetime lock. Do not assume that one sleep child alone proves all tasks stopped; positively correlate with source branch/log and process tree. If cannot demonstrate this, restore exact config and schedule, BLOCKED before unlink. No process termination. No unattended pause.
-
-5. With all competing workers parked/drained and temporary config exactly the sole tracked diff, install only approved main via git -C /home/mingo/mingo-computing merge --ff-only origin/main; verify config file unchanged between old and new main before merge, so no overwrite; verify local HEAD e8107e4bc7aeed8aad0a4d909327eba3d03e50b2, seven tested path blobs, temporary config unchanged, no other tracked diff. If Git refuses, do not force/reset, restore config and schedule and report. Existing guide shell code unchanged; later subprocesses read patched scripts. If no deletion and no pending transaction, safe to retain hotfix main, then restore exact config/schedule. Never restore old consumer code after actual retirement without reconciliation.
-
-6. Under verified exclusive maintenance ownership and original P005 safeguards, invoke installed library retire_legacy_archives.py (explicit sibling import path, canonical venv) with exact normalized station0/1 manifest subsets and verified protected_basenames, exclusive_maintenance_confirmed=True ONLY after proof. Library rechecks identity/newest100/validity and persists plan/journal/receipts. No CLI, no ad hoc rm, no new candidates. Measure df -B1 /home/data before/after; verify actual removed vs receipt set, retained/protected products and original metadata/config sources. If partial failure or unresolved pending, keep relevant conflicting launches paused and guides parked, preserve ledger/plan/journal/config/schedule backup and report exact state/recovery instructions; no old code rollback, no automatic retry or clearing pending. If any mutation uncertain, do not restore active producers until reconciled.
-
-7. After verified complete selected subset (or pre-mutation blocked with no ambiguous state), restore original config bytes/mode/owner using atomic fsynced replace, verify exact SHA and parsed original state, then restore exact saved cron/marker if no external changes. Verify config clean tracked on installed main (or unchanged original head if no install), schedule bytes, no pending guard on success, and normal existing schedule permitted. If restore uncertain, report explicitly; no forced overwrite of external changes, no manual production task execution. Report counts/actual allocated bytes/df, installed main, parked guide evidence, schedule/config restored or not, ledger/backup paths, elapsed and blockers. Compact CONTINUATION only, EXECUTED/BLOCKED, next CHATGPT, commit/push once and verify. No R003 in this packet, no plots or tests.
-
-## P-005R attempted preflight — BLOCKED 2026-12-10
-
-Starting audit revision `9624edab336c6ac1dbe96704e669ba43742dfed7`; fast-forwarded from `0b0362f1ea9650a4bb9117a8c658a997e969182d`. `origin/main` is the authorized hotfix `e8107e4bc7aeed8aad0a4d909327eba3d03e50b2`; canonical checkout remains clean `main` at `4e9a1d0dfcf33e885d9a821a29fc1cf720260fa4`, an ancestor of authorized main. Actual legacy guide and YAML config resolve within the canonical checkout. `/usr/bin/python3` has PyYAML 6.0.1. Runtime is on NVMe with 39,500,570,624 bytes available; `/home/data` reported 0 available bytes. No retention ledger directory existed.
-
-A fresh private directory `/home/mingo/p005r-retention-window-20261210` (mode 700) now holds exact crontab and config backups. Original crontab SHA-256: `6490689c9efbde0cc2339bff8d6463547a9cee7f61f9b8574bfe7a7baed69bb8`; current crontab still hashes identically. Original config SHA-256: `e7d2b9f3fcfdc22325ef1c5baa27a643ec88aaea3504240d0e9f7d6c45ed9530`; current config still hashes identically. Production-enabled marker was present and was not changed. No config, schedule, source, production data, or manifest entries were modified. No manifest identity normalization or deletion attempt occurred.
-
-Targeted read-only scan of the exact approved acquisition IDs against direct Stage1 input queues and Stage0 reprocessing directories found all 1,431 MINGO00 candidates and all 1,043 MINGO01 candidates in `COMPLETED_DIRECTORY`; 1,271 MINGO00 and 962 MINGO01 candidate IDs also occur in `ERROR_DIRECTORY`; two MINGO00 and one MINGO01 are in `PROCESSING_DIRECTORY`. The installed hotfix's `retention_conflict` predicate checks active-reprocessing state and newer metadata timestamps, but the preflight did not establish that each manual-review/error-queue dependency is represented by its active-reprocessing flag or otherwise protected. Consequently no verified `protected_basenames` set can yet be supplied and the error/manual-review dependencies are unresolved. Do not infer these files are safe to retire. This is a demonstrated systemic dependency blocker, so no cron pause or config park was initiated.
-
-Actual checks: safe fetch/fast-forward; canonical Git status/ancestry and target-path collision checks; `findmnt`, `df -B1`, `readlink`, and `stat`; `/usr/bin/python3 -c 'import yaml'`; targeted process listing and `tmux ls`; targeted queue matching against the unchanged P001 manifest; targeted read of the guide selector and retirement-conflict predicate; exact crontab/config backup and hashes. All completed checks returned exit 0 except the initial combined preflight, which stopped at its canonical-worktree ancestry check because that checkout's stale `origin/main` ref did not include the authorized remote commit; ancestry was then verified in the synchronized audit checkout. Queue scan elapsed 5.4s. No tests, reconstruction, outputs, or logs. Scientific comparison: not applicable. Limitation: candidate identity revalidation, open-handle check, guide parking, install, and deletion were not run because dependency ownership failed the precondition.
-
-P-005R is BLOCKED, not READY. ChatGPT must decide how completed/error queue entries relate to retirement and provide a verifiable protection/reconciliation rule for all affected consumers before a new packet. Do not repeat this preflight unchanged or proceed to pause/install/delete without that rule.
+Record actual pytest count, exit, duration, gate counts, exact parity, output path, approximate overall time, any failure. Edit this short CONTINUATION to EXECUTED/BLOCKED and next CHATGPT; no separate report/JSON. Commit/push once, verify, stop. No extra tasks.
 
 ## Next ChatGPT (not execution authority)
 
-Review P005R outcome. If still blocked, do not keep repeating maintenance attempts; defer actual deletion and resume R003 compact gate validation while obtaining explicit operational solution. No scientific feature expansion. Finish producer/downstream/maintenance compatibility and release gates, preserve all historical refs/worktrees/unique evidence before consolidation. Main CI maintenance accepted; full rewrite release not yet done.
+Review R003; then compact Task6 topology/activation and justified Task7 efficiency inputs, operational producer/scheduler/monitoring isolation, affected CI and release consolidation. Capacity remains a live activation blocker; separate storage solution/dependency reconciliation from scientific development. Preserve all history and local unique work before retiring branches/worktrees. No new plots or unapproved production changes.
