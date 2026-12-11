@@ -1,6 +1,6 @@
 # Local workspace consolidation — acceptance and closure
 
-**Date:** 2026-12-11. **Status:** local structural consolidation and local prevention validation ACCEPTED; remote source integration pending. No new local execution packet.
+**Date:** 2026-12-11. **Status:** local structural consolidation, local prevention validation and remote source integration COMPLETE. No new local execution packet.
 
 ## Verified outcomes
 
@@ -33,7 +33,7 @@ Selection SHA256 2945b6750e3c88b49ebb5533959009689823d32cd6bd4c8636117bef895b2b5
 
 ## Prevention and remaining gates
 
-The binding [clean audit lifecycle](CLEAN_AUDIT_LIFECYCLE.md), workspace guard, shared runner, and append-only [conversation history](../CONVERSATIONS/README.md) are implemented. The guard checks repository lifecycle state, not OS-level containment. Step 1 CI uses the same runner on the proposed branch but has not yet been validated by GitHub as of this closure. Draft PR #8 for review/CI. Subsequent user authorization permits sensible source integration after exact final CI passes; no operational activation authorized. Initial PR checks both passed at b636e56; subsequent final review improved runner and expanded CI fixture coverage; see live handover for exact latest gate. General simulation discovery unchanged. Independent environment directory exists; existing production interpreter was used read-only for L005, independent dependency provisioning is a future task when needed. Original maintenance utility retained as text, destructive mode explicitly unapproved ([review](MAINTENANCE_REVIEW.md)). No further cleanup or retention actions authorized. QA and Step 2 deferred until explicitly resumed. No local Codex action necessary.
+The binding [clean audit lifecycle](CLEAN_AUDIT_LIFECYCLE.md), workspace guard, shared runner, and append-only [conversation history](../CONVERSATIONS/README.md) are implemented. The guard checks repository lifecycle state, not OS-level containment. The final shared runner and all 18 audit-utility fixture tests passed Essential Step 1 Checks (48835838250); Simulation Checks (48835838233) passed at exact reviewed head b98380187f1585f283c4f999e42ecbf6d88b8b07. User-authorized PR #8 was merged as 2979ec00bf4c34328c5a1de5f01ce23d6e503bbe. The merge tree cd1f60fc47f5e6d08a541503e8fd210f3cf4a59f exactly equals the tested head tree. No operational activation authorized. This documentation-only closure records the accepted merge without altering scientific source or workflows; automatic post-integration CI remains separately observable. General simulation discovery unchanged. Independent environment directory exists; existing production interpreter was used read-only for L005, independent dependency provisioning is a future task when needed. Original maintenance utility retained as text, destructive mode explicitly unapproved ([review](MAINTENANCE_REVIEW.md)). No further cleanup or retention actions authorized. QA and Step 2 deferred until explicitly resumed. No local Codex action necessary.
 
 ## Immutable execution evidence
 
