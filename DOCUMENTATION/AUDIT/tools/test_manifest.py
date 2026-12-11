@@ -41,6 +41,10 @@ class ManifestTests(unittest.TestCase):
             head=git("-C",repo,"rev-parse","HEAD").decode().strip()
             git("clone","--bare","--no-local",repo,store)
             git("-C",repo,"worktree","add","--detach",work,head)
+            # Git checkout permissions depend on the caller's umask. Make only
+            # the synthetic fixture deterministic; never chmod a real source.
+            for name in ("base", "changed", "hard", "deleted", "stage", "odd\nname", "private-mode", ".gitignore"):
+                (work/name).chmod(0o644)
             (work/"changed").write_bytes(b"xyz")
             os.link(work/"hard",work/"hard.ignored")
             (work/"deleted").unlink()
@@ -54,10 +58,10 @@ class ManifestTests(unittest.TestCase):
             plan=json.loads(json.dumps(build_manifest(work,store,head)))
             rows={r["path"]:r for r in plan["entries"]}
             for name in ("base","odd\nname",".gitignore"):
-                self.assertEqual(rows[name]["disposition"],"BASE")
+                self.assertEqual(rows[name]["disposition"],"BASE", rows[name])
                 self.assertEqual(rows[name]["size"], tree_entries(store,head)[name][2])
             for name in ("changed","hard","hard.ignored","stage","private-mode","new.ignored","sym"):
-                self.assertEqual(rows[name]["disposition"],"RETAIN")
+                self.assertEqual(rows[name]["disposition"],"RETAIN", rows[name])
             self.assertEqual(rows["empty"]["disposition"],"DIRECTORY")
             self.assertIn("deleted",plan["absent_head_paths"])
             self.assertNotIn(".git",rows)
