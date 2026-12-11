@@ -12,6 +12,8 @@ Use the explicitly authorized topic checkout under `/home/mingo/mingo-developmen
 
 ## Execution
 
+Follow [CLEAN_AUDIT_LIFECYCLE.md](CLEAN_AUDIT_LIFECYCLE.md): one independent development checkout, external scratch/evidence, exact committed source/config identity, preflight and postflight even on failure. No new experiment-specific worktrees. Final-path guard becomes mandatory after verified migration; legacy maintenance packets use their explicit gates.
+
 Use the exact commands, inputs, outputs, timeouts and permissions in the active packet. One objective, one focused test invocation and at most one existing-data smoke when authorized. Aim for 3 minutes, review/stop by 5 minutes unless the packet expressly provides a different bounded procedure. No repeated inventory, plot generation, extra numerical replay or autonomous code repair. Preserve the accepted Step 1 baseline; perform new scientific work only within the authorized packet.
 
 If the packet is EXECUTED, BLOCKED or SUPERSEDED, or there is no READY packet, return control to ChatGPT. Never re-execute old commands from Git history.

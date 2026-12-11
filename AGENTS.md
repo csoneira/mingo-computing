@@ -9,4 +9,6 @@ The authoritative audit and collaboration instructions are maintained in [DOCUME
 - No production checkout changes, live activation, deletion, branch retirement, main merge, manual plotting or plot-producing tests without explicit active authorization. Independent emergency storage recovery is user-controlled; scientific packets must remain isolated.
 - After synchronizing, update DOCUMENTATION/AUDIT/CONTINUATION.md (root CONTINUATION.md is a pointer) and create one append-only per-exchange record under DOCUMENTATION/CONVERSATIONS/ as specified in the protocol. Execute only the current READY packet; preserve unique work and evidence. Report exact results/blockers, commit/push once, verify and stop.
 
+Follow [clean audit and test lifecycle](DOCUMENTATION/AUDIT/CLEAN_AUDIT_LIFECYCLE.md) for all new audit/testing work; no new production-linked or experiment-specific worktrees. Final workspace guard activation follows verified migration.
+
 See [audit index](DOCUMENTATION/AUDIT/README.md) for role guides, the reusable ChatGPT prompt, scientific documentation and evidence history.

@@ -7,6 +7,7 @@ This directory is the central entry point for the scientific, numerical, archite
 | File | Purpose |
 | --- | --- |
 | [Agent protocol](AGENT_PROTOCOL.md) | Binding common workflow, authorization boundaries and frozen scientific contracts. |
+| [Clean audit lifecycle](CLEAN_AUDIT_LIFECYCLE.md) | Permanent workspace prevention, isolated testing, evidence disposition and guard/runner gates. |
 | [Codex guide](CODEX.md) | Short local execution and reporting instructions. |
 | [ChatGPT starting message](CHATGPT_START.md) | Copy into a fresh ChatGPT conversation to recover the actual project state. |
 | [Active handover](CONTINUATION.md) | The sole current READY/EXECUTED/BLOCKED packet. |
