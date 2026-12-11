@@ -68,3 +68,29 @@ def test_simulation_filename_and_dat_header_must_agree(tmp_path):
     source.write_text("# param_hash=\n")
     with pytest.raises(ValueError,match="Empty simulation"):
         simulation_geometry(registry,name,dat_path=source)
+
+
+@pytest.mark.parametrize("station", ["0", "1", "2"])
+def test_scientific_configuration_is_independent_of_directory_depth(tmp_path, monkeypatch, station):
+    """Relocating the exact task inputs must not change numerical settings."""
+    from pathlib import Path
+    from shutil import copytree
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import (
+        essential_task2_config, essential_task3_config, essential_task4_config,
+    )
+
+    physics = load_physics(PHYSICS_CONFIG)
+    loaders = (
+        (2, essential_task2_config.load_config, (PHYSICS_CONFIG,)),
+        (3, essential_task3_config.load_config, ()),
+        (4, essential_task4_config.load_config, (physics,)),
+    )
+    monkeypatch.chdir(tmp_path)
+    for task, load, extra in loaders:
+        name = f"TASK_{task}"
+        source = PHYSICS_CONFIG.parent / name
+        copytree(source, tmp_path / name)
+        expected = load(source, station, *extra)
+        # A one-component relative directory used to raise IndexError.
+        assert load(Path(name), station, *extra) == expected

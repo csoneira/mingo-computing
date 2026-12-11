@@ -107,6 +107,7 @@ def resolve_step1_effective_task_config(
     warn_if_missing_filter: bool = False,
     log_fn: Callable[..., None] = builtins.print,
 ) -> dict:
+    # config_root is retained for legacy callers; all layers are explicit paths.
     config = dict(config_obj)
     filter_parameter_declared_keys: set[str] = set()
     filter_parameter_overrides: dict[str, object] = {}
