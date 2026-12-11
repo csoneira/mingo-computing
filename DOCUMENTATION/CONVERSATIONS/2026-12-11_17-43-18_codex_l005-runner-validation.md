@@ -18,4 +18,4 @@ No production data, scientific source or QA work was changed. Full results and a
 
 ## Handoff
 
-Run that one exact-revision postcommit guard, record its result, then return control to ChatGPT. Do not remove the quarantined bytecode or run another validation.
+The exact-revision postcommit guard passed. L005 is EXECUTED; ChatGPT is next responsible for review. Do not remove the quarantined bytecode or repeat validation.
