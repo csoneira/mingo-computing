@@ -8,11 +8,11 @@ In the authorized development checkout, the user may simply say:
 
 > Continue the current READY packet. Read AGENTS.md and the audit protocol, synchronize the authorized branch safely, execute only the active handover, record the actual results, commit/push the handover, verify the remote revision and stop.
 
-The current checkout is `/home/mingo/mingo-step1-essential`, branch `rewrite/step1-essential`, and shared interpreter `/home/mingo/mingo-computing/.venv/bin/python`. Verify actual paths and branch. Do not switch production or operate in a dirty/diverged tree; preserve existing local work. No reset, forced update, stash manipulation or automatic cleanup.
+Use the explicitly authorized topic checkout under `/home/mingo/mingo-development/worktrees/` and shared interpreter `/home/mingo/mingo-computing/.venv/bin/python`. If no READY packet or topic branch is identified, do not create or switch branches on your own. Verify actual paths and branch. Do not switch production or operate in a dirty/diverged tree; preserve existing local work. No reset, forced update, stash manipulation or automatic cleanup.
 
 ## Execution
 
-Use the exact commands, inputs, outputs, timeouts and permissions in the active packet. One objective, one focused test invocation and at most one existing-data smoke when authorized. Aim for 3 minutes, review/stop by 5 minutes unless the packet expressly provides a different bounded procedure. No repeated inventory, plot generation, extra numerical replay or autonomous code repair. The current release work concerns Step 1 source consolidation, not new reconstruction.
+Use the exact commands, inputs, outputs, timeouts and permissions in the active packet. One objective, one focused test invocation and at most one existing-data smoke when authorized. Aim for 3 minutes, review/stop by 5 minutes unless the packet expressly provides a different bounded procedure. No repeated inventory, plot generation, extra numerical replay or autonomous code repair. Preserve the accepted Step 1 baseline; perform new scientific work only within the authorized packet.
 
 If the packet is EXECUTED, BLOCKED or SUPERSEDED, or there is no READY packet, return control to ChatGPT. Never re-execute old commands from Git history.
 
