@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from run_step1_checks import LOCK, SELECTION, run, selection
+from run_step1_checks import LOCK, SELECTION, run, runner_lock, selection, snapshot
 
 
 class RunnerTests(unittest.TestCase):
@@ -38,10 +38,33 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(json.loads((scratch / "fail/run.json").read_text())["postflight"], "PASS")
             with self.assertRaises(ValueError):
                 run(repo, revision, repo / "bad", scratch)
+            # Successful pytest must not hide a failed isolation postflight.
+            (repo / paths[0]).write_text("from pathlib import Path\ndef test_leak():\n    Path('unexpected-output').mkdir()\n")
+            git("add", ".")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "leak")
+            revision = git("rev-parse", "HEAD").decode().strip()
+            self.assertEqual(run(repo, revision, scratch / "leak", scratch), 1)
+            result = json.loads((scratch / "leak/run.json").read_text())
+            self.assertEqual((result["status"], result["pytest_exit_code"], result["exit_code"]), ("BLOCKED", 0, 1))
+            self.assertTrue((repo / "unexpected-output").is_dir())
+            (repo / "unexpected-output").rmdir()  # synthetic fixture only
+            before = snapshot(repo, revision)
+            git("checkout", "--detach", revision)
+            self.assertNotEqual(before, snapshot(repo, revision))
             spec = {"version": 3, "nonplot_test_paths": [paths[0]] * 21}
             (repo / SELECTION).write_text(json.dumps(spec))
             with self.assertRaises(ValueError):
                 selection(repo)
+
+    def test_lock_excludes_concurrent_runner_and_releases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            with runner_lock(root):
+                with self.assertRaisesRegex(ValueError, "Another Step 1 runner"):
+                    with runner_lock(root):
+                        self.fail("second lock acquired")
+            with runner_lock(root):
+                self.assertTrue((root / ".step1-runner.lock").is_file())
 
 
 if __name__ == "__main__":

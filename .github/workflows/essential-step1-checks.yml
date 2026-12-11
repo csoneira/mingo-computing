@@ -36,13 +36,13 @@ jobs:
       - name: Install pinned dependencies
         run: python -m pip install -r CONTEXTUAL/CONFIG/CONTENTS/packages/python-lock.txt
 
-      - name: Test shared runner on disposable fixtures
+      - name: Test audit utilities on disposable fixtures
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           GIT_CONFIG_NOSYSTEM: "1"
           GIT_CONFIG_GLOBAL: /dev/null
         working-directory: DOCUMENTATION/AUDIT/tools
-        run: python -B -m unittest -v test_run_step1_checks.py
+        run: python -B -m unittest -v test_workspace_guard.py test_archive_paths.py test_manifest.py test_registration_guard.py test_run_step1_checks.py
 
       - name: Run reviewed non-plot reconstruction regression suite
         run: |

@@ -1,14 +1,18 @@
 """Shared local/CI runner for the frozen Step 1 non-plot regression selection."""
 import argparse
+import fcntl
 import hashlib
 import importlib.metadata
 import json
 import os
 import re
+import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -56,18 +60,51 @@ def snapshot(repo, revision):
         raise ValueError("Unexpected index flags")
     if any(os.path.lexists(repo / ".git/objects/info" / name) for name in ("alternates", "http-alternates")):
         raise ValueError("Unexpected shared object store")
+    for name in (".git", ".git/HEAD", ".git/index", ".git/config"):
+        if (repo / name).is_symlink():
+            raise ValueError("Symlinked Git metadata")
+    def walk_error(exc):
+        raise exc
     names = []
-    for parent, dirs, files in os.walk(repo, followlinks=False):
+    for parent, dirs, files in os.walk(repo, followlinks=False, onerror=walk_error):
         if Path(parent) == repo:
             dirs.remove(".git")
         names.extend(str((Path(parent) / name).relative_to(repo)) for name in dirs + files)
     return (git(repo, "for-each-ref", "--format=%(refname) %(objectname)"),
-            digest(repo / ".git/index"), tuple(sorted(names)))
+            digest(repo / ".git/index"), tuple(sorted(names)),
+            (repo / ".git/HEAD").read_bytes(), digest(repo / ".git/config"))
+
+
+@contextmanager
+def runner_lock(allowed_root):
+    """Cooperative lock for this runner; never delete the lock inode."""
+    fd = os.open(allowed_root / ".step1-runner.lock",
+                 os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600:
+            raise ValueError("Unsafe runner lock file")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError("Another Step 1 runner is active") from exc
+        yield
+    finally:
+        os.close(fd)
 
 
 def run(repo, revision, run_dir, allowed_root):
+    if not allowed_root.is_absolute() or allowed_root.resolve(strict=True) != allowed_root or not allowed_root.is_dir():
+        raise ValueError("Expected an existing nonsymlink run root")
     if not run_dir.is_absolute() or run_dir.resolve() != run_dir or not run_dir.is_relative_to(allowed_root) or run_dir == allowed_root or run_dir.is_relative_to(repo):
         raise ValueError("Run directory must be a fresh external path inside the allowed root")
+    with runner_lock(allowed_root):
+        if shutil.disk_usage(allowed_root).free < 1024**3:
+            raise ValueError("Less than 1 GiB available for the test run")
+        return _run(repo, revision, run_dir)
+
+
+def _run(repo, revision, run_dir):
     before = snapshot(repo, revision)
     paths = selection(repo)
     manifest = {"revision": revision, "selection_version": 3, "selection_sha256": digest(repo / SELECTION),
@@ -105,15 +142,16 @@ def run(repo, revision, run_dir, allowed_root):
     except subprocess.TimeoutExpired:
         code = 124
     finally:
-        manifest.update(exit_code=code, elapsed_seconds=time.monotonic() - started, status="BLOCKED")
+        manifest.update(pytest_exit_code=code, elapsed_seconds=time.monotonic() - started, status="BLOCKED")
         try:
             if snapshot(repo, revision) != before:
-                raise ValueError("Checkout paths, refs or index changed")
+                raise ValueError("Checkout paths, refs, HEAD, config or index changed")
             manifest["postflight"] = "PASS"
             manifest["status"] = "PASS" if code == 0 else "FAILED"
         except Exception as exc:
             manifest["postflight"] = f"BLOCKED: {type(exc).__name__}"
             code = 1
+        manifest["exit_code"] = code
         report.write_text(json.dumps(manifest, indent=2) + "\n")
     with (run_dir / "pytest.log").open("rb") as output:
         output.seek(max(0, output.seek(0, os.SEEK_END) - 20000))
