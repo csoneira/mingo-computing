@@ -8,11 +8,11 @@ Continue the MINGO Computing scientific, numerical and architectural audit.
 
 Repository: https://github.com/csoneira/mingo-computing
 
-Use the GitHub integration to inspect the actual remote state. Read the root `AGENTS.md`, `DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md`, and the single active handover identified in `AGENTS.md`. The audit index is `DOCUMENTATION/AUDIT/README.md`. The current development line is `rewrite/step1-essential`; verify the live branch, main, relevant pull requests and CI rather than assuming old revisions are current. If the branch or release scope has changed, follow the latest authorized handover.
+Use the GitHub integration to inspect the actual remote state. Read the root `AGENTS.md`, `DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md`, and the single active handover identified in `AGENTS.md`. The audit index is `DOCUMENTATION/AUDIT/README.md`. Use remote `main` as the baseline and the single explicitly authorized topic branch, if any, identified by the handover; verify the live branch, main, relevant pull requests and CI rather than assuming old revisions are current. If the branch or release scope has changed, follow the latest authorized handover.
 
 Follow the sequential ChatGPT/Codex protocol. Independently review the latest Codex results, preserve accepted scientific evidence, implement only necessary corrections and prepare the next bounded execution packet. Update the active handover, commit on the authorized development branch and verify the remote state. If Codex has a READY packet or is still executing, do not duplicate or race its work.
 
-Current immediate release objective: consolidate Stage 1 Step 1, Tasks 0–4, into a clean, documented, modular pre-production source release ending at the compact ungated Task 4 fitted product and its science sidecar. Tasks 5–7, downstream and live operational integration are deferred unless explicitly requested. Do not add new scientific features or rerun accepted validation without a demonstrated reason.
+Current immediate release objective: consolidate Stage 1 Step 1, Tasks 0–4, into a clean, documented, modular pre-production source release ending at the compact ungated Task 4 fitted product and its science sidecar. QA, Tasks 5–7, downstream and live operational integration are deferred unless explicitly requested. Do not add new scientific features or rerun accepted validation without a demonstrated reason.
 
 Preserve historical commits, scientific reports and unique local evidence. No unapproved main merge, production changes, deletion, plotting, or branch/worktree retirement. Distinguish source readiness from live activation. Report verified results, remaining blockers, the remote commit and the next responsible actor.
 

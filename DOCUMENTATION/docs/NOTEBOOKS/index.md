@@ -21,6 +21,7 @@ This archive contains dated development and research notes. Notebook entries are
 
 - [2026-11-12 — MINGO01 TRB3sc trigger audit](2026/11_NOVEMBER/2026_11_12_notebook.md)
 - [2026-11-11 — Trace fitted data/simulation differences upstream](2026/11_NOVEMBER/2026_11_11_notebook.md)
+- [2026-11-11 — Generated muon zenith-angle models (exploratory)](2026/11_NOVEMBER/2026_11_11_angular_generation_notebook.md)
 - [2026-11-10 — Adjacent-strip smile plots](2026/11_NOVEMBER/2026_11_10_notebook.md)
 - [2026-11-04 — Charge spectrum width and plane efficiency](2026/11_NOVEMBER/2026_11_04_notebook.md)
 

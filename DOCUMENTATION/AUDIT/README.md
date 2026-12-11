@@ -13,7 +13,7 @@ This directory is the central entry point for the scientific, numerical, archite
 | [Evidence and history index](EVIDENCE.md) | Accepted scientific evidence, historical checkpoints, and links to the original reports. |
 | [Release checklist](../REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/PREPRODUCTION_RELEASE_CHECKLIST.md) | Current release gates and branch/worktree disposition. |
 
-Root [AGENTS.md](../../AGENTS.md) is a small bootstrap for agent discovery. R-004 completed, and the sole live handover now resides in this directory. Root CONTINUATION.md is a compatibility pointer only. Do not write a second handover.
+Root [AGENTS.md](../../AGENTS.md) is a small bootstrap for agent discovery. The sole handover resides in this directory on the authorized active branch, or on main when there is no active topic. Root CONTINUATION.md is a compatibility pointer only. Do not write a second handover.
 
 ## Documentation policy
 
@@ -23,4 +23,4 @@ Local raw acquisitions, calibration inputs, Parquets, private logs, credentials,
 
 ## Current release boundary
 
-The immediate release is Stage 1 Step 1, Tasks 0–4, ending at the compact ungated Task 4 fitted primary (36 columns) and separate science sidecar (25 columns by default). Tasks 5–7 and live operational integration are deferred. Consult the current handover for the exact revision and next action, not this stable index.
+The immediate release is Stage 1 Step 1, Tasks 0–4, ending at the compact ungated Task 4 fitted primary (36 columns) and separate science sidecar (25 columns by default). QA, Tasks 5–7 and live operational integration are deferred. Consult the current handover for the exact revision and next action, not this stable index.
