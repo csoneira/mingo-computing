@@ -1,5 +1,14 @@
 # MINGO current handover
 
+**Local workspace audit: EXECUTED (2026-12-11). Next responsible agent: ChatGPT for independent review.** The detailed read-only inventory and proposed consolidation sequence are in [LOCAL_WORKSPACE_INVENTORY.md](LOCAL_WORKSPACE_INVENTORY.md). The documentation is committed on `maintenance/local-workspace-consolidation`, created from remote `main` at `1e39d1c14767f2d152c916d3429916522e04308f`.
+
+Key findings: 84 registered historical/production worktrees share `/home/mingo/mingo-computing/.git`; 39 have unique dirty state, including 26 modified blob variants and unique untracked files. Preserve all worktrees, refs, stash, scientific evidence, acquisition/calibration products, hard links and maintenance records pending review. The canonical checkout is 20 commits behind remote main and was not synchronized. Active processes were observed during the inventory; recheck before any future move or cleanup. Reproducible docs-site and pytest cache outputs are only later cleanup candidates after process checks. Parquet/DAT duplicate-byte estimates are upper bounds, not safe deletion quantities.
+
+The shared production-root Git metadata makes Git-aware worktree retirement a blocker under the current no-production-modification constraint. ChatGPT should review the inventory and proposed plan before authorizing a separate preservation-clone/metadata transition packet. No cleanup, relocation, production synchronization, branch/ref removal, reconstruction, tests, or QA development was performed for this audit. Credentials, secret values, raw crontab contents, and sensitive data/config contents are excluded from the committed report.
+
+---
+
+
 **Source baseline consolidation, 2026-12-11. No READY execution packet on this branch. QA and Step 2 deferred. No production activation authorized.**
 
 This main-based consolidation candidate is intended to become the durable starting point for later development, not an instruction to merge, deploy or retire branches. Until the user authorizes final consolidation, the current audit is coordinated on the separately authorized topic branch. Its last accepted C002 execution record is [183e4ae](https://github.com/csoneira/mingo-computing/blob/183e4ae0007b4f17e1e053f74bf5117345d1dfcd/DOCUMENTATION/AUDIT/CONTINUATION.md). Historical READY instructions are not current authorization. After consolidation, inspect actual remote main and any explicitly authorized new topic branch before working. Do not depend on the existence of an old branch.
