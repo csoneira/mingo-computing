@@ -8,11 +8,11 @@ In the authorized development checkout, the user may simply say:
 
 > Continue the current READY packet. Read AGENTS.md and the audit protocol, synchronize the authorized branch safely, execute only the active handover, record the actual results, commit/push the handover and your own exchange record, verify the remote revision and stop.
 
-Use the explicitly authorized topic checkout under `/home/mingo/mingo-development/worktrees/` and shared interpreter `/home/mingo/mingo-computing/.venv/bin/python`. If no READY packet or topic branch is identified, do not create or switch branches on your own. Verify actual paths and branch. Do not switch production or operate in a dirty/diverged tree; preserve existing local work. No reset, forced update, stash manipulation or automatic cleanup.
+Use the independent checkout `/home/mingo/mingo-workspace/development/repository`. Use a packet-authorized interpreter read-only (existing shared interpreter `/home/mingo/mingo-computing/.venv/bin/python` only until independent environment is ready; never install into production). If no READY packet or topic branch is identified, do not create or switch branches on your own. Verify actual paths and branch. Do not switch production or operate in a dirty/diverged tree; preserve existing local work. No reset, forced update, stash manipulation or automatic cleanup.
 
 ## Execution
 
-Follow [CLEAN_AUDIT_LIFECYCLE.md](CLEAN_AUDIT_LIFECYCLE.md): one independent development checkout, external scratch/evidence, exact committed source/config identity, preflight and postflight even on failure. No new experiment-specific worktrees. Final-path guard becomes mandatory after verified migration; legacy maintenance packets use their explicit gates.
+Follow [CLEAN_AUDIT_LIFECYCLE.md](CLEAN_AUDIT_LIFECYCLE.md): one independent development checkout, external scratch/evidence, exact committed source/config identity, preflight and postflight even on failure. No new experiment-specific worktrees. Final-path guard is mandatory after verified migration. Invoke Python with -B and use the shared Step 1 runner after validation.
 
 Use the exact commands, inputs, outputs, timeouts and permissions in the active packet. One objective, one focused test invocation and at most one existing-data smoke when authorized. Aim for 3 minutes, review/stop by 5 minutes unless the packet expressly provides a different bounded procedure. No repeated inventory, plot generation, extra numerical replay or autonomous code repair. Preserve the accepted Step 1 baseline; perform new scientific work only within the authorized packet.
 

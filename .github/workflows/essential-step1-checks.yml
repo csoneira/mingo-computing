@@ -36,25 +36,27 @@ jobs:
       - name: Install pinned dependencies
         run: python -m pip install -r CONTEXTUAL/CONFIG/CONTENTS/packages/python-lock.txt
 
+      - name: Test shared runner on disposable fixtures
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          GIT_CONFIG_NOSYSTEM: "1"
+          GIT_CONFIG_GLOBAL: /dev/null
+        working-directory: DOCUMENTATION/AUDIT/tools
+        run: python -B -m unittest -v test_run_step1_checks.py
+
       - name: Run reviewed non-plot reconstruction regression suite
         run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          import subprocess
-          import sys
+          python -B DOCUMENTATION/AUDIT/tools/run_step1_checks.py --ci \
+            --revision "$GITHUB_SHA" \
+            --run-dir "$RUNNER_TEMP/mingo-step1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 
-          selection = json.loads(Path("DOCUMENTATION/AUDIT/STEP1_RELEASE_SELECTION.json").read_text())
-          paths = selection["nonplot_test_paths"]
-          if selection["version"] != 3:
-              raise SystemExit("Unexpected release selection revision")
-          if len(paths) != 21 or len(set(paths)) != 21:
-              raise SystemExit("Expected 21 unique reviewed test modules")
-          for path in paths:
-              p = Path(path)
-              if p.is_absolute() or ".." in p.parts or not p.is_file() or p.is_symlink():
-                  raise SystemExit(f"Invalid test module: {path}")
-          subprocess.run(["git", "ls-files", "--error-unmatch", "--", *paths], check=True)
-          subprocess.run([sys.executable, "-m", "pytest", "-q", "-ra", *paths],
-                         check=True, timeout=60)
-          PY
+      - name: Retain compact test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: step1-run-evidence
+          path: |
+            ${{ runner.temp }}/mingo-step1-*/run.json
+            ${{ runner.temp }}/mingo-step1-*/pytest.log
+          if-no-files-found: warn
+          retention-days: 7
