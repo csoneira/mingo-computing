@@ -2,7 +2,7 @@
 
 The authoritative audit and collaboration instructions are maintained in [DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md](DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md).
 
-**Before doing any work:** read that protocol and the single active [DOCUMENTATION/AUDIT/CONTINUATION.md](DOCUMENTATION/AUDIT/CONTINUATION.md). Follow the latest user authorization, actual repository state and handover status. Do not rely on old chat context or historical packets.
+**Before doing any work:** read that protocol and the single active [DOCUMENTATION/AUDIT/CONTINUATION.md](DOCUMENTATION/AUDIT/CONTINUATION.md). Follow the latest user authorization, actual repository state and handover status. Before deciding no READY packet exists, check the fetched remote main handover as well as the current topic handover; the main handover governs retirement of a fully merged topic (see protocol). Do not rely on old chat context or historical packets.
 
 - Development baseline: remote `main`. For new work, use one explicitly authorized topic branch and the existing independent checkout at `/home/mingo/mingo-workspace/development/repository`. The current authorized branch and packet, if any, are identified by the handover. Never infer authority from a historical branch name. Verify actual branch and remote before changes. ChatGPT leads scientific/architectural work; local Codex executes the one READY packet. Work sequentially, not on competing source edits.
 - Accepted source baseline: Stage 1 Step 1, Tasks 0–4 only; compact ungated Task 4 fitted product plus science sidecar. QA and Step 2 are deferred unless explicitly resumed.
