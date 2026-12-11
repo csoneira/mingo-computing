@@ -1,0 +1,3 @@
+# Conversation history
+
+Append-only summarized MINGO project exchanges from ChatGPT and Codex, one Markdown file per user prompt and corresponding agent answer. See [binding protocol](../AUDIT/AGENT_PROTOCOL.md). Filenames use Europe/Bucharest recording time, YYYY-MM-DD_HH-MM-SS_<agent>_<subject>.md. ISO timestamp with offset inside; retrospective entries explicitly labeled. Earlier conversations before logging began are not a complete transcript; immutable audit history remains available in Git. These summaries are not execution authority. No secret/private raw data or hidden reasoning. Do not overwrite or combine records; sort by filename to browse.
