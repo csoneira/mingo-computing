@@ -16,7 +16,7 @@ This directory is the central entry point for the scientific, numerical, archite
 
 Root [AGENTS.md](../../AGENTS.md) is a small bootstrap for agent discovery. The sole handover resides in this directory on the authorized active branch, or on main when there is no active topic. Root CONTINUATION.md is a compatibility pointer only. Do not write a second handover.
 
-The final independent development checkout is `/home/mingo/mingo-workspace/development/repository` (L004 verified); the canonical production checkout remains unchanged. See [maintenance utility review](MAINTENANCE_REVIEW.md).
+Local workspace consolidation is complete (see [closure](LOCAL_WORKSPACE_CLOSURE.md)); permanent source/CI integration is a separate gate. The final independent development checkout is `/home/mingo/mingo-workspace/development/repository` (L004 verified); the canonical production checkout remains unchanged. See [maintenance utility review](MAINTENANCE_REVIEW.md).
 
 ## Documentation policy
 
