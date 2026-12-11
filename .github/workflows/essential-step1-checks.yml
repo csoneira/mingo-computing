@@ -3,7 +3,7 @@ name: Essential Step 1 Checks
 on:
   push:
     branches:
-      - release/step1-preproduction-r2
+      - main
   pull_request:
     branches:
       - main
@@ -13,7 +13,6 @@ permissions:
 
 jobs:
   essential-step1-checks:
-    if: github.event_name == 'push' || (github.head_ref == 'release/step1-preproduction-r2' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -37,7 +36,7 @@ jobs:
       - name: Install pinned dependencies
         run: python -m pip install -r CONTEXTUAL/CONFIG/CONTENTS/packages/python-lock.txt
 
-      - name: Run exact reviewed non-plot release regression suite
+      - name: Run reviewed non-plot reconstruction regression suite
         run: |
           python - <<'PY'
           import json
@@ -47,7 +46,7 @@ jobs:
 
           selection = json.loads(Path("DOCUMENTATION/AUDIT/STEP1_RELEASE_SELECTION.json").read_text())
           paths = selection["nonplot_test_paths"]
-          if selection["version"] != 3 or selection["release_branch"] != "release/step1-preproduction-r2":
+          if selection["version"] != 3:
               raise SystemExit("Unexpected release selection revision")
           if len(paths) != 21 or len(set(paths)) != 21:
               raise SystemExit("Expected 21 unique reviewed test modules")
