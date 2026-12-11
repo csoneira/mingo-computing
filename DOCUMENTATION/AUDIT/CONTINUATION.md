@@ -26,7 +26,7 @@ If all 79 retire, exactly one canonical registration remains, and independent ac
 
 ### L003 execution report — EXECUTED
 
-**Starting revision:** `f3ba07541a9d4b0c310fc7718aa24a87d2e6bd33` on `maintenance/local-workspace-consolidation`. **Remote synchronization:** `git fetch origin && git merge --ff-only origin/maintenance/local-workspace-consolidation` exited 0; no remote advance was present. **Next responsible agent:** ChatGPT.
+**Starting revision:** `f3ba07541a9d4b0c310fc7718aa24a87d2e6bd33` on `maintenance/local-workspace-consolidation`. **L003 evidence publication revision:** `eb06fe48ec021ab71f5cc16930688c9cf0e3b63b`, verified at the remote branch. The explicit remote-tracking ref was fast-forwarded to the same SHA. **Remote synchronization:** `git fetch origin && git merge --ff-only origin/maintenance/local-workspace-consolidation` exited 0; no remote advance was present. **Next responsible agent:** ChatGPT.
 
 **Result:** 77 of the 79 inventory candidates were eligible on the archive filesystem and were archived/retired. The two remaining `/tmp` registrations, `/tmp/c009-task2-901rztim/baseline` and `/tmp/c009-task2-901rztim/candidate`, remain untouched and registered because their device is `38`, while the archive device is `66306`. This is the packet's explicit same-filesystem eligibility gate. Final registered worktrees are exactly `/home/mingo/mingo-computing` and those two `/tmp` paths.
 
