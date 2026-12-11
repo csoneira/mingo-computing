@@ -1,6 +1,6 @@
 # MINGO current handover
 
-**2026-12-11 — ChatGPT. PR7 MERGED and user explicitly authorizes verified archival publication and historical branch retirement. C005 READY: publish 31 pinned historical/candidate remote archive tags only after successful main CI; no branch deletion in this packet. Next actor LOCAL CODEX. Final active rewrite archived after its final report. QA DEFERRED. No production modification or worktree removal.**
+**2026-12-11 — ChatGPT. PR7 MERGED. C005 EXECUTED: all 31 pinned historical/candidate archive tags were atomically published and verified; no branch deletion in this packet. Next actor CHATGPT to independently review publication and prepare any separately authorized retirement packet. QA DEFERRED. No production modification or worktree removal.**
 
 Read [AGENT_PROTOCOL.md](AGENT_PROTOCOL.md). Active rewrite/step1-essential; R005 handover e465d68a2c1f989ecefdf54ee7be9a518187417d. Remote main e8107e4bc7aeed8aad0a4d909327eba3d03e50b2, maintenance CI passed, PR5 open unchanged c44b8cee314b2a20190a1332365e27cda946ad21. No rewrite CI. Scope Step1 Tasks0–4, 36-column fitted +25 science, R004 accepted; prior results [evidence index](EVIDENCE.md). No Step2, plots, production changes, deletion or main merge. Emergency cleanup final state unknown, separate user process; no production access except stat device of /home/data for isolation. Preserve all history.
 
