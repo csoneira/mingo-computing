@@ -1,5 +1,20 @@
 # Canonical Step 1 relocation map
 
+## Historical test target after repository-wide CI review
+
+The original canonical Task 0–4 scripts were copied byte-for-byte from parent
+`42d4e85a07a18037d26ba3f78c3434a3e1068ee6` into
+`STAGES/STAGE_1/EVENT_DATA/legacy/COIN_TRIGGER/TASK_N/script_N_*.py`.
+`git hash-object` matched each original blob ID in the table below: all five
+checks passed. The original Task 2 calibration subsample and runtime plot
+configs are also preserved under `legacy/CONFIG/TASK_2`. Historical AST and
+numerical counterexample tests now target those copied originals. Accepted
+Step 1 tests continue to import the canonical Task 0–4 scripts. The legacy
+copies have no executable bit, are not imported by the canonical guide and
+have no active cron route. This preserves historical regression coverage
+without asking the new compact science implementation to implement the
+retired wide-schema functions.
+
 Original and accepted candidate blobs are preserved at immutable parent revision `42d4e85a07a18037d26ba3f78c3434a3e1068ee6` and its ancestors. This map identifies the source replaced at each canonical path. Blob IDs use Git SHA-1; a dash means the path did not exist in the parent. Current IDs include only explicit path/default-reference changes. Historical data and manifests were not moved.
 
 | Class | Canonical path | Original canonical blob | Accepted candidate blob | Relocated working blob |

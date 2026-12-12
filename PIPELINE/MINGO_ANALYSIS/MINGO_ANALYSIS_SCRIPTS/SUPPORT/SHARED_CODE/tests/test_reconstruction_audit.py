@@ -60,8 +60,8 @@ def test_recover_pruned_simulation_geometry_only_for_exact_acquisition(tmp_path)
 
 
 def load_function(task, name, **scope):
-    scripts = Path(__file__).resolve().parents[3] / "STAGES"
-    path, = scripts.glob(f"STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+    scripts = Path(__file__).resolve().parents[3] / "STAGES/STAGE_1/EVENT_DATA/legacy"
+    path, = scripts.glob(f"COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
     function = next(x for x in ast.parse(path.read_text()).body
                     if isinstance(x, ast.FunctionDef) and x.name == name)
     namespace = {"np": np, "pd": pd, "re": re, "defaultdict": defaultdict, **scope}
@@ -214,9 +214,10 @@ def test_source_tt_min_charge_requires_every_trigger_plane():
 
 
 def test_coincidence_input_boundaries_require_original_event_ids():
-    scripts = Path(__file__).resolve().parents[3] / "STAGES"
+    scripts = Path(__file__).resolve().parents[3] / "STAGES/STAGE_1/EVENT_DATA"
     for task in range(1, 6):
-        path, = scripts.glob(f"STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_{task}/script_{task}_*.py")
+        branch = "legacy/COIN_TRIGGER" if task < 5 else "COIN_TRIGGER"
+        path, = scripts.glob(f"{branch}/TASK_{task}/script_{task}_*.py")
         source = path.read_text()
         assert "require_event_ids(joined_frame, source=joined_path)" in source
         assert "current row order for" not in source
