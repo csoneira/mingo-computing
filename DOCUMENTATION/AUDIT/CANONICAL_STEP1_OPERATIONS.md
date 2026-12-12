@@ -42,8 +42,11 @@ groups are enabled, costly correlations disabled; PDF and correlations are
 opt-in. A task may be disabled with `plot_mode: none`.
 
 `QUALITY_ASSURANCE/step1_calibration.py` reads only Task 2 calibration JSON
-and publication filesystem metadata. Its output has six stage fit inventories,
-pooled fit-group deduplication and `not_assessed` status. It never reads event
+and publication filesystem metadata (all eight archive/lake links). Its output
+has six stage fit inventories, pooled fit-group deduplication and
+`not_assessed` status. Pooled member records must agree. File-mode records
+are application groups, never new independent fits; the saved fit origin
+is unresolved in the existing Task 2 record schema. It never reads event
 payloads, invokes reconstruction, sets quality thresholds or reprocesses.
 It can be run hourly using `cron_run_logged.sh` with an explicit station root.
 

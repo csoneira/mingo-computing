@@ -2,6 +2,7 @@
 
 Only Task 2 calibration JSON records are read. A pooled calibration is one fit
 observation even when its record is associated with several acquisitions.
+File-mode application records are not new independent fit observations.
 """
 from __future__ import annotations
 
@@ -10,9 +11,8 @@ import hashlib
 import json
 import math
 from pathlib import Path
-import re
 
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.completed import acquisition_identity
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.completed import CompletedAcquisition, acquisition_identity
 
 
 STAGES = {
@@ -77,11 +77,14 @@ def read_record(path: Path, station: str) -> dict:
     if not isinstance(record, dict) or record.get("station") != station:
         raise ValueError("Calibration station mismatch")
     acquisitions = record.get("acquisitions")
-    if not isinstance(acquisitions, list) or not acquisitions or len(set(acquisitions)) != len(acquisitions):
+    if (not isinstance(acquisitions, list) or not acquisitions
+            or any(not isinstance(name, str) for name in acquisitions)):
         raise ValueError("Invalid acquisition association")
-    pattern = re.compile(r"mi0[" + ("I1" if station == "1" else station) + r"]\d{11}$", re.I)
-    if any(not isinstance(name, str) or not pattern.fullmatch(name) for name in acquisitions):
+    identities = [acquisition_identity(name) for name in acquisitions]
+    if any(label != station for label, _ in identities):
         raise ValueError("Calibration acquisition mismatch")
+    if len(set(identities)) != len(identities):
+        raise ValueError("Duplicate acquisition association")
     if path.name not in {f"calibration_{name}.json" for name in acquisitions}:
         raise ValueError("Calibration filename is not an associated acquisition")
     if record.get("mode") not in ("make", "file") or not isinstance(record.get("configuration"), str):
@@ -93,6 +96,8 @@ def read_record(path: Path, station: str) -> dict:
         raise ValueError("Incomplete six-stage calibration provenance")
     canonical = json.dumps({"station": station, "acquisitions": sorted(acquisitions),
                             "configuration": record["configuration"], "mode": record["mode"],
+                            "geometry": record.get("geometry"),
+                            "outside_domain_mode": record.get("outside_domain_mode"),
                             "calibration": calibration}, sort_keys=True, allow_nan=True)
     group_id = hashlib.sha256(canonical.encode()).hexdigest()
     stages = {}
@@ -117,7 +122,13 @@ def read_record(path: Path, station: str) -> dict:
         stages[stage] = {"unit": unit, "observations": observations,
                          "parameters": {name: _annotate(calibration[name]) for name in PARAMETERS[stage]},
                          "assessment": "not_assessed"}
-    return {"fit_group_id": group_id, "station": station, "acquisitions": acquisitions,
+    # In file mode Task 2 records the application acquisition identities, not
+    # the original fit acquisition identities. Never count them as new fits.
+    made = record["mode"] == "make"
+    return {"calibration_group_id": group_id,
+            "fit_group_id": group_id if made else None,
+            "fit_origin": "new_fit" if made else "reused_fit_origin_unresolved",
+            "station": station, "acquisitions": acquisitions,
             "configuration": record["configuration"], "mode": record["mode"],
             "record_sha256": hashlib.sha256(raw).hexdigest(), "stages": stages,
             "assessment": "not_assessed"}
@@ -141,28 +152,45 @@ def collect(root: Path, station: str) -> dict:
     signatures = {path: _signature(path) for path in paths}
     associations = []
     unique = {}
+    views = {}
+    record_groups = {}
+    identities = {}
     for path in paths:
         item = read_record(path, station)
+        group_id = item["calibration_group_id"]
         for name in item["acquisitions"]:
-            parsed_station, _ = acquisition_identity(name)
-            if parsed_station != station:
-                raise ValueError("Invalid associated acquisition timestamp")
-            archive = root / "completed" / name / "task4" / f"fitted_{name}.parquet"
-            lake = root / "lake/PARQUET_LAKE/TASK_4" / f"fitted_{name}.parquet"
-            if any(p.is_symlink() or not p.is_file() for p in (archive, lake)) or not archive.samefile(lake):
-                raise ValueError("Associated acquisition is not completely published")
-            signatures[archive] = _signature(archive)
-            signatures[lake] = _signature(lake)
-        group_id = item["fit_group_id"]
-        if group_id in unique and unique[group_id]["stages"] != item["stages"]:
-            raise ValueError("Conflicting pooled fit group")
+            identity = acquisition_identity(name)
+            if identities.setdefault(identity, name) != name:
+                raise ValueError("Ambiguous acquisition alias in calibration inventory")
+            if name not in views:
+                try:
+                    # Metadata-only checks of all eight archive/lake links,
+                    # including the calibrated product and all parent paths.
+                    # Never call read() or decode an event Parquet here.
+                    views[name] = CompletedAcquisition(root, name, task=2)
+                except (OSError, ValueError) as exc:
+                    raise ValueError(f"Associated acquisition is not completely published: {name}") from exc
+        record_groups[path.name] = group_id
         unique.setdefault(group_id, item)
-        associations.append({"record": path.name, "fit_group_id": group_id,
+        associations.append({"record": path.name,
+                             "acquisition": path.stem.removeprefix("calibration_"),
+                             "calibration_group_id": group_id,
+                             "fit_group_id": item["fit_group_id"],
                              "acquisitions": item["acquisitions"]})
+    # The publisher writes one copy per member of a pooled acquisition.
+    # A missing or disagreeing record must not become another observation.
+    for group_id, item in unique.items():
+        for name in item["acquisitions"]:
+            if record_groups.get(f"calibration_{name}.json") != group_id:
+                raise ValueError("Missing or conflicting pooled calibration record")
+    for view in views.values():
+        view.verify_unchanged()
     if (guard.exists() or guard.is_symlink() or sorted(metadata.glob("calibration_*.json")) != paths
             or any(path.is_symlink() or _signature(path) != sig for path, sig in signatures.items())):
         raise RuntimeError("Calibration inventory changed while reading")
-    return {"station": station, "fit_groups": list(unique.values()),
+    return {"station": station,
+            "fit_groups": [item for item in unique.values() if item["mode"] == "make"],
+            "application_groups": [item for item in unique.values() if item["mode"] == "file"],
             "associations": associations, "assessment": "not_assessed"}
 
 
