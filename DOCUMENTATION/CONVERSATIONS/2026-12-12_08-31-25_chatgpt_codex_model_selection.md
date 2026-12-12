@@ -1,0 +1,3 @@
+# ChatGPT exchange: Codex model selection (retrospective)
+
+Recorded 2026-12-12T08:31:25+02:00; original time unknown. User asked which model and reasoning depth to select for sustained careful implementation; assistant recommended higher effort for complex work, then user reported choosing GPT-6 Sol Medium. Assistant advised keeping current selection and raising effort if persistent integration difficulties arise, with independent ChatGPT review afterwards. Model choice does not modify scientific acceptance criteria, execution scope, or production safeguards. No repository change at the time; retrospective record published at safe handover.

@@ -21,7 +21,7 @@ def load_config(directory,station,geometry):
         if not p.is_file():
             raise FileNotFoundError(p)
     cfg=resolve_step1_effective_task_config(cfg,station_id=station,task_number=4,
-        config_root=directory.parents[3],parameter_config_file_path=params,
+        config_root=directory.parent,parameter_config_file_path=params,
         fallback_parameter_config_file_path=directory.parent/"config_parameters.csv",
         plot_parameter_config_file_path=plots,filter_parameter_config_file_path=filters,
         use_filter_parameter_config=cfg.get("use_filter_parameter_config",True))

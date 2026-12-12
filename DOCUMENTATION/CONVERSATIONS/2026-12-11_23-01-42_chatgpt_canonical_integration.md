@@ -1,0 +1,6 @@
+# ChatGPT exchange: canonical integration and P006 review
+
+Recorded 2026-12-11T23:01:42+02:00 (recording started; includes retrospective summary of supplied preparation exchange).
+Branch: integration/step1-canonical; starting main db992d2d4d679b7b91c837b3e27e94b460dfb6fa; packet C001.
+User requests replacement in original task/config directories, legacy designation only, task-partitioned lake, hourly configurable separate plots, Task2-only QA, continuation of audit with no main merge or production data modification.
+P006 independently reviewed against remote handover and exchange record; three CI workflows passed; active legacy producers, station3 stale final lake, 343 GB data free, 34 GB root free; no new v3 producer. Corrected incorrect link to P006 exchange. Source inspection established resolver ignores config_root; depth indexing can fail on explicit shallow paths. Changed three loader callsites to pass immediate parent, added regression in selected existing test module, documented compatibility parameter. No numerical or production change. Canonical migration design recorded; C001 validation only. No local host execution by ChatGPT; new CI and local tests pending. Next Codex, then ChatGPT reviews results before C002. Plot selection and latest-only policy are proposals, not user-specified defaults.

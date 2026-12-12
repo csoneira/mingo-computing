@@ -1,5 +1,0 @@
-# Essential Step 1 numerical defaults
-
-This private configuration root belongs only to the independently invoked essential guide and Tasks 0–4. The legacy guide continues reading its original sibling configuration paths. All 15 numerical/default files are byte-identical copies from the validated rewrite at e465d68a2c1f989ecefdf54ee7be9a518187417d. Preserve TASK_N directory names for relative CSV references. Task 1 parameter CSV is required by Task 2 and later transitive references. Optional plot-parameter CSVs for Tasks 2–4 were absent in the validated baseline and remain absent here. Legacy-only YAML keys/comments in these frozen copies do not activate jobs; the essential loaders read only their relevant settings. Explicit external configuration arguments retain their existing behavior.
-
-This isolation is deliberate: never redirect installed legacy consumers, copy new defaults into the old paths, or maintain these as two equivalent live policies. The eventual operational migration can retire the legacy configuration after separate qualification. No numerical changes, new estimator or automatic scheduler activation.

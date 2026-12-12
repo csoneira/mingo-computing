@@ -89,7 +89,7 @@ def load_config(directory,station,physics_path=PHYSICS_CONFIG):
         if not path.is_file():
             raise FileNotFoundError(path)
     config=resolve_step1_effective_task_config(
-        config,station_id=station,task_number=2,config_root=directory.parents[3],
+        config,station_id=station,task_number=2,config_root=directory.parent,
         parameter_config_file_path=parameters,
         fallback_parameter_config_file_path=directory.parent/"config_parameters.csv",
         plot_parameter_config_file_path=plot_params,

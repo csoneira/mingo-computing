@@ -73,7 +73,7 @@ def load_config(directory,station):
         if not path.is_file():
             raise FileNotFoundError(path)
     config=resolve_step1_effective_task_config(config,station_id=station,task_number=3,
-        config_root=directory.parents[3],parameter_config_file_path=parameters,
+        config_root=directory.parent,parameter_config_file_path=parameters,
         fallback_parameter_config_file_path=directory.parent/"config_parameters.csv",
         plot_parameter_config_file_path=plot_params,filter_parameter_config_file_path=filters)
     # The guide owns grouping. This loader resolves numerical settings only.
