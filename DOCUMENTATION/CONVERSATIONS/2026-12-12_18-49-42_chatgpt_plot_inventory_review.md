@@ -1,0 +1,4 @@
+# ChatGPT exchange: C007 acceptance and correlation inventory review
+
+Recorded 2026-12-12T18:49:42+02:00; branch integration/step1-canonical; starting 6dab7d6ad3323bc462b43b310d1da3d2f126e5d5; packet C008.
+User says continue. Verified C007 report, 11 QA tests and isolated metadata smoke reported passed, report CI both successful; local evidence bytes not accessible. Inspected plotting code and found self-declared matrix inventory could hide omissions or disabled groups, and config path could change between parent profile and child. Implemented exact support-derived inventory, format/physical support/count checks and immutable config snapshot with renderer identity recheck. Added synthetic non-rendering tests and C008 validation packet. No scientific task source or production changes. New tests pending. Stage0 delivery, self-trigger, schedule/host integration remain unresolved; next Codex for validation, then ChatGPT for independent review.

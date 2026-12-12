@@ -42,9 +42,14 @@ def default_path(task: int) -> Path:
 
 
 def load_profile(task: int, path: Path | None = None) -> PlotProfile:
+    return parse_profile(task,(default_path(task) if path is None else Path(path)).read_bytes())
+
+
+def parse_profile(task: int, content: bytes) -> PlotProfile:
+    """Parse the same immutable bytes that the dispatcher will pass to its child."""
     if task not in GROUPS:
         raise ValueError("Unknown reconstruction task")
-    config = yaml.safe_load((default_path(task) if path is None else Path(path)).read_text())
+    config = yaml.safe_load(content)
     allowed = {"plot_mode", "save_png", "save_pdf", "plots"} | ({"population"} if task == 0 else set())
     if not isinstance(config, dict) or set(config) != allowed:
         raise ValueError("Invalid plot configuration keys")

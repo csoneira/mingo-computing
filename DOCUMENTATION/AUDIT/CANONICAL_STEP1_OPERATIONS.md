@@ -36,7 +36,10 @@ available bytes and inodes, historical-product retention and rollback path.
 optional canonical task plot config. It selects only the latest completed
 acquisition, checks all publication hardlinks, invokes one task renderer and
 atomically publishes a versioned directory keyed to config, renderer and
-input filesystem identity. Repeated hourly calls reuse it; old versions are
+input filesystem identity. The child receives an immutable snapshot of the
+selected configuration. Correlation inventory is checked against independent
+element/pattern/track support counts, not merely the renderer's figure index;
+no dispatcher event-payload read is required. Repeated hourly calls reuse it; old versions are
 retained for evidence. No automatic deletion is performed. Baseline PNG
 groups are enabled, costly correlations disabled; PDF and correlations are
 opt-in. A task may be disabled with `plot_mode: none`.

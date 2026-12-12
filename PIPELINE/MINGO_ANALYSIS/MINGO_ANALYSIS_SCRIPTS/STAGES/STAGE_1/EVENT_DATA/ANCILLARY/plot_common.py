@@ -266,6 +266,11 @@ def element_correlations(frame,keys,variables,labels,support,topology,output,tit
             active=support[:,j]
             emit(values[active,j,:],f"element_{key}.png",f"{key}, all patterns",active.sum())
     counts=[]
+    # Independently enumerate the support of each selected matrix family.
+    # A missing emit() must not disappear from the dispatcher's expectations.
+    support_counts=[]
+    if elements or element_patterns:
+        support_counts.extend(("",key,int(support[:,j].sum())) for j,key in enumerate(keys))
     if patterns or element_patterns:
         for code in range(16):
             event=topology==code
@@ -275,16 +280,18 @@ def element_correlations(frame,keys,variables,labels,support,topology,output,tit
             if patterns:
                 emit(values[selected],f"pattern_{label}.png",f"P1–P4={label}, pooled accepted hits",event.sum())
             if element_patterns:
+                support_counts.extend((label,key,int(selected[:,j].sum())) for j,key in enumerate(keys))
                 for j,key in enumerate(keys):
                     active=selected[:,j]
                     emit(values[active,j,:],f"pattern_{label}_{key}.png",f"P1–P4={label}, {key}",active.sum())
-    write_matrix_tables(folder,inventory,stats,counts)
+    write_matrix_tables(folder,inventory,stats,counts,support_counts)
 
 
-def write_matrix_tables(folder,inventory,stats,counts):
+def write_matrix_tables(folder,inventory,stats,counts,support_counts):
     pd.DataFrame(inventory,columns=("figure","selection","events","samples")).to_csv(folder/"matrix_index.csv",index=False)
     pd.DataFrame(stats,columns=("figure","x","y","n","pearson_r")).to_csv(folder/"pair_statistics.csv",index=False)
     pd.DataFrame(counts,columns=("pattern","packed_code","events","accepted_hits")).to_csv(folder/"pattern_counts.csv",index=False)
+    pd.DataFrame(support_counts,columns=("pattern","element","accepted_hits")).to_csv(folder/"matrix_support.csv",index=False)
 
 
 def track_correlations(frame,accepted,labels,columns,output,title,topology=None):
@@ -316,4 +323,4 @@ def track_correlations(frame,accepted,labels,columns,output,title,topology=None)
             counts.append({"pattern":label,"packed_code":code,"events":int((topology==code).sum()),
                            "accepted_hits":int(selected.sum())})
             emit(selected,f"pattern_{label}.png",f"P1–P4={label}, accepted tracks")
-    write_matrix_tables(folder,inventory,stats,counts)
+    write_matrix_tables(folder,inventory,stats,counts,[("","tracks_all",int(accepted.sum()))])
