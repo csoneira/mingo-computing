@@ -92,7 +92,8 @@ def validate_delivery_configuration(source,station,run_config,simulation_registr
             raise ValueError("Incompatible acquisition run configuration")
 
 
-def deliver_sealed_dat(source,root,station,minimum_free_bytes,*,run_config=None,simulation_registry=None):
+def deliver_sealed_dat(source,root,station,minimum_free_bytes,*,run_config=None,simulation_registry=None,
+                       before_transfer=None,after_transfer=None):
     """Return ready destination, or raise without overwriting existing bytes.
 
     A shared writer lock serializes delivery and guide claims. The source must
@@ -100,6 +101,10 @@ def deliver_sealed_dat(source,root,station,minimum_free_bytes,*,run_config=None,
     acquisition already processed elsewhere. No stat test proves that
     ownership. If any mutation fails, retain an interruption guard and
     recover explicitly; never auto-delete ambiguous copies or retry blindly.
+    Optional producer bookkeeping callbacks run under the station writer
+    lock and durable ingress guard: before any data transfer, and after the
+    destination and source removal are durable but before guard removal.
+    They must not acquire the station lock or invoke reconstruction.
     """
     if station not in ("0","1","2","3","4"):
         raise ValueError("Invalid Step 1 station")
@@ -142,6 +147,8 @@ def deliver_sealed_dat(source,root,station,minimum_free_bytes,*,run_config=None,
             guard.mkdir()
             guide.sync_directory(guard)
             guide.sync_directory(guard.parent)
+            if before_transfer is not None:
+                before_transfer(target)
             if same:
                 os.fsync(stream.fileno())
                 _check_source(source,stream.fileno(),initial)
@@ -162,6 +169,8 @@ def deliver_sealed_dat(source,root,station,minimum_free_bytes,*,run_config=None,
             # Destination data and name durable before deleting the original.
             source.unlink()
             guide.sync_directory(source.parent)
+            if after_transfer is not None:
+                after_transfer(target)
             guard.rmdir()
             guide.sync_directory(guard.parent)
     return target

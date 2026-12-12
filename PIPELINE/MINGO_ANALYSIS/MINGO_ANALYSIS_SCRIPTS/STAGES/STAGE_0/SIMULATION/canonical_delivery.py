@@ -113,7 +113,7 @@ def deliver(repo_root: Path, source_dir: Path, source: Path, profile: Path, *,
     journal = source_dir.parent / ".step-final-publication.json"
     if not lock_path.is_file() or lock_path.is_symlink() or lock_path.stat().st_nlink != 1:
         raise ValueError("Missing regular STEP_FINAL publication lock")
-    if source.stem in historical_names or source.stem in retired_names:
+    if source.stem.casefold() in {name.casefold() for name in historical_names | retired_names}:
         raise FileExistsError("Simulation acquisition already historical or retired")
     if not state_dir.is_dir() or state_dir.is_symlink():
         raise ValueError("Require initialized external canonical delivery state")
@@ -140,7 +140,8 @@ def deliver(repo_root: Path, source_dir: Path, source: Path, profile: Path, *,
         try:
             if journal.exists() or journal.is_symlink():
                 raise RuntimeError("Pending STEP_FINAL publication journal")
-            if (source_dir / f".{source.name}.step-final-staged").exists():
+            staged = source_dir / f".{source.name}.step-final-staged"
+            if staged.exists() or staged.is_symlink():
                 raise RuntimeError("Staged STEP_FINAL DAT requires review")
             info = _regular(source)
             param_hash = _reconciled(registry, source)
@@ -152,16 +153,26 @@ def deliver(repo_root: Path, source_dir: Path, source: Path, profile: Path, *,
                       "source_size": info.st_size, "registry": str(registry),
                       "registry_sha256": registry_hash, "param_hash": param_hash,
                       "target_root": str(v3_root), "legacy_destination": str(stage01)}
-            _write_new_json(intent, {**record, "state": "intent"})
-            # Any exception below leaves the intent for explicit review.
+            def before_transfer(target):
+                if target != v3_root / "inbox" / source.name:
+                    raise RuntimeError("Canonical delivery target identity mismatch")
+                if _identity(source.stat()) != _identity(info) or _digest(registry) != registry_hash:
+                    raise RuntimeError("STEP_FINAL input changed before transfer")
+                _write_new_json(intent, {**record, "state": "intent"})
+
+            def after_transfer(target):
+                # The guide must not claim this inbox file before the receipt.
+                # A failure here leaves both the ingress guard and the intent.
+                if _digest(target) != source_hash:
+                    raise RuntimeError("Canonical delivery target identity mismatch")
+                if _digest(registry) != registry_hash:
+                    raise RuntimeError("STEP_FINAL configuration changed during delivery")
+                _write_new_json(receipt, {**record, "state": "delivered", "target": str(target)})
+
             target = deliver_closed_output(profile, "0", source, producer="simulation",
                 closed=True, exclusive=True, legacy_reconciled=True,
-                legacy_destination=stage01)
-            if target != v3_root / "inbox" / source.name or _digest(target) != source_hash:
-                raise RuntimeError("Canonical delivery target identity mismatch")
-            if _digest(registry) != registry_hash:
-                raise RuntimeError("STEP_FINAL configuration changed during delivery")
-            _write_new_json(receipt, {**record, "state": "delivered", "target": str(target)})
+                legacy_destination=stage01, expected_arguments=arguments,
+                before_transfer=before_transfer, after_transfer=after_transfer)
             intent.unlink()
             _sync_directory(state_dir)
             return target

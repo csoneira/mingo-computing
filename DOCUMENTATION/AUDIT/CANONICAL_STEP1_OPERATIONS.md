@@ -119,9 +119,13 @@ DAT filename, header hash and geometry row in
 legacy-queue identities. The configuration CSV is not ingestion history.
 Once selected, a durable owner marker prevents a later default legacy
 ingester invocation from moving any source file. Each attempted canonical
-delivery leaves a durable intent before guarded ingress, then a separate
-receipt after destination bytes and configuration hash agree. An interrupted
-intent or receipt requires manual review; no automatic retry or rollback
+delivery writes a durable intent inside the ingress guard before transferring
+data, then a separate durable receipt after destination bytes and configuration
+hash agree, before releasing the station lock or clearing the guard. The
+guide cannot claim the inbox file before receipt publication. A preflight
+busy/refusal does not create an intent; an interrupted intent or receipt
+requires manual review. A changed route during preflight is rejected.
+No automatic retry or rollback
 deletes evidence. The legacy route remains the default before selection.
 The inactive [producer command](CANONICAL_STEP1_CRON.template) names one DAT
 explicitly and must be invoked by an authorized publication owner; it is not

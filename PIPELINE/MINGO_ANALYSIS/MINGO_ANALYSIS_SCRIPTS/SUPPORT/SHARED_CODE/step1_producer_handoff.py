@@ -15,7 +15,8 @@ from ...STAGES.STAGE_1.EVENT_DATA.ingest_step1 import deliver_sealed_dat
 
 
 def deliver_closed_output(profile, station, source, *, producer, closed, exclusive,
-                          legacy_destination, legacy_reconciled, reprocessing=False):
+                          legacy_destination, legacy_reconciled, reprocessing=False,
+                          expected_arguments=None,before_transfer=None,after_transfer=None):
     """Deliver one file after the producer explicitly selects canonical routing.
 
     A paused or filtered canonical route is a deferred delivery, NOT
@@ -45,6 +46,8 @@ def deliver_closed_output(profile, station, source, *, producer, closed, exclusi
     argv = station_arguments(profile, station)
     if argv is None:
         raise BlockingIOError("Canonical producer route paused by operational profile")
+    if expected_arguments is not None and tuple(argv) != tuple(expected_arguments):
+        raise RuntimeError("Canonical operational route changed during preflight")
     options = dict(zip(argv[::2], argv[1::2], strict=True))
     if not station_enabled(options["--step1-config"], station):
         raise BlockingIOError("Canonical producer route excluded by run matrix")
@@ -52,5 +55,9 @@ def deliver_closed_output(profile, station, source, *, producer, closed, exclusi
         raise FileExistsError("Acquisition already present in legacy queue")
     config = ({"simulation_registry": options["--simulation-registry"]}
               if station == "0" else {"run_config": options["--run-config"]})
+    if before_transfer is not None:
+        config["before_transfer"] = before_transfer
+    if after_transfer is not None:
+        config["after_transfer"] = after_transfer
     return deliver_sealed_dat(source, options["--root"], station,
                               int(options["--minimum-free-bytes"]), **config)

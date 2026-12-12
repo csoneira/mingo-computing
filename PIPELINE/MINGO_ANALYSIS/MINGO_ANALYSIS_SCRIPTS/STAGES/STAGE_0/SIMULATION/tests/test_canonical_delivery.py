@@ -151,6 +151,7 @@ def test_interrupted_receipt_blocks_restart(setup, monkeypatch):
         invoke(setup, monkeypatch)
     assert not dat.exists() and (v3 / "inbox" / dat.name).is_file()
     assert (state / "canonical_delivery" / f"{NAME}.intent.json").is_file()
+    assert (v3 / "working" / f".ingress-{NAME}").is_dir()
     assert not (station / "STAGE_0_TO_1" / dat.name).exists()
     monkeypatch.setattr(canonical_delivery, "_write_new_json", original)
     with pytest.raises(FileExistsError, match="intent"):
@@ -190,3 +191,65 @@ def test_interrupted_ingress_keeps_source_and_guard(setup, monkeypatch):
     assert not (station / "STAGE_0_TO_1" / dat.name).exists()
     with pytest.raises(FileExistsError, match="intent"):
         invoke(setup, monkeypatch)
+
+
+def test_receipt_precedes_writer_unlock_and_guard_removal(setup, monkeypatch):
+    _, _, dat, _, _, state, v3, _, _ = setup
+    original = canonical_delivery._write_new_json
+    seen = []
+    def check_receipt(path, payload):
+        if path.name.endswith(".receipt.json"):
+            with guide_step1.station_lock(v3) as acquired:
+                assert not acquired
+            assert (v3 / "working" / f".ingress-{NAME}").is_dir()
+            assert (v3 / "inbox" / dat.name).is_file()
+            seen.append(path.name)
+        return original(path, payload)
+    monkeypatch.setattr(canonical_delivery, "_write_new_json", check_receipt)
+    invoke(setup, monkeypatch)
+    assert seen == [f"{NAME}.receipt.json"]
+    assert not list((v3 / "working").iterdir())
+    assert not (state / "canonical_delivery" / f"{NAME}.intent.json").exists()
+
+
+def test_busy_station_does_not_leave_false_delivery_intent(setup, monkeypatch):
+    _, _, dat, _, _, state, v3, _, _ = setup
+    with guide_step1.station_lock(v3) as acquired:
+        assert acquired
+        with pytest.raises(BlockingIOError, match="Station writer busy"):
+            invoke(setup, monkeypatch)
+    assert dat.is_file()
+    assert not list((state / "canonical_delivery").iterdir())
+    invoke(setup, monkeypatch)
+    assert not dat.exists()
+
+
+def test_profile_redirect_during_preflight_is_refused(setup, monkeypatch):
+    _, _, dat, _, _, state, v3, profile, data = setup
+    other = guide_step1.prepare_root(v3.parent / "other", "0", True)
+    original = canonical_delivery._digest
+    changed = False
+    def redirect(path):
+        nonlocal changed
+        digest = original(path)
+        if path == dat and not changed:
+            changed = True
+            data["stations"]["0"]["root"] = str(other)
+            profile.write_text(yaml.safe_dump(data))
+        return digest
+    monkeypatch.setattr(canonical_delivery, "_digest", redirect)
+    with pytest.raises(RuntimeError, match="route changed"):
+        invoke(setup, monkeypatch)
+    assert dat.is_file()
+    assert not list((state / "canonical_delivery").iterdir())
+    assert not list((v3 / "inbox").iterdir())
+    assert not list((other / "inbox").iterdir())
+
+
+def test_case_variant_historical_identity_refused(setup, monkeypatch):
+    _, _, dat, _, _, state, _, _, _ = setup
+    (state / ingester.HISTORY_REGISTRY_FILENAME).write_text(
+        "basename,execution_timestamp\n" + NAME.upper() + ",2026-01-01\n")
+    with pytest.raises(FileExistsError, match="historical"):
+        invoke(setup, monkeypatch)
+    assert dat.is_file()
