@@ -129,11 +129,33 @@ No automatic retry or rollback
 deletes evidence. The legacy route remains the default before selection.
 The inactive [producer command](CANONICAL_STEP1_CRON.template) names one DAT
 explicitly and must be invoked by an authorized publication owner; it is not
-a periodic polling job. A live cutover still requires exclusive schedule
+a periodic polling job. C011 adds a separate inactive bounded periodic
+`--canonical-next --canonical-max-files N` mode (default one; maximum 16) in
+the same ingester. At first canonical selection it records existing FILES as
+an excluded baseline under the generator lock. Later invocations select only
+new producer FILES in acquisition-time order, within the requested bound;
+they require both historical identity CSVs with valid schema and block on any
+unresolved intent. A no-new-file invocation reports `delivered=0` explicitly.
+The durable owner binds the profile path and, once enabled, the canonical root
+and geometry registry; changing either fails closed. Earlier FILES require
+separate explicit reconciliation, not silent batch adoption. A live cutover still requires exclusive schedule
 replacement, initialized external v3 root and producer state, root/space
 review, historical identity reconciliation and a manual rollback decision.
 Physical and HLD remain under historical ownership until separately reviewed
 producer-specific cutovers prove closure and exclude competing consumers.
+
+HLD `unpack.sh` runs Octave synchronously, and `exportASCIData.m` writes a DAT
+directly then calls `fclose`. This source has no checked close result or
+manifest binding a particular closed output to the selected HLD. The wrapper
+drains stale `*.dat*` before execution, adds a second HLD filename, drains
+the post-run glob, and can replace legacy duplicates during reprocessing.
+Until a successful exporter creates a durable exact-output receipt and the
+wrapper excludes stale/replacement products with reconciled history, HLD
+cannot assert closed exclusive canonical ownership. Physical NEW_FILES lists
+remote `*.dat` and rsyncs without a remote close/rename acknowledgement; its
+local basename registration can proceed after rsync error. A producer-side
+atomic final rename plus authenticated identity/close manifest (or equivalent
+readable remote acknowledgement) is needed before physical v3 delivery.
 
 Legacy Task 5 expects the historical wide fitted schema and cannot consume
 the compact 36-column v3 fitted product. The old QA cron route, self-trigger

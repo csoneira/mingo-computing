@@ -29,6 +29,8 @@ def setup(tmp_path, monkeypatch):
     station = repo / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO00"
     state = station / "STAGE_0/SIMULATION"
     (state / "canonical_delivery").mkdir(parents=True)
+    (state / ingester.HISTORY_REGISTRY_FILENAME).write_text("basename,execution_timestamp\n")
+    (state / ingester.LIVE_REGISTRY_FILENAME).write_text("basename,execution_timestamp\n")
     (station / "STAGE_0_TO_1").mkdir()
     v3 = guide_step1.prepare_root(tmp_path / "canonical", "0", True)
     step1 = tmp_path / "step1.yaml"
@@ -52,19 +54,96 @@ def invoke(setup, monkeypatch, *, canonical=True):
     ingester.main()
 
 
+def invoke_next(setup, monkeypatch, max_files=1):
+    repo, source, _, _, _, _, _, profile, _ = setup
+    monkeypatch.setattr(sys, "argv", ["ingest_simulated_station_data.py",
+        "--source-dir", str(source), "--canonical-profile", str(profile),
+        "--canonical-repo-root", str(repo), "--canonical-next",
+        "--canonical-max-files", str(max_files)])
+    ingester.main()
+
+
+def add_published(setup, name):
+    _, source, _, registry, _, _, _, _, _ = setup
+    dat = source / f"{name}.dat"
+    dat.write_bytes(b"# param_hash=test-hash\nclosed synthetic acquisition\n")
+    with registry.open("a") as handle:
+        handle.write(f"{dat.name},test-hash,0,90,190,420\n")
+    return dat
+
+
 def test_real_canonical_delivery_and_receipt(setup, monkeypatch):
     _, _, dat, _, station, state, v3, _, _ = setup
     invoke(setup, monkeypatch)
     target = v3 / "inbox" / dat.name
     assert target.read_bytes() == b"# param_hash=test-hash\nclosed synthetic acquisition\n"
     assert not dat.exists() and not (station / "STAGE_0_TO_1" / dat.name).exists()
-    assert not (state / ingester.HISTORY_REGISTRY_FILENAME).exists()
+    assert (state / ingester.HISTORY_REGISTRY_FILENAME).read_text() == "basename,execution_timestamp\n"
     records = state / "canonical_delivery"
     assert not (records / f"{NAME}.intent.json").exists()
     receipt = json.loads((records / f"{NAME}.receipt.json").read_text())
     assert receipt["state"] == "delivered" and receipt["target"] == str(target)
     with pytest.raises(FileExistsError, match="receipt"):
         invoke(setup, monkeypatch)
+
+
+def test_bounded_next_excludes_baseline_and_repeats_noop(setup, monkeypatch, capsys):
+    _, _, old, _, station, state, v3, _, _ = setup
+    invoke_next(setup, monkeypatch, max_files=2)
+    assert "status=no_new_file delivered=0" in capsys.readouterr().out
+    assert old.is_file() and not (v3 / "inbox" / old.name).exists()
+    newer = add_published(setup, "mi0026317171355")
+    earlier = add_published(setup, "mi0026317171354")
+    invoke_next(setup, monkeypatch, max_files=1)
+    assert (v3 / "inbox" / earlier.name).is_file() and newer.is_file()
+    invoke_next(setup, monkeypatch, max_files=1)
+    assert (v3 / "inbox" / newer.name).is_file()
+    assert old.is_file() and not (station / "STAGE_0_TO_1" / old.name).exists()
+    assert len(list((state / "canonical_delivery").glob("*.receipt.json"))) == 2
+    invoke_next(setup, monkeypatch)
+    assert "status=no_new_file delivered=0" in capsys.readouterr().out
+
+
+def test_pending_intent_blocks_next_even_when_other_file_available(setup, monkeypatch):
+    _, _, _, _, _, state, _, _, _ = setup
+    invoke_next(setup, monkeypatch)
+    source = add_published(setup, "mi0026317171354")
+    (state / "canonical_delivery" / f"{NAME}.intent.json").write_text("{}")
+    with pytest.raises(RuntimeError, match="Unresolved canonical delivery intent"):
+        invoke_next(setup, monkeypatch)
+    assert source.is_file()
+
+
+def test_changed_baseline_blocks_next(setup, monkeypatch):
+    _, _, old, _, _, _, _, _, _ = setup
+    invoke_next(setup, monkeypatch)
+    old.write_bytes(old.read_bytes() + b"unexpected edit\n")
+    with pytest.raises(RuntimeError, match="Baseline STEP_FINAL DAT changed"):
+        invoke_next(setup, monkeypatch)
+    assert old.is_file()
+
+
+def test_route_root_switch_rejected_without_new_delivery(setup, monkeypatch):
+    _, _, _, _, _, _, _, profile, data = setup
+    invoke_next(setup, monkeypatch)
+    source = add_published(setup, "mi0026317171354")
+    other = guide_step1.prepare_root(profile.parent / "other", "0", True)
+    data["stations"]["0"]["root"] = str(other)
+    profile.write_text(yaml.safe_dump(data))
+    with pytest.raises(RuntimeError, match="route identity changed"):
+        invoke_next(setup, monkeypatch)
+    assert source.is_file() and not (other / "inbox" / source.name).exists()
+
+
+def test_wrong_profile_registry_rejected_before_owner_selection(setup, monkeypatch):
+    _, _, old, _, _, state, _, profile, data = setup
+    wrong = profile.parent / "wrong.csv"
+    wrong.write_text("file_name,param_hash,z_plane_1,z_plane_2,z_plane_3,z_plane_4\n")
+    data["stations"]["0"]["simulation_registry"] = str(wrong)
+    profile.write_text(yaml.safe_dump(data))
+    with pytest.raises(SystemExit):
+        invoke_next(setup, monkeypatch)
+    assert old.is_file() and not (state / ingester.CANONICAL_OWNER_FILENAME).exists()
 
 
 def test_legacy_default_remains_legacy(setup, monkeypatch):
@@ -171,6 +250,14 @@ def test_malformed_legacy_history_fails_closed(setup, monkeypatch):
     _, _, dat, _, station, state, _, _, _ = setup
     (state / ingester.HISTORY_REGISTRY_FILENAME).write_text("unknown_column\n")
     with pytest.raises(ValueError, match="registry schema"):
+        invoke(setup, monkeypatch)
+    assert dat.is_file() and not (station / "STAGE_0_TO_1" / dat.name).exists()
+
+
+def test_missing_legacy_history_fails_closed(setup, monkeypatch):
+    _, _, dat, _, station, state, _, _, _ = setup
+    (state / ingester.HISTORY_REGISTRY_FILENAME).unlink()
+    with pytest.raises(FileNotFoundError, match="identity registry"):
         invoke(setup, monkeypatch)
     assert dat.is_file() and not (station / "STAGE_0_TO_1" / dat.name).exists()
 
