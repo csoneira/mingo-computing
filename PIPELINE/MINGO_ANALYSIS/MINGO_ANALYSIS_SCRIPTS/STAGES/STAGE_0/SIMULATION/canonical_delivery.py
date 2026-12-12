@@ -88,7 +88,9 @@ def _reconciled(registry: Path, source: Path) -> str:
 
 
 def deliver(repo_root: Path, source_dir: Path, source: Path, profile: Path, *,
-            historical_names: set[str], retired_names: set[str]) -> Path:
+            historical_names: set[str], retired_names: set[str],
+            expected_arguments: list[str] | None = None,
+            selected_identity: tuple[int, ...] | None = None) -> Path:
     """Deliver one explicitly selected output, or leave it for manual review.
 
     Caller holds ``.ingest_simulated_station_data.lock``. Lock order is
@@ -126,6 +128,8 @@ def deliver(repo_root: Path, source_dir: Path, source: Path, profile: Path, *,
     arguments = station_arguments(profile, "0")
     if arguments is None:
         raise BlockingIOError("Canonical simulation route paused by operational profile")
+    if expected_arguments is not None and tuple(arguments) != tuple(expected_arguments):
+        raise RuntimeError("Canonical operational route changed after owner validation")
     options = dict(zip(arguments[::2], arguments[1::2], strict=True))
     if Path(options["--simulation-registry"]) != registry:
         raise ValueError("Operational geometry registry is not STEP_FINAL registry")
@@ -144,6 +148,8 @@ def deliver(repo_root: Path, source_dir: Path, source: Path, profile: Path, *,
             if staged.exists() or staged.is_symlink():
                 raise RuntimeError("Staged STEP_FINAL DAT requires review")
             info = _regular(source)
+            if selected_identity is not None and _identity(info) != selected_identity:
+                raise RuntimeError("Selected STEP_FINAL DAT changed before delivery")
             param_hash = _reconciled(registry, source)
             source_hash = _digest(source)
             registry_hash = _digest(registry)

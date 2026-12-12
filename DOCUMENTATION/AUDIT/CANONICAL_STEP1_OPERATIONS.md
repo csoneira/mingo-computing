@@ -135,12 +135,21 @@ the same ingester. At first canonical selection it records existing FILES as
 an excluded baseline under the generator lock. Later invocations select only
 new producer FILES in acquisition-time order, within the requested bound;
 they require both historical identity CSVs with valid schema and block on any
-unresolved intent. A no-new-file invocation reports `delivered=0` explicitly.
+unresolved intent, including explicit-DAT mode. Selection retains the
+file identity for revalidation after the generator lock is reacquired.
+The exact route used for owner validation must match every subsequent
+delivery in the invocation, not merely the last preflight. A no-new-file invocation reports `delivered=0` explicitly.
 The durable owner binds the profile path and, once enabled, the canonical root
 and geometry registry; changing either fails closed. Earlier FILES require
 separate explicit reconciliation, not silent batch adoption. A live cutover still requires exclusive schedule
 replacement, initialized external v3 root and producer state, root/space
 review, historical identity reconciliation and a manual rollback decision.
+An additional release blocker is Digital Twin Step Final backpressure:
+its current pending count covers generator FILES and historical task
+queues, not the canonical inbox/working acquisitions. The retained baseline
+also counts against the producer threshold and can prevent any new output.
+Canonical-aware backpressure and explicit baseline disposition are required
+before sustained automatic operation; do not bypass the threshold.
 Physical and HLD remain under historical ownership until separately reviewed
 producer-specific cutovers prove closure and exclude competing consumers.
 

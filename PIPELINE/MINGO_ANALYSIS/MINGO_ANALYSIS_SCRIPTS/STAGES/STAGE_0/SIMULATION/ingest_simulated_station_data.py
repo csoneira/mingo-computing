@@ -156,7 +156,7 @@ def _sync_directory(path: Path) -> None:
 
 
 def canonical_next_names(source_dir: Path, owner: dict, state_dir: Path,
-                         limit: int) -> list[Path]:
+                         limit: int) -> list[tuple[Path, tuple[int, ...]]]:
     """Select only post-selection producer FILES, in deterministic order."""
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import acquisition_timestamp
     if any((state_dir / "canonical_delivery").glob("*.intent.json")):
@@ -175,8 +175,12 @@ def canonical_next_names(source_dir: Path, owner: dict, state_dir: Path,
         if journal.exists() or journal.is_symlink():
             raise RuntimeError("Pending STEP_FINAL publication journal")
         baseline = owner["baseline_files"]
+        baseline_aliases = {name.casefold() for name in baseline}
         candidates = []
+        from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_0.SIMULATION.canonical_delivery import _identity, _regular
         for path in source_dir.glob("*.dat"):
+            if path.name.casefold() in baseline_aliases and path.name not in baseline:
+                raise RuntimeError("Baseline STEP_FINAL DAT spelling changed; manual review required")
             if path.name in baseline:
                 if path.is_symlink() or not path.is_file():
                     raise ValueError("Invalid baseline STEP_FINAL DAT")
@@ -185,12 +189,9 @@ def canonical_next_names(source_dir: Path, owner: dict, state_dir: Path,
                 if signature != baseline[path.name]:
                     raise RuntimeError("Baseline STEP_FINAL DAT changed; manual review required")
             else:
-                candidates.append(path)
-        for path in candidates:
-            if path.is_symlink() or not path.is_file():
-                raise ValueError("Invalid new STEP_FINAL DAT")
-            acquisition_timestamp(path.stem, "0")
-        return sorted(candidates, key=lambda path: (acquisition_timestamp(path.stem, "0"), path.name))[:limit]
+                acquisition_timestamp(path.stem, "0")
+                candidates.append((path, _identity(_regular(path))))
+        return sorted(candidates, key=lambda entry: (acquisition_timestamp(entry[0].stem, "0"), entry[0].name))[:limit]
 
 
 def load_imported_basenames(registry_path: Path) -> set[str]:
@@ -487,15 +488,22 @@ def main() -> None:
                      | load_task_metadata_basenames(station_root)
                      | find_ground_truth_basenames(station_root))
             retired = load_retired_simulation_basenames(canonical_repo)
+            records = state_dir / "canonical_delivery"
+            if not records.is_dir() or records.is_symlink():
+                raise ValueError("Require initialized canonical delivery state")
+            # Do not let explicit-DAT mode bypass the batch interruption fence.
+            if any(records.glob("*.intent.json")):
+                raise FileExistsError("Unresolved canonical delivery intent; manual review required")
             selected = (canonical_next_names(source_dir, owner, state_dir, args.canonical_max_files)
-                        if args.canonical_next else [args.canonical_dat])
+                        if args.canonical_next else [(args.canonical_dat, None)])
             if not selected:
                 print("Canonical simulation status=no_new_file delivered=0", flush=True)
                 return
-            for source in selected:
+            for source, signature in selected:
                 target = deliver(canonical_repo, source_dir, source,
                                  args.canonical_profile, historical_names=names,
-                                 retired_names=retired)
+                                 retired_names=retired, expected_arguments=arguments,
+                                 selected_identity=signature)
                 print(f"Canonical simulation delivery complete: {target}", flush=True)
             return
         finally:

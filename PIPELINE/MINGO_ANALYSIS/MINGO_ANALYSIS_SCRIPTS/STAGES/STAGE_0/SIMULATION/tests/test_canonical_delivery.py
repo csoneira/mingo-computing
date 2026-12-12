@@ -109,7 +109,7 @@ def test_pending_intent_blocks_next_even_when_other_file_available(setup, monkey
     invoke_next(setup, monkeypatch)
     source = add_published(setup, "mi0026317171354")
     (state / "canonical_delivery" / f"{NAME}.intent.json").write_text("{}")
-    with pytest.raises(RuntimeError, match="Unresolved canonical delivery intent"):
+    with pytest.raises(FileExistsError, match="Unresolved canonical delivery intent"):
         invoke_next(setup, monkeypatch)
     assert source.is_file()
 
@@ -340,3 +340,48 @@ def test_case_variant_historical_identity_refused(setup, monkeypatch):
     with pytest.raises(FileExistsError, match="historical"):
         invoke(setup, monkeypatch)
     assert dat.is_file()
+
+
+def test_explicit_delivery_cannot_bypass_other_pending_intent(setup, monkeypatch):
+    _, _, dat, _, _, state, v3, _, _ = setup
+    (state / "canonical_delivery" / "mi0026317171354.intent.json").write_text("{}")
+    with pytest.raises(FileExistsError, match="Unresolved canonical delivery intent"):
+        invoke(setup, monkeypatch)
+    assert dat.is_file() and not list((v3 / "inbox").iterdir())
+
+
+def test_profile_redirect_after_owner_binding_is_refused(setup, monkeypatch):
+    _, _, dat, _, _, state, v3, profile, data = setup
+    other = guide_step1.prepare_root(v3.parent / "other", "0", True)
+    original = ingester.select_canonical_owner
+    def redirect(*args, **kwargs):
+        owner = original(*args, **kwargs)
+        data["stations"]["0"]["root"] = str(other)
+        profile.write_text(yaml.safe_dump(data))
+        return owner
+    monkeypatch.setattr(ingester, "select_canonical_owner", redirect)
+    with pytest.raises(RuntimeError, match="route changed after owner"):
+        invoke(setup, monkeypatch)
+    assert dat.is_file()
+    assert not list((state / "canonical_delivery").iterdir())
+    assert not list((v3 / "inbox").iterdir())
+    assert not list((other / "inbox").iterdir())
+
+
+def test_selected_dat_replacement_between_locks_is_refused(setup, monkeypatch):
+    _, _, _, _, _, state, v3, _, _ = setup
+    invoke_next(setup, monkeypatch)
+    dat = add_published(setup, "mi0026317171354")
+    original = ingester.canonical_next_names
+    def replace_selected(*args, **kwargs):
+        selected = original(*args, **kwargs)
+        # Simulate another generator publication replacing selected bytes.
+        replacement = dat.with_suffix(".temporary")
+        replacement.write_bytes(dat.read_bytes() + b"changed\n")
+        replacement.replace(dat)
+        return selected
+    monkeypatch.setattr(ingester, "canonical_next_names", replace_selected)
+    with pytest.raises(RuntimeError, match="Selected STEP_FINAL DAT changed"):
+        invoke_next(setup, monkeypatch)
+    assert dat.is_file() and not list((v3 / "inbox").iterdir())
+    assert not list((state / "canonical_delivery").iterdir())

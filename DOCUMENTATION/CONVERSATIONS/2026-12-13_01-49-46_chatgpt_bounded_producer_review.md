@@ -1,0 +1,4 @@
+# ChatGPT exchange: bounded producer and flow-control review
+
+Recorded 2026-12-13T01:49:46+02:00; branch integration/step1-canonical; starting 649f4ff5a51e811cc88ef19d0c90e5483a0c5ca9; packet C012.
+User says continue. Verified C011 55 focused tests reported, exact-source/report CI green, actual bounded Station0 mode. Reviewed owner/selection/receipt code and Step Final backpressure, tracked HLD exporter. Corrected owner-to-delivery route mismatch, explicit mode intent bypass and selected file replacement gap; added regressions. Confirmed generator counts legacy but not canonical pending queue; retained baseline may saturate threshold. C012 authorizes actual canonical-aware generator flow control and checked HLD export/producer hook within isolated source scope. New tests pending; physical remote closure and self-trigger remain open. No scientific/production changes, no merge. Next Codex, then ChatGPT review.
