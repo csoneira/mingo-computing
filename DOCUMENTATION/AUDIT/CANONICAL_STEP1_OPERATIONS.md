@@ -108,13 +108,28 @@ without a close/rename acknowledgement and may register a basename after a
 partial transfer. HLD unpacker is **blocked for v3**: its pre-unpack stale
 drain, post-unpack `*.dat*` drain and optional replacement on
 `reprocess_completed` do not isolate newly closed canonical outputs from
-earlier outputs and the legacy queue. Simulation is **blocked for v3**: the
-Step Final generator atomically publishes DAT after its configuration CSV, but
-the independent simulation ingester still scans/moves the same source into
-the legacy queue and updates an ingestion-history CSV, which is not the
-geometry configuration registry. All three remain under historical ownership
-until a separately reviewed producer-specific cutover proves closure,
-reconciles all historical identities and disables competing consumers.
+earlier outputs and the legacy queue. Station 0 simulation now has an
+**opt-in source-level route, tested only in isolated fixtures**. The existing
+simulation ingester accepts one explicit `--canonical-dat` with
+`--canonical-profile`, `--canonical-repo-root` and `--source-dir`. It takes the
+existing ingester lock, then a nonblocking shared Step Final publication lock,
+requires the generator journal and staged DAT to be absent, matches the exact
+DAT filename, header hash and geometry row in
+`step_final_simulation_params.csv`, and excludes historical/live/retired and
+legacy-queue identities. The configuration CSV is not ingestion history.
+Once selected, a durable owner marker prevents a later default legacy
+ingester invocation from moving any source file. Each attempted canonical
+delivery leaves a durable intent before guarded ingress, then a separate
+receipt after destination bytes and configuration hash agree. An interrupted
+intent or receipt requires manual review; no automatic retry or rollback
+deletes evidence. The legacy route remains the default before selection.
+The inactive [producer command](CANONICAL_STEP1_CRON.template) names one DAT
+explicitly and must be invoked by an authorized publication owner; it is not
+a periodic polling job. A live cutover still requires exclusive schedule
+replacement, initialized external v3 root and producer state, root/space
+review, historical identity reconciliation and a manual rollback decision.
+Physical and HLD remain under historical ownership until separately reviewed
+producer-specific cutovers prove closure and exclude competing consumers.
 
 Legacy Task 5 expects the historical wide fitted schema and cannot consume
 the compact 36-column v3 fitted product. The old QA cron route, self-trigger

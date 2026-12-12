@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import csv
 import fcntl
+import json
 import os
 import shutil
 import tempfile
@@ -26,6 +27,7 @@ REGISTRY_FIELDS = ["basename", "execution_timestamp"]
 LIVE_REGISTRY_FILENAME = "imported_basenames.csv"
 HISTORY_REGISTRY_FILENAME = "imported_basenames_history.csv"
 LOCK_FILENAME = ".ingest_simulated_station_data.lock"
+CANONICAL_OWNER_FILENAME = ".canonical-step1-owner.json"
 
 
 def load_retired_simulation_basenames(repo_root: Path) -> set[str]:
@@ -61,16 +63,44 @@ def write_registry_rows_atomic(registry_path: Path, rows: list[dict[str, str]]) 
             pass
 
 
-def acquire_lock_or_exit(lock_path: Path):
+def acquire_lock_or_exit(lock_path: Path, *, canonical: bool = False):
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     handle = lock_path.open("w", encoding="ascii")
     try:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         handle.close()
+        if canonical:
+            raise BlockingIOError(f"Simulation ingester busy; canonical source retained: {lock_path}")
         print(f"Another ingest run is active (lock: {lock_path}); skipping this run.")
         raise SystemExit(0)
     return handle
+
+
+def select_canonical_owner(state_dir: Path, profile: Path, repo_root: Path, source_dir: Path) -> None:
+    """Durably exclude future legacy ingester calls under the shared lock.
+
+    Existing ownership must match. A partial marker fails closed, including
+    for the legacy default path, and requires explicit manual review.
+    """
+    marker = state_dir / CANONICAL_OWNER_FILENAME
+    record = {"mode": "canonical-step1", "profile": str(profile.resolve(strict=True)),
+              "repository_root": str(repo_root), "source_dir": str(source_dir)}
+    if marker.exists() or marker.is_symlink():
+        if marker.is_symlink() or json.loads(marker.read_text(encoding="utf-8")) != record:
+            raise RuntimeError("Conflicting or incomplete canonical simulation owner")
+        return
+    descriptor = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        json.dump(record, handle, sort_keys=True)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    directory_fd = os.open(state_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
 
 
 def load_imported_basenames(registry_path: Path) -> set[str]:
@@ -84,6 +114,25 @@ def load_imported_basenames(registry_path: Path) -> set[str]:
             if basename:
                 imported.add(basename)
     return imported
+
+
+def load_canonical_history_basenames(registry_path: Path) -> set[str]:
+    """Read legacy identity evidence without normalizing or silently dropping it."""
+    if not registry_path.exists():
+        return set()
+    if registry_path.is_symlink() or not registry_path.is_file():
+        raise ValueError(f"Invalid legacy simulation registry: {registry_path}")
+    with registry_path.open("r", encoding="ascii", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if reader.fieldnames != REGISTRY_FIELDS:
+            raise ValueError(f"Unreconciled legacy simulation registry schema: {registry_path}")
+        names = set()
+        for row in reader:
+            if (None in row or not (row.get("basename") or "").strip()
+                    or not (row.get("execution_timestamp") or "").strip()):
+                raise ValueError(f"Incomplete legacy simulation registry row: {registry_path}")
+            names.add(row["basename"].strip())
+        return names
 
 
 def normalize_registry_schema(registry_path: Path) -> int:
@@ -292,7 +341,52 @@ def main() -> None:
         default=DEFAULT_SIM_SOURCE_DIR,
         help="Directory containing simulated .dat files.",
     )
+    parser.add_argument("--canonical-profile", type=Path,
+                        help="Opt in to canonical Station 0 ownership using an external profile")
+    parser.add_argument("--canonical-dat", type=Path,
+                        help="One explicitly selected STEP_FINAL-published DAT; never a queue scan")
+    parser.add_argument("--canonical-repo-root", type=Path,
+                        help="Explicit legacy/generator repository root for canonical identity reconciliation")
     args = parser.parse_args()
+
+    if any((args.canonical_profile, args.canonical_dat, args.canonical_repo_root)):
+        if not all((args.canonical_profile, args.canonical_dat, args.canonical_repo_root)):
+            parser.error("Canonical route requires profile, one DAT and explicit repository root")
+        canonical_repo = args.canonical_repo_root
+        if not canonical_repo.is_absolute() or canonical_repo.is_symlink() or not canonical_repo.is_dir():
+            parser.error("Canonical repository root must be an existing absolute non-symlink directory")
+        canonical_repo = canonical_repo.resolve(strict=True)
+        source_dir = Path(args.source_dir)
+        if not source_dir.is_absolute() or source_dir.is_symlink() or not source_dir.is_dir():
+            parser.error("Canonical source directory must already exist and be absolute")
+        source_dir = source_dir.resolve(strict=True)
+        if source_dir != canonical_repo / "PIPELINE/MINGO_DIGITAL_TWIN/SIMULATION_OUTPUTS/SIMULATED_DATA/FILES":
+            parser.error("Canonical source must be STEP_FINAL FILES")
+        if not args.canonical_dat.is_absolute() or args.canonical_dat.parent != source_dir:
+            parser.error("Canonical route requires one explicit FILES DAT")
+        from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_operations import station_arguments
+        station_arguments(args.canonical_profile, "0")
+        station_root = canonical_repo / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO00"
+        state_dir = station_root / "STAGE_0/SIMULATION"
+        if not state_dir.is_dir() or state_dir.is_symlink():
+            parser.error("Canonical route requires existing isolated producer state")
+        lock_handle = acquire_lock_or_exit(state_dir / LOCK_FILENAME, canonical=True)
+        try:
+            select_canonical_owner(state_dir, args.canonical_profile, canonical_repo, source_dir)
+            from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_0.SIMULATION.canonical_delivery import deliver
+            names = (load_canonical_history_basenames(state_dir / HISTORY_REGISTRY_FILENAME)
+                     | load_canonical_history_basenames(state_dir / LIVE_REGISTRY_FILENAME)
+                     | load_task_metadata_basenames(station_root)
+                     | find_ground_truth_basenames(station_root))
+            retired = load_retired_simulation_basenames(canonical_repo)
+            target = deliver(canonical_repo, source_dir, args.canonical_dat,
+                             args.canonical_profile, historical_names=names,
+                             retired_names=retired)
+            print(f"Canonical simulation delivery complete: {target}", flush=True)
+            return
+        finally:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+            lock_handle.close()
 
     current_path = Path(__file__).resolve()
     master_dir = next(
@@ -316,6 +410,8 @@ def main() -> None:
     stage01_dir.mkdir(parents=True, exist_ok=True)
     lock_handle = acquire_lock_or_exit(stage0_sim_dir / LOCK_FILENAME)
     try:
+        if (stage0_sim_dir / CANONICAL_OWNER_FILENAME).exists() or (stage0_sim_dir / CANONICAL_OWNER_FILENAME).is_symlink():
+            raise BlockingIOError("Canonical simulation owner selected; legacy delivery excluded")
         relocated = relocate_legacy_root_dat_files(source_dir)
 
         live_registry_path = stage0_sim_dir / LIVE_REGISTRY_FILENAME
