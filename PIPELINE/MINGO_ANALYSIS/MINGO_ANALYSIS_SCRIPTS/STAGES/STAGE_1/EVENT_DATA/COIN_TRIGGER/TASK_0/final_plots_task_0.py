@@ -1,44 +1,34 @@
-#!/usr/bin/env python3
-"""Standalone Task 0 FINAL plotter.
-
-Usage:
-    python final_plots_task_0.py /path/to/raw_*.parquet
-
-The parquet path is the only runtime argument. This script is outside the
-Stage-1 processing flow: it reads an already-produced Task 0 parquet and
-creates the configured FINAL PNG/PDF products.
-"""
-from __future__ import annotations
-
-import argparse
-from pathlib import Path
-import sys
-
-CURRENT = Path(__file__).resolve()
-SCRIPTS_ROOT = next(parent for parent in CURRENT.parents if parent.name == "MINGO_ANALYSIS_SCRIPTS")
-REPO_ROOT = SCRIPTS_ROOT.parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.final_plotting import run_final_plotter
+"""Task 0: raw endpoint activity, charge and time; one trigger population."""
+import numpy as np
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.plot_common import plt,STRIPS,_save,_hist,_overlay,activity_plot,plane_combinations,read_task,task_main
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.completed import bit_support
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import MEASUREMENT_COLUMNS
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate Task 0 FINAL plots from its derived parquet.")
-    parser.add_argument("parquet_path", help="Path to the Task 0 derived parquet")
-    args = parser.parse_args()
-    config_path = (
-        SCRIPTS_ROOT
-        / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_0"
-        / "config_final_plots_task_0.yaml"
-    )
-    run_final_plotter(
-        task=0,
-        expected_prefixes=('raw_', 'selftrigger_raw_'),
-        parquet_path=args.parquet_path,
-        config_path=config_path,
-    )
+def render(view,output,*,product="raw"):
+    raw,values=read_task(view,0,MEASUREMENT_COLUMNS,product=product)
+    activity_plot(0,values,output)
+    pre,_,pos=values
+    a,b=bit_support(pre,64),bit_support(pos,64)
+    for var,description in (("q","charge"),("t","time")):
+        fig,axes=plt.subplots(4,4,figsize=(16,12))
+        for j,key in enumerate(STRIPS):
+            ax=axes.flat[j]
+            columns=[f"{key}_e{end}_{var}" for end in ("f","b")]
+            values=[raw.loc[a[:,MEASUREMENT_COLUMNS.index(col)],col].to_numpy(dtype=float) for col in columns]
+            combined=np.concatenate(values)
+            combined=combined[np.isfinite(combined)]
+            edges=np.histogram_bin_edges(combined,bins=60) if len(combined) else None
+            for end,col in zip(("f","b"),columns):
+                bit=MEASUREMENT_COLUMNS.index(col)
+                _hist(ax,raw.loc[a[:,bit],col],f"{end.upper()} PRE",edges)
+                _hist(ax,raw.loc[b[:,bit],col],f"{end.upper()} POS",edges)
+            ax.set_title(key)
+            if ax.has_data():
+                ax.legend(fontsize=6)
+        fig.suptitle(f"Raw endpoint {description} distributions")
+        _save(fig,output,f"raw_endpoint_{description}.png")
 
 
-if __name__ == "__main__":
-    main()
+if __name__=="__main__":
+    task_main(0,render,__doc__)

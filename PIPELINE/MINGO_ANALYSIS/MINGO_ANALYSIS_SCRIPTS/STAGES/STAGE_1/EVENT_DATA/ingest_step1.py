@@ -21,7 +21,7 @@ CHECKOUT=next(p.parent for p in Path(__file__).resolve().parents if p.name=="PIP
 if str(CHECKOUT) not in sys.path:
     sys.path.insert(0,str(CHECKOUT))
 
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.STEP_1 import guide_essential as guide
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA import guide_step1 as guide
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
 
 

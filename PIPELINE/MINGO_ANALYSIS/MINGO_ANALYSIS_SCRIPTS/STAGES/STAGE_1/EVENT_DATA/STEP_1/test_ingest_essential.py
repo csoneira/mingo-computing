@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.STEP_1 import ingest_essential as ingest
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA import ingest_step1 as ingest
 
 guide=ingest.guide
 A="mi0126317171353"

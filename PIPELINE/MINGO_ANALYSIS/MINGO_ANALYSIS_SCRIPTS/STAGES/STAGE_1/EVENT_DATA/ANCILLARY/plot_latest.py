@@ -221,7 +221,7 @@ def run_station(task,station,root,output,timeout,*,execute=subprocess.run):
     # after success rename the complete leaf atomically within the output FS.
     with tempfile.TemporaryDirectory(prefix=".attempt-",dir=parent) as temporary:
         leaf=Path(temporary)/"figures"
-        argv=[sys.executable,"-m",f"{__package__}.plot_task_{task}",
+        argv=[sys.executable,"-m",f"{__package__.removesuffix('.ANCILLARY')}.COIN_TRIGGER.TASK_{task}.final_plots_task_{task}",
               "--root",str(root),"--acquisition",name,"--output",str(leaf)]
         if task==4:
             argv.append("--by-plane-combination")

@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 HERE=Path(__file__).resolve().parent
-spec=importlib.util.spec_from_file_location("guide_essential",HERE/"guide_essential.py")
+spec=importlib.util.spec_from_file_location("guide_essential",HERE.parent/"guide_step1.py")
 guide=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guide)
 

@@ -1,44 +1,25 @@
-#!/usr/bin/env python3
-"""Standalone Task 1 FINAL plotter.
-
-Usage:
-    python final_plots_task_1.py /path/to/cleaned_*.parquet
-
-The parquet path is the only runtime argument. This script is outside the
-Stage-1 processing flow: it reads an already-produced Task 1 parquet and
-creates the configured FINAL PNG/PDF products.
-"""
-from __future__ import annotations
-
-import argparse
-from pathlib import Path
-import sys
-
-CURRENT = Path(__file__).resolve()
-SCRIPTS_ROOT = next(parent for parent in CURRENT.parents if parent.name == "MINGO_ANALYSIS_SCRIPTS")
-REPO_ROOT = SCRIPTS_ROOT.parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.final_plotting import run_final_plotter
+"""Task 1: channel activity and accepted channel Q/T distributions."""
+import numpy as np
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.plot_common import plt,STRIPS,_save,_hist,_overlay,activity_plot,plane_combinations,read_task,task_main
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.completed import bit_support
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import MEASUREMENT_COLUMNS,CHANNEL_KEYS
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate Task 1 FINAL plots from its derived parquet.")
-    parser.add_argument("parquet_path", help="Path to the Task 1 derived parquet")
-    args = parser.parse_args()
-    config_path = (
-        SCRIPTS_ROOT
-        / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_1"
-        / "config_final_plots_task_1.yaml"
-    )
-    run_final_plotter(
-        task=1,
-        expected_prefixes=('cleaned_',),
-        parquet_path=args.parquet_path,
-        config_path=config_path,
-    )
+def render(view,output):
+    data,values=read_task(view,1,MEASUREMENT_COLUMNS)
+    activity_plot(1,values,output)
+    a,b=bit_support(values[0],32),bit_support(values[2],32)
+    # Q and T share the local channel acceptance mask, not a raw mask.
+    for var in ("q","t"):
+        fig,axes=plt.subplots(4,8,figsize=(20,10))
+        for bit,(plane,side,strip) in enumerate(CHANNEL_KEYS):
+            ax=axes.flat[bit]
+            column=f"p{plane}_s{strip}_e{side.lower()}_{var}"
+            _overlay(ax,data.loc[a[:,bit],column],data.loc[b[:,bit],column],var.upper())
+            ax.set_title(f"P{plane} S{strip} {side}")
+        fig.suptitle("Task 1 channel distributions on local PRE/POS support")
+        _save(fig,output,f"channel_{var}.png")
 
 
-if __name__ == "__main__":
-    main()
+if __name__=="__main__":
+    task_main(1,render,__doc__)
