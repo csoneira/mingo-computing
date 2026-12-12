@@ -71,16 +71,46 @@ python3 -B -m PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE.s
 ```
 
 The existing `cron_run_logged.sh LOG -- COMMAND...` wrapper captures both
-streams, preserves command exit status and writes `CRON_STATUS`. A future
-template must stagger or sequentially dispatch plot tasks under the existing
-resource gate and diagnostics lock; ingestion needs exactly one closed-file
-owner. The source run matrix still has `enabled: false` and stations 3/4 have
+streams, preserves command exit status and writes `CRON_STATUS`. The inactive
+[cron template](CANONICAL_STEP1_CRON.template) retains the original guide
+log filenames and `-s N` calls for stations 0–4. Its source-only diagnostic
+dispatcher runs Tasks 0–4 plots and QA sequentially for each enabled station
+under one station-specific lock. Its resource gate uses the opt-in
+`--skip-exit-code 75`; the wrapper therefore records a skip with code 75
+rather than reporting successful reconstruction. Existing resource-gate
+callers retain their original exit-zero skip behavior. These commands are
+not installed. Ingestion needs exactly one closed-file owner.
+The source run matrix still has `enabled: false` and stations 3/4 have
 empty task lists. Those lists apply only when the filter is enabled; no
 profile is activated by this source change. A source-level station 3/4 config and ingress fixture passed;
 there is no real acquisition replay for either station. Do not equate this
 with host readiness.
 
 ## Legacy consumers and cutover prerequisites
+
+The opt-in `step1_producer_handoff.deliver_closed_output` accepts exactly one
+canonical DAT, an external station profile, explicit producer closure and
+exclusive-ownership assertions, and the expected legacy destination. It
+rejects reprocessing replacements and existing legacy destinations before
+calling the guarded ingress. A disabled profile returns no v3 delivery; the
+producer must retain its historical route. Busy writers, conflicting names,
+invalid configuration and interrupted ingress guards propagate as failures;
+the producer must not record a success or retry an ambiguous mutation blindly.
+This callable alone cannot prove that a remote writer closed its file or that
+another scheduled consumer has relinquished ownership.
+
+Physical `NEW_FILES` is **blocked for v3**: rsync observes remote `*.dat`
+without a close/rename acknowledgement and may register a basename after a
+partial transfer. HLD unpacker is **blocked for v3**: its pre-unpack stale
+drain, post-unpack `*.dat*` drain and optional replacement on
+`reprocess_completed` do not isolate newly closed canonical outputs from
+earlier outputs and the legacy queue. Simulation is **blocked for v3**: the
+Step Final generator atomically publishes DAT after its configuration CSV, but
+the independent simulation ingester still scans/moves the same source into
+the legacy queue and updates an ingestion-history CSV, which is not the
+geometry configuration registry. All three remain under historical ownership
+until a separately reviewed producer-specific cutover proves closure,
+reconciles all historical identities and disables competing consumers.
 
 Legacy Task 5 expects the historical wide fitted schema and cannot consume
 the compact 36-column v3 fitted product. The old QA cron route, self-trigger
