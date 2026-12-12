@@ -90,10 +90,14 @@ with host readiness.
 
 The opt-in `step1_producer_handoff.deliver_closed_output` accepts exactly one
 canonical DAT, an external station profile, explicit producer closure and
-exclusive-ownership assertions, and the expected legacy destination. It
-rejects reprocessing replacements and existing legacy destinations before
-calling the guarded ingress. A disabled profile returns no v3 delivery; the
-producer must retain its historical route. Busy writers, conflicting names,
+exclusive-ownership and historical-reconciliation assertions, and the
+expected legacy destination. It rejects reprocessing replacements and
+existing legacy destinations before calling the guarded ingress. This
+function is called only after explicit selection of canonical ownership.
+A disabled operational profile or excluded run matrix raises a deferred
+delivery error, never a fallback to the legacy queue. Legacy ownership
+remains a separate explicit producer routing decision; pausing a migrated
+station must not transfer its acquisitions to another owner. Busy writers, conflicting names,
 invalid configuration and interrupted ingress guards propagate as failures;
 the producer must not record a success or retry an ambiguous mutation blindly.
 This callable alone cannot prove that a remote writer closed its file or that

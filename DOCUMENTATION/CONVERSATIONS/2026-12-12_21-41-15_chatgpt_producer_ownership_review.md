@@ -1,0 +1,4 @@
+# ChatGPT exchange: producer ownership review and Station 0 implementation dispatch
+
+Recorded 2026-12-12T21:41:15+02:00; branch integration/step1-canonical; starting 929ca3bbb06483a37f48119ee69e004cf63d69b5; packet C010.
+User says continue. Verified C009 38 focused/231 scientific tests reported passed, exact-source and report CI green; actual producer hooks still absent. Inspected producer handoff, diagnostics, simulation ingester and actual Step Final recoverable atomic publication. Fixed paused canonical route fallback ambiguity, run-matrix enforcement and explicit historical reconciliation; added real isolated ingress regression and corrected cron comment. New tests pending. Assigned actual Station 0 source hook inside existing ingester with producer/consumer locks, durable receipt, explicit ownership and isolated tests; physical/HLD and self-trigger remain open. No scientific changes, no production access/mutation, no merge. Next Codex, then ChatGPT review.

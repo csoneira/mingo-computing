@@ -3,8 +3,9 @@
 # explicitly enable each station; its disabled result is an intentional no-op.
 # Define DATAFLOW_ROOT, PYTHON_BIN, MASTER_STAGE_ROOT, STEP1_OPERATIONS_CONFIG,
 # and STEP1_PLOT_ROOT in a controlled environment. Initialize runtime lock and
-# log directories separately. Resource-gate skip exits zero, but is NOT proof
-# of ingress or reconstruction success; inspect CRON_STATUS and products.
+# log directories separately. These invocations request resource-gate skip
+# exit 75, not the legacy default 0. Inspect CRON_STATUS and products;
+# neither a skip nor an empty/disabled invocation proves reconstruction.
 # Retain original guide log filenames and single-station -s N call shape.
 # Historical intent before cutover: 0/1/3 scheduled; 2/4 separately paused.
 # Stage 0 producer delivery is NOT implemented by these cron invocations.
