@@ -1,5 +1,6 @@
 """Only stateless helpers shared by independent task plotting commands."""
 import argparse
+from contextvars import ContextVar
 from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
@@ -8,13 +9,16 @@ import numpy as np
 import pandas as pd
 
 from .completed import CompletedAcquisition,WIDTHS,PREFIXES,IDENTITY,bit_support,masks,fresh_output
+from .plot_profile import load_profile
 
 STRIPS=tuple(f"p{p}_s{s}" for p in range(1,5) for s in range(1,5))
+FORMATS=ContextVar("plot_formats",default=("png",))
 
 def _save(fig,output,name):
     try:
         fig.tight_layout()
-        fig.savefig(output/name,dpi=130)
+        for extension in FORMATS.get():
+            fig.savefig(output/Path(name).with_suffix("."+extension),dpi=130)
     finally:
         plt.close(fig)
 
@@ -79,29 +83,29 @@ def plane_combinations(pre,pos,task,output):
 
 def task_main(task,render,description):
     parser=argparse.ArgumentParser(description=description)
+    parser.add_argument("--config",type=Path)
     parser.add_argument("--root",type=Path,required=True)
     parser.add_argument("--acquisition",required=True)
     parser.add_argument("--output",type=Path,required=True)
-    if task==0:
-        parser.add_argument("--population",choices=("raw","selftrigger_raw","auxiliary"),default="raw")
-    if task in (2,3):
-        parser.add_argument("--element-patterns",action="store_true",
-                            help="Also render each accepted strip/plane separately for each pattern")
-    if task==4:
-        parser.add_argument("--by-plane-combination",action="store_true",
-                            help="Explicitly join Task3 POS masks for track topology")
     args=parser.parse_args()
+    profile=load_profile(task,args.config)
+    if profile.mode=="none" or not profile.groups:
+        return
     view=CompletedAcquisition(args.root,args.acquisition,task=task)
     output=fresh_output(args.output,view.root)
     output.mkdir()
-    if task==0:
-        render(view,output,product=args.population)
-    elif task in (2,3):
-        render(view,output,element_patterns=args.element_patterns)
-    elif task==4:
-        render(view,output,by_plane_combination=args.by_plane_combination)
-    else:
-        render(view,output)
+    token=FORMATS.set(profile.formats)
+    try:
+        if task==0:
+            render(view,output,product=profile.population,groups=profile.groups)
+        elif task in (2,3):
+            render(view,output,groups=profile.groups)
+        elif task==4:
+            render(view,output,groups=profile.groups)
+        else:
+            render(view,output,groups=profile.groups)
+    finally:
+        FORMATS.reset(token)
     view.verify_unchanged()
 
 
@@ -204,7 +208,8 @@ def hexbin_matrix(values,labels,limits,title,output,name,*,bins=40):
             fig.colorbar(cells[0],ax=[axes[i,j] for i in range(n) for j in range(i+1)],
                          shrink=.75,label="Count per hexagon (log scale)")
         fig.suptitle(title,fontsize=12)
-        fig.savefig(output/name,dpi=130)
+        for extension in FORMATS.get():
+            fig.savefig(output/Path(name).with_suffix("."+extension),dpi=130)
     finally:
         plt.close(fig)
     return stats
@@ -233,15 +238,16 @@ def element_matrix_data(frame,keys,variables,support):
     return values
 
 
-def element_correlations(frame,keys,variables,labels,support,topology,output,title,*,element_patterns=False):
+def element_correlations(frame,keys,variables,labels,support,topology,output,title,*,elements=True,patterns=True,element_patterns=False):
     """All-pattern per-element matrices plus one pooled hit matrix per pattern.
 
     Optional detailed matrices per element AND pattern. Pooled samples are
     hit-weighted and explicitly labelled, not event-weighted.
     """
-    topology=np.asarray(topology)
-    if topology.dtype!=np.uint8 or topology.shape!=(len(frame),) or np.any(topology>15):
-        raise ValueError("Invalid plane topology")
+    if patterns or element_patterns:
+        topology=np.asarray(topology)
+        if topology.dtype!=np.uint8 or topology.shape!=(len(frame),) or np.any(topology>15):
+            raise ValueError("Invalid plane topology")
     values=element_matrix_data(frame,keys,variables,support)
     limits=matrix_limits(values[support])
     folder=output/"correlations"
@@ -255,20 +261,23 @@ def element_correlations(frame,keys,variables,labels,support,topology,output,tit
         for row in hexbin_matrix(data,labels,limits,f"{title}: {selection} | {events:,} events; {len(data):,} hits",
                                  folder,filename):
             stats.append({"figure":filename,**row})
-    for j,key in enumerate(keys):
-        active=support[:,j]
-        emit(values[active,j,:],f"element_{key}.png",f"{key}, all patterns",active.sum())
+    if elements:
+        for j,key in enumerate(keys):
+            active=support[:,j]
+            emit(values[active,j,:],f"element_{key}.png",f"{key}, all patterns",active.sum())
     counts=[]
-    for code in range(16):
-        event=topology==code
-        selected=support&event[:,None]
-        label=pattern_label(code)
-        counts.append({"pattern":label,"packed_code":code,"events":int(event.sum()),"accepted_hits":int(selected.sum())})
-        emit(values[selected],f"pattern_{label}.png",f"P1–P4={label}, pooled accepted hits",event.sum())
-        if element_patterns:
-            for j,key in enumerate(keys):
-                active=selected[:,j]
-                emit(values[active,j,:],f"pattern_{label}_{key}.png",f"P1–P4={label}, {key}",active.sum())
+    if patterns or element_patterns:
+        for code in range(16):
+            event=topology==code
+            selected=support&event[:,None]
+            label=pattern_label(code)
+            counts.append({"pattern":label,"packed_code":code,"events":int(event.sum()),"accepted_hits":int(selected.sum())})
+            if patterns:
+                emit(values[selected],f"pattern_{label}.png",f"P1–P4={label}, pooled accepted hits",event.sum())
+            if element_patterns:
+                for j,key in enumerate(keys):
+                    active=selected[:,j]
+                    emit(values[active,j,:],f"pattern_{label}_{key}.png",f"P1–P4={label}, {key}",active.sum())
     write_matrix_tables(folder,inventory,stats,counts)
 
 

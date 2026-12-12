@@ -101,8 +101,8 @@ def deliver_sealed_dat(source,root,station,minimum_free_bytes,*,run_config=None,
     ownership. If any mutation fails, retain an interruption guard and
     recover explicitly; never auto-delete ambiguous copies or retry blindly.
     """
-    if station not in ("0","1","2"):
-        raise ValueError("Operational candidate restricted to validated stations 0/1/2")
+    if station not in ("0","1","2","3","4"):
+        raise ValueError("Invalid Step 1 station")
     source=Path(source)
     if source.is_symlink():
         raise ValueError("Symlink acquisition source")
@@ -171,7 +171,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sealed-dat",type=Path,required=True,
                         help="Closed DAT under exclusive producer ownership; moved on success")
-    parser.add_argument("--station",choices=("0","1","2"),required=True)
+    parser.add_argument("--station",choices=("0","1","2","3","4"),required=True)
     parser.add_argument("--root",type=Path,required=True)
     parser.add_argument("--minimum-free-bytes",type=int,required=True)
     config=parser.add_mutually_exclusive_group(required=True)

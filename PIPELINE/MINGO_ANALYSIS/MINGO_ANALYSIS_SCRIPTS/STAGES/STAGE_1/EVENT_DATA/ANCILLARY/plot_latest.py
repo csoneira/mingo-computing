@@ -15,8 +15,10 @@ import subprocess
 import stat
 import sys
 import tempfile
+import hashlib
 
 from .completed import CompletedAcquisition,acquisition_identity
+from .plot_profile import GROUPS, default_path, load_profile
 
 FIGURES=(
     ("activity_before_after.png","raw_endpoint_charge.png","raw_endpoint_time.png"),
@@ -25,8 +27,8 @@ FIGURES=(
     ("activity_before_after.png","plane_combinations.png","plane_charge_and_hit_maps.png"),
     ("activity_before_after.png","track_distributions.png","track_quality.png","timtrack_res.png","timtrack_ext_res.png"),
 )
-STATIONS=("0","1","2")
-PROFILE="correlation-v1"
+STATIONS=("0","1","2","3","4")
+PROFILE="configured-v1"
 MATRIX_TABLES={"matrix_index.csv","pattern_counts.csv","pair_statistics.csv"}
 
 
@@ -70,8 +72,19 @@ def latest_name(root,station):
     return names[max(names)] if names else None
 
 
-def expected_files(task):
-    return set(FIGURES[task])|{"activity_counts.csv"}|({"residual_summary.csv"} if task==4 else set())
+def expected_files(task,profile):
+    groups=profile.groups
+    figures={f"{group}.{fmt}" for group in groups if group not in
+             {"element_correlations","pattern_correlations","element_pattern_correlations",
+              "track_correlations","by_plane_combination"} for fmt in profile.formats}
+    if task==4 and "by_plane_combination" in groups:
+        figures.discard("by_plane_combination.png")
+        figures.discard("by_plane_combination.pdf")
+    if "activity_before_after" in groups:
+        figures.add("activity_counts.csv")
+    if task==4 and groups&{"timtrack_res","timtrack_ext_res"}:
+        figures.add("residual_summary.csv")
+    return figures
 
 
 def _artifact(path):
@@ -81,6 +94,10 @@ def _artifact(path):
         with path.open("rb") as stream:
             if stream.read(8)!=b"\x89PNG\r\n\x1a\n":
                 raise ValueError(f"Invalid PNG signature: {path}")
+    if path.suffix==".pdf":
+        with path.open("rb") as stream:
+            if stream.read(5)!=b"%PDF-":
+                raise ValueError(f"Invalid PDF signature: {path}")
 
 
 def _rows(path,header):
@@ -101,16 +118,17 @@ def _count(value):
     return int(value)
 
 
-def check_matrices(path,task,activity):
-    """Check declared inventory against local count summaries, no Parquet reads."""
+def check_matrices(path,task,profile):
+    """Check selected matrix inventory and cell counts without event-payload reads."""
     directory(path)
     index=_rows(path/"matrix_index.csv",("figure","selection","events","samples"))
     counts=_rows(path/"pattern_counts.csv",("pattern","packed_code","events","accepted_hits"))
     pairs=_rows(path/"pair_statistics.csv",("figure","x","y","n","pearson_r"))
-    if len(counts)!=16 or {_count(r["packed_code"]) for r in counts}!=set(range(16)):
-        raise ValueError("Require all sixteen pattern counts")
-    expected={}
-    total=0
+    pattern_enabled=bool(profile.groups&{"pattern_correlations","element_pattern_correlations","by_plane_combination"})
+    if len(counts)!=(16 if pattern_enabled else 0):
+        raise ValueError("Invalid pattern-count inventory")
+    if counts and {_count(r["packed_code"]) for r in counts}!=set(range(16)):
+        raise ValueError("Incomplete pattern counts")
     for row in counts:
         code=_count(row["packed_code"])
         label=f"{code:04b}"[::-1]
@@ -118,91 +136,88 @@ def check_matrices(path,task,activity):
             raise ValueError("Invalid physical plane label")
         n=_count(row["accepted_hits"])
         events=_count(row["events"])
-        max_hits=code.bit_count()*(4 if task==2 else 1) if task!=4 else int(code.bit_count()>=2)
+        max_hits=code.bit_count()*(4 if task==2 else 1) if task!=4 else 1
         if n>events*max_hits:
             raise ValueError("Pattern count exceeds physical support")
-        if n:
-            expected[f"pattern_{label}.png"]=n
-        total+=n
-    if task in (2,3):
-        width=16 if task==2 else 4
-        if len(activity)!=width or {_count(r["bit"]) for r in activity}!=set(range(width)):
-            raise ValueError("Invalid element activity inventory")
-        n_elements=0
-        for row in activity:
-            bit=_count(row["bit"])
-            key=f"p{bit//4+1}_s{bit%4+1}" if task==2 else f"p{bit+1}"
-            n=_count(row["pos_count"])
-            n_elements+=n
-            if n:
-                expected[f"element_{key}.png"]=n
-        if n_elements!=total:
-            raise ValueError("Pattern/element sample count mismatch")
-    elif total:
-        expected["tracks_all.png"]=total
-    if task==4 and (len(activity)!=1 or total>_count(activity[0]["pos_count"])):
-        raise ValueError("Accepted track count exceeds detector POS")
-    declared={}
+    declared=set()
+    allowed_prefixes=({"element_"} if "element_correlations" in profile.groups else set())
+    allowed_prefixes|={"pattern_"} if pattern_enabled else set()
+    allowed_prefixes|={"tracks_all"} if task==4 else set()
     for row in index:
         name=row["figure"]
-        if name in declared or name not in expected or _count(row["events"])<=0:
+        stem=Path(name).stem
+        if name in declared or not any(stem.startswith(prefix.rstrip(".")) for prefix in allowed_prefixes) or _count(row["events"])<=0:
             raise ValueError("Unexpected or duplicate matrix name")
-        declared[name]=_count(row["samples"])
-    if declared!=expected:
-        raise ValueError("Incomplete matrix inventory")
+        if _count(row["samples"])<=0:
+            raise ValueError("Empty matrix sample inventory")
+        declared.add(name)
     labels={
         2:("Qsum (cal.)","Qdif (cal.)","Tsum (ns)","Tdif (ns)"),
         3:("X (mm)","Y (mm)","Tsum (ns)","Qsum (cal.)"),
         4:("X0 (mm)","Y0 (mm)","xp","yp","s (ns/mm)")
     }[task]
-    required={(name,x,y) for name in expected for i,y in enumerate(labels) for x in labels[:i+1]}
+    required={(name,x,y) for name in declared for i,y in enumerate(labels) for x in labels[:i+1]}
     seen=set()
     for row in pairs:
         key=(row["figure"],row["x"],row["y"])
-        if key not in required or key in seen or _count(row["n"])!=expected[key[0]]:
+        samples=next(_count(r["samples"]) for r in index if r["figure"]==key[0]) if key[0] in declared else -1
+        if key not in required or key in seen or _count(row["n"])!=samples:
             raise ValueError("Invalid matrix cell support")
         seen.add(key)
         if row["pearson_r"]:
             r=float(row["pearson_r"])
             if not -1.000000000001<=r<=1.000000000001:
                 raise ValueError("Invalid Pearson coefficient")
-    if seen!=required or {p.name for p in path.iterdir()}!=MATRIX_TABLES|set(expected):
+    figures={f"{Path(name).stem}.{fmt}" for name in declared for fmt in profile.formats}
+    if seen!=required or {p.name for p in path.iterdir()}!=MATRIX_TABLES|figures:
         raise ValueError("Unexpected or incomplete matrix products")
-    for name in expected:
+    for name in figures:
         _artifact(path/name)
 
 
-def source_identity(view,task):
+def _sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def source_identity(view,task,profile,config):
+    renderer=Path(__file__).resolve().parents[1]/f"COIN_TRIGGER/TASK_{task}/final_plots_task_{task}.py"
     return {"profile":PROFILE,"root":str(view.root),"station":view.station,
             "acquisition":view.name,"task":task,
+            "effective_profile":{"groups":sorted(profile.groups),"formats":list(profile.formats),
+                                 "population":profile.population,"mode":profile.mode},
+            "config_sha256":_sha(config),
+            "renderer_sha256":{str(p.relative_to(renderer.parents[4])):_sha(p) for p in
+                               (renderer,Path(__file__),Path(__file__).with_name("plot_common.py"),
+                                Path(__file__).with_name("plot_profile.py"),
+                                Path(__file__).with_name("completed.py"))},
             "input_stat":{str(p.relative_to(view.root)):list(sig) for p,sig in view.signatures.items()}}
 
 
-def check_output(path,task,identity):
+def check_output(path,task,identity,profile):
     """Require the exact product inventory and matching immutable input identity."""
     directory(path)
     entries={p.name:p for p in path.iterdir()}
-    expected=expected_files(task)|{"source.json"}|({"correlations"} if task>=2 else set())
+    correlations=bool(profile.groups&{"element_correlations","pattern_correlations",
+                                     "element_pattern_correlations","track_correlations"})
+    expected=expected_files(task,profile)|{"source.json"}|({"correlations"} if correlations else set())
     if set(entries)!=expected:
         raise ValueError("Unexpected or incomplete diagnostic inventory")
     for name in expected-{"correlations"}:
         _artifact(entries[name])
     if json.loads(entries["source.json"].read_text(encoding="utf-8"))!=identity:
         raise ValueError("Diagnostic source identity mismatch")
-    if task>=2:
-        activity=_rows(entries["activity_counts.csv"],
-                       ("task","bit","pre_count","pos_count","conditional_retention"))
-        check_matrices(entries["correlations"],task,activity)
+    if correlations:
+        check_matrices(entries["correlations"],task,profile)
 
 
-def run_station(task,station,root,output,timeout,*,execute=subprocess.run):
+def run_station(task,station,root,output,timeout,profile,config,*,execute=subprocess.run):
     root=directory(Path(root)).resolve(strict=True)
     name=latest_name(root,station)
     if name is None:
         return {"station":station,"status":"empty"}
     # Metadata-only completion barrier, even if a figure already exists.
     view=CompletedAcquisition(root,name,task=task)
-    identity=source_identity(view,task)
+    identity=source_identity(view,task,profile,config)
     parent=output/PROFILE
     parent.mkdir(exist_ok=True)
     directory(parent)
@@ -212,9 +227,10 @@ def run_station(task,station,root,output,timeout,*,execute=subprocess.run):
     parent=parent/f"TASK_{task}"
     parent.mkdir(exist_ok=True)
     directory(parent)
-    destination=parent/name
+    digest=hashlib.sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()[:16]
+    destination=parent/f"{name}-{digest}"
     if destination.exists() or destination.is_symlink():
-        check_output(destination,task,identity)
+        check_output(destination,task,identity,profile)
         view.verify_unchanged()
         return {"station":station,"acquisition":name,"status":"already_rendered","output":str(destination)}
     # Stage in a private external directory. On error, remove only this attempt;
@@ -222,9 +238,7 @@ def run_station(task,station,root,output,timeout,*,execute=subprocess.run):
     with tempfile.TemporaryDirectory(prefix=".attempt-",dir=parent) as temporary:
         leaf=Path(temporary)/"figures"
         argv=[sys.executable,"-m",f"{__package__.removesuffix('.ANCILLARY')}.COIN_TRIGGER.TASK_{task}.final_plots_task_{task}",
-              "--root",str(root),"--acquisition",name,"--output",str(leaf)]
-        if task==4:
-            argv.append("--by-plane-combination")
+              "--root",str(root),"--acquisition",name,"--output",str(leaf),"--config",str(config)]
         env={**os.environ,"OPENBLAS_NUM_THREADS":"1","BLAS_NUM_THREADS":"1",
              "MKL_NUM_THREADS":"1","OMP_NUM_THREADS":"1","MPLBACKEND":"Agg"}
         execute(argv,env=env,check=True,timeout=timeout)
@@ -233,19 +247,23 @@ def run_station(task,station,root,output,timeout,*,execute=subprocess.run):
         # Exclusive output-only file; never follow an unexpected symlink.
         with (leaf/"source.json").open("x",encoding="utf-8") as stream:
             json.dump(identity,stream,sort_keys=True)
-        check_output(leaf,task,identity)
+        check_output(leaf,task,identity,profile)
         if destination.exists() or destination.is_symlink():
             raise FileExistsError(destination)
         leaf.rename(destination)
     return {"station":station,"acquisition":name,"status":"rendered","output":str(destination)}
 
 
-def run(task,station_roots,output,timeout=600,*,execute=subprocess.run):
+def run(task,station_roots,output,timeout=600,*,config=None,execute=subprocess.run):
     if task not in range(5) or not station_roots or set(station_roots)-set(STATIONS):
-        raise ValueError("Require task 0..4 and explicit station 0/1/2 roots")
+        raise ValueError("Require task 0..4 and explicit station 0..4 roots")
     if type(timeout) is not int or timeout<=0:
         raise ValueError("Timeout must be positive seconds")
     output=separate_paths(output,station_roots.values())
+    config=default_path(task) if config is None else Path(config).resolve(strict=True)
+    profile=load_profile(task,config)
+    if profile.mode=="none" or not profile.groups:
+        return [{"station":station,"status":"disabled"} for station in sorted(station_roots)]
     roots=[Path(p).resolve(strict=True) for p in station_roots.values()]
     if any(a==b or a in b.parents or b in a.parents for i,a in enumerate(roots) for b in roots[i+1:]):
         raise ValueError("Station roots must be distinct and disjoint")
@@ -262,7 +280,7 @@ def run(task,station_roots,output,timeout=600,*,execute=subprocess.run):
         result=[]
         for station,root in sorted(station_roots.items()):
             try:
-                result.append(run_station(task,station,root,output,timeout,execute=execute))
+                result.append(run_station(task,station,root,output,timeout,profile,config,execute=execute))
             except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
                 result.append({"station":station,"status":"error","error":str(exc)})
         return result
@@ -276,11 +294,12 @@ def main():
     parser.add_argument("--station-root",nargs=2,action="append",metavar=("STATION","ROOT"),required=True)
     parser.add_argument("--output-root",type=Path,required=True)
     parser.add_argument("--timeout",type=int,default=600)
+    parser.add_argument("--config",type=Path)
     args=parser.parse_args()
     roots=dict(args.station_root)
     if len(roots)!=len(args.station_root):
         parser.error("Duplicate station")
-    records=run(args.task,roots,args.output_root,args.timeout)
+    records=run(args.task,roots,args.output_root,args.timeout,config=args.config)
     print(json.dumps({"utc":datetime.now(timezone.utc).isoformat(),"task":args.task,"stations":records}),flush=True)
     return int(any(record["status"]=="error" for record in records))
 

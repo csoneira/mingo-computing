@@ -6,6 +6,7 @@ import pytest
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import load_physics,geometry_from_rows
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.COIN_TRIGGER.TASK_0 import script_0_acq_to_raw as task0
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ingest_step1 import validate_delivery_configuration
 
 
 def test_common_physical_configuration():
@@ -52,6 +53,16 @@ def test_station2_wiring_uses_same_filename_configuration(tmp_path):
             assert mapped[b].iloc[0]==expected[a].iloc[0]
 
 
+@pytest.mark.parametrize("station", ["3", "4"])
+def test_station34_sealed_ingress_configuration(tmp_path, station):
+    run=tmp_path/"run.csv"
+    run.write_text("test run dictionary\nconf,start,end,P1,P2,P3,P4\n"
+                   "1,2026-01-01,2026-12-31,0,90,190,420\n")
+    source=tmp_path/f"mi0{station}26317171353.dat"
+    source.write_bytes(b"sealed fixture")
+    validate_delivery_configuration(source,station,run,None)
+
+
 def test_simulation_filename_and_dat_header_must_agree(tmp_path):
     name="mi0026317171353"
     source=tmp_path/(name+".dat")
@@ -70,7 +81,7 @@ def test_simulation_filename_and_dat_header_must_agree(tmp_path):
         simulation_geometry(registry,name,dat_path=source)
 
 
-@pytest.mark.parametrize("station", ["0", "1", "2"])
+@pytest.mark.parametrize("station", ["0", "1", "2", "3", "4"])
 def test_scientific_configuration_is_independent_of_directory_depth(tmp_path, monkeypatch, station):
     """Relocating the exact task inputs must not change numerical settings."""
     from pathlib import Path
