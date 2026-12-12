@@ -7,20 +7,25 @@ while [[ "$repo" != / && ! -d "$repo/.git" ]]; do repo="$(dirname -- "$repo")"; 
 [[ -d "$repo/.git" ]] || { echo 'Repository root unavailable' >&2; exit 2; }
 export PYTHONPATH="$repo${PYTHONPATH:+:$PYTHONPATH}"
 python_bin="${PYTHON_BIN:-python3}"
-station='' root='' run_config='' registry='' sealed_dat='' reserve='' max_files='' step1_config='' confirm=false initialize=false
+station='' root='' run_config='' registry='' sealed_dat='' reserve='' max_files='' step1_config='' operations_config='' confirm=false initialize=false
 usage() {
   cat <<'EOF'
 Usage: guide_raw_to_corrected.sh --station 0..4 --root EXTERNAL_ROOT
        [--run-config CSV | --simulation-registry JSON] --minimum-free-bytes N
        [--sealed-dat CLOSED_DAT --confirm-exclusive-source] [--max-files N]
        [--step1-config YAML] [--initialize]
+   or: guide_raw_to_corrected.sh -s STATION [--operations-config EXTERNAL_YAML]
+Station-only invocation requires an explicit operational profile (or
+MINGO_STEP1_OPERATIONS_CONFIG); no default root or activation is inferred.
 Only complete acquisition groups (Tasks 0–4) are supported. A station root
 must be initialized explicitly. No live queue is scanned or claimed.
 EOF
 }
 while (($#)); do
   case "$1" in
-    -s|--station) station="${2:?}"; shift 2 ;;
+    -s|--station) [[ -z "$station" ]] || { echo 'Duplicate station' >&2; exit 2; }; station="${2:?}"; shift 2 ;;
+    [0-4]) [[ -z "$station" ]] || { echo 'Duplicate station' >&2; exit 2; }; station="$1"; shift ;;
+    --operations-config) operations_config="${2:?}"; shift 2 ;;
     --root) root="${2:?}"; shift 2 ;;
     --run-config) run_config="${2:?}"; shift 2 ;;
     --simulation-registry) registry="${2:?}"; shift 2 ;;
@@ -36,7 +41,19 @@ while (($#)); do
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
-[[ "$station" =~ ^[0-4]$ && -n "$root" && "$reserve" =~ ^[1-9][0-9]*$ ]] || { usage >&2; exit 2; }
+[[ "$station" =~ ^[0-4]$ ]] || { usage >&2; exit 2; }
+# Restore the original single-station cron invocation without guessing paths.
+if [[ -z "$root$run_config$registry$sealed_dat$reserve$max_files$step1_config" && "$confirm" == false && "$initialize" == false ]]; then
+  operations_config="${operations_config:-${MINGO_STEP1_OPERATIONS_CONFIG:-}}"
+  [[ -n "$operations_config" ]] || { echo 'Station-only invocation requires explicit operational profile' >&2; exit 2; }
+  exec "$python_bin" -B -m PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_operations --profile "$operations_config" --station "$station"
+fi
+[[ -z "$operations_config" ]] || { echo 'Do not mix operational profile and explicit delivery arguments' >&2; exit 2; }
+[[ -n "$root" && "$reserve" =~ ^[1-9][0-9]*$ ]] || { usage >&2; exit 2; }
+[[ -z "$max_files" || "$max_files" =~ ^[1-9][0-9]*$ ]] || { echo 'Require positive --max-files' >&2; exit 2; }
+if [[ -n "$sealed_dat" && "$confirm" != true || -z "$sealed_dat" && "$confirm" == true ]]; then
+  echo 'Sealed DAT and exclusive-source confirmation must be supplied together' >&2; exit 2
+fi
 if [[ "$station" == 0 ]]; then
   [[ -n "$registry" && -z "$run_config" ]] || { echo 'Station 0 requires simulation registry only' >&2; exit 2; }
   config_args=(--simulation-registry "$registry")

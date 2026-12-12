@@ -1,0 +1,19 @@
+# Illustrative only. Keep inactive; copy outside checkout and explicitly
+# validate every path, producer owner and reserve before separately authorized activation.
+activation_enabled: false
+stations:
+  "0": {enabled: false}
+  "1": {enabled: false}
+  "2": {enabled: false}
+  "3": {enabled: false}
+  "4": {enabled: false}
+# Example enabled physical route keys (replace placeholders in external profile):
+# "1":
+#   enabled: true
+#   root: /ABSOLUTE/EXTERNAL/INITIALIZED/STATION_ROOT
+#   run_config: /ABSOLUTE/PHYSICAL_RUN_CONFIGURATION.csv
+#   step1_config: /ABSOLUTE/STEP1_CONFIGURATION.yaml
+#   minimum_free_bytes: POSITIVE_INTEGER
+#   max_files: 1
+# Station 0 uses simulation_registry: /ABSOLUTE/SIMULATION_CONFIGURATION.csv
+# instead of run_config. That CSV is not the legacy ingestion history.

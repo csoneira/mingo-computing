@@ -9,15 +9,23 @@ commented out. No v3 job is enabled by this source change.
 
 `guide_raw_to_corrected.sh` is the public, bounded launcher for one station.
 It requires one explicit **external, initialized** station root, a run CSV for
-physical stations or simulation registry for station 0, and a positive free
-byte reserve. An explicitly closed DAT can be handed to `ingest_step1.py` only
+physical stations or simulation configuration CSV for station 0, and a positive
+free byte reserve. The historical single-station invocation `-s N` (also bare
+`N`) resolves those arguments only from an explicitly supplied external
+operational YAML profile, via `--operations-config` or
+`MINGO_STEP1_OPERATIONS_CONFIG`. No default activation or path discovery.
+The profile has an independent global `activation_enabled` Boolean and
+per-station `enabled` flags; an unconfigured station is an error when active.
+An illustrative inert profile is [CANONICAL_STEP1_OPERATIONS.template.yaml](CANONICAL_STEP1_OPERATIONS.template.yaml). An explicitly closed DAT can be handed to `ingest_step1.py` only
 with `--sealed-dat --confirm-exclusive-source`. The producer must have closed
 the file, transferred exclusive ownership and reconciled the legacy queue;
 the launcher never scans Stage 0 directories. The guide then owns one entire
 acquisition group and Tasks 0–4. Unsupported task subsets, self-trigger and
 lock-bypass arguments fail before delivery. The station-specific run matrix
-must be enabled with exactly `[0,1,2,3,4]`; `enabled: false` is a bypass, not a
-request to pause an existing queue. The original loop launcher remains in
+when enabled must select exactly `[0,1,2,3,4]` or an empty list.
+As in the original implementation, matrix `enabled: false` bypasses the
+filter; it is NOT an activation switch. Operational activation is separate,
+and direct explicit launcher arguments remain explicit invocation authority. The original loop launcher remains in
 `EVENT_DATA/legacy/guide_raw_to_corrected_v2.sh` for historical inspection and
 is never scheduled by the canonical template.
 
@@ -67,7 +75,8 @@ streams, preserves command exit status and writes `CRON_STATUS`. A future
 template must stagger or sequentially dispatch plot tasks under the existing
 resource gate and diagnostics lock; ingestion needs exactly one closed-file
 owner. The source run matrix still has `enabled: false` and stations 3/4 have
-empty task lists. A source-level station 3/4 config and ingress fixture passed;
+empty task lists. Those lists apply only when the filter is enabled; no
+profile is activated by this source change. A source-level station 3/4 config and ingress fixture passed;
 there is no real acquisition replay for either station. Do not equate this
 with host readiness.
 
