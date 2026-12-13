@@ -1,18 +1,22 @@
 # Cron consolidation review
 
-This is a review of the active cron source templates, not the archived crontab
-snapshots under `OPERATIONS_RUNTIME`. No cron entries or scripts were changed
-for this review.
+This is a review of the repository cron source templates, not a claim about
+the installed crontab or archived runtime snapshots. Updated 2026-12-13 for
+the Essential integration topic; the previously installed production schedule
+must be assessed separately. No cron entry was changed in this initial pass.
 
 ## Scope and counts
 
-- `CONFIG/CONTENTS/cron/analysis_pc.crontab`: 40 active entries, including
-  boot entries; 36 commands use `cron_run_logged.sh`, 6 also use
-  `resource_gate.sh`, and 10 use `flock` (these wrapper counts overlap).
-- `FOR_MINGO_SYSTEMS/station_automation_scripts/add_to_crontab_mingo.info`:
-  24 active station entries. They run on the station host and directly reference
-  station-installed software, so they should be reviewed separately from the
-  analysis-PC schedule.
+- `CONFIG/CONTENTS/cron/analysis_pc.crontab`: 45 enabled entries, including
+  boot entries; all 45 use `cron_run_logged.sh`, 13 also use
+  `resource_gate.sh`, and 11 explicitly invoke `flock` (counts overlap).
+  17 distinct operations scripts are directly named. The setup renderer
+  additionally inserts `run-job.sh` before each enabled command.
+- Essential reconstruction and QAR entries are inactive; see the separate
+  inactive canonical template. Legacy maintenance and other pipeline services
+  remain present. Do not infer that this template is installed.
+- Station-host schedule is a separate source template; historical count was
+  24, not revalidated in this initial pass.
 
 Commented and explicitly disabled entries are not counted as active.
 
@@ -20,9 +24,11 @@ Commented and explicitly disabled entries are not counted as active.
 
 - The `@reboot` and five-minute `start-dataflow-tmux` entries start the monitor
   at boot and then recover it if it stops.
-- `file_flow_tracker.py` is the 15-minute deep reconciliation and repair pass;
-  `file_flow_realtime.py` refreshes dashboards each minute from cached metadata
-  and live file positions. The latter depends on the former's snapshots.
+- `file_flow_tracker.py --processed-lists-only` runs four times per hour,
+  the full `--apply` reconciliation runs daily at 03:07, and
+  `file_flow_realtime.py` runs every ten minutes. Their existing implementations
+  depend on historical queues, metadata and the flat lake; do not point them
+  at Essential roots.
 - Stage 0 reprocessing prepare, bring, and unpack jobs are staggered. Their
   schedule expresses the pipeline order, and their locks and logs are
   independent.
@@ -97,3 +103,13 @@ traceability.
    use different paths/modes.
 4. Consider a station-batch runner only if separate logs and failure isolation
    can be preserved without adding more configuration.
+
+
+## O001 initial findings (2026-12-13)
+
+- `erase_cron_logs.sh`: confirmed dry-run mutation of its wrapper-owned log before the main loop; corrected the conditional, synthetic regression pending. Normal retention unchanged. Review failure status, concurrent log writes and symlink boundaries separately, without running against production logs.
+- `watchdog_process_counts.sh`: substring matching against complete ps command lines can classify cron/run-job/logging/resource/flock wrappers as workers and terminate multiple processes belonging to the same job. Reproduce with synthetic process inventory; verify actual executable/argv/ancestry and existing owner locks before changing termination policy. No real signals in tests.
+- `solve_stale_locks.py`: unknown root-level *.lock can be removed based on age. Advisory flock files are persistent inode anchors, not stale ownership markers; their age is not proof of stale ownership. Map actual lock creators/semantics before any removal logic. Never touch live locks. Existing legacy guide also removes its argument lock path after unlock; document scope and fix only concrete operations contract defects, no reconstruction rewrite.
+- `generate_columns_review.py`: hourly legacy schema report samples old Task0–5 paths and uses event batches to list columns. No tracked consumer found in initial default-branch search for columns_review; report can still be manually read. Candidate for removing obsolete scheduled report and moving source to legacy after full branch/host consumer review, not an established unused script yet.
+- Historical tracker, metadata fixer, flusher, cleaner, flat-lake offloader and historical status GUIs/bot metadata commands are not general Essential-compatible. Preserve legitimate existing historical dependencies and operator functions; label scope, do not silently adapt or invoke against Essential roots. No automatic deletion of accepted Essential products.
+- Existing source has two simulation process guards with overlapping duplicate-count checks and distinct emergency semantics. Do not merge solely to shorten cron. Review with mock inventories.
