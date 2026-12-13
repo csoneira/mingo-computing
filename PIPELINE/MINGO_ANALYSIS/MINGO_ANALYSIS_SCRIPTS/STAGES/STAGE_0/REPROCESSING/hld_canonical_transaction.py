@@ -164,7 +164,7 @@ def transact(*, station: str, source: Path, closure: Path, state: Path,
         if argv is None:
             raise BlockingIOError("Canonical HLD route paused")
         options = dict(zip(argv[::2], argv[1::2], strict=True))
-        if options.get("--run-config") != str(run_config) or not station_enabled(run_config, station):
+        if options.get("--run-config") != str(run_config) or not station_enabled(options["--step1-config"], station):
             raise BlockingIOError("Canonical HLD route/config mismatch or excluded")
         root = Path(options["--root"])
         if owner != {"version": 1, "station": station, "route": "canonical-step1",

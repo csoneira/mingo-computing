@@ -24,12 +24,23 @@ def run(profile, station, output_root, *, executable=sys.executable):
     output = output.resolve(strict=True)
     if output == root or output in root.parents or root in output.parents:
         raise ValueError("Diagnostic output overlaps station root")
-    for task in range(5):
-        subprocess.run([executable, "-B", "-m", PLOT, "--task", str(task),
-                        "--station-root", station, str(root), "--output-root", str(output)],
-                       check=True)
-    subprocess.run([executable, "-B", "-m", QA, "--station", station,
-                    "--root", str(root)], check=True)
+    jobs = [(f"plot Task {task}", [executable, "-B", "-m", PLOT, "--task", str(task),
+                                    "--station-root", station, str(root), "--output-root", str(output)])
+            for task in range(5)]
+    jobs.append(("calibration QA", [executable, "-B", "-m", QA, "--station", station,
+                                    "--root", str(root)]))
+    failures = []
+    for label, command in jobs:
+        try:
+            subprocess.run(command, check=True)
+        except (subprocess.CalledProcessError, OSError) as exc:
+            print(f"Step 1 diagnostics station {station}: {label} failed: {exc}",
+                  file=sys.stderr, flush=True)
+            failures.append(exc)
+    if failures:
+        # Preserve nonzero aggregate job status without suppressing independent
+        # downstream diagnostics. Interrupts still stop execution immediately.
+        raise failures[0]
     return True
 
 

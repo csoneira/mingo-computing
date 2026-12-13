@@ -40,3 +40,26 @@ def test_overlap_and_failure_propagate(monkeypatch, tmp_path):
     with pytest.raises(subprocess.CalledProcessError) as err:
         diag.run(tmp_path / "profile", "1", output)
     assert err.value.returncode == 7
+
+
+def test_plot_failure_does_not_suppress_other_tasks_or_qa(monkeypatch, tmp_path, capsys):
+    root = tmp_path / "station"
+    root.mkdir()
+    output = tmp_path / "plots"
+    output.mkdir()
+    monkeypatch.setattr(diag, "station_arguments", lambda *_: [
+        "--station", "1", "--root", str(root), "--run-config", str(tmp_path / "run"),
+        "--step1-config", str(tmp_path / "cfg"), "--minimum-free-bytes", "100"])
+    calls = []
+    def invoke(argv, **kwargs):
+        calls.append(argv)
+        if argv[3] == diag.PLOT and argv[5] == "1":
+            raise subprocess.CalledProcessError(7, argv)
+    monkeypatch.setattr(subprocess, "run", invoke)
+    with pytest.raises(subprocess.CalledProcessError) as err:
+        diag.run(tmp_path / "profile", "1", output)
+    assert err.value.returncode == 7
+    assert len(calls) == 6
+    assert [entry[5] for entry in calls[:5]] == [str(i) for i in range(5)]
+    assert calls[-1][3] == diag.QA
+    assert "plot Task 1 failed" in capsys.readouterr().err

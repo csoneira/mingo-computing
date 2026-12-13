@@ -155,3 +155,43 @@ def test_symlink_source_and_alias_identity_manifest_fail_closed(packet):
     packet["historical"].write_text("mi0I26317171353\n")
     with pytest.raises(ValueError, match="identity manifest"):
         tx.transact(**packet)
+
+
+def test_real_configuration_and_ingress_with_synthetic_decoder(packet, monkeypatch):
+    """Do not mock the run matrix, profile, station lock or DAT ingress."""
+    import yaml
+    monkeypatch.undo()
+    root = packet["workspace"].parent / "v3"
+    # The fixture initially creates an empty, uninitialized root.
+    root.rmdir()
+    tx.guide_step1.prepare_root(root, "1", True)
+    config = packet["workspace"].parent / "step1.yaml"
+    config.write_text("event_data_step1_run_matrix:\n  enabled: false\n")
+    packet["run_config"].write_text(
+        "test dictionary\nconf,start,end,P1,P2,P3,P4\n"
+        "17,2026-01-01,2026-12-31,0,90,190,420\n")
+    packet["profile"].write_text(yaml.safe_dump({
+        "activation_enabled": True, "stations": {"1": {
+            "enabled": True, "root": str(root), "run_config": str(packet["run_config"]),
+            "step1_config": str(config), "minimum_free_bytes": 1}}}))
+    monkeypatch.setattr(tx, "_run_octave", _stub_octave)
+    target = tx.transact(**packet)
+    assert target == root / "inbox" / f"{NAME}.dat"
+    assert target.read_bytes() == b"synthetic DAT"
+    assert packet["source"].read_bytes() == b"synthetic sealed HLD bytes"
+    assert not list((root / "working").iterdir())
+    receipt = json.loads((packet["state"] / f"{NAME}.receipt.json").read_text())
+    assert receipt["output"] == str(target)
+    assert not packet["legacy_destination"].exists()
+
+
+def test_excluded_run_matrix_checked_before_unpack(packet, monkeypatch):
+    calls = []
+    def excluded(path, station):
+        calls.append((Path(path), station))
+        return False
+    monkeypatch.setattr(tx, "station_enabled", excluded)
+    with pytest.raises(BlockingIOError, match="excluded"):
+        tx.transact(**packet)
+    assert calls == [(packet["profile"], "1")]
+    assert not packet["workspace"].exists()
