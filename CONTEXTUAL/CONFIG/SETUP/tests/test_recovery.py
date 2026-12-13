@@ -89,6 +89,17 @@ class RecoverySafetyTests(unittest.TestCase):
         self.assertTrue(paths)
         self.assertFalse(any('$' in str(p) or '@REPO_ROOT@' in str(p) for p in paths))
 
+    def test_retired_operations_are_absent_and_active_paths_exist(self):
+        paths, commands = recovery.cron_paths(recovery.render_cron())
+        self.assertEqual(len(commands), 43)
+        for retired in ('generate_columns_review.py', 'solve_stale_locks.py'):
+            self.assertFalse(any(retired in command for command in commands))
+        operation_scripts = [path for path in paths if
+                             recovery.ROOT in path.parents and 'OPERATIONS_SCRIPTS' in path.parts
+                             and path.suffix in ('.sh', '.py')]
+        self.assertTrue(operation_scripts)
+        self.assertTrue(all(path.is_file() for path in operation_scripts))
+
     def test_no_runtime_path_escapes_checkout(self):
         with patch.object(recovery, 'manifest', return_value=['../../unsafe']):
             with self.assertRaises(ValueError): recovery.runtime_dirs()
