@@ -144,23 +144,30 @@ and geometry registry; changing either fails closed. Earlier FILES require
 separate explicit reconciliation, not silent batch adoption. A live cutover still requires exclusive schedule
 replacement, initialized external v3 root and producer state, root/space
 review, historical identity reconciliation and a manual rollback decision.
-An additional release blocker is Digital Twin Step Final backpressure:
-its current pending count covers generator FILES and historical task
-queues, not the canonical inbox/working acquisitions. The retained baseline
-also counts against the producer threshold and can prevent any new output.
-Canonical-aware backpressure and explicit baseline disposition are required
-before sustained automatic operation; do not bypass the threshold.
+Digital Twin Step Final now checks a selected simulation owner's validated
+canonical root at both its initial and mid-batch backpressure gates. It
+counts producer files, canonical inbox identities and historical task queues
+without double-counting a file during transfer. An active station writer,
+unresolved working entry, invalid inbox or changed route defers generation.
+The retained FILES baseline still consumes capacity; if it saturates the
+configured threshold, reconcile its ownership and retention manually before
+cutover. The threshold must remain active for a selected canonical route.
 Physical and HLD remain under historical ownership until separately reviewed
 producer-specific cutovers prove closure and exclude competing consumers.
 
-HLD `unpack.sh` runs Octave synchronously, and `exportASCIData.m` writes a DAT
-directly then calls `fclose`. This source has no checked close result or
-manifest binding a particular closed output to the selected HLD. The wrapper
-drains stale `*.dat*` before execution, adds a second HLD filename, drains
-the post-run glob, and can replace legacy duplicates during reprocessing.
-Until a successful exporter creates a durable exact-output receipt and the
-wrapper excludes stale/replacement products with reconciled history, HLD
-cannot assert closed exclusive canonical ownership. Physical NEW_FILES lists
+HLD `unpack.sh` runs Octave synchronously. An opt-in
+`MINGO_HLD_STAGED_EXPORT=1` mode in `exportASCIData.m` checks the single
+`MINGO_HLD_SOURCE_MAT`, writes a private stage and verifies `fclose`. The
+`hld_export_publish.py` helper durably publishes that closed stage without
+overwrite and records its bytes and caller-supplied HLD/MAT identity. An
+isolated Octave fixture found identical DAT bytes to the legacy exporter.
+The actual wrapper does not enable this mode or call the helper: it still
+drains stale `*.dat*`, adds an alternate HLD filename, drains the post-run
+glob and may replace legacy duplicates. It cannot yet prove which selected
+HLD generated the MAT or separate old, failed and reprocessed outputs.
+The helper receipt alone is not a canonical ingress authorization; reconcile
+history and implement an exclusive producer-specific wrapper transaction
+before HLD cutover. Physical NEW_FILES lists
 remote `*.dat` and rsyncs without a remote close/rename acknowledgement; its
 local basename registration can proceed after rsync error. A producer-side
 atomic final rename plus authenticated identity/close manifest (or equivalent

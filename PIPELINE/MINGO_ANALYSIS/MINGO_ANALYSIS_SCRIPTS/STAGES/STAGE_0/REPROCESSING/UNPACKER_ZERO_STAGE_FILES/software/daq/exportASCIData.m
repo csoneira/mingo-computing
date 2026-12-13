@@ -22,6 +22,17 @@ load([inPath s(1).name]);
 
 name2Open  = [s(1).name(1:end-4) '.dat'];
 file2Open = [outPath name2Open];
+stagedExport = strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1');
+if stagedExport
+    expectedMat = getenv('MINGO_HLD_SOURCE_MAT');
+    if length(s) ~= 1 || isempty(expectedMat) || ~strcmp(s(1).name, expectedMat)
+        error('HLD staged export requires exactly the selected source MAT');
+    end
+    file2Open = [outPath '.' name2Open '.hld-stage'];
+    if exist(file2Open, 'file') ~= 0 || exist([outPath name2Open], 'file') ~= 0
+        error('HLD staged export destination already exists');
+    end
+end
 openFile;
 
 exportScript = [lookUpTables systemName 'export2asic.m'];
@@ -38,7 +49,16 @@ end
 
 run(exportScript);
 
-fclose(fp);
+closeStatus = fclose(fp);
+if closeStatus ~= 0
+    error('HLD DAT export close failed');
+end
+
+if stagedExport
+    % A separate checked publisher must fsync and no-clobber publish this
+    % closed stage, then emit an exact output receipt. Never route a stage.
+    return
+end
 
 if zipOutput
     [~, ~] = system(['cd ' outPath '; tar -czvf ./'  name2Open '.tar.gz ./' name2Open ';cd -']);
