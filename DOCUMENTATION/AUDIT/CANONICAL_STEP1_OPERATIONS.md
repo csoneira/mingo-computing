@@ -52,20 +52,27 @@ retained for evidence. No automatic deletion is performed. Baseline PNG
 groups are enabled, costly correlations disabled; PDF and correlations are
 opt-in. A task may be disabled with `plot_mode: none`.
 
-`QUALITY_ASSURANCE/step1_calibration.py` currently reads only Task 2 calibration JSON
-and publication filesystem metadata (all eight archive/lake links). Its output
-has six stage fit inventories, pooled fit-group deduplication and
-`not_assessed` status. Pooled member records must agree. File-mode records
-are application groups, never new independent fits; the saved fit origin
-is unresolved in the existing Task 2 record schema. It never reads event
-payloads, invokes reconstruction, sets quality thresholds or reprocesses.
-The user clarified that QA must consume both existing metadata families
-(execution task CSVs and Task 2 calibration JSON) and principally produce
-per-file comparison tables against historical calibration tendencies;
-optional QA plots only on request. The present inventory does not yet satisfy
-this requirement. C016 is the narrowly scoped implementation/validation
-packet; no other input metadata, new upstream work or reconstruction changes.
-QA can run hourly using the existing diagnostic dispatcher.
+`QUALITY_ASSURANCE/step1_calibration.py` reads the five Task execution CSVs,
+Task 2 calibration JSON and publication filesystem metadata (all eight
+archive/lake links). With `--output-root`, it writes two tables there:
+`station_N_execution.csv` has each acquisition/task's latest recorded state,
+including missing/invalid observations and incomplete publication;
+`station_N_calibration.csv` has each recorded parameter, current value and
+the median of earlier, finite, independent make-mode fit groups with the same
+station, run configuration, geometry, conventions and parameter definition.
+`history_n` counts groups, not pooled member copies. `difference` is current
+minus median; an empty history remains unavailable, with no accept/reject
+threshold. The model coefficient comparison requires matching recorded basis,
+coordinate and domain. Units absent from the source record are left blank.
+File-mode records show applied values with unresolved fit origin and do not
+enter the reference population. Pooled member records must agree. The
+legacy no-output-root JSON inventory remains available. `--plot-family` is
+an explicit optional history plot request; the default emits only tables.
+QA never reads event payloads, invokes reconstruction or reprocesses.
+The saved configuration identifies the run regime, while some effective
+estimator settings are not individually serialized; comparability is limited
+to the recorded definitions. QA can run through the existing diagnostic
+dispatcher after separate operational authorization.
 
 Example commands for an **isolated** station root, to be scheduled only after
 separate operational authorization:
@@ -73,7 +80,7 @@ separate operational authorization:
 ```bash
 guide_raw_to_corrected.sh --station 1 --root "$STEP1_V3_ROOT_1" --run-config "$RUN_CONFIG_1" --minimum-free-bytes "$RESERVE_BYTES_1" --sealed-dat "$CLOSED_DAT_1" --confirm-exclusive-source
 python3 -B -m PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.plot_latest --task 4 --station-root 1 "$STEP1_V3_ROOT_1" --output-root "$STEP1_PLOT_ROOT"
-python3 -B -m PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE.step1_calibration --station 1 --root "$STEP1_V3_ROOT_1"
+python3 -B -m PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE.step1_calibration --station 1 --root "$STEP1_V3_ROOT_1" --output-root "$STEP1_PLOT_ROOT"
 ```
 
 The existing `cron_run_logged.sh LOG -- COMMAND...` wrapper captures both

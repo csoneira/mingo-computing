@@ -28,7 +28,7 @@ def run(profile, station, output_root, *, executable=sys.executable):
                                     "--station-root", station, str(root), "--output-root", str(output)])
             for task in range(5)]
     jobs.append(("calibration QA", [executable, "-B", "-m", QA, "--station", station,
-                                    "--root", str(root)]))
+                                    "--root", str(root), "--output-root", str(output)]))
     failures = []
     for label, command in jobs:
         try:

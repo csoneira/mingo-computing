@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import pytest
 
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE.step1_calibration import collect, read_record
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE.step1_calibration import collect, read_record, tables, write_tables
 
 
 NAMES = ("mi0126317171353", "mi0126317171453")
@@ -137,3 +137,122 @@ def test_calibration_inventory_never_decodes_parquets(tmp_path, monkeypatch):
         raise AssertionError("QA must never decode event Parquets")
     monkeypatch.setattr(pd, "read_parquet", forbidden)
     assert len(collect(root, "1")["fit_groups"]) == 1
+
+
+def test_tables_use_prior_independent_fits_and_report_execution(tmp_path, monkeypatch):
+    root = fixture(tmp_path)
+    # Split the pooled fixture into one earlier fit and one later application.
+    for i, name in enumerate(NAMES):
+        path = root / "metadata" / f"calibration_{name}.json"
+        record = json.loads(path.read_text())
+        record["acquisitions"] = [name]
+        record["calibration"]["qf_pedestal"] = [[0 if i == 0 else 4]]
+        record["mode"] = "make" if i == 0 else "file"
+        path.write_text(json.dumps(record))
+    (root / "metadata/task_0.csv").write_text(
+        "acquisition,execution_date,completion_fraction\n"
+        f"{NAMES[0]},2026-01-01T00:00:00+00:00,0\n"
+        f"{NAMES[0]},2026-01-01T00:01:00+00:00,1\n"
+        f"{NAMES[1]},2026-01-01T00:02:00+00:00,-1\n")
+    import pandas as pd
+    monkeypatch.setattr(pd, "read_parquet", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("payload read")))
+    execution, comparison = tables(root, "1")
+    assert [r["execution_status"] for r in execution if r["task"] == 0] == ["completed", "failed"]
+    assert all(r["execution_status"] == "missing" for r in execution if r["task"] == 1)
+    row = next(r for r in comparison if r["acquisition"] == NAMES[1] and
+               r["family"] == "qf_pedestal")
+    assert (row["current_value"], row["history_median"], row["difference"], row["history_n"]) == (4, 0, 4, 1)
+    assert row["fit_origin"] == "reused_fit_origin_unresolved"
+    first = next(r for r in comparison if r["acquisition"] == NAMES[0] and r["family"] == "qf_pedestal")
+    assert first["history_status"] == "unavailable"
+    output = tmp_path / "qa"
+    output.mkdir()
+    write_tables(root, "1", output)
+    assert (output / "station_1_execution.csv").is_file()
+    assert (output / "station_1_calibration.csv").is_file()
+    with pytest.raises(ValueError, match="overlaps"):
+        write_tables(root, "1", root / "metadata")
+
+
+def test_incompatible_history_and_missing_calibration_are_explicit(tmp_path):
+    root = fixture(tmp_path)
+    later = root / "metadata" / f"calibration_{NAMES[1]}.json"
+    record = json.loads(later.read_text())
+    record["acquisitions"] = [NAMES[1]]
+    record["configuration"] = "other"
+    record["calibration"]["qf_pedestal"] = [[float("nan")]]
+    later.write_text(json.dumps(record))
+    earlier = root / "metadata" / f"calibration_{NAMES[0]}.json"
+    old = json.loads(earlier.read_text())
+    old["acquisitions"] = [NAMES[0]]
+    earlier.write_text(json.dumps(old))
+    _, rows = tables(root, "1")
+    row = next(r for r in rows if r["acquisition"] == NAMES[1] and r["family"] == "qf_pedestal")
+    assert row["value_status"] == "nonfinite"
+    assert row["history_status"] == "unavailable"
+    later.unlink()
+    (root / "metadata/task_0.csv").write_text(
+        "acquisition,execution_date,completion_fraction\n"
+        f"{NAMES[1]},2026-01-01T00:00:00+00:00,0\n")
+    execution, rows = tables(root, "1")
+    assert any(r["acquisition"] == NAMES[1] and r["calibration_status"] == "missing" for r in execution)
+    assert any(r["acquisition"] == NAMES[1] and r["value_status"] == "missing_calibration" for r in rows)
+
+
+def test_execution_uses_latest_timestamp_and_rejects_bad_state(tmp_path):
+    root = fixture(tmp_path)
+    (root / "metadata/task_0.csv").write_text(
+        "acquisition,execution_date,completion_fraction\n"
+        f"{NAMES[0]},2026-01-02T00:00:00+00:00,1\n"
+        f"{NAMES[0]},2026-01-01T00:00:00+00:00,0\n")
+    (root / "metadata/task_1.csv").write_text(
+        "acquisition,execution_date,completion_fraction\n"
+        f"{NAMES[0]},2026-01-02T00:00:00+00:00,0.5\n")
+    execution, _ = tables(root, "1")
+    assert next(r for r in execution if r["acquisition"] == NAMES[0] and r["task"] == 0)["execution_status"] == "completed"
+    assert next(r for r in execution if r["acquisition"] == NAMES[0] and r["task"] == 1)["execution_status"] == "invalid"
+
+
+def test_plot_dispatch_is_explicit_and_does_not_render_in_test(tmp_path, monkeypatch):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE import step1_calibration as qa
+    import sys
+    root = fixture(tmp_path)
+    output = tmp_path / "qa"
+    output.mkdir()
+    calls = []
+    monkeypatch.setattr(qa, "plot_history", lambda *args: calls.append(args))
+    monkeypatch.setattr(sys, "argv", ["qa", "--station", "1", "--root", str(root), "--output-root", str(output)])
+    qa.main()
+    assert calls == []
+    monkeypatch.setattr(sys, "argv", ["qa", "--station", "1", "--root", str(root),
+                                  "--output-root", str(output), "--plot-family", "qf_pedestal"])
+    qa.main()
+    assert calls[0][-1] == "qf_pedestal"
+
+
+def test_pooled_history_counts_one_fit_and_polynomial_degree_must_match(tmp_path):
+    root = fixture(tmp_path)
+    name = "mi0126317171553"
+    products = ((0, "raw"), (0, "selftrigger_raw"), (0, "auxiliary"), (1, "cleaned"),
+                (2, "calibrated"), (3, "listed"), (4, "fitted"), (4, "fitted_science"))
+    for task, product in products:
+        folder = root / "lake/PARQUET_LAKE" / f"TASK_{task}"
+        if product == "fitted_science":
+            folder = folder / "SCIENCE"
+        lake = folder / f"{product}_{name}.parquet"
+        lake.write_bytes(b"opaque event payload")
+        archive = root / "completed" / name / f"task{task}"
+        archive.mkdir(parents=True, exist_ok=True)
+        (archive / lake.name).hardlink_to(lake)
+    record = json.loads((root / "metadata" / f"calibration_{NAMES[0]}.json").read_text())
+    record["acquisitions"] = [name]
+    record["calibration"]["qf_pedestal"] = [[8]]
+    record["calibration"]["qfb_coefficients"] = {"P1s1": [1, 2]}
+    (root / "metadata" / f"calibration_{name}.json").write_text(json.dumps(record))
+    _, rows = tables(root, "1")
+    pedestal = next(r for r in rows if r["acquisition"] == name and r["family"] == "qf_pedestal"
+                    and r["element"] == "P1s1")
+    assert (pedestal["history_n"], pedestal["history_median"], pedestal["difference"]) == (1, 0, 8)
+    polynomial = next(r for r in rows if r["acquisition"] == name and r["family"] == "qfb_coefficients"
+                      and r["element"] == "P1s1")
+    assert polynomial["history_n"] == 0
