@@ -256,3 +256,55 @@ def test_pooled_history_counts_one_fit_and_polynomial_degree_must_match(tmp_path
     polynomial = next(r for r in rows if r["acquisition"] == name and r["family"] == "qfb_coefficients"
                       and r["element"] == "P1s1")
     assert polynomial["history_n"] == 0
+
+
+def test_pooled_history_cannot_include_a_later_member(tmp_path):
+    root = fixture(tmp_path)
+    name = "mi0126317171400"  # between the two acquisitions in the pooled fit
+    products = ((0, "raw"), (0, "selftrigger_raw"), (0, "auxiliary"),
+                (1, "cleaned"), (2, "calibrated"), (3, "listed"),
+                (4, "fitted"), (4, "fitted_science"))
+    for task, product in products:
+        folder = root / "lake/PARQUET_LAKE" / f"TASK_{task}"
+        if product == "fitted_science":
+            folder = folder / "SCIENCE"
+        lake = folder / f"{product}_{name}.parquet"
+        lake.write_bytes(b"opaque event payload")
+        archive = root / "completed" / name / f"task{task}"
+        archive.mkdir(parents=True, exist_ok=True)
+        (archive / lake.name).hardlink_to(lake)
+    record = json.loads((root / "metadata" / f"calibration_{NAMES[0]}.json").read_text())
+    record["acquisitions"] = [name]
+    record["calibration"]["qf_pedestal"] = [[8]]
+    (root / "metadata" / f"calibration_{name}.json").write_text(json.dumps(record))
+    _, rows = tables(root, "1")
+    row = next(r for r in rows if r["acquisition"] == name and r["family"] == "qf_pedestal"
+               and r["element"] == "P1s1")
+    assert row["history_n"] == 0
+    assert row["history_status"] == "unavailable"
+
+
+def test_failed_task_after_calibration_remains_visible_to_qar(tmp_path):
+    root = fixture(tmp_path)
+    for name in NAMES:
+        path = root / "metadata" / f"calibration_{name}.json"
+        record = json.loads(path.read_text())
+        record["acquisitions"] = [name]
+        path.write_text(json.dumps(record))
+    failed = NAMES[0]
+    # Task 2 has written its record, but Task 3 failed before publication.
+    (root / "completed" / failed).rename(root / "working" / failed)
+    for path in (root / "lake").rglob(f"*_{failed}.parquet"):
+        path.unlink()
+    (root / "metadata/task_3.csv").write_text(
+        "acquisition,execution_date,completion_fraction\n"
+        f"{failed},2026-01-01T00:00:00+00:00,-1\n")
+    execution, rows = tables(root, "1")
+    row = next(r for r in execution if r["acquisition"] == failed and r["task"] == 3)
+    assert row["execution_status"] == "failed"
+    assert row["publication_status"] == "unpublished_or_incomplete"
+    assert row["calibration_status"] == "present_unpublished"
+    assert any(r["acquisition"] == failed and r["value_status"] == "unpublished_calibration" for r in rows)
+    later = next(r for r in rows if r["acquisition"] == NAMES[1] and r["family"] == "qf_pedestal"
+                 and r["element"] == "P1s1")
+    assert later["history_n"] == 0

@@ -38,7 +38,9 @@ not choose a live path or migrate any host data. A later canary must select a
 station-specific external filesystem and verify its ownership, actual
 available bytes and inodes, historical-product retention and rollback path.
 
-## Independent diagnostics
+## Independent diagnostics and QAR (Quality Assurance Reanalysis)
+
+Respect the project-wide [README architecture](../../README.md). Essential is the reconstruction component of MINGO_ANALYSIS. Current QAR is observational and does not automatically invoke the architectural feedback/reanalysis path.
 
 `plot_latest.py` accepts task, explicit station-root pairs, output root and
 optional canonical task plot config. It selects only the latest completed
@@ -65,7 +67,12 @@ minus median; an empty history remains unavailable, with no accept/reject
 threshold. The model coefficient comparison requires matching recorded basis,
 coordinate and domain. Units absent from the source record are left blank.
 File-mode records show applied values with unresolved fit origin and do not
-enter the reference population. Pooled member records must agree. The
+enter the reference population. A pooled group is earlier only when its
+latest member predates the acquisition being assessed. Pooled member
+records must agree. Unpublished Task 2 records belonging to an explicitly
+claimed working group are reported as present but unpublished and excluded
+from comparisons; a missing or inconsistent completed publication remains
+an error. The
 legacy no-output-root JSON inventory remains available. `--plot-family` is
 an explicit optional history plot request; the default emits only tables.
 QA never reads event payloads, invokes reconstruction or reprocesses.

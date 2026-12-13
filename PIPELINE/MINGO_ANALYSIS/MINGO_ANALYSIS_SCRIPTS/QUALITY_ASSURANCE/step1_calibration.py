@@ -1,8 +1,8 @@
-"""Read-only Step 1 calibration inventory; no quality threshold or reprocessing authority.
+"""Metadata-only Step 1 QAR (Quality Assurance Reanalysis).
 
-Only Task 2 calibration JSON records are read. A pooled calibration is one fit
-observation even when its record is associated with several acquisitions.
-File-mode application records are not new independent fit observations.
+Read task execution CSVs and Task 2 calibration JSON, never event payloads.
+A pooled calibration is one fit observation, not one fit per member.
+File-mode applications are not new independent fits. No automatic reanalysis.
 """
 from __future__ import annotations
 
@@ -139,7 +139,7 @@ def read_record(path: Path, station: str) -> dict:
             "assessment": "not_assessed"}
 
 
-def collect(root: Path, station: str) -> dict:
+def collect(root: Path, station: str, *, allow_pending=False) -> dict:
     """Read metadata only; require stable publication state and no duplicate fits."""
     root = Path(root).resolve(strict=True)
     if station not in {str(n) for n in range(5)}:
@@ -160,6 +160,7 @@ def collect(root: Path, station: str) -> dict:
     views = {}
     record_groups = {}
     identities = {}
+    pending = set()
     for path in paths:
         item = read_record(path, station)
         group_id = item["calibration_group_id"]
@@ -167,6 +168,17 @@ def collect(root: Path, station: str) -> dict:
             identity = acquisition_identity(name)
             if identities.setdefault(identity, name) != name:
                 raise ValueError("Ambiguous acquisition alias in calibration inventory")
+        # Task 2 writes calibration before Tasks 3–4. A genuinely claimed
+        # but unfinished group must not suppress execution reporting, or
+        # enter the historical calibration reference.
+        members = item["acquisitions"]
+        working = [root / "working" / name for name in members]
+        completed = [root / "completed" / name for name in members]
+        if allow_pending and all(path.is_dir() and not path.is_symlink() for path in working) and all(
+                not path.exists() and not path.is_symlink() for path in completed):
+            pending.add(path.stem.removeprefix("calibration_"))
+            continue
+        for name in members:
             if name not in views:
                 try:
                     # Metadata-only checks of all eight archive/lake links,
@@ -193,10 +205,13 @@ def collect(root: Path, station: str) -> dict:
     if (guard.exists() or guard.is_symlink() or sorted(metadata.glob("calibration_*.json")) != paths
             or any(path.is_symlink() or _signature(path) != sig for path, sig in signatures.items())):
         raise RuntimeError("Calibration inventory changed while reading")
-    return {"station": station,
-            "fit_groups": [item for item in unique.values() if item["mode"] == "make"],
-            "application_groups": [item for item in unique.values() if item["mode"] == "file"],
-            "associations": associations, "assessment": "not_assessed"}
+    result = {"station": station,
+              "fit_groups": [item for item in unique.values() if item["mode"] == "make"],
+              "application_groups": [item for item in unique.values() if item["mode"] == "file"],
+              "associations": associations, "assessment": "not_assessed"}
+    if allow_pending:
+        result["pending_acquisitions"] = sorted(pending)
+    return result
 
 
 EXECUTION_FIELDS = ("acquisition", "task", "execution_date", "completion_fraction",
@@ -321,13 +336,14 @@ def _execution(root, station):
 def tables(root: Path, station: str):
     """Return two observational tables from a stable, metadata-only snapshot."""
     root = Path(root).resolve(strict=True)
-    inventory = collect(root, station)
     calibration_paths = sorted((root / "metadata").glob("calibration_*.json"))
     calibration_signatures = {path: _signature(path) for path in calibration_paths}
+    inventory = collect(root, station, allow_pending=True)
+    pending = set(inventory["pending_acquisitions"])
     records = _records(root, inventory)
     latest, execution_names, signatures = _execution(root, station)
     group_for = {a["acquisition"]: a["calibration_group_id"] for a in inventory["associations"]}
-    names = sorted(execution_names | set(group_for), key=lambda n: acquisition_identity(n)[1])
+    names = sorted(execution_names | set(group_for) | pending, key=lambda n: acquisition_identity(n)[1])
     execution = []
     for name in names:
         try:
@@ -350,21 +366,23 @@ def tables(root: Path, station: str):
                 if when is None:
                     status = "invalid"
             execution.append(dict(zip(EXECUTION_FIELDS, (name, task, date, fraction, status,
-                             publication, "present" if name in group_for else "missing"))))
+                             publication, "present" if name in group_for else
+                             "present_unpublished" if name in pending else "missing"))))
     fit_groups = [item for item in inventory["fit_groups"]]
     parameter_cache = {
         group: {(family, element, coefficient): (unit, value, definition)
                 for family, element, coefficient, unit, value, definition in _parameters(record)}
         for group, record in records.items()}
     fit_stamps = {item["calibration_group_id"]:
-                  min(acquisition_identity(n)[1] for n in item["acquisitions"])
+                  max(acquisition_identity(n)[1] for n in item["acquisitions"])
                   for item in fit_groups}
     comparisons = []
     for name in names:
         group = group_for.get(name)
         if group is None:
             comparisons.append({**dict.fromkeys(COMPARISON_FIELDS, ""), "acquisition": name,
-                                "value_status": "missing_calibration", "history_status": "unavailable",
+                                "value_status": "unpublished_calibration" if name in pending else "missing_calibration",
+                                "history_status": "unavailable",
                                 "baseline_method": BASELINE})
             continue
         record = records[group]
@@ -392,7 +410,13 @@ def tables(root: Path, station: str):
     if ((root / "working/.publishing").exists() or (root / "working/.publishing").is_symlink()
             or sorted((root / "metadata").glob("calibration_*.json")) != calibration_paths
             or any(path.is_symlink() or _signature(path) != sig for path, sig in calibration_signatures.items())
-            or any(path.is_symlink() or _signature(path) != sig for path, sig in signatures.items())):
+            or any(path.is_symlink() or _signature(path) != sig for path, sig in signatures.items())
+            or any((root / "metadata" / f"task_{task}.csv").exists() or
+                   (root / "metadata" / f"task_{task}.csv").is_symlink()
+                   for task in range(5) if root / "metadata" / f"task_{task}.csv" not in signatures)
+            or any(not (root / "working" / name).is_dir() or (root / "working" / name).is_symlink()
+                   or (root / "completed" / name).exists() or (root / "completed" / name).is_symlink()
+                   for name in pending)):
         raise RuntimeError("QA metadata changed while reading")
     return execution, comparisons
 
