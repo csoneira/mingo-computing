@@ -1,6 +1,8 @@
 # Excluded receiver files are protected from --delete (never --delete-excluded).
 /bot_scripts/API.txt
 /bot_scripts/TERMINAL_PASSWORD.txt
+/hv_analysis/CAEN/variables.txt
+/hv_analysis/CAEN/cron_logs.txt
 /.env
 /.env.*
 *.pem

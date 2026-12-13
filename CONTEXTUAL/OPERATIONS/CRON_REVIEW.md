@@ -88,9 +88,12 @@ environments deserve confirmation before any consolidation.
 
 ## Areas not suitable for line-count-only merging
 
-The MINGO01 CAEN monitor is a separate installed controller at
-`/home/rpcuser/CAEN/monitor.py`; station automation contains callers and related
-HV tools, but does not deploy the controller itself. The hourly backup,
+The CAEN controller source now belongs to
+`FOR_MINGO_SYSTEMS/station_automation_scripts/hv_analysis/CAEN/` and is included
+in candidate station synchronization. The historical installed path
+`/home/rpcuser/CAEN/monitor.py` remains a fallback until the station-specific
+path transition has been verified. Local connection settings are excluded from
+synchronization. The hourly backup,
 log cleanup, file-flow, and notification jobs also have separate inputs and
 retention rules. Combining them solely to shorten the cron file would reduce
 traceability.

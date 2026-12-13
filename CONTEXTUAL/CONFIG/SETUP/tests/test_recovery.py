@@ -193,11 +193,19 @@ class RecoverySafetyTests(unittest.TestCase):
             (source / 'bot_scripts/minitrasgo_bot.py').write_text('new')
             token = dest / 'bot_scripts/API.txt'; token.write_text('local-only-test-value')
             password = dest / 'bot_scripts/TERMINAL_PASSWORD.txt'; password.write_text('local-only-test-value')
+            (source / 'hv_analysis/CAEN').mkdir(parents=True)
+            (dest / 'hv_analysis/CAEN').mkdir(parents=True)
+            (source / 'hv_analysis/CAEN/monitor.py').write_text('managed controller')
+            caen_config = dest / 'hv_analysis/CAEN/variables.txt'; caen_config.write_text('local-only-test-value')
+            caen_log = dest / 'hv_analysis/CAEN/cron_logs.txt'; caen_log.write_text('local-only-test-log')
             subprocess.run(['rsync', '-a', '--delete',
                             '--exclude-from=' + str(recovery.CONTENTS / 'rsync/station-deploy-excludes.list'),
                             str(source) + '/', str(dest) + '/'], check=True, capture_output=True)
             self.assertTrue(token.exists())
             self.assertTrue(password.exists())
+            self.assertEqual(caen_config.read_text(), 'local-only-test-value')
+            self.assertEqual(caen_log.read_text(), 'local-only-test-log')
+            self.assertEqual((dest / 'hv_analysis/CAEN/monitor.py').read_text(), 'managed controller')
             self.assertEqual((dest / 'bot_scripts/minitrasgo_bot.py').read_text(), 'new')
 
     def test_operations_wrapper_records_latest_job_status(self):
