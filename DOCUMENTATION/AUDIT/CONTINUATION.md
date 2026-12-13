@@ -6,7 +6,7 @@
 
 **Deployment boundary:** O002 read-only installed snapshot: 50 enabled jobs, one managed block, no unrelated enabled jobs, 43 final candidate matches, seven installed-only entries: legacy guides stations 0/1/3, legacy self-trigger, legacy QA, hourly column reviewer and older destructive stale-lock solver. This is snapshot evidence, not live verification at this final review. Installed production still unchanged. Do not deploy candidate wholesale: reconcile cron and rollback together with separately authorized host transition, preserve ongoing legacy processing until Essential ingress and station-specific deployment prerequisites satisfied. Prior C017 Essential/QAR source acceptance and README boundaries remain unchanged. No science work, merge, production changes, cleanup or additional autonomous packet authorized.
 
-**Next actor: user decision.** Source operations review complete. No further READY packet. Next possible phase is explicit production transition planning, not another architecture audit.
+**Next actor: user decision.** Source operations review complete. No further READY packet. User requested a simple documentation housekeeping pass: five historical Markdown records moved byte-for-byte into existing legacy/DOCUMENTATION, indexes and links updated; live audit/CONVERSATIONS, maintained REFERENCE, MkDocs source and deployment workflow retained. RECOVERED and site have no tracked content; local-only recovery files and generated website were not accessed or moved. No production, scientific, cron, build or source changes. No further packet. User is inspecting remaining code.
 
 ## O002 execution record (historical)
 
