@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert a Markdown file to PDF and save it in DOCS/EXPORT_TO_PDF/EXPORTS."""
+"""Convert a Markdown file to PDF and save it in the local EXPORTS directory."""
 
 from __future__ import annotations
 

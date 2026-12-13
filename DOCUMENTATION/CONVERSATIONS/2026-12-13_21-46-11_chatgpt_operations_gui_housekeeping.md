@@ -1,0 +1,3 @@
+# User-directed operations housekeeping
+
+Recorded 2026-12-13T21:46:11+02:00; branch integration/step1-canonical; starting ac01ee1605d4b3201e1d902c28e31811ad11e793; H002. User requested precise script dispositions and metadata-only GUI adaptations. Retired seven named scripts, moved cleanup to maintenance and converter to document tools, retained existing GUI grouping/simulation GUI, adapted status reader and simplified calibration GUI, removed two scheduled legacy callers and old consistency helper hook/config, updated docs and focused tests. No production, scientific, station or legacy archival review. H001 remains blocked. Tests and interactive GUI validation not performed by ChatGPT; H002 bounded headless validation next Codex.

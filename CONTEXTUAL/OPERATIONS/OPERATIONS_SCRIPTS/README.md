@@ -13,8 +13,6 @@ Tools that move, account for, repair, or archive pipeline data.
 | Current location | Responsibility |
 | --- | --- |
 | `DATA_MAINTENANCE/FILE_FLOW_TRACKER/` | Track files through pipeline states; includes the watcher interface and its engine. |
-| `DATA_MAINTENANCE/FIX_METADATA_FILES/` | Repair event metadata files. |
-| `DATA_MAINTENANCE/FLUSH_FROM_UNPROCESSED/` | Move eligible files from unprocessed storage into the pipeline flow. |
 | `DATA_MAINTENANCE/OFFLOAD_PARQUET_LAKE/` | Offload Parquet lake data; use its documented activation safeguards. |
 | `DATA_MAINTENANCE/OFFLOAD_SIM_INTERSTEPS/` | Offload Digital Twin simulation intermediates; relocation is opt-in. |
 | `DATA_MAINTENANCE/REMOTE_LOG_BACKUP/` | Back up remote station logs and prune backup history. |
@@ -27,8 +25,9 @@ runtime products.
 
 | Current location | Responsibility |
 | --- | --- |
+| `MAINTENANCE/cleanup_system.sh` | Manual Ubuntu host cleanup; not a cron task. |
 | `MAINTENANCE/AUTO_CLEAR_SWAP/` | Clear swap when the host is idle. |
-| `MAINTENANCE/CLEANERS/` | Selectively clean generated products and temporary data; includes Parquet lake consistency checks and the large-directory finder. |
+| `MAINTENANCE/CLEANERS/` | Selectively clean generated products and temporary data; includes the large-directory finder. |
 | `MAINTENANCE/ERASE_ALL_CRON_LOGS/` | Trim retained cron logs and remove empty log paths. |
 
 ## Scheduling and process control
@@ -49,7 +48,6 @@ Tools that inspect pipeline state, execution behavior, or configuration history.
 
 | Current location | Responsibility |
 | --- | --- |
-| `OBSERVABILITY/AUDIT_PIPELINE_STATES/` | Audit pipeline state, with a shell launcher and Python implementation. |
 | `OBSERVABILITY/EXECUTION_TOP_OFFENDERS/` | Report execution resource offenders. |
 | `OBSERVABILITY/SEARCH_FOR_ERRORS/` | Search operational logs for errors and tracebacks. |
 | `OBSERVABILITY/VERSION_CONTROL/` | Snapshot configuration for change tracking. |
@@ -59,14 +57,14 @@ Tools that inspect pipeline state, execution behavior, or configuration history.
 | Current location | Responsibility |
 | --- | --- |
 | `NOTIFICATIONS/TELEGRAM_BOT/` | Telegram interface, metadata plotting, bot watchdog, and `/restart_bot` helper. Configuration and credential files in this directory are runtime inputs; do not publish their contents. |
-| `NOTIFICATIONS/STATUS_GUI/` | Interactive CSV, simulation, Step 1, and Task 2 status views. These are retained operator tools. |
+| `NOTIFICATIONS/STATUS_GUI/` | Simulation, canonical Step 1 execution, and canonical Task 2 calibration views. These are retained operator tools. |
 
 ## Developer and document utilities
 
 | Current location | Responsibility |
 | --- | --- |
-| `DEVELOPER_TOOLS/` | Repository tree listing (`dirtree`) and script-header standardization. |
-| `MISCELLANEOUS_TOOLS/EXPORT_TO_PDF/` | Convert Markdown documents to PDF. This is an operator document utility; its current folder name is a candidate to replace in a future reorganization. |
+| `DEVELOPER_TOOLS/` | Repository tree listing (`dirtree`). |
+| `DOCUMENT_TOOLS/EXPORT_TO_PDF/` | Convert Markdown documents to PDF. Manual document utility. |
 
 ## Configuration and ownership
 
@@ -82,9 +80,22 @@ Tools that inspect pipeline state, execution behavior, or configuration history.
 - Retired tools and historical operational records are under
   `legacy/CONTEXTUAL_OPERATIONS/`; they are not part of the active workflow.
 
-## Retired source reports (O002)
+## Retired source reports (O002 and H002)
 
 - `generate_columns_review.py` and `solve_stale_locks.py` are preserved under `legacy/CONTEXTUAL_OPERATIONS/RETIRED_TOOLS/`; neither is scheduled in the candidate template.
-- 37 non-test operational scripts remain, including 15 direct cron targets. The candidate template has 43 enabled jobs; the installed template observed during O002 had 50. See the [cron review](../CRON_REVIEW.md) for all seven differences and the deployment prerequisite.
+- 31 non-test operational scripts remain, including 13 direct cron targets. The candidate template has 41 enabled jobs; the installed template observed during O002 had 50. See the [cron review](../CRON_REVIEW.md) for all seven differences and the deployment prerequisite.
 - Historical flat-lake maintenance and status tools are not automatically compatible with Essential. Preserve existing responsibilities; do not repoint destructive tools to the retained Essential lake.
 - These are candidate-source decisions only. Installed cron and production files remain unchanged.
+
+User-directed H002 retirement: generic CSV GUI, pipeline audit pair, mass header standardizer, historical metadata repair, unprocessed flush and Task 5 consistency checker. No active caller of these retired tools is intended. The installed schedule must be reconciled before deployment; no installed changes here.
+
+## Canonical reconstruction GUIs
+
+Use the existing STATUS_GUI directory. Supply the actual external station root, not the repository root or a legacy data directory. Repeat the option for multiple stations. Example (replace the path):
+
+```bash
+python -m CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.STATUS_GUI.step1_status_timeline_gui --station-root 1=/absolute/station1
+python -m CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.STATUS_GUI.task2_calibration_timeline_gui --station-root 1=/absolute/station1
+````
+
+Both provide `--snapshot` for terminal-only inspection. The execution GUI reads only metadata/task_0.csv through task_4.csv; the calibration GUI reads only metadata/calibration_*.json, shows all seven parameter families by strip/coefficient and acquisition time, and identifies make/file and calibration groups. Neither reads event Parquet, calls QAR tables or opens legacy metadata. Actual GUI rendering requires Tkinter and a display. The simulation GUI is unchanged.

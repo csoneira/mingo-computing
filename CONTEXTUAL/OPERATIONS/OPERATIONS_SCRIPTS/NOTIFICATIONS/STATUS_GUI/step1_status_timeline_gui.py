@@ -7,39 +7,25 @@ from __future__ import annotations
 import argparse
 import csv
 import os
-import re
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[5]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.completed import acquisition_identity
 
 from typing import Iterable, Optional
 
 
-STATUS_FILE_GLOB = (
-    "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO0*/STAGE_1/EVENT_DATA/STEP_1/TASK_*/METADATA/"
-    "task_*_metadata_status.csv"
-)
-DATE_FORMATS = (
-    "%Y-%m-%d_%H.%M.%S",
-    "%Y-%m-%d %H:%M:%S",
-    "%Y-%m-%dT%H:%M:%S",
-)
-STATION_RE = re.compile(r"^MINGO0(\d)$")
-TASK_RE = re.compile(r"^TASK_(\d+)$")
-GUIDE_RELATIVE_PATH = Path("PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_1/EVENT_DATA/guide_raw_to_corrected.sh")
 DEFAULT_TASK_LABELS = {
     0: "acq_to_raw",
     1: "raw_to_clean",
     2: "clean_to_cal",
     3: "cal_to_list",
     4: "list_to_fit",
-    5: "fit_to_corr",
 }
 
 
@@ -54,64 +40,53 @@ class StatusEvent:
     csv_mtime: datetime
 
 
-def _parse_datetime(value: str) -> Optional[datetime]:
-    text = value.strip()
-    if not text:
-        return None
-    for fmt in DATE_FORMATS:
-        try:
-            return datetime.strptime(text, fmt)
-        except ValueError:
-            continue
-    return None
+def station_roots(values: list[str]) -> dict[int, Path]:
+    """Explicit canonical station roots; no repository-wide data discovery."""
+    roots = {}
+    for value in values:
+        label, sep, path = value.partition("=")
+        if not sep or label not in {"0", "1", "2", "3", "4"} or int(label) in roots:
+            raise ValueError("Use unique --station-root STATION=/absolute/path entries")
+        root = Path(path)
+        if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+            raise ValueError(f"Invalid station root: {root}")
+        root = root.resolve()
+        if any(root == other or root in other.parents or other in root.parents
+               for other in roots.values()):
+            raise ValueError("Station roots must be disjoint")
+        roots[int(label)] = root
+    if not roots:
+        raise ValueError("At least one --station-root is required")
+    return roots
 
 
-def _parse_completion(value: object) -> float:
-    try:
-        numeric = float(value)
-    except (TypeError, ValueError):
-        numeric = 0.0
-    if numeric == -1.0:
-        return -1.0
-    return max(0.0, min(1.0, numeric))
+def metadata_directory(root: Path) -> Path:
+    metadata = root / "metadata"
+    if metadata.is_symlink() or (metadata.exists() and not metadata.is_dir()):
+        raise ValueError(f"Invalid metadata directory: {metadata}")
+    return metadata
 
 
-def _extract_station_task(path: Path) -> tuple[Optional[int], Optional[int]]:
-    station: Optional[int] = None
-    task: Optional[int] = None
-    for part in path.parts:
-        station_match = STATION_RE.match(part)
-        if station_match:
-            station = int(station_match.group(1))
-            continue
-        task_match = TASK_RE.match(part)
-        if task_match:
-            task = int(task_match.group(1))
-    return station, task
+def _parse_datetime(value: str) -> datetime:
+    when = datetime.fromisoformat(value)
+    if when.tzinfo is None:
+        raise ValueError("Execution timestamp must include a time zone")
+    return when.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def _iter_status_files(repo_root: Path) -> Iterable[Path]:
-    yield from sorted(repo_root.glob(STATUS_FILE_GLOB))
+def _parse_completion(value: str) -> float:
+    numeric = float(value)
+    if numeric not in (-1.0, 0.0, 1.0):
+        raise ValueError(f"Invalid canonical completion status: {value}")
+    return numeric
 
 
-def _load_task_labels(repo_root: Path) -> dict[int, str]:
-    labels = dict(DEFAULT_TASK_LABELS)
-    guide_path = repo_root / GUIDE_RELATIVE_PATH
-    try:
-        text = guide_path.read_text(encoding="utf-8")
-    except OSError:
-        return labels
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
-    match = re.search(r"TASK_LABELS=\(\s*(.*?)\s*\)", text, flags=re.DOTALL)
-    if match is None:
-        return labels
 
-    parsed = re.findall(r'"([^"]+)"', match.group(1))
-    if not parsed:
-        return labels
-    for task_id, label in enumerate(parsed):
-        labels[task_id] = label
-    return labels
+def _load_task_labels(_roots) -> dict[int, str]:
+    return dict(DEFAULT_TASK_LABELS)
 
 
 def _format_task_label(task_id: int, task_labels: dict[int, str]) -> str:
@@ -122,65 +97,55 @@ def _format_task_label(task_id: int, task_labels: dict[int, str]) -> str:
 
 
 def load_status_events(
-    repo_root: Path,
+    roots: dict[int, Path],
     *,
     now: Optional[datetime] = None,
     lookback: timedelta,
     station_filter: Optional[set[int]] = None,
     task_filter: Optional[set[int]] = None,
 ) -> list[StatusEvent]:
-    current_time = now or datetime.now()
+    current_time = now or utc_now()
+    if current_time.tzinfo is not None:
+        current_time = current_time.astimezone(timezone.utc).replace(tzinfo=None)
     min_time = current_time - lookback
-    events: list[StatusEvent] = []
-
-    for csv_path in _iter_status_files(repo_root):
-        station, task = _extract_station_task(csv_path)
-        if station is None or task is None:
-            continue
+    events = []
+    for station, root in sorted(roots.items()):
         if station_filter is not None and station not in station_filter:
             continue
-        if task_filter is not None and task not in task_filter:
-            continue
-        try:
-            csv_mtime = datetime.fromtimestamp(csv_path.stat().st_mtime)
-        except OSError:
-            continue
-
-        try:
-            with csv_path.open(newline="") as handle:
+        metadata = metadata_directory(root)
+        for task in range(5):
+            if task_filter is not None and task not in task_filter:
+                continue
+            path = metadata / f"task_{task}.csv"
+            if not path.exists() and not path.is_symlink():
+                continue
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f"Invalid execution metadata: {path}")
+            before = path.stat()
+            with path.open(newline="", encoding="utf-8") as handle:
                 reader = csv.DictReader(handle)
+                if reader.fieldnames != ["acquisition", "execution_date", "completion_fraction"]:
+                    raise ValueError(f"Invalid execution metadata columns: {path}")
                 for row in reader:
-                    execution_value = row.get("execution_date") or row.get("timestamp") or ""
-                    execution_time = _parse_datetime(execution_value)
-                    if execution_time is None or execution_time < min_time:
-                        continue
-                    filename_base = (
-                        row.get("filename_base")
-                        or row.get("basename")
-                        or "<unknown>"
-                    ).strip()
-                    completion_value = row.get("completion_fraction", row.get("status", 0))
-                    events.append(
-                        StatusEvent(
-                            station=station,
-                            task=task,
-                            filename_base=filename_base,
-                            execution_time=execution_time,
-                            completion=_parse_completion(completion_value),
-                            csv_path=csv_path,
-                            csv_mtime=csv_mtime,
-                        )
-                    )
-        except (OSError, csv.Error):
-            continue
-
-    events.sort(key=lambda item: item.execution_time)
-    return events
+                    if None in row or any(value is None for value in row.values()):
+                        raise ValueError(f"Malformed execution metadata: {path}")
+                    name = row["acquisition"]
+                    if acquisition_identity(name)[0] != str(station):
+                        raise ValueError(f"Execution station mismatch: {path}")
+                    when = _parse_datetime(row["execution_date"])
+                    completion = _parse_completion(row["completion_fraction"])
+                    if min_time <= when <= current_time:
+                        events.append(StatusEvent(station, task, name, when, completion, path,
+                                                  datetime.fromtimestamp(before.st_mtime, timezone.utc).replace(tzinfo=None)))
+            after = path.stat()
+            if (before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_ino, after.st_size, after.st_mtime_ns):
+                raise ValueError(f"Execution metadata changed during refresh: {path}")
+    return sorted(events, key=lambda event: event.execution_time)
 
 
 def _progress_color(progress: float) -> str:
     if progress == -1.0:
-        return "#ffffff"
+        return "#d62728"
     value = max(0.0, min(1.0, progress))
     if value <= 0.5:
         ratio = value / 0.5 if value > 0 else 0.0
@@ -194,7 +159,7 @@ def _progress_color(progress: float) -> str:
 
 
 def _completion_label(progress: float) -> str:
-    return "no files" if progress == -1.0 else f"{progress:.2f}"
+    return {-1.0: "failed", 0.0: "started", 1.0: "completed"}[progress]
 
 
 def _parse_id_filter(
@@ -230,7 +195,7 @@ class StatusTimelineApp:
         self.root = root
         self.tk = tk_module
         self.ttk = ttk_module
-        self.repo_root = args.repo_root.resolve()
+        self.repo_root = args.roots
         self.max_rows = args.max_rows
         self.events: list[StatusEvent] = []
         self.task_labels = _load_task_labels(self.repo_root)
@@ -247,7 +212,7 @@ class StatusTimelineApp:
         self._refresh_now()
 
     def _build_ui(self) -> None:
-        self.root.title("STEP_1 Status Timeline")
+        self.root.title("STEP_1 Execution Time (UTC)line (UTC)")
         self.root.geometry("1280x780")
 
         controls = self.ttk.Frame(self.root, padding=8)
@@ -295,7 +260,7 @@ class StatusTimelineApp:
             show="headings",
             height=11,
         )
-        self.table.heading("execution", text="Execution Time")
+        self.table.heading("execution", text="Execution Time (UTC)")
         self.table.heading("station", text="Station")
         self.table.heading("task", text="Task")
         self.table.heading("file", text="Filename Base")
@@ -339,7 +304,7 @@ class StatusTimelineApp:
             return None, station_error
 
         tasks, task_error = _parse_id_filter(
-            self.task_var.get(), min_value=0, max_value=5, label="task"
+            self.task_var.get(), min_value=0, max_value=4, label="task"
         )
         if task_error:
             return None, task_error
@@ -366,15 +331,17 @@ class StatusTimelineApp:
             return
 
         assert config is not None
-        now = datetime.now()
+        now = utc_now()
         lookback = timedelta(hours=float(config["lookback_hours"]))
-        self.events = load_status_events(
-            self.repo_root,
-            now=now,
-            lookback=lookback,
-            station_filter=config["stations"],
-            task_filter=config["tasks"],
-        )
+        try:
+            self.events = load_status_events(
+                self.repo_root, now=now, lookback=lookback,
+                station_filter=config["stations"], task_filter=config["tasks"],
+            )
+        except (OSError, ValueError, csv.Error) as exc:
+            self.status_var.set(f"Metadata error (last successful view retained): {exc}")
+            self._schedule_next(int(config["refresh_seconds"]))
+            return
         self._draw_timeline()
         self._fill_table()
 
@@ -382,7 +349,7 @@ class StatusTimelineApp:
         active = sum(1 for event in self.events if 0.0 <= event.completion < 1.0)
         latest = self.events[-1].execution_time.strftime("%Y-%m-%d %H:%M:%S") if self.events else "-"
         self.status_var.set(
-            f"Rows: {len(self.events)} | Active (0..1): {active} | No-file: {no_file} | Latest execution: {latest} | "
+            f"Rows: {len(self.events)} | Active (0..1): {active} | Failed: {no_file} | Latest execution: {latest} | "
             f"Last refresh: {now.strftime('%Y-%m-%d %H:%M:%S')}"
         )
         self._schedule_next(int(config["refresh_seconds"]))
@@ -408,7 +375,7 @@ class StatusTimelineApp:
             )
             return
 
-        now = datetime.now()
+        now = utc_now()
         lookback = timedelta(hours=float(config["lookback_hours"]))
         start_time = now - lookback
         end_time = now
@@ -477,7 +444,7 @@ class StatusTimelineApp:
                 outline="#333333",
             )
 
-        legend_markers = (-1.0, 0.0, 0.25, 0.5, 0.75, 1.0)
+        legend_markers = (-1.0, 0.0, 1.0)
         for i, marker in enumerate(legend_markers):
             lx = right - 360 + i * 66
             ly = top - 14
@@ -487,7 +454,7 @@ class StatusTimelineApp:
             self.canvas.create_text(
                 lx + 16,
                 ly + 6,
-                text="no files" if marker == -1.0 else f"{marker:g}",
+                text=_completion_label(marker),
                 anchor="w",
                 font=("TkDefaultFont", 8),
             )
@@ -515,10 +482,8 @@ class StatusTimelineApp:
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Real-time STEP_1 status timeline GUI.")
     parser.add_argument(
-        "--repo-root",
-        type=Path,
-        default=get_repo_root(),
-        help="Repository root (default: auto-detected).",
+        "--station-root", action="append", required=True, metavar="STATION=PATH",
+        help="Canonical station root (absolute path); repeat for multiple stations.",
     )
     parser.add_argument(
         "--lookback-hours",
@@ -553,7 +518,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Print a terminal snapshot and exit (no GUI).",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    try:
+        args.roots = station_roots(args.station_root)
+    except ValueError as exc:
+        parser.error(str(exc))
+    return args
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -563,19 +533,20 @@ def main(argv: Optional[list[str]] = None) -> int:
             args.stations, min_value=0, max_value=4, label="station"
         )
         tasks, task_error = _parse_id_filter(
-            args.tasks, min_value=0, max_value=5, label="task"
+            args.tasks, min_value=0, max_value=4, label="task"
         )
         if station_error or task_error:
             print(station_error or task_error, file=sys.stderr)
             return 1
-        events = load_status_events(
-            args.repo_root.resolve(),
-            now=datetime.now(),
-            lookback=timedelta(hours=args.lookback_hours),
-            station_filter=stations,
-            task_filter=tasks,
-        )
-        task_labels = _load_task_labels(args.repo_root.resolve())
+        try:
+            events = load_status_events(
+                args.roots, now=utc_now(), lookback=timedelta(hours=args.lookback_hours),
+                station_filter=stations, task_filter=tasks,
+            )
+        except (OSError, ValueError, csv.Error) as exc:
+            print(f"Metadata error: {exc}", file=sys.stderr)
+            return 1
+        task_labels = _load_task_labels(args.roots)
         print(f"status_rows={len(events)}")
         for event in events[-20:]:
             print(

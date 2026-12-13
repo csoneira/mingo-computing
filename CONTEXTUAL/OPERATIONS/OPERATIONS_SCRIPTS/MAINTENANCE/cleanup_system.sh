@@ -7,10 +7,10 @@ set -u
 # Ubuntu cleanup script
 #
 # Usage:
-#   ~/mingo-computing/CONTEXTUAL/OPERATIONS/cleanup_system.sh
+#   ~/mingo-computing/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/MAINTENANCE/cleanup_system.sh
 #       Full cleanup, including privileged operations.
 #
-#   ~/mingo-computing/CONTEXTUAL/OPERATIONS/cleanup_system.sh --no-sudo
+#   ~/mingo-computing/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/MAINTENANCE/cleanup_system.sh --no-sudo
 #       User-only cleanup. Never invokes sudo.
 #
 # Reports:

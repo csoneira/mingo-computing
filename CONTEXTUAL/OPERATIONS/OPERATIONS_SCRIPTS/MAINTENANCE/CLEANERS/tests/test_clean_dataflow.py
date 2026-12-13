@@ -59,7 +59,7 @@ class CleanerTests(unittest.TestCase):
     def test_dry_run_cli_does_not_delete(self):
         import subprocess,json
         p=self.file(self.task/'PLOTS/loose.png');(self.root/"CONTEXTUAL" / "CONFIG").mkdir(parents=True)
-        config=self.root/'rules.json';config.write_text(json.dumps(dict(version=1,disk_threshold_percent=0,check_archive_consistency=False,categories=self.rules)))
+        config=self.root/'rules.json';config.write_text(json.dumps(dict(version=1,disk_threshold_percent=0,categories=self.rules)))
         env=dict(os.environ,DATAFLOW_CLEAN_LOCK_FILE=str(self.root/'lock'))
         result=subprocess.run(['python3',str(c.HERE/'clean_dataflow.py'),'--root',str(self.root),'--config',str(config),'--select','plots','--dry-run','--compact'],env=env,capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr);self.assertTrue(p.exists());self.assertIn('1 files',result.stdout)
@@ -67,7 +67,7 @@ class CleanerTests(unittest.TestCase):
         import subprocess,json
         png=self.file(self.task/'PLOTS/a.png');pdf=self.file(self.task/'PLOTS/b.pdf')
         (self.root/"CONTEXTUAL" / "CONFIG").mkdir(parents=True)
-        config=self.root/'rules.json';config.write_text(json.dumps(dict(version=1,disk_threshold_percent=0,check_archive_consistency=False,categories=self.rules)))
+        config=self.root/'rules.json';config.write_text(json.dumps(dict(version=1,disk_threshold_percent=0,categories=self.rules)))
         env=dict(os.environ,DATAFLOW_CLEAN_LOCK_FILE=str(self.root/'lock'))
         result=subprocess.run(['python3',str(c.HERE/'clean_dataflow.py'),'--root',str(self.root),'--config',str(config),'--select','pdfs','--apply','--compact'],env=env,capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr);self.assertTrue(png.exists());self.assertFalse(pdf.exists())
@@ -96,6 +96,14 @@ class CleanerTests(unittest.TestCase):
         self.rules['simulation_intermediates']['keep_newest']=1
         paths=self.plan('simulation_intermediates')
         self.assertEqual(len(paths),2);self.assertTrue(all('SIM_RUN_1' in p.parts for p in paths))
+
+    def test_retired_consistency_option_refuses_before_cleanup(self):
+        import json
+        p=self.root/'config.json'
+        p.write_text(json.dumps(dict(version=1,disk_threshold_percent=0,
+                                     check_archive_consistency=True,categories=self.rules)))
+        with self.assertRaisesRegex(ValueError, 'checker retired'):
+            c.load_config(p)
 
     def test_invalid_config_fails_closed(self):
         p=self.root/'config.json';p.write_text('{"version":1}')

@@ -65,8 +65,7 @@ pending scientific work when deliberately enabled; review their dry run first.
 
 There are no unconditional sidecar removals, simulation-junk removals, QA-based
 queue purges, or emergency archive deletions outside the configured selection.
-The previous read-only lake consistency report is retained in its own helper and
-runs after apply when `check_archive_consistency` is true. Nightly cron-log
+The historical Task 5 lake consistency helper has been retired. The cleaner no longer invokes it. Remove the obsolete `check_archive_consistency` option from external configurations; an enabled old option is refused. Nightly cron-log
 truncation remains handled by its existing separate cron job. The simulation
 controller's independent disk-pressure reset policy is not changed by this config.
 

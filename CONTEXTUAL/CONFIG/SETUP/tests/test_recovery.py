@@ -91,8 +91,8 @@ class RecoverySafetyTests(unittest.TestCase):
 
     def test_retired_operations_are_absent_and_active_paths_exist(self):
         paths, commands = recovery.cron_paths(recovery.render_cron())
-        self.assertEqual(len(commands), 43)
-        for retired in ('generate_columns_review.py', 'solve_stale_locks.py'):
+        self.assertEqual(len(commands), 41)
+        for retired in ('generate_columns_review.py', 'solve_stale_locks.py', 'fix_event_metadata_files.py', 'flush_from_unprocessed.sh', 'check_parquet_lake_consistency.sh'):
             self.assertFalse(any(retired in command for command in commands))
         operation_scripts = [path for path in paths if
                              recovery.ROOT in path.parents and 'OPERATIONS_SCRIPTS' in path.parts
