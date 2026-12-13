@@ -1,0 +1,4 @@
+# ChatGPT exchange: operations independent review
+
+Recorded 2026-12-13T14:13:15+02:00; branch integration/step1-canonical; starting cf19d7f230f9118bad56463001bd0e7e42261961; packet O002.
+User says continue. Verified O001 source/report CI, inspected watchdog/stale-lock implementations and tests, 60 focused passes reported. Installed 50 vs source45, same17 direct OPS targets, zero retirements. The watchdog counting fix activates previously ineffective termination; mocks do not qualify real signals or PID ownership. Default changed to observation, explicit manual opt-in retained; default/invalid regression pending. Accepted non-destructive lock reporting, but no-op solver and legacy column report need functional necessity decision rather than mere schedule evidence. O002 only exact cron reconciliation, these two retirement decisions and focused validation. No live or scientific changes. Next Codex, then final review.

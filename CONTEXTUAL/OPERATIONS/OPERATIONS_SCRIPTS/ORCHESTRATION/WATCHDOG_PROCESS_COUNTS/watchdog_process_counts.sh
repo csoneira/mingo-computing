@@ -35,7 +35,13 @@ CRON_PROMOTE_FACTOR="${WATCHDOG_CRON_PROMOTE_FACTOR:-2}"
 
 mkdir -p "$LOG_DIR"
 
-WATCHDOG_DRY_RUN="${WATCHDOG_DRY_RUN:-0}"
+# Correcting worker counting must not silently activate previously ineffective
+# automatic termination. Observe by default; live signals require explicit opt-in.
+WATCHDOG_DRY_RUN="${WATCHDOG_DRY_RUN:-1}"
+if [[ "$WATCHDOG_DRY_RUN" != 0 && "$WATCHDOG_DRY_RUN" != 1 ]]; then
+  echo "WATCHDOG_DRY_RUN must be 0 or 1" >&2
+  exit 2
+fi
 WATCHDOG_GRACE_SECONDS="${WATCHDOG_GRACE_SECONDS:-8}"
 WATCHDOG_KILL_BIN="${WATCHDOG_KILL_BIN:-kill}"
 
@@ -238,11 +244,11 @@ kill_pids() {
     return 0
   fi
 
-  log_line "Killing ${#pids[@]} process(es) (${reason}): ${pids[*]}"
   if [[ "$WATCHDOG_DRY_RUN" == "1" ]]; then
-    log_line "DRY_RUN=1 set; no processes terminated."
+    log_line "Would terminate ${#pids[@]} process(es) (${reason}): ${pids[*]}; observation only"
     return 0
   fi
+  log_line "Killing ${#pids[@]} process(es) (${reason}): ${pids[*]}"
 
   "$WATCHDOG_KILL_BIN" -TERM "${pids[@]}" 2>/dev/null || true
   sleep "$WATCHDOG_GRACE_SECONDS"

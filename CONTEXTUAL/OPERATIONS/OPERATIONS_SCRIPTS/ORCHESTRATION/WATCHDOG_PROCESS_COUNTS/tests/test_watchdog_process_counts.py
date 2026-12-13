@@ -30,13 +30,18 @@ EOF
            "WATCHDOG_LOCK_FILE": str(tmp_path / "watchdog.lock"),
            "WATCHDOG_CRON_REPORT_ENABLED": "0", "WATCHDOG_GRACE_SECONDS": "0",
            "WATCHDOG_KILL_BIN": str(signal_bin), "SIGNAL_LOG": str(signal_log)}
-    env["WATCHDOG_DRY_RUN"] = "1"
+    env.pop("WATCHDOG_DRY_RUN", None)
     dry = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, timeout=15)
     assert dry.returncode == 0, dry.stderr
     assert not signal_log.exists()
     log = tmp_path / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/OPERATIONS/WATCHDOG_PROCESS_COUNTS/watchdog_process_counts.log"
     assert "found=2" in log.read_text()
     assert "103" in log.read_text()
+    assert "observation only" in log.read_text()
+    env["WATCHDOG_DRY_RUN"] = "invalid"
+    invalid = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, timeout=15)
+    assert invalid.returncode == 2
+    assert not signal_log.exists()
     env["WATCHDOG_DRY_RUN"] = "0"
     live = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, timeout=15)
     assert live.returncode == 0, live.stderr
