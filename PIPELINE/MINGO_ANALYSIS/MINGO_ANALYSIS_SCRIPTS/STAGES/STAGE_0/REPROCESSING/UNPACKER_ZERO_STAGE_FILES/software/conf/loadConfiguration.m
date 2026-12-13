@@ -10,6 +10,18 @@ SYS                 = inputVars{5};
 INTERPRETER         = inputVars{6};
 OS                  = inputVars{7};
 
+% HOME identifies read-only software. In staged mode all runtime writes,
+% including historically HOME-relative analysis/config files, belong to SYS.
+runtimeHome = HOME;
+if strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1')
+    workspace = getenv('MINGO_HLD_WORKSPACE');
+    if isempty(workspace) || ~strcmp(SYS, [workspace '/system/']) || ...
+            ~strcmp(canonicalize_file_name([workspace '/system']), [workspace '/system'])
+        error('HLD staged configuration requires prepared private SYS');
+    end
+    runtimeHome = SYS;
+end
+
 %%
 time2Show   = 7*24;
 oneHour     = datenum([0000 00 00 01 00 00]) - datenum([0000 00 00 00 00 00]);
@@ -725,7 +737,7 @@ configuration.daq = daq;
 
 %% Ana parametres
 ana.active                                  = 1;
-ana.path                                    = [HOME 'ana' b];mkdirOS(ana.path,OS,1);
+ana.path                                    = [runtimeHome 'ana' b];mkdirOS(ana.path,OS,1);
     
     ana.calibration.QPEDParam               = 'Offset_2023_07_14.mat';
     ana.calibration.LonYParam               = 'YOffSet_2023_07_14.mat';
@@ -807,6 +819,6 @@ configuration.Versioning = {'distributeAnaVars',1;'sendData2DB',0;'writeCSV4DB',
 
 
 %% Write the conf file once per day.
-mkdirOS([HOME 'software/conf/data/'],OS,1);
-save([HOME 'software/conf/data/configuration-' date '.mat'],'configuration');
+mkdirOS([runtimeHome 'software/conf/data/'],OS,1);
+save([runtimeHome 'software/conf/data/configuration-' date '.mat'],'configuration');
 return

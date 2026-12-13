@@ -185,3 +185,40 @@ def test_actual_decoder_rejects_empty_hld_without_interactive_stop(tmp_path):
                             capture_output=True, text=True, timeout=15,
                             env={**os.environ, "HOME": str(tmp_path)})
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(shutil.which("octave") is None, reason="Octave unavailable")
+def test_actual_unpacking_entrypoint_isolates_config_before_decode(tmp_path):
+    """Real configuration/entrypoint, deliberately invalid HLD, not parity."""
+    software = Path(__file__).resolve().parents[1] / "UNPACKER_ZERO_STAGE_FILES/software"
+    workspace = tmp_path / "transaction"
+    inputs = workspace / "input"
+    lookup = workspace / "lookUpTables"
+    inputs.mkdir(parents=True)
+    lookup.mkdir()
+    (inputs / f"{NAME}.hld").write_bytes(b"not an HLD event stream")
+    (lookup / "lookUpTables_RPC.m").write_text("% fixture only\n")
+    (lookup / "timeCalibrationParametersC001.mat").write_bytes(b"unused fixture")
+    (lookup / "mingo01export2asic.m").write_text("% fixture only\n")
+    # Snapshot names/metadata in the actual software root: no config/log or
+    # analysis directory creation is permitted there.
+    source = software.parent
+    def inventory():
+        return {str(path.relative_to(source)): (path.lstat().st_mode, path.lstat().st_size,
+                                                 path.lstat().st_mtime_ns)
+                for path in source.rglob("*")}
+    before = inventory()
+    env = {**os.environ, "HOME": str(tmp_path), "RPCSYSTEM": "mingo01",
+           "RPCRUNMODE": "oneRun", "MINGO_HLD_STAGED_EXPORT": "1",
+           "MINGO_HLD_SELECTED": f"{NAME}.hld", "MINGO_HLD_SOURCE_MAT": f"{NAME}.mat",
+           "MINGO_HLD_WORKSPACE": str(workspace)}
+    result = subprocess.run(["octave", "--quiet", "--no-gui", "unpackingContinuous.m"],
+                            cwd=software, env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode != 0
+    assert "HLD staged unpack failed: No events" in result.stderr, result.stdout + result.stderr
+    assert inventory() == before
+    system = workspace / "system"
+    assert list((system / "software/conf/data").glob("configuration-*.mat"))
+    assert not list(system.rglob("*.dat"))
+    assert len(list(system.rglob(f"{NAME}.hld"))) == 1
+    assert (system / "logs/syslog.log").is_file()
