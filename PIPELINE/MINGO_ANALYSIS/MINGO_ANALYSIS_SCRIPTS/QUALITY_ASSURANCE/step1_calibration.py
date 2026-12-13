@@ -305,20 +305,20 @@ def _parameters(record):
                               "coordinate": c.get(family.replace("_coefficients", "_fit"), {}).get("coordinate")}
                 yield family, element, str(power), "", value, definition
     model = c["slewing_model"]
-    if isinstance(model, dict):
-        for element in (f"P{plane}s{strip}" for plane in range(1, 5) for strip in range(1, 5)):
-            coefficients = model.get("coefficients", {})
-            values = coefficients.get(element) if isinstance(coefficients, dict) else None
-            if not isinstance(values, list) or not values:
-                values = [None]
-            for power, value in enumerate(values, 1):
-                # Centered polynomial coefficients are comparable only on the
-                # same recorded basis and domain, not merely the same degree.
-                definition = {**scope, "family": "slewing_model", "degree": model.get("degree"),
-                              "coordinate": model.get("charge_coordinate"),
-                              "basis_means": model.get("basis_means", {}).get(element),
-                              "domain": model.get("domains", {}).get(element)}
-                yield "slewing_model", element, str(power), "", value, definition
+    model = model if isinstance(model, dict) else {}
+    for element in (f"P{plane}s{strip}" for plane in range(1, 5) for strip in range(1, 5)):
+        coefficients = model.get("coefficients", {})
+        values = coefficients.get(element) if isinstance(coefficients, dict) else None
+        if not isinstance(values, list) or not values:
+            values = [None]
+        for power, value in enumerate(values, 1):
+            # Centered polynomial coefficients are comparable only on the
+            # same recorded basis and domain, not merely the same degree.
+            definition = {**scope, "family": "slewing_model", "degree": model.get("degree"),
+                          "coordinate": model.get("charge_coordinate"),
+                          "basis_means": model.get("basis_means", {}).get(element),
+                          "domain": model.get("domains", {}).get(element)}
+            yield "slewing_model", element, str(power), "", value, definition
 
 
 def _records(root, inventory):

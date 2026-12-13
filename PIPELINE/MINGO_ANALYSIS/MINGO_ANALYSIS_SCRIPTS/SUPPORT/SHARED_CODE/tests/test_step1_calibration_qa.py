@@ -307,3 +307,41 @@ def test_relative_limits_and_invalid_config(tmp_path):
     path.write_text(yaml.safe_dump(cfg))
     with pytest.raises(ValueError, match="Invalid tolerance"):
         qa.load_criteria(path)
+
+
+def test_missing_selected_slewing_family_cannot_pass(tmp_path):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE import step1_calibration as qa
+    import yaml
+    root = fixture(tmp_path)
+    for i, name in enumerate(NAMES):
+        path = root / "metadata" / f"calibration_{name}.json"
+        record = json.loads(path.read_text())
+        record["acquisitions"] = [name]
+        record["calibration"]["qf_pedestal"] = [[10] * 4 for _ in range(4)]
+        if i:
+            record["calibration"]["slewing_model"] = None
+        path.write_text(json.dumps(record))
+    cfg = qa.load_criteria()
+    cfg["min_samples"] = 1
+    cfg["parameters"] = {family: {"mode": "ignore"} for family in qa.FAMILIES}
+    for family in ("qf_pedestal", "slewing_model"):
+        cfg["parameters"][family] = {"mode": "quality", "tolerance_absolute": 1}
+    config = tmp_path / "criteria.yaml"
+    config.write_text(yaml.safe_dump(cfg))
+    _, rows = tables(root, "1", config_path=config)
+    current = [r for r in rows if r["acquisition"] == NAMES[1]]
+    assert len([r for r in current if r["family"] == "slewing_model"]) == 16
+    assert all(r["quality_status"] == "missing_or_invalid_value" for r in current if r["family"] == "slewing_model")
+    assert all(r["acquisition_quality_status"] == "not_assessed" for r in current)
+
+
+def test_no_event_filesystem_inspection(tmp_path, monkeypatch):
+    root = fixture(tmp_path)
+    original = Path.stat
+    def guarded_stat(path, *args, **kwargs):
+        if root in path.parents and root / "metadata" not in path.parents and path != root / "metadata":
+            raise AssertionError(f"Forbidden non-metadata input: {path}")
+        return original(path, *args, **kwargs)
+    monkeypatch.setattr(Path, "stat", guarded_stat)
+    execution, comparisons = tables(root, "1")
+    assert execution and comparisons
