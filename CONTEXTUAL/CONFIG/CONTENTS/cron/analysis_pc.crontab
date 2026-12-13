@@ -97,11 +97,6 @@ MASTER_STAGE_ROOT=@REPO_ROOT@/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STA
 # keep this at ten minutes and defer while memory or storage is under pressure.
 */10 * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/OPERATIONS/FILE_FLOW_TRACKER/file_flow_realtime.log -- /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/RESOURCE_GATE/resource_gate.sh --tag file_flow_realtime -- $PYTHON_BIN $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/DATA_MAINTENANCE/FILE_FLOW_TRACKER/file_flow_realtime.py
 
-# Repair malformed STEP_1 event metadata files before downstream readers hit parser errors
-
-
-# Run metadata QA hourly without generating plots; keep table and manifest updates.
-
 # Historical Task0–5 column review retired from source; existing runtime report is preserved.
 
 
