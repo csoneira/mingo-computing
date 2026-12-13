@@ -1,14 +1,10 @@
 # Operations scripts index
 
 This index groups the operations tools by the job an operator is trying to do.
-It is a navigation layer over the current tree: **all scripts remain at their
-existing paths**. Use the paths below when invoking tools and editing cron or
+It is a navigation layer over the current active source tree. Use the paths below when invoking tools and editing cron or
 setup configuration.
 
-The purpose-based groups are also the proposed order for a future physical
-reorganization. That move should happen separately, after checking and updating
-cron templates, setup/install code, shell helpers, documentation, and any
-external operator commands that refer to the old paths.
+The current directory organization is retained. The O002 audit retired two obsolete reports without reorganizing the remaining tools.
 
 ## Data flow and storage
 
@@ -44,8 +40,7 @@ processes.
 | --- | --- |
 | `ORCHESTRATION/CRON_RUN_LOGGED/` | Run scheduled commands and record non-empty output and exit status. |
 | `ORCHESTRATION/RESOURCE_GATE/` | Apply shared resource limits around scheduled work. |
-| `ORCHESTRATION/SOLVE_STALE_LOCKS/` | Find and resolve stale pipeline locks. |
-| `ORCHESTRATION/WATCHDOG_PROCESS_COUNTS/` | Monitor process counts. |
+| `ORCHESTRATION/WATCHDOG_PROCESS_COUNTS/` | Monitor process counts; observational by default. |
 | `ORCHESTRATION/KILL_RUNNING_PROCESSES/` | Manual emergency process termination. |
 
 ## Monitoring and operational reports
@@ -56,7 +51,6 @@ Tools that inspect pipeline state, execution behavior, or configuration history.
 | --- | --- |
 | `OBSERVABILITY/AUDIT_PIPELINE_STATES/` | Audit pipeline state, with a shell launcher and Python implementation. |
 | `OBSERVABILITY/EXECUTION_TOP_OFFENDERS/` | Report execution resource offenders. |
-| `OBSERVABILITY/FOLLOW_COLUMNS/` | Generate column coverage/review reports. |
 | `OBSERVABILITY/SEARCH_FOR_ERRORS/` | Search operational logs for errors and tracebacks. |
 | `OBSERVABILITY/VERSION_CONTROL/` | Snapshot configuration for change tracking. |
 
@@ -88,19 +82,9 @@ Tools that inspect pipeline state, execution behavior, or configuration history.
 - Retired tools and historical operational records are under
   `legacy/CONTEXTUAL_OPERATIONS/`; they are not part of the active workflow.
 
-## Proposed physical ordering
+## Retired source reports (O002)
 
-When ready to move paths, use this order as the destination taxonomy:
-
-1. `DATA_FLOW/` — current `DATA_MAINTENANCE/` tools.
-2. `HOST_MAINTENANCE/` — current `MAINTENANCE/` tools.
-3. `SCHEDULING/` — current `ORCHESTRATION/` tools.
-4. `OBSERVABILITY/` — current `OBSERVABILITY/` tools.
-5. `OPERATOR_INTERFACES/` — current `NOTIFICATIONS/` tools.
-6. `DEVELOPER_TOOLS/` — retain the current developer utilities.
-7. `DOCUMENT_UTILITIES/` — current `MISCELLANEOUS_TOOLS/EXPORT_TO_PDF/`.
-
-Before changing any path, inventory references in the cron template, setup
-scripts, shell initialization, documentation, and installed command wrappers;
-then move one group at a time and verify those references. This index does not
-itself authorize or perform those moves.
+- `generate_columns_review.py` and `solve_stale_locks.py` are preserved under `legacy/CONTEXTUAL_OPERATIONS/RETIRED_TOOLS/`; neither is scheduled in the candidate template.
+- 37 non-test operational scripts remain, including 15 direct cron targets. The candidate template has 43 enabled jobs; the installed template observed during O002 had 50. See the [cron review](../CRON_REVIEW.md) for all seven differences and the deployment prerequisite.
+- Historical flat-lake maintenance and status tools are not automatically compatible with Essential. Preserve existing responsibilities; do not repoint destructive tools to the retained Essential lake.
+- These are candidate-source decisions only. Installed cron and production files remain unchanged.
