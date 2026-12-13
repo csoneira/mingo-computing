@@ -1,4 +1,4 @@
-"""Task 2 metadata QA never decodes event products or gives a cut decision."""
+"""QAR reads only new metadata; criteria and reference independence are explicit."""
 import json
 from pathlib import Path
 import pytest
@@ -11,23 +11,8 @@ NAMES = ("mi0126317171353", "mi0126317171453")
 
 def fixture(tmp_path):
     root = tmp_path / "station"
-    for subdir in ("working", "metadata", "lake/PARQUET_LAKE"):
-        (root / subdir).mkdir(parents=True)
-    (root / ".essential-step1-v3-station-1").touch()
-    products = ((0, "raw"), (0, "selftrigger_raw"), (0, "auxiliary"),
-                (1, "cleaned"), (2, "calibrated"), (3, "listed"),
-                (4, "fitted"), (4, "fitted_science"))
-    for name in NAMES:
-        for task, product in products:
-            archive = root / "completed" / name / f"task{task}"
-            archive.mkdir(parents=True, exist_ok=True)
-            folder = root / "lake/PARQUET_LAKE" / f"TASK_{task}"
-            if product == "fitted_science":
-                folder = folder / "SCIENCE"
-            folder.mkdir(parents=True, exist_ok=True)
-            lake = folder / f"{product}_{name}.parquet"
-            lake.write_bytes(b"opaque event payload")
-            (archive / lake.name).hardlink_to(lake)
+    (root / "metadata").mkdir(parents=True)
+    (root / "lake").symlink_to(root / "not_an_input")
     record = {"station": "1", "acquisitions": list(NAMES), "configuration": "17", "mode": "make",
               "calibration": {
                   "qf_pedestal": [[0]], "qb_pedestal": [[0]],
@@ -45,7 +30,17 @@ def fixture(tmp_path):
               }}
     for name in NAMES:
         (root / "metadata" / f"calibration_{name}.json").write_text(json.dumps(record))
+    completed_task2(root, *NAMES)
     return root
+
+
+def completed_task2(root, *names):
+    path = root / "metadata/task_2.csv"
+    if not path.exists():
+        path.write_text("acquisition,execution_date,completion_fraction\n")
+    with path.open("a") as stream:
+        for name in names:
+            stream.write(f"{name},2026-11-14T00:00:00+00:00,1\n")
 
 
 def test_pooled_fit_is_one_observation_and_zero_is_present(tmp_path):
@@ -60,56 +55,27 @@ def test_pooled_fit_is_one_observation_and_zero_is_present(tmp_path):
     assert result["assessment"] == "not_assessed"
 
 
-def test_station_mismatch_and_publication_guard(tmp_path):
+def test_station_mismatch(tmp_path):
     root = fixture(tmp_path)
     path = root / "metadata" / f"calibration_{NAMES[0]}.json"
     with pytest.raises(ValueError, match="station"):
         read_record(path, "2")
-    (root / "working/.publishing").touch()
-    with pytest.raises(RuntimeError, match="Publication"):
-        collect(root, "1")
 
 
-def test_incomplete_acquisition_is_rejected_without_parquet_decode(tmp_path):
-    root = fixture(tmp_path)
-    (root / "completed" / NAMES[1] / "task4" / f"fitted_{NAMES[1]}.parquet").unlink()
-    with pytest.raises(ValueError, match="completely published"):
-        collect(root, "1")
-
-
-@pytest.mark.parametrize("relative", [
-    "lake/PARQUET_LAKE/TASK_2/calibrated_{name}.parquet",
-    "lake/PARQUET_LAKE/TASK_4/SCIENCE/fitted_science_{name}.parquet",
-    "completed/{name}/task0/auxiliary_{name}.parquet",
-])
-def test_missing_nonterminal_product_is_not_complete(tmp_path, relative):
-    root = fixture(tmp_path)
-    (root / relative.format(name=NAMES[1])).unlink()
-    with pytest.raises(ValueError, match="completely published"):
-        collect(root, "1")
-
-
-def test_symlinked_product_parent_is_not_accepted(tmp_path):
-    root = fixture(tmp_path)
-    folder = root / "lake/PARQUET_LAKE/TASK_2"
-    moved = tmp_path / "other"
-    folder.rename(moved)
-    folder.symlink_to(moved, target_is_directory=True)
-    with pytest.raises(ValueError, match="completely published"):
-        collect(root, "1")
-
-
-@pytest.mark.parametrize("missing", [True, False])
-def test_pooled_member_record_must_exist_and_agree(tmp_path, missing):
+def test_incomplete_group_visible_and_conflict_rejected(tmp_path):
     root = fixture(tmp_path)
     path = root / "metadata" / f"calibration_{NAMES[1]}.json"
-    if missing:
-        path.unlink()
-    else:
-        record = json.loads(path.read_text())
-        record["configuration"] = "different"
-        path.write_text(json.dumps(record))
-    with pytest.raises(ValueError, match="Missing or conflicting pooled"):
+    original = path.read_text()
+    path.unlink()
+    inventory = collect(root, "1")
+    assert len(inventory["incomplete_groups"]) == 1
+    execution, rows = tables(root, "1")
+    assert any(r["acquisition"] == NAMES[0] and r["record_status"] == "incomplete_group" for r in rows)
+    assert any(r["acquisition"] == NAMES[1] and r["value_status"] == "missing_calibration" for r in rows)
+    record = json.loads(original)
+    record["configuration"] = "different"
+    path.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="Conflicting pooled"):
         collect(root, "1")
 
 
@@ -233,17 +199,7 @@ def test_plot_dispatch_is_explicit_and_does_not_render_in_test(tmp_path, monkeyp
 def test_pooled_history_counts_one_fit_and_polynomial_degree_must_match(tmp_path):
     root = fixture(tmp_path)
     name = "mi0126317171553"
-    products = ((0, "raw"), (0, "selftrigger_raw"), (0, "auxiliary"), (1, "cleaned"),
-                (2, "calibrated"), (3, "listed"), (4, "fitted"), (4, "fitted_science"))
-    for task, product in products:
-        folder = root / "lake/PARQUET_LAKE" / f"TASK_{task}"
-        if product == "fitted_science":
-            folder = folder / "SCIENCE"
-        lake = folder / f"{product}_{name}.parquet"
-        lake.write_bytes(b"opaque event payload")
-        archive = root / "completed" / name / f"task{task}"
-        archive.mkdir(parents=True, exist_ok=True)
-        (archive / lake.name).hardlink_to(lake)
+    completed_task2(root, name)
     record = json.loads((root / "metadata" / f"calibration_{NAMES[0]}.json").read_text())
     record["acquisitions"] = [name]
     record["calibration"]["qf_pedestal"] = [[8]]
@@ -261,18 +217,7 @@ def test_pooled_history_counts_one_fit_and_polynomial_degree_must_match(tmp_path
 def test_pooled_history_cannot_include_a_later_member(tmp_path):
     root = fixture(tmp_path)
     name = "mi0126317171400"  # between the two acquisitions in the pooled fit
-    products = ((0, "raw"), (0, "selftrigger_raw"), (0, "auxiliary"),
-                (1, "cleaned"), (2, "calibrated"), (3, "listed"),
-                (4, "fitted"), (4, "fitted_science"))
-    for task, product in products:
-        folder = root / "lake/PARQUET_LAKE" / f"TASK_{task}"
-        if product == "fitted_science":
-            folder = folder / "SCIENCE"
-        lake = folder / f"{product}_{name}.parquet"
-        lake.write_bytes(b"opaque event payload")
-        archive = root / "completed" / name / f"task{task}"
-        archive.mkdir(parents=True, exist_ok=True)
-        (archive / lake.name).hardlink_to(lake)
+    completed_task2(root, name)
     record = json.loads((root / "metadata" / f"calibration_{NAMES[0]}.json").read_text())
     record["acquisitions"] = [name]
     record["calibration"]["qf_pedestal"] = [[8]]
@@ -292,19 +237,73 @@ def test_failed_task_after_calibration_remains_visible_to_qar(tmp_path):
         record["acquisitions"] = [name]
         path.write_text(json.dumps(record))
     failed = NAMES[0]
-    # Task 2 has written its record, but Task 3 failed before publication.
-    (root / "completed" / failed).rename(root / "working" / failed)
-    for path in (root / "lake").rglob(f"*_{failed}.parquet"):
-        path.unlink()
     (root / "metadata/task_3.csv").write_text(
         "acquisition,execution_date,completion_fraction\n"
-        f"{failed},2026-01-01T00:00:00+00:00,-1\n")
+        f"{failed},2026-11-14T00:01:00+00:00,-1\n")
     execution, rows = tables(root, "1")
     row = next(r for r in execution if r["acquisition"] == failed and r["task"] == 3)
     assert row["execution_status"] == "failed"
-    assert row["publication_status"] == "unpublished_or_incomplete"
-    assert row["calibration_status"] == "present_unpublished"
-    assert any(r["acquisition"] == failed and r["value_status"] == "unpublished_calibration" for r in rows)
+    assert row["calibration_status"] == "task2_completed"
+    # Task 3 failure does not invalidate the recorded successful Task 2 fit.
+    later = next(r for r in rows if r["acquisition"] == NAMES[1] and r["family"] == "qf_pedestal"
+                 and r["element"] == "P1s1")
+    assert later["history_n"] == 1
+    with (root / "metadata/task_2.csv").open("a") as stream:
+        stream.write(f"{failed},2026-11-14T00:02:00+00:00,-1\n")
+    _, rows = tables(root, "1")
     later = next(r for r in rows if r["acquisition"] == NAMES[1] and r["family"] == "qf_pedestal"
                  and r["element"] == "P1s1")
     assert later["history_n"] == 0
+
+
+def test_explicit_quality_criteria_and_default_not_assessed(tmp_path):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE import step1_calibration as qa
+    import yaml
+    root = fixture(tmp_path)
+    for i, name in enumerate(NAMES):
+        path = root / "metadata" / f"calibration_{name}.json"
+        record = json.loads(path.read_text())
+        record["acquisitions"] = [name]
+        record["mode"] = "make" if i == 0 else "file"
+        record["calibration"]["qf_pedestal"] = [[10 if i == 0 else 15] * 4 for _ in range(4)]
+        path.write_text(json.dumps(record))
+    _, default = tables(root, "1")
+    assert all(r["acquisition_quality_status"] == "not_assessed" for r in default)
+    config = qa.load_criteria()
+    config["min_samples"] = 1
+    config["parameters"] = {family: {"mode": "ignore"} for family in qa.FAMILIES}
+    config["parameters"]["qf_pedestal"] = {"mode": "quality", "tolerance_absolute": 5}
+    path = tmp_path / "criteria.yaml"
+    path.write_text(yaml.safe_dump(config))
+    _, rows = tables(root, "1", config_path=path)
+    assert {r["family"] for r in rows} == {"qf_pedestal"}
+    current = [r for r in rows if r["acquisition"] == NAMES[1]]
+    assert len(current) == 16
+    assert all((r["lower_bound"], r["upper_bound"], r["quality_status"],
+                r["acquisition_quality_status"]) == (5, 15, "pass", "pass") for r in current)
+    assert all(r["quality_status"] == "insufficient_reference" for r in rows if r["acquisition"] == NAMES[0])
+    config["parameters"]["qf_pedestal"]["tolerance_absolute"] = 4
+    path.write_text(yaml.safe_dump(config))
+    _, rows = tables(root, "1", config_path=path)
+    assert all(r["acquisition_quality_status"] == "fail" for r in rows if r["acquisition"] == NAMES[1])
+
+
+def test_relative_limits_and_invalid_config(tmp_path):
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE import step1_calibration as qa
+    import yaml
+    cfg = qa.load_criteria()
+    cfg["min_samples"] = 1
+    cfg["parameters"]["qf_pedestal"] = {"mode": "quality", "tolerance_percent": 20}
+    row = {"family": "qf_pedestal", "record_status": "task2_completed", "value_status": "present",
+           "history_n": 1, "history_median": -10, "current_value": -12}
+    qa._judge(row, cfg)
+    assert (row["lower_bound"], row["upper_bound"], row["quality_status"]) == (-12, -8, "pass")
+    row["history_median"] = 0
+    qa._judge(row, cfg)
+    assert row["quality_status"] == "zero_reference"
+    assert row["lower_bound"] == ""
+    cfg["parameters"]["qf_pedestal"]["tolerance_percent"] = -1
+    path = tmp_path / "criteria.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    with pytest.raises(ValueError, match="Invalid tolerance"):
+        qa.load_criteria(path)

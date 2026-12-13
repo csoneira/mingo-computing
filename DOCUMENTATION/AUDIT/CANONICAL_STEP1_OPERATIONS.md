@@ -54,32 +54,15 @@ retained for evidence. No automatic deletion is performed. Baseline PNG
 groups are enabled, costly correlations disabled; PDF and correlations are
 opt-in. A task may be disabled with `plot_mode: none`.
 
-`QUALITY_ASSURANCE/step1_calibration.py` reads the five Task execution CSVs,
-Task 2 calibration JSON and publication filesystem metadata (all eight
-archive/lake links). With `--output-root`, it writes two tables there:
-`station_N_execution.csv` has each acquisition/task's latest recorded state,
-including missing/invalid observations and incomplete publication;
-`station_N_calibration.csv` has each recorded parameter, current value and
-the median of earlier, finite, independent make-mode fit groups with the same
-station, run configuration, geometry, conventions and parameter definition.
-`history_n` counts groups, not pooled member copies. `difference` is current
-minus median; an empty history remains unavailable, with no accept/reject
-threshold. The model coefficient comparison requires matching recorded basis,
-coordinate and domain. Units absent from the source record are left blank.
-File-mode records show applied values with unresolved fit origin and do not
-enter the reference population. A pooled group is earlier only when its
-latest member predates the acquisition being assessed. Pooled member
-records must agree. Unpublished Task 2 records belonging to an explicitly
-claimed working group are reported as present but unpublished and excluded
-from comparisons; a missing or inconsistent completed publication remains
-an error. The
-legacy no-output-root JSON inventory remains available. `--plot-family` is
-an explicit optional history plot request; the default emits only tables.
-QA never reads event payloads, invokes reconstruction or reprocesses.
-The saved configuration identifies the run regime, while some effective
-estimator settings are not individually serialized; comparability is limited
-to the recorded definitions. QA can run through the existing diagnostic
-dispatcher after separate operational authorization.
+QAR uses only the five Task execution CSVs and per-acquisition Task 2
+calibration JSON. It reports recorded execution state, calibration reference
+statistics and configured parameter/acquisition judgments. No event product
+publication checks, automatic retry or cleanup authority. The historical
+QA stack is retired; existing manual Stage 0 registration is independent.
+See [QAR documentation](../../PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/QUALITY_ASSURANCE/README.md) for the single configuration,
+eligibility, criteria and optional plotting. Default criteria make no
+numerical acceptance decisions. The diagnostic dispatcher remains the same.
+
 
 Example commands for an **isolated** station root, to be scheduled only after
 separate operational authorization:

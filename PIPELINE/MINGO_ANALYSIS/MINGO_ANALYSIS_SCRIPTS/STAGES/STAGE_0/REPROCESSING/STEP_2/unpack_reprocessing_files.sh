@@ -443,15 +443,9 @@ load_dat_unpacked_basenames() {
 }
 
 load_qa_retry_manifest_basenames() {
+    # Old automatic QA admission is retired. Never consume a stale manifest.
     qa_retry_basenames=()
-    if [[ ! -s "$qa_retry_manifest_csv" ]]; then
-        return
-    fi
-    while IFS=',' read -r retry_base _rest; do
-        retry_base=${retry_base//$'\r'/}
-        [[ -z "$retry_base" || "$retry_base" == "basename" ]] && continue
-        qa_retry_basenames["$retry_base"]=1
-    done < "$qa_retry_manifest_csv"
+
 }
 
 load_active_reprocessing_basenames() {

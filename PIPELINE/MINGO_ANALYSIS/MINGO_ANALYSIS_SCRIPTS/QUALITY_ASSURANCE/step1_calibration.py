@@ -1,7 +1,8 @@
 """Metadata-only Step 1 QAR (Quality Assurance Reanalysis).
 
 Read task execution CSVs and Task 2 calibration JSON, never event payloads.
-A pooled calibration is one fit observation, not one fit per member.
+A pooled calibration is one reference observation, not one per member.
+Quality decisions require explicitly selected criteria; no default numerical cuts.
 File-mode applications are not new independent fits. No automatic reanalysis.
 """
 from __future__ import annotations
@@ -17,7 +18,9 @@ from pathlib import Path
 import statistics
 import tempfile
 
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.completed import CompletedAcquisition, acquisition_identity
+import yaml
+
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.completed import acquisition_identity
 
 
 STAGES = {
@@ -139,88 +142,132 @@ def read_record(path: Path, station: str) -> dict:
             "assessment": "not_assessed"}
 
 
-def collect(root: Path, station: str, *, allow_pending=False) -> dict:
-    """Read metadata only; require stable publication state and no duplicate fits."""
-    root = Path(root).resolve(strict=True)
+def _metadata(root, station):
     if station not in {str(n) for n in range(5)}:
         raise ValueError("Invalid station")
-    marker = root / f".essential-step1-v3-station-{station}"
-    if marker.is_symlink() or not marker.is_file():
+    root = Path(root)
+    if root.is_symlink() or not root.is_dir():
         raise ValueError("Invalid station root")
-    guard = root / "working/.publishing"
-    if guard.exists() or guard.is_symlink():
-        raise RuntimeError("Publication in progress or interrupted")
     metadata = root / "metadata"
     if metadata.is_symlink() or not metadata.is_dir():
         raise ValueError("Invalid metadata directory")
+    return metadata
+
+
+def collect(root: Path, station: str) -> dict:
+    """Inventory the calibration JSON alone, independent of event publication."""
+    metadata = _metadata(root, station)
     paths = sorted(metadata.glob("calibration_*.json"))
     signatures = {path: _signature(path) for path in paths}
-    associations = []
-    unique = {}
-    views = {}
-    record_groups = {}
-    identities = {}
-    pending = set()
+    associations, unique, record_groups, identities = [], {}, {}, {}
     for path in paths:
         item = read_record(path, station)
-        group_id = item["calibration_group_id"]
+        group = item["calibration_group_id"]
         for name in item["acquisitions"]:
             identity = acquisition_identity(name)
             if identities.setdefault(identity, name) != name:
                 raise ValueError("Ambiguous acquisition alias in calibration inventory")
-        # Task 2 writes calibration before Tasks 3–4. A genuinely claimed
-        # but unfinished group must not suppress execution reporting, or
-        # enter the historical calibration reference.
-        members = item["acquisitions"]
-        working = [root / "working" / name for name in members]
-        completed = [root / "completed" / name for name in members]
-        if allow_pending and all(path.is_dir() and not path.is_symlink() for path in working) and all(
-                not path.exists() and not path.is_symlink() for path in completed):
-            pending.add(path.stem.removeprefix("calibration_"))
-            continue
-        for name in members:
-            if name not in views:
-                try:
-                    # Metadata-only checks of all eight archive/lake links,
-                    # including the calibrated product and all parent paths.
-                    # Never call read() or decode an event Parquet here.
-                    views[name] = CompletedAcquisition(root, name, task=2)
-                except (OSError, ValueError) as exc:
-                    raise ValueError(f"Associated acquisition is not completely published: {name}") from exc
-        record_groups[path.name] = group_id
-        unique.setdefault(group_id, item)
+        record_groups[path.name] = group
+        unique.setdefault(group, item)
         associations.append({"record": path.name,
                              "acquisition": path.stem.removeprefix("calibration_"),
-                             "calibration_group_id": group_id,
+                             "calibration_group_id": group,
                              "fit_group_id": item["fit_group_id"],
                              "acquisitions": item["acquisitions"]})
-    # The publisher writes one copy per member of a pooled acquisition.
-    # A missing or disagreeing record must not become another observation.
-    for group_id, item in unique.items():
+    incomplete = set()
+    for group, item in unique.items():
         for name in item["acquisitions"]:
-            if record_groups.get(f"calibration_{name}.json") != group_id:
-                raise ValueError("Missing or conflicting pooled calibration record")
-    for view in views.values():
-        view.verify_unchanged()
-    if (guard.exists() or guard.is_symlink() or sorted(metadata.glob("calibration_*.json")) != paths
+            member = record_groups.get(f"calibration_{name}.json")
+            if member is None:
+                incomplete.add(group)
+            elif member != group:
+                raise ValueError("Conflicting pooled calibration record")
+    if (sorted(metadata.glob("calibration_*.json")) != paths
             or any(path.is_symlink() or _signature(path) != sig for path, sig in signatures.items())):
         raise RuntimeError("Calibration inventory changed while reading")
-    result = {"station": station,
-              "fit_groups": [item for item in unique.values() if item["mode"] == "make"],
-              "application_groups": [item for item in unique.values() if item["mode"] == "file"],
-              "associations": associations, "assessment": "not_assessed"}
-    if allow_pending:
-        result["pending_acquisitions"] = sorted(pending)
-    return result
+    return {"station": station,
+            "fit_groups": [item for item in unique.values() if item["mode"] == "make"],
+            "application_groups": [item for item in unique.values() if item["mode"] == "file"],
+            "associations": associations, "incomplete_groups": incomplete,
+            "assessment": "not_assessed"}
 
 
 EXECUTION_FIELDS = ("acquisition", "task", "execution_date", "completion_fraction",
-                    "execution_status", "publication_status", "calibration_status")
+                    "execution_status", "calibration_status")
 COMPARISON_FIELDS = ("acquisition", "mode", "fit_origin", "calibration_group_id",
                      "family", "element", "coefficient", "unit", "value_status",
                      "current_value", "history_status", "history_n", "history_median",
-                     "difference", "baseline_method")
-BASELINE = "median of earlier comparable independent make-mode fit groups"
+                     "difference", "baseline_method", "record_status", "quality_mode",
+                     "min_samples", "tolerance_mode", "tolerance", "lower_bound",
+                     "upper_bound", "quality_status", "acquisition_quality_status")
+BASELINE = "median of earlier comparable independent completed Task 2 make-mode fit groups"
+FAMILIES = ("qf_pedestal", "qb_pedestal", "tdif_offset_ns", "qfb_coefficients",
+            "qtdif_coefficients", "tsum_offset_ns", "slewing_model")
+DEFAULT_CONFIG = Path(__file__).with_name("config.yaml")
+
+
+def load_criteria(path=DEFAULT_CONFIG):
+    with Path(path).open(encoding="utf-8") as handle:
+        config = yaml.safe_load(handle)
+    if (not isinstance(config, dict) or set(config) != {"reference", "min_samples", "parameters"}
+            or config["reference"] != "historical_median"
+            or type(config["min_samples"]) is not int or config["min_samples"] < 1
+            or not isinstance(config["parameters"], dict)
+            or set(config["parameters"]) != set(FAMILIES)):
+        raise ValueError("Invalid QAR criteria configuration")
+    for family, rule in config["parameters"].items():
+        if not isinstance(rule, dict) or rule.get("mode") not in ("ignore", "plot_only", "quality"):
+            raise ValueError(f"Invalid QAR mode: {family}")
+        if rule["mode"] != "quality":
+            if set(rule) != {"mode"}:
+                raise ValueError(f"Unexpected tolerance for {family}")
+            continue
+        keys = set(rule) - {"mode"}
+        if keys not in ({"tolerance_absolute"}, {"tolerance_percent"}):
+            raise ValueError(f"Select one tolerance for {family}")
+        value = rule[next(iter(keys))]
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"Invalid tolerance for {family}")
+    return config
+
+
+def _judge(row, criteria):
+    rule = criteria["parameters"][row["family"]]
+    mode = rule["mode"]
+    row.update(quality_mode=mode, min_samples="", tolerance_mode="", tolerance="",
+               lower_bound="", upper_bound="", quality_status="not_assessed")
+    if mode != "quality":
+        row["quality_status"] = "plot_only"
+        return
+    minimum = criteria["min_samples"]
+    key = "tolerance_absolute" if "tolerance_absolute" in rule else "tolerance_percent"
+    tolerance = rule[key]
+    row.update(min_samples=minimum, tolerance_mode=key, tolerance=tolerance)
+    if row["record_status"] != "task2_completed":
+        return
+    if row["value_status"] != "present":
+        row["quality_status"] = "missing_or_invalid_value"
+        return
+    if row["history_n"] < minimum:
+        row["quality_status"] = "insufficient_reference"
+        return
+    center = row["history_median"]
+    if key == "tolerance_percent" and center == 0:
+        row["quality_status"] = "zero_reference"
+        return
+    width = tolerance if key == "tolerance_absolute" else abs(center) * (tolerance / 100)
+    low, high = center - width, center + width
+    if not (math.isfinite(low) and math.isfinite(high)):
+        row["quality_status"] = "invalid_limits"
+        return
+    row.update(lower_bound=low, upper_bound=high,
+               quality_status="pass" if low <= row["current_value"] <= high else "fail")
+
+
+def _aggregate(rows):
+    selected = [r["quality_status"] for r in rows if r.get("quality_mode") == "quality"]
+    return ("fail" if "fail" in selected else
+            "pass" if selected and all(value == "pass" for value in selected) else "not_assessed")
 
 
 def _number(value):
@@ -311,6 +358,8 @@ def _execution(root, station):
             if reader.fieldnames != ["acquisition", "execution_date", "completion_fraction"]:
                 raise ValueError(f"Invalid execution metadata columns: {path}")
             for row in reader:
+                if None in row or any(value is None for value in row.values()):
+                    raise ValueError(f"Malformed execution metadata: {path}")
                 name = row["acquisition"]
                 try:
                     label, _ = acquisition_identity(name)
@@ -333,45 +382,59 @@ def _execution(root, station):
     return latest, names, signatures
 
 
-def tables(root: Path, station: str):
-    """Return two observational tables from a stable, metadata-only snapshot."""
-    root = Path(root).resolve(strict=True)
-    calibration_paths = sorted((root / "metadata").glob("calibration_*.json"))
-    calibration_signatures = {path: _signature(path) for path in calibration_paths}
-    inventory = collect(root, station, allow_pending=True)
-    pending = set(inventory["pending_acquisitions"])
+def _observation(latest, name, task):
+    observation = latest.get((name, task))
+    if observation is None:
+        return "missing", "", ""
+    row, when = observation
+    date, fraction = row["execution_date"], row["completion_fraction"]
+    try:
+        numeric = float(fraction)
+    except (TypeError, ValueError):
+        numeric = float("nan")
+    status = {0.0: "started", 1.0: "completed", -1.0: "failed"}.get(numeric, "invalid")
+    return (status if when is not None else "invalid"), fraction, date
+
+
+def tables(root: Path, station: str, *, config_path=DEFAULT_CONFIG):
+    """Two observational tables, using only the two canonical metadata families."""
+    metadata = _metadata(root, station)
+    root = metadata.parent
+    criteria = load_criteria(config_path)
+    def paths():
+        return sorted([*metadata.glob("calibration_*.json"),
+                       *(metadata / f"task_{task}.csv" for task in range(5)
+                         if (metadata / f"task_{task}.csv").exists()
+                         or (metadata / f"task_{task}.csv").is_symlink())])
+    before = paths()
+    signatures = {path: _signature(path) for path in before}
+    inventory = collect(root, station)
     records = _records(root, inventory)
-    latest, execution_names, signatures = _execution(root, station)
+    latest, execution_names, _ = _execution(root, station)
     group_for = {a["acquisition"]: a["calibration_group_id"] for a in inventory["associations"]}
-    names = sorted(execution_names | set(group_for) | pending, key=lambda n: acquisition_identity(n)[1])
+    associated_names = {name for record in records.values() for name in record["acquisitions"]}
+    names = sorted(execution_names | associated_names, key=lambda n: (acquisition_identity(n)[1], n))
+    incomplete = inventory["incomplete_groups"]
+    def record_status(group):
+        if group in incomplete:
+            return "incomplete_group"
+        if all(_observation(latest, name, 2)[0] == "completed" for name in records[group]["acquisitions"]):
+            return "task2_completed"
+        return "task2_not_completed"
+    record_states = {group: record_status(group) for group in records}
     execution = []
     for name in names:
-        try:
-            CompletedAcquisition(root, name, task=4).verify_unchanged()
-            publication = "complete"
-        except (OSError, ValueError):
-            publication = "unpublished_or_incomplete"
+        group = group_for.get(name)
         for task in range(5):
-            observation = latest.get((name, task))
-            if observation is None:
-                status, fraction, date = "missing", "", ""
-            else:
-                observation, when = observation
-                date, fraction = observation["execution_date"], observation["completion_fraction"]
-                try:
-                    numeric = float(fraction)
-                except (TypeError, ValueError):
-                    numeric = float("nan")
-                status = {0.0: "started", 1.0: "completed", -1.0: "failed"}.get(numeric, "invalid")
-                if when is None:
-                    status = "invalid"
+            status, fraction, date = _observation(latest, name, task)
             execution.append(dict(zip(EXECUTION_FIELDS, (name, task, date, fraction, status,
-                             publication, "present" if name in group_for else
-                             "present_unpublished" if name in pending else "missing"))))
-    fit_groups = [item for item in inventory["fit_groups"]]
+                             "missing" if group is None else record_states[group]))))
+    fit_groups = [item for item in inventory["fit_groups"]
+                  if record_states[item["calibration_group_id"]] == "task2_completed"]
     parameter_cache = {
         group: {(family, element, coefficient): (unit, value, definition)
-                for family, element, coefficient, unit, value, definition in _parameters(record)}
+                for family, element, coefficient, unit, value, definition in _parameters(record)
+                if criteria["parameters"][family]["mode"] != "ignore"}
         for group, record in records.items()}
     fit_stamps = {item["calibration_group_id"]:
                   max(acquisition_identity(n)[1] for n in item["acquisitions"])
@@ -381,12 +444,13 @@ def tables(root: Path, station: str):
         group = group_for.get(name)
         if group is None:
             comparisons.append({**dict.fromkeys(COMPARISON_FIELDS, ""), "acquisition": name,
-                                "value_status": "unpublished_calibration" if name in pending else "missing_calibration",
-                                "history_status": "unavailable",
+                                "value_status": "missing_calibration", "history_status": "unavailable",
+                                "quality_status": "not_assessed", "acquisition_quality_status": "not_assessed",
                                 "baseline_method": BASELINE})
             continue
         record = records[group]
         stamp = acquisition_identity(name)[1]
+        rows = []
         for (family, element, coefficient), (unit, value, definition) in parameter_cache[group].items():
             current = _number(value)
             history = []
@@ -400,28 +464,31 @@ def tables(root: Path, station: str):
                     if numeric["status"] == "present":
                         history.append(numeric["value"])
             median = statistics.median(history) if history else ""
-            comparisons.append(dict(zip(COMPARISON_FIELDS, (name, record["mode"],
+            row = dict(zip(COMPARISON_FIELDS[:14], (name, record["mode"],
                 "new_fit" if record["mode"] == "make" else "reused_fit_origin_unresolved",
                 group, family, element, coefficient, unit, current["status"],
                 current["value"] if current["status"] == "present" else "",
                 "available" if history else "unavailable", len(history), median,
-                current["value"] - median if history and current["status"] == "present" else "",
-                BASELINE))))
-    if ((root / "working/.publishing").exists() or (root / "working/.publishing").is_symlink()
-            or sorted((root / "metadata").glob("calibration_*.json")) != calibration_paths
-            or any(path.is_symlink() or _signature(path) != sig for path, sig in calibration_signatures.items())
-            or any(path.is_symlink() or _signature(path) != sig for path, sig in signatures.items())
-            or any((root / "metadata" / f"task_{task}.csv").exists() or
-                   (root / "metadata" / f"task_{task}.csv").is_symlink()
-                   for task in range(5) if root / "metadata" / f"task_{task}.csv" not in signatures)
-            or any(not (root / "working" / name).is_dir() or (root / "working" / name).is_symlink()
-                   or (root / "completed" / name).exists() or (root / "completed" / name).is_symlink()
-                   for name in pending)):
-        raise RuntimeError("QA metadata changed while reading")
+                current["value"] - median if history and current["status"] == "present" else "")))
+            row.update(baseline_method=BASELINE, record_status=record_states[group])
+            _judge(row, criteria)
+            rows.append(row)
+        judgment = _aggregate(rows)
+        if not rows:
+            rows.append({**dict.fromkeys(COMPARISON_FIELDS, ""), "acquisition": name,
+                         "mode": record["mode"], "calibration_group_id": group,
+                         "record_status": record_states[group], "value_status": "not_selected",
+                         "quality_status": "not_assessed"})
+        for row in rows:
+            row["acquisition_quality_status"] = judgment
+        comparisons.extend(rows)
+    if (paths() != before or any(path.is_symlink() or _signature(path) != sig
+                                for path, sig in signatures.items())):
+        raise RuntimeError("QAR metadata changed while reading")
     return execution, comparisons
 
 
-def write_tables(root: Path, station: str, output_root: Path):
+def write_tables(root: Path, station: str, output_root: Path, *, config_path=DEFAULT_CONFIG):
     root = Path(root).resolve(strict=True)
     output = Path(output_root)
     if not output.is_absolute() or output.is_symlink() or not output.is_dir():
@@ -429,7 +496,7 @@ def write_tables(root: Path, station: str, output_root: Path):
     output = output.resolve(strict=True)
     if output == root or output in root.parents or root in output.parents:
         raise ValueError("QA output overlaps station root")
-    execution, comparisons = tables(root, station)
+    execution, comparisons = tables(root, station, config_path=config_path)
     for filename, fields, rows in ((f"station_{station}_execution.csv", EXECUTION_FIELDS, execution),
                                    (f"station_{station}_calibration.csv", COMPARISON_FIELDS, comparisons)):
         fd, temporary = tempfile.mkstemp(prefix=".step1-qa-", dir=output)
@@ -457,7 +524,19 @@ def plot_history(comparisons, output_root: Path, station: str, family: str):
     fig, axes = plt.subplots(len(labels), 1, figsize=(9, max(2, 1.8 * len(labels))), squeeze=False)
     for axis, (element, coefficient) in zip(axes[:, 0], labels):
         series = [r for r in rows if (r["element"], r["coefficient"]) == (element, coefficient)]
-        axis.plot([r["acquisition"] for r in series], [r["current_value"] for r in series], marker=".")
+        axis.scatter([r["acquisition"] for r in series], [r["current_value"] for r in series],
+                     s=12, c=["red" if r["quality_status"] == "fail" else "tab:blue" for r in series],
+                     label="current")
+        references = [r for r in series if r["history_median"] != ""]
+        if references:
+            axis.scatter([r["acquisition"] for r in references], [r["history_median"] for r in references],
+                         s=10, marker="+", color="black", label="reference")
+        judged = [r for r in series if r["lower_bound"] != ""]
+        if judged:
+            for field in ("lower_bound", "upper_bound"):
+                axis.scatter([r["acquisition"] for r in judged], [r[field] for r in judged],
+                             s=8, marker="_", color="orange", label=field)
+        axis.legend(loc="best", fontsize="x-small")
         axis.set_ylabel(f"{element} {coefficient}".strip())
         axis.tick_params(axis="x", labelrotation=90)
     fig.tight_layout()
@@ -469,19 +548,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--station", choices=tuple(str(n) for n in range(5)), required=True)
-    parser.add_argument("--output-root", type=Path)
-    parser.add_argument("--plot-family", choices=("qf_pedestal", "qb_pedestal", "tdif_offset_ns",
-                        "qfb_coefficients", "qtdif_coefficients", "tsum_offset_ns", "slewing_model"))
+    parser.add_argument("--output-root", type=Path, required=True)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--plot-family", choices=FAMILIES)
     args = parser.parse_args()
-    if args.plot_family and args.output_root is None:
-        parser.error("--plot-family requires --output-root")
-    if args.output_root is None:
-        print(json.dumps(collect(args.root, args.station), sort_keys=True, allow_nan=False))
-    else:
-        execution, comparisons = write_tables(args.root, args.station, args.output_root)
-        if args.plot_family:
-            plot_history(comparisons, args.output_root, args.station, args.plot_family)
-        print(json.dumps({"execution_rows": len(execution), "calibration_rows": len(comparisons)}, sort_keys=True))
+    execution, comparisons = write_tables(args.root, args.station, args.output_root, config_path=args.config)
+    if args.plot_family:
+        plot_history(comparisons, args.output_root, args.station, args.plot_family)
+    print(json.dumps({"execution_rows": len(execution), "calibration_rows": len(comparisons)}, sort_keys=True))
 
 
 if __name__ == "__main__":

@@ -101,7 +101,6 @@ MASTER_STAGE_ROOT=@REPO_ROOT@/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STA
 
 
 # Run metadata QA hourly without generating plots; keep table and manifest updates.
-# C-INTEGRATION: legacy route excluded until a separately authorized canary. 10 * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/QUALITY_ASSURANCE/quality_assurance_often.cron.log -- /usr/bin/flock -x $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/LOCKS/STEP1/heavy_tasks_global.lock /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/RESOURCE_GATE/resource_gate.sh --tag qa_often -- /bin/bash $DATAFLOW_ROOT/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/QUALITY_ASSURANCE/run_quality_assurance_cron.sh often
 
 # Historical Task0–5 column review retired from source; existing runtime report is preserved.
 

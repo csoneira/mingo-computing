@@ -502,18 +502,9 @@ ensure_brought_csv() {
 
 declare -A qa_retry_basenames=()
 load_qa_retry_manifest_basenames() {
-  qa_retry_basenames=()
-  if [[ ! -s "$qa_retry_manifest_csv" ]]; then
-    return
-  fi
-  {
-    read -r _header || true
-    while IFS=',' read -r retry_base _rest; do
-      retry_base=${retry_base//$'\r'/}
-      [[ -z "$retry_base" || "$retry_base" == "basename" ]] && continue
-      qa_retry_basenames["$retry_base"]=1
-    done
-  } < "$qa_retry_manifest_csv"
+    # Old automatic QA admission is retired. Never consume a stale manifest.
+    qa_retry_basenames=()
+
 }
 
 declare -A active_reprocessing_basenames=()
