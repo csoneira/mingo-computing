@@ -14,6 +14,18 @@ run([HOME 'software/conf/loadGeneralConf.m']);
 %% Load configuration
 conf = initSystem();
 conf = loadConfiguration({conf,HOSTNAME,SYSTEMNAME,HOME,SYS,INTERPRETER,OS});
+stagedExport = strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1');
+if stagedExport
+    selectedHld = getenv('MINGO_HLD_SELECTED');
+    expectedMat = getenv('MINGO_HLD_SOURCE_MAT');
+    if ~strcmp(strtrim(RPCRUNMODE), 'oneRun') || isempty(regexp(selectedHld, '^mi0[1-4][0-9]{11}\.hld$', 'once')) || ~strcmp(expectedMat, [selectedHld(1:end-4) '.mat'])
+        error('HLD staged mode requires one selected HLD/MAT and oneRun');
+    end
+    selectedStation = ['mingo0' selectedHld(4)];
+    if ~strcmp(SYSTEMNAME, selectedStation) || size(conf.daq,2) ~= 1 || ~conf.daq(1).active || ~conf.daq(1).readable
+        error('HLD staged mode requires exactly one active selected station');
+    end
+end
 
 b = conf.bar;
 %
@@ -125,6 +137,12 @@ while 1
                 if conf.daq(i).active
                     TRBs = conf.daq(i).TRB3;
                     raw2varContinuous(inPath,outPath,TRBs,lookUpTables,keepRawFiles,INTERPRETER,logs,OS);
+                    if stagedExport
+                        privateMats = dir([outPath '*.mat']);
+                        if size(privateMats,1) ~= 1 || ~strcmp(privateMats(1).name, expectedMat)
+                            error('HLD staged raw-to-variable MAT identity mismatch');
+                        end
+                    end
                     if exist([inPath 'TDCCal/'],'dir')
                         mkdirOS([inPath '../TDCCal/'],OS,0);
                         mvOS([inPath 'TDCCal/'],[inPath '../TDCCal/'],'*.*',OS)

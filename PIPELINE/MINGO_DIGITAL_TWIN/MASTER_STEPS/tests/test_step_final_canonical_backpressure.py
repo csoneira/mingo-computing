@@ -134,13 +134,29 @@ def test_actual_start_and_mid_batch_gate_use_output_path(tmp_path, monkeypatch):
     physics = tmp_path / "step_physics.yaml"
     physics.write_text("seed: 123\n")
     output = tmp_path / "custom-output"
+    output.mkdir()
+    owner_repo = tmp_path / "owner-repo"
+    marker = owner_repo / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO00/STAGE_0/SIMULATION/.canonical-step1-owner.json"
+    marker.parent.mkdir(parents=True)
+    root = guide_step1.prepare_root(tmp_path / "canonical", "0", True)
+    registry = output / "step_final_simulation_params.csv"
+    registry.write_text("file_name,param_hash,z_plane_1,z_plane_2,z_plane_3,z_plane_4\n")
+    profile = tmp_path / "operations.yaml"
+    config = tmp_path / "step1.yaml"
+    config.write_text("event_data_step1_run_matrix:\n  enabled: false\n")
+    profile.write_text(yaml.safe_dump({"activation_enabled": True, "stations": {"0": {
+        "enabled": True, "root": str(root), "simulation_registry": str(registry),
+        "step1_config": str(config), "minimum_free_bytes": 1}}}))
+    marker.write_text(json.dumps({"mode": "canonical-step1", "repository_root": str(owner_repo),
+        "source_dir": str(output / "FILES"), "profile": str(profile), "root": str(root),
+        "registry": str(registry), "baseline_files": {}}))
     (tmp_path / "step_runtime.yaml").write_text(
         f"input_dir: {source}\noutput_dir: {output}\nparam_mesh_dir: {tmp_path}\n"
         "param_mesh_sim_run: none\ninput_sim_run: all\ninput_collect: baseline_only\n"
         "write_sidecars: false\ntarget_rows: 2\nfiles_per_station_conf: 2\n"
         "payload_sampling: sequential_random_start\nregistry_enabled: false\n")
     monkeypatch.setattr(step, "STRUCTURED_LOG_ENABLED", False)
-    monkeypatch.setattr(step, "REPO_ROOT", tmp_path / "no-owner-repo")
+    monkeypatch.setattr(step, "REPO_ROOT", owner_repo)
     monkeypatch.setattr(step, "SIM_IMPORT_HISTORY_DEFAULT", tmp_path / "unused-history.csv")
     monkeypatch.setattr(step, "STATIONS_STEP1_DIR_DEFAULT", tmp_path / "legacy-step1")
     observed = []
@@ -157,4 +173,5 @@ def test_actual_start_and_mid_batch_gate_use_output_path(tmp_path, monkeypatch):
                                     "--backpressure-threshold", "1"])
     step.main()
     assert observed[0] == 0 and observed[-1] >= 1 and len(observed) >= 2
-    assert any("status=blocked_mid_batch" in message for message in warnings)
+    assert any("status=blocked_between_files" in message for message in warnings)
+    assert len(list((output / "FILES").glob("mi*.dat"))) == 1

@@ -145,7 +145,7 @@ separate explicit reconciliation, not silent batch adoption. A live cutover stil
 replacement, initialized external v3 root and producer state, root/space
 review, historical identity reconciliation and a manual rollback decision.
 Digital Twin Step Final now checks a selected simulation owner's validated
-canonical root at both its initial and mid-batch backpressure gates. It
+canonical root at its initial, between-file and mid-batch backpressure gates. It
 counts producer files, canonical inbox identities and historical task queues
 without double-counting a file during transfer. An active station writer,
 unresolved working entry, invalid inbox or changed route defers generation.
@@ -193,3 +193,5 @@ before any production cutover.
 ### C013 strict HLD source review
 
 The opt-in staged route now requires one exact selected HLD (no alternate timestamp copy), exact HLD/MAT/DAT stem, checked export write/close, exact station export script, and propagation of upstream unpack/raw2var exceptions. These are source prerequisites, not an installed wrapper or full HLD decode qualification. The existing wrapper still needs a separate isolated single-acquisition transaction. No production activation is authorized.
+
+C013 added a noninteractive staged decode error path for configured FPGA/indexing failures, checked decoder read/close, semaphore release failure, raw-part count disagreement and exact private MAT validation. Isolated Octave control-flow tests use a **stub decoder**; an empty real HLD produces `No events` without stopping interactively. These tests do not establish valid physical HLD parity. The actual wrapper remains on shared configured directories, performs stale output drains and alternate-name copying, and has no producer-authenticated close receipt or exclusive selected-HLD-to-MAT transaction. Therefore no HLD route is enabled. Step Final checks the pending threshold between generated files for a selected canonical owner, so a multi-file simulation run cannot knowingly cross the gate merely because its run is unfinished. Existing already-pending capacity and retained baseline still require host reconciliation.

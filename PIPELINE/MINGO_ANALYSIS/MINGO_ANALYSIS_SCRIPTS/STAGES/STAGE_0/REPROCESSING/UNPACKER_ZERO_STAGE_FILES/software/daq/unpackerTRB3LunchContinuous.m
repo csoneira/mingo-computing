@@ -52,7 +52,13 @@ if(size(fileListRun,1) > 1 || stagedExport)
         
         mkdirOS(outPathTmp,OS,1);
         [status, result] = remSemaphore(inPath,logs,OS);
+        if stagedExport && status ~= 0
+            error('HLD staged unpack could not release input semaphore');
+        end
     else
+        if stagedExport
+            error('HLD staged unpack input semaphore busy');
+        end
         message2log = ['Semaphore in place or error during it generation skipping.'];
         disp(message2log);
         write2log(logs,message2log,'   ','syslog',OS);

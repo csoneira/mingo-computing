@@ -18,6 +18,7 @@ function  errorType = unpackTRB3(pathIn,pathOut,filename,TRBs,numberOfBitsToRead
 
 
 errorType = 'none';
+stagedExport = strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1');
 
 
 bSl=@(A) swapbytes(uint32(A));%%% This is defined for decimals
@@ -94,6 +95,9 @@ for i=1:numTRBs
             disp(['Central FPGA ' centralFPGA_hex ' found in the data stream']);
         else
             disp(['Central FPGA ' centralFPGA_hex ', found in the configuration file, is not in the data stream.']);
+            if stagedExport
+                error('HLD staged decode missing configured central FPGA');
+            end
         end
         
         %%%Loop on the FPGAs of the data stream
@@ -118,6 +122,9 @@ for i=1:numTRBs
                 end
             else
                 disp('Something wrong while looking for the FPGAS')
+                if stagedExport
+                    error('HLD staged decode has unknown FPGA');
+                end
                 return
             end
             
@@ -188,6 +195,9 @@ while done
     %%% the headers are in little-endian!!!!
     if(sum(bitand(uint32((A(eventSizeId + 2))),uint32(hex2dec('0000ffff')))))
         disp('Something is wrong with the indexing');
+        if stagedExport
+            error('HLD staged decode event indexing failed');
+        end
         keyboard
     end
     
@@ -238,6 +248,9 @@ while done
             %%Verification
             if(diff(A(TRBSizeId(:,i) + 1)))
                 disp('Something is wrong with the indexing');
+                if stagedExport
+                    error('HLD staged decode TRB indexing failed');
+                end
                 keyboard
             end
                        
@@ -476,6 +489,9 @@ while done
                             errorType = 'reshape';
                             return
                         else
+                            if stagedExport
+                                rethrow(exception);
+                            end
                             keyboard
                         end
                         
@@ -536,7 +552,16 @@ while done
     
     counterFile = counterFile + 1;
 end
-fclose(fid);
+if stagedExport
+    [readError, ~] = ferror(fid);
+    if ~isempty(readError)
+        error(['HLD staged decode read failed: ' readError]);
+    end
+end
+closeStatus = fclose(fid);
+if stagedExport && closeStatus ~= 0
+    error('HLD staged decode close failed');
+end
 return
 
 

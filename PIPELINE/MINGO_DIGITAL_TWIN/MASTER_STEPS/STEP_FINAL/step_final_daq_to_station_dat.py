@@ -1619,10 +1619,12 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
         canonical_root, baseline = _canonical_backpressure_owner(output_dir)
         if canonical_root is not None and (threshold <= 0 or args.ignore_backpressure):
             raise RuntimeError("Selected canonical route requires active STEP_FINAL backpressure")
-        return build_pending_backpressure_snapshot(
+        result = build_pending_backpressure_snapshot(
             output_dir, output_dir / "FILES", STATIONS_STEP1_DIR_DEFAULT,
             canonical_root=canonical_root, baseline_files=baseline,
         )
+        result["canonical_selected"] = canonical_root is not None
+        return result
 
     backpressure_snapshot = pending_snapshot()
 
@@ -2261,6 +2263,15 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
             if remaining_previous_files and eligible_for_resume:
                 remaining_previous_files -= 1
                 continue
+            if backpressure_snapshot["canonical_selected"]:
+                file_snapshot = pending_snapshot()
+                if file_snapshot["pending_total"] >= threshold:
+                    _log_warn(
+                        "backpressure_gate status=blocked_between_files "
+                        f"threshold={threshold} pending_total={file_snapshot['pending_total']} "
+                        f"current_sim_run={sim_run} next_subfile_index={subfile_index}"
+                    )
+                    break
 
             try:
                 if payload_sampling == "sequential_random_start":

@@ -31,6 +31,9 @@ try
             numberOfFiles = [numberOfFiles; size(d,1)];
         end
         
+        if(strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1') && numel(unique(numberOfFiles)) ~= 1)
+            error('HLD staged raw-to-variable input part counts disagree');
+        end
         if(size(numberOfFiles,2) ~= 1)
             disp('Number of files is not equal => somethng is wrong');
             keyboard

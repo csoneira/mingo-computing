@@ -108,3 +108,80 @@ def test_staged_export_refuses_station_lookup_fallback(tmp_path):
     assert result.returncode != 0
     assert "exact station script" in result.stderr
     assert not list(output.iterdir())
+
+
+@pytest.mark.skipif(shutil.which("octave") is None, reason="Octave unavailable")
+@pytest.mark.parametrize("extra_hld,decoder_result,expected_success", [
+    (False, "none", True), (True, "none", False), (False, "No events", False),
+])
+def test_actual_octave_single_hld_control_flow_with_stub_decoder(
+    tmp_path, extra_hld, decoder_result, expected_success
+):
+    """Exercise the real selection function; decoder is deliberately stubbed."""
+    software = Path(__file__).resolve().parents[1] / "UNPACKER_ZERO_STAGE_FILES/software"
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    (stubs / "initFileHandler.m").write_text(
+        "function files=initFileHandler(~, listing, ~)\n"
+        "names=strsplit(strtrim(listing), sprintf('\\n'));\n"
+        "files=struct('fileName', {}, 'fileNameExt', {});\n"
+        "for k=1:numel(names)\n"
+        " if isempty(names{k}); continue; end\n"
+        " [~,stem,ext]=fileparts(names{k});\n"
+        " files(k,1).fileName=stem; files(k,1).fileNameExt=[stem ext];\n"
+        "end\nend\n"
+    )
+    (stubs / "getBarOS.m").write_text("function b=getBarOS(~); b='/'; end\n")
+    (stubs / "write2log.m").write_text("function write2log(varargin); end\n")
+    (stubs / "setSemaphore.m").write_text("function [s,r]=setSemaphore(varargin); s=0; r=''; end\n")
+    (stubs / "remSemaphore.m").write_text("function [s,r]=remSemaphore(varargin); s=0; r=''; end\n")
+    (stubs / "mkdirOS.m").write_text("function mkdirOS(p,varargin); mkdir(p); end\n")
+    (stubs / "mvOS.m").write_text(
+        "function mvOS(src,dst,name,varargin); movefile([src name],[dst name]); end\n"
+    )
+    (stubs / "unpackTRB3.m").write_text(
+        f"function result=unpackTRB3(varargin); result='{decoder_result}'; end\n"
+    )
+    source = tmp_path / "in"
+    output = tmp_path / "out"
+    source.mkdir()
+    output.mkdir()
+    (source / f"{NAME}.hld").write_bytes(b"stub only")
+    if extra_hld:
+        (source / "mi0126317171354.hld").write_bytes(b"other")
+    script = tmp_path / "control.m"
+    script.write_text(
+        f"addpath('{software / 'daq'}'); addpath('{stubs}');\n"
+        "setenv('MINGO_HLD_STAGED_EXPORT','1');\n"
+        f"setenv('MINGO_HLD_SELECTED','{NAME}.hld');\n"
+        "conf=struct('OS','linux','logs',struct(),'alarms',[],"
+        "'Versioning',[],'INTERPRETER','octave');\n"
+        f"unpackerTRB3LunchContinuous({{conf,'{source}/','{output}/',"
+        "'*.hld',struct(),100,0,1,0,1});\n"
+    )
+    result = subprocess.run(["octave", "--quiet", "--no-gui", str(script)],
+                            capture_output=True, text=True, timeout=15,
+                            env={**os.environ, "HOME": str(tmp_path)})
+    assert (result.returncode == 0) is expected_success, result.stderr
+    if extra_hld:
+        assert "exactly one selected HLD" in result.stderr
+    if decoder_result != "none" and not extra_hld:
+        assert "staged unpack failed" in result.stderr
+
+
+@pytest.mark.skipif(shutil.which("octave") is None, reason="Octave unavailable")
+def test_actual_decoder_rejects_empty_hld_without_interactive_stop(tmp_path):
+    software = Path(__file__).resolve().parents[1] / "UNPACKER_ZERO_STAGE_FILES/software"
+    (tmp_path / f"{NAME}.hld").write_bytes(b"")
+    script = tmp_path / "empty_decoder.m"
+    script.write_text(
+        f"addpath('{software / 'daq'}');\n"
+        "setenv('MINGO_HLD_STAGED_EXPORT','1');\n"
+        f"result=unpackTRB3({{'{tmp_path}/'}},{{'{tmp_path}/'}},{{'{NAME}'}},"
+        "struct(),100,0,'octave','linux');\n"
+        "assert(strcmp(result,'No events'));\n"
+    )
+    result = subprocess.run(["octave", "--quiet", "--no-gui", str(script)],
+                            capture_output=True, text=True, timeout=15,
+                            env={**os.environ, "HOME": str(tmp_path)})
+    assert result.returncode == 0, result.stderr
