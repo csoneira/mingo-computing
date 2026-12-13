@@ -1,5 +1,7 @@
 """Focused regressions for research identity and non-destructive outputs."""
 from pathlib import Path
+import sys
+from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
@@ -8,6 +10,8 @@ from PIPELINE.MINGO_COMPARISONS.COMMON.event_identity import coerce_event_id
 from PIPELINE.MINGO_COMPARISONS.MINGO_SIMULATION_VS_DATA.TASK_BY_TASK_COMPARISON import compare_task_outputs as engine
 from PIPELINE.MINGO_COMPARISONS.MINGO_SIMULATION_VS_DATA.TASK_BY_TASK_COMPARISON import generate_position_region_reports as region
 from PIPELINE.MINGO_COMPARISONS.MINGO_SIMULATION_VS_SIMULATION import compare_sidecar_with_simulated_data as truth
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from mingo00_product_selection import select_mingo00_products
 
 
 @pytest.mark.parametrize("ids", [[1.1, 1.9], [True, False], [float(2**53)],
@@ -56,3 +60,56 @@ def test_fresh_output_preserves_previous_and_refuses_source_tree(tmp_path, monke
 def test_efficiency_requires_same_finite_estimator(values):
     with pytest.raises(ValueError, match="robust_xyphi"):
         engine.efficiency_vector(values)
+
+
+def test_mingo00_rejects_duplicate_products_and_registry_rows(tmp_path):
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    params = tmp_path / "params.csv"
+    params.write_text("file_name,param_set_id,execution_time,cos_n\n")
+    first = lake / "one.parquet"
+    second = lake / "two.parquet"
+    first.touch()
+    second.touch()
+    options = dict(product_factory=lambda *args: None,
+                   acquisition_time=lambda name: name, params_path=params)
+    with pytest.raises(ValueError, match="Multiple products"):
+        select_mingo00_products(lake, 1, ["cos_n"],
+                                parquet_basename=lambda path: "same", **options)
+
+    second.unlink()
+    params.write_text("file_name,param_set_id,execution_time,cos_n\n"
+                      "one.dat,1,2026-01-01T00:00:00Z,2\n"
+                      "one.dat,2,2026-01-02T00:00:00Z,2\n")
+    with pytest.raises(ValueError, match="Ambiguous multiple simulation parameter records"):
+        select_mingo00_products(lake, 1, ["cos_n"],
+                                parquet_basename=lambda path: path.stem, **options)
+
+
+def test_pdf_filter_uses_new_output_and_preserves_original(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    position = source / "TASK_4" / "ANGLE_POSITION"
+    position.mkdir(parents=True)
+    original = position / "130_angle_position_complete.pdf"
+    original.write_bytes(b"existing report placeholder")
+    (source / "TASK_4" / "127_position_variable_shape_metrics.csv").write_text(
+        "gate,trigger,variable,component\n")
+    output = tmp_path / "derived"
+    output.mkdir()
+    monkeypatch.setattr(engine, "ROOT", tmp_path / "repo")
+    monkeypatch.setattr(engine, "STATIONS", tmp_path / "stations")
+    monkeypatch.setattr(engine, "SIM_ROOT", tmp_path / "sim")
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        return SimpleNamespace(stdout="Pages: 5\n")
+
+    monkeypatch.setattr(region.subprocess, "run", fake_run)
+    region.remove_charge_rows_from_existing_pdf(
+        {"output_dir": str(source), "triggers": ["12"]},
+        tmp_path / "profile.json", "MINGO01", output)
+    assert [command[0] for command in calls] == ["pdfinfo", "pdfseparate", "pdfunite"]
+    assert Path(calls[-1][-1]).parent.parent == output
+    assert Path(calls[-1][-1]).name == "130_angle_position_complete_charge_free.pdf"
+    assert original.read_bytes() == b"existing report placeholder"
