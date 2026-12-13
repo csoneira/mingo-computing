@@ -188,3 +188,8 @@ exclusive closed-file handoff; no live queue ownership or service change was
 performed. Separately authorize the chosen root, reserve, producer handoff,
 historical data mapping, station scope, scheduling, monitors and rollback
 before any production cutover.
+
+
+### C013 strict HLD source review
+
+The opt-in staged route now requires one exact selected HLD (no alternate timestamp copy), exact HLD/MAT/DAT stem, checked export write/close, exact station export script, and propagation of upstream unpack/raw2var exceptions. These are source prerequisites, not an installed wrapper or full HLD decode qualification. The existing wrapper still needs a separate isolated single-acquisition transaction. No production activation is authorized.

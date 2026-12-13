@@ -49,8 +49,8 @@ def publish(stage: Path, final: Path, selected_hld: str, source_mat: str) -> Pat
         raise ValueError("Require canonical physical DAT name")
     if stage.name != f".{final.name}.hld-stage" or source_mat != f"{final.stem}.mat":
         raise ValueError("HLD stage/MAT output identity mismatch")
-    if not re.fullmatch(r"mi0[1-4]\d{11}\.hld", selected_hld) or selected_hld[3] != final.name[3]:
-        raise ValueError("Invalid selected HLD identity")
+    if not re.fullmatch(r"mi0[1-4]\d{11}\.hld", selected_hld) or selected_hld != f"{final.stem}.hld":
+        raise ValueError("Invalid selected HLD identity: require exact HLD/MAT/DAT stem")
     if stage.parent.is_symlink() or stage.is_symlink() or final.is_symlink():
         raise ValueError("Symlink HLD output path")
     receipt = final.with_name(f".{final.name}.receipt.json")

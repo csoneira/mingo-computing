@@ -172,7 +172,9 @@ try
         end
     end
 catch exception
-       
+        if strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1')
+            rethrow(exception);
+        end
         for i = 1:length(exception.stack)
             message2log = ['Error in: ' exception.stack(i).file ' line ' num2str(exception.stack(i).line)];
             disp(message2log);
