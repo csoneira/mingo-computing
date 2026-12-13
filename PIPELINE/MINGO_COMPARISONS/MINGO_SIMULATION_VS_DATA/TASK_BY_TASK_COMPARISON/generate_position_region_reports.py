@@ -12,7 +12,6 @@ import argparse
 import json
 import math
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -20,27 +19,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import compare_task_outputs as engine
-
-
-def report_files_to_rotate(position_dir: Path) -> list[Path]:
-    patterns = ("121_*.png", "122_*.png", "123_*.png", "125_*.png", "126_*.png",
-                "127_*.png", "130_*.pdf")
-    found = {path for pattern in patterns for path in position_dir.glob(pattern)
-             if path.is_file()}
-    return sorted(found)
-
-
-def rotate_report_files(position_dir: Path) -> None:
-    previous = position_dir / "LAST"
-    if previous.exists():
-        shutil.rmtree(previous)
-    files = report_files_to_rotate(position_dir)
-    if not files:
-        return
-    previous.mkdir(parents=True)
-    for source in files:
-        shutil.move(str(source), previous / source.name)
+if __package__:
+    from . import compare_task_outputs as engine
+else:
+    import compare_task_outputs as engine
 
 
 def shared_ids(frames: dict[int, pd.DataFrame]) -> set[int]:
@@ -59,7 +41,7 @@ def configured_efficiencies(row: pd.Series) -> np.ndarray | None:
     return values if values.shape == (4,) else None
 
 
-def remove_charge_rows_from_existing_pdf(config: dict, config_path: Path, station: str) -> None:
+def remove_charge_rows_from_existing_pdf(config: dict, config_path: Path, station: str, output_root: Path) -> None:
     """Filter charge panels from saved PNG/PDF output without opening task parquet files."""
     profile = {key: value for key, value in config.items()
                if key not in {"stations_to_run", "station_profiles"}}
@@ -136,6 +118,7 @@ def remove_charge_rows_from_existing_pdf(config: dict, config_path: Path, statio
         raise ValueError(f"PDF/page-image order mismatch for {station}: "
                          f"PDF has {page_match.group(1) if page_match else 'unknown'} pages, expected {pdf_page}")
 
+    destination = engine.new_run_directory(output_root, station)
     with tempfile.TemporaryDirectory(prefix=f"{station}_charge_free_") as temporary:
         temp_dir = Path(temporary)
         subprocess.run(["pdfseparate", str(complete_pdf), str(temp_dir / "source-%d.pdf")], check=True)
@@ -164,22 +147,16 @@ def remove_charge_rows_from_existing_pdf(config: dict, config_path: Path, statio
                         row = image.crop((0, input_slot * slot_height,
                                           image.width, (input_slot + 1) * slot_height))
                         filtered.paste(row, (0, output_slot * slot_height))
-                filtered.save(panel, format="PNG")
                 replacement = temp_dir / f"filtered-{source_page}.pdf"
                 filtered.save(replacement, format="PDF", resolution=dpi)
                 assembled.append(str(replacement))
 
-        rebuilt = complete_pdf.with_name("130_angle_position_complete_charge_free.tmp.pdf")
+        rebuilt = destination / "130_angle_position_complete_charge_free.pdf"
         subprocess.run(["pdfunite", *assembled, str(rebuilt)], check=True)
-        rebuilt.replace(complete_pdf)
-    for item in plan:
-        if item["kind"] == "omit" and "panel" in item:
-            Path(item["panel"]).unlink(missing_ok=True)
-    print(f"[{station}] Removed charge rows from the existing complete PDF without loading task data: "
-          f"{complete_pdf}", flush=True)
+    print(f"[{station}] Derived charge-free PDF; original report unchanged: {rebuilt}", flush=True)
 
 
-def run_station(config: dict, config_path: Path, station: str) -> None:
+def run_station(config: dict, config_path: Path, station: str, output_root: Path) -> None:
     profile = {key: value for key, value in config.items()
                if key not in {"stations_to_run", "station_profiles"}}
     profile.update(config.get("station_profiles", {}).get(station, {}))
@@ -195,22 +172,12 @@ def run_station(config: dict, config_path: Path, station: str) -> None:
     engine.POSITION_CENTER_REGION_WIDTH_MM = float(profile.get("position_center_region_width_mm", 150.0))
 
     basename = str(profile["data_basename"])
-    output_dir = Path(profile.get("output_dir", f"{station}"))
-    output_dir = output_dir if output_dir.is_absolute() else (config_path.parent / output_dir).resolve()
-    position_dir = output_dir / "TASK_4" / "ANGLE_POSITION"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    position_dir.mkdir(parents=True, exist_ok=True)
-    rotate_report_files(position_dir)
 
     data_eff_rows = engine.latest_efficiency_rows(station)
     if basename not in data_eff_rows.index:
         raise KeyError(f"No Task-4 robust-efficiency row for {station}/{basename}")
     efficiency_columns = [f"P{plane}_eff_robust_xyphi" for plane in range(1, 5)]
-    data_eff = data_eff_rows.loc[basename, efficiency_columns].to_numpy(float)
-    fallback = data_eff_rows.loc[basename, [f"P{plane}_eff_robust" for plane in range(1, 5)]].to_numpy(float)
-    data_eff = np.where(np.isfinite(data_eff), data_eff, fallback)
-    if not np.isfinite(data_eff).all():
-        raise ValueError(f"No finite robust-efficiency vector for {station}/{basename}")
+    data_eff = engine.efficiency_vector(data_eff_rows.loc[basename, efficiency_columns].to_numpy(float))
 
     simulations, _ = engine.select_simulations(
         basename, data_eff, profile.get("simulation_basenames"),
@@ -253,6 +220,9 @@ def run_station(config: dict, config_path: Path, station: str) -> None:
         gate_ids["cluster_size_1_from_task1"][sim_name] = sim_common & sim_cluster1_ids
         print(f"[{station}] Loaded {sim_name}; robust-efficiency distance={row['eff_distance']:.4f}", flush=True)
 
+    output_dir = engine.new_run_directory(output_root, station)
+    position_dir = output_dir / "TASK_4" / "ANGLE_POSITION"
+    position_dir.mkdir(parents=True)
     angle_gates = ("no_extra_gate", "cluster_size_1_from_task1")
     position_config = profile.get("position_variable_comparisons", {})
     variables = list(position_config.get("variables", []))
@@ -298,6 +268,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=engine.DEFAULT_CONFIG)
     parser.add_argument("--station", action="append", help="Station override; may be repeated")
+    parser.add_argument("--output-root", type=Path, required=True,
+                        help="Existing absolute external directory for a fresh result.")
     parser.add_argument("--remove-charge-histograms-only", action="store_true",
                         help="Filter existing complete PDFs/PNGs without loading task parquet data")
     args = parser.parse_args()
@@ -307,9 +279,9 @@ def main() -> None:
         str(value).upper() for value in config.get("stations_to_run", [config.get("data_station", "MINGO01")])]
     for station in stations:
         if args.remove_charge_histograms_only:
-            remove_charge_rows_from_existing_pdf(config, config_path, station)
+            remove_charge_rows_from_existing_pdf(config, config_path, station, args.output_root)
         else:
-            run_station(config, config_path, station)
+            run_station(config, config_path, station, args.output_root)
 
 
 if __name__ == "__main__":

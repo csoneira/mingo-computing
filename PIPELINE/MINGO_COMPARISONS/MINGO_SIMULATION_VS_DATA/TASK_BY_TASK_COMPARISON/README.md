@@ -1,36 +1,34 @@
 # Task-by-task station data vs MINGO00 simulation comparison
 
-This is the canonical runner for task-by-task MINGO data versus MINGO00 simulation comparisons. One engine loads completed task products, applies the same configured event cuts to data and every simulation, and creates histogram/scatter diagnostics and shape metrics. Older one-observable FILEvFILE scripts are retained under [`../LEGACY_TASK_COMPARISONS/`](../LEGACY_TASK_COMPARISONS/); use this runner for new multi-variable, multi-simulation comparisons.
+**Historical research workflow, not an Essential adapter.** This runner uses the former Task 1–5 source products and old metadata, not current Tasks 0–4. The following scientific findings and conventions are historical. It is the unified runner for those historical data-versus-MINGO00 studies. One engine loads completed task products, applies the same configured event cuts to data and every simulation, and creates histogram/scatter diagnostics and shape metrics. Older one-observable FILEvFILE scripts and their dedicated helpers have been archived in `legacy/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/`. Do not assume the old schema is valid for new work.
 
 ## Run profile and cuts
 
-Edit [`comparison_config.json`](comparison_config.json), then run from the repository root:
-
-```bash
-python PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/TASK_BY_TASK_COMPARISON/compare_task_outputs.py
-```
-
-Pass `--config PATH` to use another profile. `data_basename` selects the MINGO01 file. Leave `simulation_basenames` empty to choose the nearest complete MINGO00 products in robust-efficiency space, or list exact basenames to define an envelope. Geometry, simulation trigger setup, displayed trigger classes, number of simulations, and output directory are all profile settings. The current `triggers` list is TT12, TT23, TT34, TT123, TT234, TT134, TT124, and TT1234. No profile means no hard-coded data file selection in the run logic.
-
-The parallel MINGO02 profile is [`comparison_config_mingo02.json`](comparison_config_mingo02.json). Run it with:
+Use a reviewed historical input profile and an existing external output root.
+Every invocation creates a new station-specific run directory; previous
+reports are never rotated or deleted. The tracked `comparison_config.json`
+is an example for historical MINGO01 inputs, not an Essential configuration.
 
 ```bash
 python PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/TASK_BY_TASK_COMPARISON/compare_task_outputs.py \
-  --config PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/TASK_BY_TASK_COMPARISON/comparison_config_mingo02.json
-```
-
-It compares MINGO02 data with MINGO00 files matching the MINGO02 layout (currently z = [0, 145, 290, 435] mm), uses TT12 and TT123 for a faster focused run, and writes to `MINGO02/` so the MINGO01 outputs are unaffected. Its configured position variables include plane X/Y, calibrated per-strip Tdif, and fitted XP/YP. Charge histograms are currently disabled in the complete PDF. The selected events must have finite reconstructed X, Y, theta, and phi. Set `data_basename` to the MINGO02 file to analyze. Task products must exist for that basename in MINGO02's completed directories; otherwise process the file through Tasks 0–5 first. The default profile currently selects `mi0226309011801`.
-
-For quick iterations on the z=0 position-region figures and PDFs, use the focused runner instead of the full task-by-task runner:
-
-```bash
+  --config PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/TASK_BY_TASK_COMPARISON/comparison_config.json --output-root /absolute/existing/research-output
 python PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/TASK_BY_TASK_COMPARISON/generate_position_region_reports.py \
-  --config PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/TASK_BY_TASK_COMPARISON/comparison_config_mingo02.json
+  --config PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/TASK_BY_TASK_COMPARISON/comparison_config.json --output-root /absolute/existing/research-output
 ```
 
-It loads only Task 1/3/4/5 products needed by the region plots, then writes the complete and theta/phi PDFs, configured variable sheets, the shared tracker map, and TT12 angle/Qsum figures. It skips the full runner's task-stage grids, burst checks, strip-lineage plots, and calibration-history scans. Use `--station MINGO01` or `--station MINGO02` to run only one profile. Existing report PNGs/PDFs are rotated into that report folder's `LAST/` before replacement.
+The previous MINGO02 profile is not tracked at this revision. Supply a
+reviewed external profile for that study rather than assuming it exists.
+For an explicit simulation list, every requested acquisition must have
+complete products and valid matching robust_xyphi efficiencies. An automatic
+selection is a nearest-neighbor envelope, not proof of adequate matching.
+Missing robust_xyphi values do not fall back to another estimator.
 
-Charge histograms are disabled in the complete PDF. To remove charge panels from already-generated reports without reloading event data, run the focused runner with `--remove-charge-histograms-only`; it filters the saved PNGs and rebuilds the complete PDF using the existing output files.
+The focused runner accepts `--station` (repeatable). To derive a
+charge-free PDF from an existing report, set the profile's `output_dir`
+to that specific existing run and use `--remove-charge-histograms-only`
+with a separate external `--output-root`. It produces a new PDF without
+changing the source PNGs or PDF.
+
 
 `position_variable_comparisons` selects upstream observables to histogram in the same fixed z=0 x/y squares as the angle panels. Edit its `variables` list in `comparison_config.json`; current defaults are `plane_x`, `plane_y`, and `tdif_cal_per_strip` (MINGO02 also includes fitted XP/YP). Charge variables remain available as configurable inputs, but are currently omitted from the complete PDF. Plane variables produce one row per participating trigger plane; strip variables produce one row per participating plane-strip and include only active strips. Event-scope XP/YP use the fitted Task-5 slopes. `require_finite_event_columns` can require a shared valid fitted-event sample before filling any selected variable rows. `quantile_range` sets the shared display bounds. Within each region, `adaptive_binning` makes data-quantile edges sized to the local sample count; plotted values are probability density (bin probability divided by bin width), while Jensen–Shannon metrics use bin probability mass. `max_bins` and `target_samples_per_bin` control the adaptive resolution. To compare another stored scalar column, add a `custom_variables` record with `name`, source `task`, `scope` (`event`, `plane`, or `strip`), `column` (a literal column for event scope, a `{plane}` template for plane scope, or a `{plane}` and `{strip}` template for strip scope), `label`, and `unit`, then add its name to `variables`. The selected non-charge variables are plotted in the `MINGO0N/TASK_4/ANGLE_POSITION/` page sequence, with data, the simulation median, and the simulation 16–84% envelope. Per-region Jensen–Shannon distances and sample counts go to `127_position_variable_shape_metrics.csv`. `rows_per_page` and `dpi` control the PNG sheets (currently four rows at 200 dpi). The first sheet per TT has its title and legend; continuation sheets keep the same 9 aligned region columns without a repeated title, and the PDF embeds each saved PNG one at a time. Each histogram panel has an independent y-axis so a tall bin in one region does not flatten the distributions in other regions. This allows the same position cuts to trace a discrepancy back from fitted observables through plane quantities to calibrated strip Tdif.
 
@@ -68,11 +66,11 @@ The `cluster_size_1_from_task1` gate is also enabled by default. It keeps events
 
 Task-5 angle-position figures are grouped under `MINGO0N/TASK_4/ANGLE_POSITION/`. The paginated `121_TT_*__comparison__*__page_*.png` sheets use the same 3 × 3 grid of x/y squares, with eight 255 × 255 mm surrounding squares and a configurable smaller central square (150 × 150 mm by default) and show configured variables in continuous pages. The nine cells tile the full shared extent x/y = [−330, 330] mm without gaps or overlaps; the outer cells extend beyond the detector plane footprint (about ±150 mm in X and ±178.5 mm in Y). Every cell cuts both reconstructed z=0 `event_x` and `event_y`. The shared colored-region map defines these same squares for every trigger and gate. Set `position_center_region_width_mm` in the config to change the central square width; the default is 150 mm, the eight surrounding squares expand symmetrically to preserve continuous coverage. Positive z follows the particle direction in the perspective view and points out of the screen in the zenithal view. Positions are reconstructed combined intercepts, not simulation truth. Both no-extra-gate and cluster-size-1 selections are shown. The complete report is `130_angle_position_complete.pdf`; the reduced `130_angle_position_theta_phi_only.pdf` contains only theta/phi pages per TT and gate. Its independent `pdf_generation.simple_triggers` list can include trigger types that are not enabled for the complete report or other task plots. In both reports, orange and purple curves show in-range values from data and simulation events, respectively, when another limited variable clipped a value in that event. The MINGO02 config controls the reports with `pdf_generation.simple` and `pdf_generation.complex`.
 
-To run one or several stations, set `stations_to_run` in `comparison_config_mingo02.json` to a list such as `["MINGO01", "MINGO02"]`. `station_profiles` holds the data file, detector geometry, trigger list, and output directory for each station from MINGO01 through MINGO04. The current batch config selects MINGO01 and MINGO02. Outputs are station-scoped under `MINGO01/` and `MINGO02/`, each with `TASK_1` through `TASK_4` folders. MINGO03 and MINGO04 profiles are present, but their configured data products and matching simulation geometries must be available before those stations can run successfully. Each selected station gets its own output directory. Set either `pdf_generation.simple` or `pdf_generation.complex` to `false` to skip that report for all selected stations.
+A supplied profile may use `stations_to_run` and `station_profiles` for multiple stations; each receives a distinct fresh output directory. The old MINGO02 configuration and results described here are historical.
 
 The TT12 theta/phi versus per-plane Qsum scatter-and-contour family is grouped under `MINGO0N/TASK_4/ANGLE_VS_PLANE_QSUM/` as `125_TT_01_12__angles_vs_plane_qsum__region_*.png`. It uses the same nine z=0 squares; faint event points sit beneath the normalized data and median-simulation density contours. `126_TT12_angle_qsum_region_correlations.csv` records Spearman correlations and event counts for the populated regions.
 
-For each configured gate, the runner writes figures to `<station>/TASK_<stage>/`. This makes station and task stage the two main groupings. Within Task 4, `ANGLE_POSITION/` holds the position-region figure families and PDFs; `ANGLE_VS_PLANE_QSUM/` holds the separate charge-correlation family. Other stage figures and metrics are directly inside their task folder. Before writing a new run, it moves figures from each task or family directory into that directory's `LAST/`, replacing the previous `LAST/` snapshot. New figures stay outside `LAST/`. CSV metrics stay at task level and are refreshed. Downstream task folders include copies of available upstream-stage figures. Numeric filename prefixes sort trigger and gate outputs.
+For each configured gate, the runner writes figures to `<station>/TASK_<stage>/`. This makes station and task stage the two main groupings. Within Task 4, `ANGLE_POSITION/` holds the position-region figure families and PDFs; `ANGLE_VS_PLANE_QSUM/` holds the separate charge-correlation family. Other stage figures and metrics are directly inside their task folder. Every run has its own output directory; previous figures and CSVs remain intact. Downstream task folders include copies of available upstream-stage figures. Numeric filename prefixes sort trigger and gate outputs.
 
 ## Pair selection and event handling
 
@@ -112,5 +110,5 @@ Task 2 also records a per-strip calibrated Tdif FWHM estimate and sample count/s
 Run from the repository root:
 
 ```bash
-python PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/TASK_BY_TASK_COMPARISON/compare_task_outputs.py
+python PIPELINE/MINGO_COMPARISONS/MINGO_SIMULATION_VS_DATA/TASK_BY_TASK_COMPARISON/compare_task_outputs.py --output-root /absolute/existing/research-output
 ```

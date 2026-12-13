@@ -218,6 +218,8 @@ def select_mingo00_products(
     for path in sorted(lake.glob("*.parquet")):
         basename = parquet_basename(path)
         if basename is not None:
+            if basename in product_paths:
+                raise ValueError(f"Multiple products for acquisition {basename}")
             product_paths[basename] = path
     if not product_paths:
         raise ValueError(f"No MINGO00 parquet products found in {lake}")
@@ -241,16 +243,21 @@ def select_mingo00_products(
         )
 
     frame["_execution"] = pd.to_datetime(frame["execution_time"], errors="coerce", utc=True)
-    frame = frame.sort_values(
-        ["basename", "_execution", "param_set_id"], na_position="first"
-    ).drop_duplicates("basename", keep="last")
+    frame = frame.drop_duplicates()
+    if frame["_execution"].isna().any():
+        raise ValueError("Invalid execution timestamp in simulation registry")
+    if frame["basename"].duplicated().any():
+        raise ValueError("Ambiguous multiple simulation parameter records for one acquisition")
     absent = sorted(set(product_paths) - set(frame["basename"]))
     if absent:
         print(
             "Warning: ignored MINGO00 product(s) without simulation parameters: "
             + ", ".join(absent)
         )
-    frame["param_set_id"] = pd.to_numeric(frame["param_set_id"], errors="raise").astype(int)
+    ids = pd.to_numeric(frame["param_set_id"], errors="raise")
+    if (~np.isfinite(ids)).any() or (ids < 0).any() or (ids % 1 != 0).any():
+        raise ValueError("Invalid simulation param_set_id")
+    frame["param_set_id"] = ids.astype(int)
     frame = frame.sort_values(["param_set_id", "basename"]).reset_index(drop=True)
 
     prepared, serializable = _prepare_parameter_values(frame, parameters)
