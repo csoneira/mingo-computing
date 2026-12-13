@@ -16,6 +16,17 @@ if [[ -z "${DATAFLOW_ROOT:-}" ]]; then
   fi
 fi
 unset _repo_probe
+# An explicitly selected, externally sealed acquisition enters its own
+# transaction before legacy policy, directory creation, queue scans or drains.
+# No historical queue file is admitted by this switch alone.
+if [[ "${2:-}" == "--canonical-hld" ]]; then
+    canonical_station="${1:-}"
+    shift 2
+    exec env PYTHONDONTWRITEBYTECODE=1 \
+        PYTHONPATH="${DATAFLOW_ROOT}${PYTHONPATH:+:${PYTHONPATH}}" \
+        python3 -B -m PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_0.REPROCESSING.hld_canonical_transaction \
+        --station "$canonical_station" "$@"
+fi
 # Usage: ./unpack_reprocessing_files.sh <station>
 # Example: ./unpack_reprocessing_files.sh 1
 
