@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Monitor CAEN high-voltage channels and report their status."""
-
-import socket
+import socket 
 import serial
 import time
 import sys
@@ -15,29 +13,29 @@ LOCKFILE = "/tmp/caen_hv.lock"
 # --- GESTÃO DE LOCKS (USB / TCP) ---
 def acquire_lock(lockfile=LOCKFILE, timeout=5):
     start_time = time.time()
-
+    
     while time.time() - start_time < timeout:
         try:
-
+            
             lock_fd = open(lockfile, "a+")
-
+            
             fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
+            
 
             lock_fd.seek(0)
             lock_fd.truncate()
             lock_fd.write(str(os.getpid()) + "\n")
             lock_fd.flush()
-
+            
             return lock_fd
-
+            
         except BlockingIOError:
             # O ficheiro está a ser usado por outro processo. Fecha o FD e espera.
             if 'lock_fd' in locals():
                 lock_fd.close()
-
-            time.sleep(0.05)
-
+            
+            time.sleep(0.05) 
+            
     # Se o ciclo terminar, esgotou-se o tempo limite
     print(f"[Error] Failed to access the power supply. Lock occupied for more than {timeout} seconds.")
     sys.exit(1)
@@ -48,7 +46,7 @@ def release_lock(lock_fd):
             # Dá uma margem  (50ms) antes de libertar o lock.
             # dá tempo para o hardware da fonte  limpar o buffer USB antes do próximo processo
             time.sleep(0.05)
-
+            
             lock_fd.seek(0)
             lock_fd.truncate(0)
             fcntl.flock(lock_fd, fcntl.LOCK_UN)
@@ -59,12 +57,12 @@ def release_lock(lock_fd):
 # --- CONFIGURAÇÃO E LIGAÇÃO ---
 def get_config_from_file(filename="variables.txt"):
     config = {}
-
+    
     # 1. Obtém o caminho absoluto da pasta onde o script (monitor.py) está
     script_dir = os.path.dirname(os.path.abspath(__file__))
-
+    
     config_path = os.path.join(script_dir, filename)
-
+    
     try:
         with open(config_path, "r") as f:
             for line in f:
@@ -109,7 +107,7 @@ def build_command(cmd, channel, param, value=None):
             if isinstance(value, (float, int)):
                 val_str = f"{value:.2f}"
             else:
-                val_str = str(value)
+                val_str = str(value)            
             command = f"$BD:00,CMD:{cmd},CH:{channel},PAR:{param},VAL:{val_str}"
         else:
             command = f"$BD:00,CMD:{cmd},CH:{channel},PAR:{param}"
@@ -125,18 +123,18 @@ def send_command(conn, mode, command):
         if mode == 'usb':
             conn.reset_input_buffer()
             conn.reset_output_buffer()
-
+            
             conn.write(command.encode('utf-8'))
             conn.flush()
         elif mode == 'ethernet':
             conn.sendall(command.encode('utf-8'))
-
+            
         if "SET" in command:
             time.sleep(0.05)
-
+            
         # 3. Leitura da Resposta
         if mode == 'usb':
-            conn.timeout = 2.0
+            conn.timeout = 2.0 
             linha = conn.readline()
             if linha:
                 resposta = linha.decode('utf-8', errors='ignore').strip()
@@ -144,7 +142,7 @@ def send_command(conn, mode, command):
                     return resposta
             print(f"[USB Timeout] The high voltage power supply did not respond to: {command.strip()}")
             return None
-
+            
         elif mode == 'ethernet':
             conn.settimeout(2.0)
             response_bytes = bytearray()
@@ -153,7 +151,7 @@ def send_command(conn, mode, command):
                 if not char:
                     print("[Error] TCP connection abruptly closed by the high voltage power supply.")
                     return None
-
+                    
                 response_bytes += char
                 if response_bytes.endswith(b'\n'):
                     resposta = response_bytes.decode('utf-8', errors='ignore').strip()
@@ -164,7 +162,7 @@ def send_command(conn, mode, command):
                         return resposta
                     else:
                         response_bytes = bytearray()
-
+                        
     except socket.timeout:
         print(f"[TCP Timeout] The high voltage power supply did not respond in time to: {command.strip()}")
         return None
@@ -199,8 +197,8 @@ def parse_value(response):
 
 def parse_command(tokens):
     data = {
-        "channels": [], "all_channels": False, "voltage": None, "current": None, "state": None,
-        "maxv": None, "ramp_up": None, "ramp_down": None, "trip": None,
+        "channels": [], "all_channels": False, "voltage": None, "current": None, "state": None, 
+        "maxv": None, "ramp_up": None, "ramp_down": None, "trip": None, 
         "imrange": None, "monitor_all": False, "print_status": False
     }
     i = 0
@@ -240,7 +238,7 @@ def parse_command(tokens):
             i += 2
         elif token == "-IMRANGE":
             data["imrange"] = tokens[i+1].upper()
-            i += 2
+            i += 2        
         elif token == "-MON":
             data["monitor_all"] = True
             i += 1
@@ -255,7 +253,7 @@ def parse_command(tokens):
     return data
 
 
-
+    
 def detect_num_channels(conn, mode):
     """
     Automatically detects how many channels the high voltage power supply has
@@ -263,10 +261,10 @@ def detect_num_channels(conn, mode):
     cmd_bdnch = "$BD:00,CMD:MON,PAR:BDNCH\r\n"
     resp = send_command(conn, mode, cmd_bdnch)
     val = parse_value(resp)
-
+    
     if val is not None:
         return int(val)
-
+    
     # Se a resposta for inválida ou None, enviar erro
     raise RuntimeError("Unable to automatically detect the number of channels for the high voltage power supply. Check the communication.")
 
@@ -289,7 +287,7 @@ def get_channel_status(conn, mode, ch):
     for param in params:
         cmd = build_command("MON", ch, param)
         resp = send_command(conn, mode, cmd)
-
+        
         if param == "STAT":
             val = parse_value(resp)
             if val is not None:
@@ -310,18 +308,18 @@ def get_channel_status(conn, mode, ch):
 def print_table(status_list, mode):
     modo_str = "Rede TCP/IP" if mode == "ethernet" else "Serie USB"
     print(f"\nHV channels status ({modo_str}) - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-
+    
     num_channels = len(status_list)
-
+    
     # 1. Construir e imprimir o cabeçalho
     header = f"{'Parameter':<10}"
     for i in range(num_channels):
         header += f" | {'CH ' + str(i):<12}"
-
+    
     print("-" * len(header))
     print(header)
     print("-" * len(header))
-
+    
     # 2. Definir a ordem das linhas a mostrar
     parametros = [
         ("Status", "ON", ""),
@@ -335,30 +333,30 @@ def print_table(status_list, mode):
         ("Imax", "IMAX", "uA"),
         ("ImRange", "IMRANGE", "")
     ]
-
+    
     # 3. Construir cada linha iterando sobre todos os canais
     for label, key, unit in parametros:
         linha = f"{label:<10}"
-
+        
         for s in status_list:
             val = s.get(key, '-')
-
+            
             # Para estados de texto não aplicamos a unidade
             if key in ["ON", "IMRANGE"]:
                 val_str = str(val)
             else:
                 val_str = format_value(val, unit)
-
+                
             # Adiciona o valor à linha com espaçamento fixo de 12 caracteres (para alinhar as colunas)
             linha += f" | {val_str:<12}"
-
+            
         print(linha)
-
+        
     print("-" * len(header))
     print()
-
-
-
+    
+    
+    
 def print_help():
     help_text = """
 Usage:
@@ -366,7 +364,7 @@ Usage:
 
 OPTIONS:
   -CH (num)             HV channel (e.g., 0). For multiple channels use commas (e.g., 0,4)
-  -ALL                  Apply commands to all available channels
+  -ALL                  Apply commands to all available channels 
   -V (val)              Set voltage (VSET)
   -I (val)              Set current (ISET)
   -MAXV (val)           Set maximum voltage
@@ -393,7 +391,7 @@ def main():
     if not args:
         print("No arguments provided.")
         sys.exit(0)
-
+    
 
     try:
         parsed = parse_command(args)
@@ -405,17 +403,17 @@ def main():
         print("\n[Command Error] Missing a value for one of your arguments.")
         print("Run './monitor.py -h' for help.\n")
         sys.exit(1)
-
-
-
-    lock_fd = acquire_lock()
-    conn = None
-
+        
+        
+    
+    lock_fd = acquire_lock()  
+    conn = None  
+    
     try:
         config = get_config_from_file("variables.txt")
         mode = config.get("mode", "ethernet").lower() # Por omissão assume ethernet
         logpath = config.get("logpath", ".")
-
+        
         # INICIAR LIGAÇÃO BASEADA NO MODO
         if mode == "ethernet":
             ip = config.get("ip")
@@ -423,34 +421,34 @@ def main():
             if not ip or not port:
                 raise ValueError("Ethernet mode requires 'ip' and 'tcp_port' in variables.txt")
             conn = open_connection_tcp(ip, port)
-
+            
         elif mode == "usb":
             serial_port = config.get("serial_port")
             if not serial_port:
                 raise ValueError("USB mode requires 'serial_port' in variables.txt")
             conn = open_connection_usb(serial_port)
-
+            
         else:
             raise ValueError("The 'mode' parameter in variables.txt must be 'ethernet' or 'usb'.")
 
-        # Descobre automaticamente o número de canais da placa ligada
+        # Descobre automaticamente o número de canais da placa ligada 
         num_channels = detect_num_channels(conn, mode)
-
+        
         # --- DEFINIR QUAIS CANAIS PROCESSAR ---
         if parsed.get("all_channels"):
-            # Se for -ALL, cria uma lista com todos os canais disponíveis
+            # Se for -ALL, cria uma lista com todos os canais disponíveis 
             canais_a_processar = list(range(num_channels))
         else:
             # Caso contrário, usa os canais definidos no -CH (ex: [0, 4])
             canais_a_processar = parsed.get("channels", [])
-
+        
         # --- APLICAR COMANDOS ---
         for ch in canais_a_processar:
             # impede o envio de ordens para canais inexistentes
             if ch >= num_channels:
                 print(f"[Warning] Channel {ch} does not exist on the high voltage power supply (this unit has {num_channels} channels). Ignored.")
                 continue
-
+            
             if parsed["voltage"] is not None: set_voltage(conn, mode, ch, parsed["voltage"])
             if parsed["current"] is not None: set_current(conn, mode, ch, parsed["current"])
             if parsed["state"] is not None: set_power(conn, mode, ch, parsed["state"])
@@ -461,26 +459,26 @@ def main():
             if parsed["imrange"] is not None: set_imrange(conn, mode, ch, parsed["imrange"])
 
 
-
+                
         if parsed["monitor_all"]:
             # O datalogger adapta-se dinamicamente ao tamanho da linha (16 ou 64 colunas de dados - consoante fte de 2 ou 8 canais)
             values = monitor_all_channels(conn, mode, num_channels)
             timestamp = datetime.now().isoformat(sep='T', timespec='seconds')
             line = f"{timestamp} " + " ".join(f"{v:.2f}" if isinstance(v, (float, int)) else str(v) for v in values) + "\n"
-
+            
             # logpath absoluto ou relativo
             if not os.path.isabs(logpath):
                 script_dir = os.path.dirname(os.path.abspath(__file__))
                 absolute_logpath = os.path.join(script_dir, logpath)
             else:
                 absolute_logpath = logpath
-
+            
             os.makedirs(absolute_logpath, exist_ok=True)
             log_filename = os.path.join(absolute_logpath, f"hv_{datetime.now().date()}.log")
-
+            
             with open(log_filename, "a") as f:
                 f.write(line)
-
+                
 
         if parsed["print_status"]:
             status = [get_channel_status(conn, mode, ch) for ch in range(num_channels)]

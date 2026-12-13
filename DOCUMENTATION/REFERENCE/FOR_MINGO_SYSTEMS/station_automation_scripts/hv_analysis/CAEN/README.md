@@ -3,6 +3,11 @@
 `monitor.py` is the newer MINGO01 CAEN high-voltage monitor/controller, copied
 from `/home/rpcuser/CAEN/monitor.py` on 2026-09-30. Its SHA-256 at retrieval was
 `b29778c15661d5abd90e21c115461d69d688c01c65e259e3f6e7b7ea663c427a`.
+The live MINGO01 copy was retrieved again on 2026-12-13 with the same SHA-256;
+the managed source now contains those exact installed bytes. The earlier
+managed text differed in comments, whitespace, the module docstring and help
+text. Its imports and executable functions were AST equivalent. No station
+configuration was copied into the repository.
 
 This supersedes the older MINGO01 copy at `/home/rpcuser/CAENOLD/monitor.py`.
 Compared with that copy, it adds comma-separated and all-channel selection,
@@ -12,7 +17,7 @@ relative log directories.
 
 The source is now under
 `FOR_MINGO_SYSTEMS/station_automation_scripts/hv_analysis/CAEN/monitor.py`.
-The monitor itself is unchanged. Normal station synchronization includes this
+The monitor's executable functions are unchanged. Normal station synchronization includes this
 source directory, but excludes station-local `variables.txt` and
 `cron_logs.txt`. Never publish local connection settings.
 
