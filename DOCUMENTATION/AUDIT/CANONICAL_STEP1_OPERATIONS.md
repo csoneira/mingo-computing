@@ -52,14 +52,20 @@ retained for evidence. No automatic deletion is performed. Baseline PNG
 groups are enabled, costly correlations disabled; PDF and correlations are
 opt-in. A task may be disabled with `plot_mode: none`.
 
-`QUALITY_ASSURANCE/step1_calibration.py` reads only Task 2 calibration JSON
+`QUALITY_ASSURANCE/step1_calibration.py` currently reads only Task 2 calibration JSON
 and publication filesystem metadata (all eight archive/lake links). Its output
 has six stage fit inventories, pooled fit-group deduplication and
 `not_assessed` status. Pooled member records must agree. File-mode records
 are application groups, never new independent fits; the saved fit origin
 is unresolved in the existing Task 2 record schema. It never reads event
 payloads, invokes reconstruction, sets quality thresholds or reprocesses.
-It can be run hourly using `cron_run_logged.sh` with an explicit station root.
+The user clarified that QA must consume both existing metadata families
+(execution task CSVs and Task 2 calibration JSON) and principally produce
+per-file comparison tables against historical calibration tendencies;
+optional QA plots only on request. The present inventory does not yet satisfy
+this requirement. C016 is the narrowly scoped implementation/validation
+packet; no other input metadata, new upstream work or reconstruction changes.
+QA can run hourly using the existing diagnostic dispatcher.
 
 Example commands for an **isolated** station root, to be scheduled only after
 separate operational authorization:
@@ -209,3 +215,10 @@ This is an **inactive source adapter**. The closure and historical eligibility d
 ### C015 closeout corrections and scope
 
 The HLD transaction must use the profile's Step 1 YAML run matrix for selection, not the physical run-configuration CSV. The diagnostic dispatcher attempts all five independent plots and calibration QA even when a subprocess fails, logs the individual failure and reports aggregate failure. Both corrections require regression validation. The HLD source adapter is the end of the currently authorized upstream work; real producer closure, valid experimental HLD parity and host cutover remain explicit separate prerequisites, not reasons to extend the source audit into more adjacent systems. Legacy self-trigger/downstream compatibility remains a documented boundary, not a new physics task. No installed jobs or production changes.
+
+
+## Essential architecture and scope clarified, 2026-12-13
+
+Keep one simple reconstruction path. Direct station DAT, reprocessing HLD through the existing unpacker to DAT, and simulation DAT converge at the common DAT input to Task 0. Producer origin does not select a different reconstruction. Tasks 0, 1, 2, 3, 4 run in order; each retains its own Parquet product(s) in the task-partitioned lake and has its own independently configurable plotting script. The Task 4 fitted and science products remain in the final lake; no automatic deletion, additional reconstruction stages or downstream processing are in scope. Retain the accepted full-group publication barrier; each task generates its own product in sequence, with the completed group exposed to readers after Task 4. Do not add a separate pipeline or change numerical algorithms. QA has exactly two logical input metadata families: task execution observations (currently the existing five task CSVs) and Task 2 calibration records (per-acquisition JSON). QA reads no event payloads, legacy scientific metadata, producer receipts or additional monitoring databases. Its primary outputs are per-file calibration-versus-historical-tendency tables and execution summaries; QA plots are optional and only generated when requested. QA is observational, never a reconstruction gate or automatic reprocessing trigger. Keep existing metadata schemas unless a demonstrated requirement makes a change necessary. Existing upstream deployment prerequisites and working legacy interfaces are separate from this source contract.
+
+Direct DAT delivery is supported through the common explicit sealed-DAT ingress; the actual direct station retrieval schedule has not been connected/qualified for live canonical delivery. The optional HLD source adapter and automatic simulation route have been tested in isolated fixtures; no route has been activated in production. Preserve the existing Stage 0 dataflow and do not require the optional staged HLD decoder for ordinary already-produced DAT. Historical reprocessing may supply a DAT to the same input; do not silently overwrite an acquisition already present in the canonical lake. No new deployment or producer redesign is authorized by this clarification.
