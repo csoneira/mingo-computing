@@ -1,0 +1,5 @@
+# P007 acceptance and canonical source consolidation
+
+Recorded 2026-12-14T09:55:19+02:00 (recording time; prompt seconds unknown). Agent ChatGPT. Starting topic 83e2e32d17a136e971e2e143436caf09614e1292, pre-merge main db992d2d4d679b7b91c837b3e27e94b460dfb6fa. P008/P009.
+
+User requests continuation of production-first consolidation. Reviewed Codex P007: no inspected automatic updater; persistent legacy workers; 219.4 GB data capacity snapshot; five CAEN files match new source; two private stashes; no verified first canary. Both exact-report workflows succeeded; report-only tree delta. Reviewed legacy guide actual installed-revision source: empty enabled whitelist parks, does not exit; targeted termination only after stable positive idle evidence, not task/process-group killing. Prepared conditional main handover for bounded release preparation and controlled installation, with no indefinite hold or unverified activation. Normal history-preserving merge authorized; verify actual PR and main state before any host mutation. No host access or mutation by ChatGPT, no data deletion. Next Codex after verified merge, or ChatGPT if merge blocked.
