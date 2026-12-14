@@ -20,4 +20,22 @@ class TestReissue(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'eligible'):build_candidate(self.raw,self.report,[1])
     def test_duplicate_selection_refused(self):
         with self.assertRaisesRegex(ValueError,'unique'):build_candidate(self.raw,self.report,[0,0])
+    def test_two_conflicting_rows_reissued_together_above_historical_ids(self):
+        other=(11,)+(1,)*9
+        p=stage(self.root,10)/name(other);p.mkdir()
+        (p/'x.chunks.json').write_text(json.dumps({'version':1,'row_count':0,'chunks':[],'metadata':meta(10,other,1.1)}))
+        report=audit(self.root,self.rows,historical_high_water=71)
+        report['mesh_sha256']=hashlib.sha256(self.raw).hexdigest()
+        self.assertEqual(report['affected_pending_rows'],[0,1])
+        output=list(csv.DictReader(io.StringIO(build_candidate(self.raw,report,[0,1]).decode())))
+        self.assertEqual([r['step_1_id'] for r in output],['072','073'])
+        for before,after in zip(self.rows,output):
+            after['step_1_id']=before['step_1_id']
+            self.assertEqual(before,after)
+        fresh=list(csv.DictReader(io.StringIO(build_candidate(self.raw,report,[0,1]).decode())))
+        self.assertFalse(audit(self.root,fresh,historical_high_water=71)['issues'])
+    def test_invalid_historical_high_water(self):
+        for value in (-1, 1.5, True):
+            with self.assertRaises(ValueError):
+                audit(self.root,self.rows,historical_high_water=value)
 if __name__=='__main__':unittest.main()

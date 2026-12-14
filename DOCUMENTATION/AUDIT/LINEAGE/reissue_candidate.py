@@ -39,13 +39,13 @@ def build_candidate(raw, report, selected):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--mesh',type=Path,required=True);p.add_argument('--intersteps',type=Path,required=True);p.add_argument('--expected-sha256',required=True);p.add_argument('--row',type=int,action='append',required=True);p.add_argument('--scratch-output',type=Path,required=True);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--mesh',type=Path,required=True);p.add_argument('--intersteps',type=Path,required=True);p.add_argument('--expected-sha256',required=True);p.add_argument('--row',type=int,action='append',required=True);p.add_argument('--scratch-output',type=Path,required=True);p.add_argument('--historical-high-water',type=int,default=0);a=p.parse_args()
     root=a.intersteps.resolve(strict=True);src=a.mesh.resolve(strict=True);out=a.scratch_output
     if not out.is_absolute() or out.resolve().is_relative_to(root) or out.resolve().parent==src.parent or out.exists() or out.is_symlink():
         raise ValueError('Output must be a new absolute scratch file outside INTERSTEPS and the mesh directory')
     raw=src.read_bytes();sha=hashlib.sha256(raw).hexdigest()
     if sha!=a.expected_sha256: raise ValueError('Mesh SHA changed')
-    rows=list(csv.DictReader(io.StringIO(raw.decode('utf-8'),newline='')));report=audit(root,rows);report['mesh_sha256']=sha
+    rows=list(csv.DictReader(io.StringIO(raw.decode('utf-8'),newline='')));report=audit(root,rows,historical_high_water=a.historical_high_water);report['mesh_sha256']=sha
     candidate=build_candidate(raw,report,a.row)
     if src.read_bytes()!=raw: raise ValueError('Mesh changed during audit')
     with out.open('xb') as f: f.write(candidate);f.flush();os.fsync(f.fileno())

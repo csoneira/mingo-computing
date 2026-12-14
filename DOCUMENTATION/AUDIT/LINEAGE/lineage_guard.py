@@ -156,9 +156,11 @@ def key(row,fields):
     return values
 
 
-def audit(root, rows):
+def audit(root, rows, *, historical_high_water=0):
     """Reserve identities and report affected pending rows; never delete stale data."""
-    prefixes={}; issues=[]; warnings=[]; high=0; cached={}; assignments={}
+    if type(historical_high_water) is not int or historical_high_water < 0:
+        raise ValueError("Invalid historical STEP_1 high-water mark")
+    prefixes={}; issues=[]; warnings=[]; high=historical_high_water; cached={}; assignments={}
     for n,row in enumerate(rows):
         ids=chain(row); high=max(high,ids[0]); live=pending(row)
         for i,fields in ((1,('cos_n','flux_cm2_min','n_tracks')),(2,tuple(f'z_p{j}' for j in range(1,5))),(3,tuple(f'eff_p{j}' for j in range(1,5)))):
@@ -210,8 +212,8 @@ def audit(root, rows):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__); p.add_argument('--intersteps',type=Path,required=True); p.add_argument('--mesh',type=Path,required=True); a=p.parse_args()
-    raw=a.mesh.read_bytes(); rows=list(csv.DictReader(raw.decode('utf-8').splitlines())); report=audit(a.intersteps,rows)
+    p=argparse.ArgumentParser(description=__doc__); p.add_argument('--intersteps',type=Path,required=True); p.add_argument('--mesh',type=Path,required=True); p.add_argument('--historical-high-water',type=int,default=0); a=p.parse_args()
+    raw=a.mesh.read_bytes(); rows=list(csv.DictReader(raw.decode('utf-8').splitlines())); report=audit(a.intersteps,rows,historical_high_water=a.historical_high_water)
     report['mesh_sha256']=hashlib.sha256(raw).hexdigest(); print(json.dumps(report,indent=2)); return 2 if report['issues'] else 0
 
 if __name__=='__main__': raise SystemExit(main())
