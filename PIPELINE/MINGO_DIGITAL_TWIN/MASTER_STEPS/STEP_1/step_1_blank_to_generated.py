@@ -497,7 +497,6 @@ def main() -> None:
 
     physics_cfg_run = dict(physics_cfg)
     physics_cfg_run["flux_cm2_min"] = flux_cm2_min
-    physics_cfg_run["n_tracks"] = n_tracks
     physics_cfg_run["cos_n"] = cos_n
     step_1_id = None
     if param_row is not None and "step_1_id" in param_row.index:
@@ -590,6 +589,9 @@ def main() -> None:
             "created_at": now_iso(),
             "step": "STEP_1",
             "config": physics_cfg_run,
+            # Effective sample size is realization provenance, not physics.
+            # Keep the existing STEP_FINAL physical hash v2 unchanged.
+            "n_tracks": n_tracks,
             "runtime_config": runtime_cfg,
             "sim_run": sim_run,
             "config_hash": config_hash,

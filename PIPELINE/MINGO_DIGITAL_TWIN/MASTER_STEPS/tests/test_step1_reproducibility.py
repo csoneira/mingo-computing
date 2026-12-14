@@ -115,3 +115,32 @@ def test_invalid_configured_flux_is_rejected(flux):
     step1 = _load_step1_module()
     with pytest.raises(ValueError, match="flux_cm2_min must be finite and positive"):
         step1.normalize_flux_values(flux)
+
+def test_step1_effective_track_count_is_realization_metadata(tmp_path, monkeypatch):
+    """The mesh overrides the configured sample size without altering physics keys."""
+    import json
+    import sys
+
+    step1 = _load_step1_module()
+    physics = {"xlim_mm": 1250, "ylim_mm": 1250, "z_plane_mm": 100,
+               "seed": 42, "c_mm_per_ns": 299.792458,
+               "cos_n": "random", "flux_cm2_min": "random"}
+    runtime = {"output_format": "pkl", "output_basename": "muon_sample",
+               "output_dir": str(tmp_path / "output"),
+               "param_mesh_dir": str(tmp_path / "mesh"),
+               "param_mesh_sim_run": "none", "chunk_rows": None,
+               "plot_sample_rows": False, "n_tracks": 8000}
+    row = pd.DataFrame([{"done": 0, "step_1_id": "001", "n_tracks": 3000,
+                         "cos_n": 2.0, "flux_cm2_min": 1.5}])
+    monkeypatch.setattr(step1, "load_step_configs",
+                        lambda *args: (physics, runtime, {**physics, **runtime}, None))
+    monkeypatch.setattr(step1, "resolve_param_mesh",
+                        lambda *args: (row, tmp_path / "mesh" / "param_mesh.csv"))
+    monkeypatch.setattr(sys, "argv", ["step1", "--no-plots"])
+    step1.main()
+    path = tmp_path / "output" / "SIM_RUN_001" / "muon_sample_3000.pkl.meta.json"
+    meta = json.loads(path.read_text())
+    assert meta["n_tracks"] == 3000
+    assert meta["runtime_config"]["n_tracks"] == 8000
+    assert meta["config"] == {**physics, "cos_n": 2.0, "flux_cm2_min": 1.5,
+                              "step_1_id": "001"}
