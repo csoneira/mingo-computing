@@ -1,0 +1,3 @@
+# Retrospective record: local-only material
+
+Recorded 2026-12-14T10:10:26+02:00. Original exchange earlier today, exact time unknown; deferred during P009. Agent ChatGPT. User asked what uncommitted materials are not in repository. Reported five known CAEN files verified byte-identical to main, two private stashes (production 49 changed paths by earlier stat, development not individually reviewed), intentionally ignored runtime/environment/config/data/evidence. No evidence of missing recent source; stash contents unclassified. Recommended per-path classification, preservation, no automatic application. No changes.
