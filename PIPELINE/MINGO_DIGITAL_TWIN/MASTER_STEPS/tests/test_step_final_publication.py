@@ -151,3 +151,13 @@ def test_random_payload_time_order_keeps_truth_paired():
     assert payload == ["first", "second", "third"]
     assert [record["id"] for record in sidecar] == [1, 2, 3]
     assert offsets == [0., 0., 4.5]
+
+def test_effective_sample_size_metadata_preserves_existing_physical_hash():
+    config = {"flux_cm2_min": 1.5, "cos_n": 2.0, "seed": 7, "step_1_id": "001"}
+    old = {"step": "STEP_1", "config": config, "runtime_config": {"n_tracks": 8000}}
+    new = {**old, "n_tracks": 3000}
+    other_sample = {**new, "n_tracks": 6000}
+    values = {"flux_cm2_min": 1.5, "cos_n": 2.0}
+    def physical_hash(meta):
+        return step.compute_physical_param_hash(values, step.lineage_physics(meta))
+    assert physical_hash(old) == physical_hash(new) == physical_hash(other_sample)

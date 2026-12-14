@@ -625,9 +625,8 @@ refresh_work_cache_or_disable() {
     notify_stuck_line_alert_if_needed
     return 0
   fi
-  log_warn "failed to refresh work cache; continuing without cache/state"
-  rm -f "$WORK_CACHE_PATH" "$WORK_STATE_PATH" "$WORK_STUCK_LINES_PATH" "$WORK_BROKEN_RUNS_PATH" 2>/dev/null || true
-  return 0
+  log_warn "failed to refresh work cache; refusing to process unverified state"
+  return 1
 }
 
 notify_stuck_line_alert_if_needed() {

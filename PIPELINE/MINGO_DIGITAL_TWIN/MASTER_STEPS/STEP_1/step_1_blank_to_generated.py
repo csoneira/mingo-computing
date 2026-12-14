@@ -589,6 +589,9 @@ def main() -> None:
             "created_at": now_iso(),
             "step": "STEP_1",
             "config": physics_cfg_run,
+            # Effective sample size is realization provenance, not physics.
+            # Keep the existing STEP_FINAL physical hash v2 unchanged.
+            "n_tracks": n_tracks,
             "runtime_config": runtime_cfg,
             "sim_run": sim_run,
             "config_hash": config_hash,
