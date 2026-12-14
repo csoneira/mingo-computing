@@ -497,6 +497,7 @@ def main() -> None:
 
     physics_cfg_run = dict(physics_cfg)
     physics_cfg_run["flux_cm2_min"] = flux_cm2_min
+    physics_cfg_run["n_tracks"] = n_tracks
     physics_cfg_run["cos_n"] = cos_n
     step_1_id = None
     if param_row is not None and "step_1_id" in param_row.index:

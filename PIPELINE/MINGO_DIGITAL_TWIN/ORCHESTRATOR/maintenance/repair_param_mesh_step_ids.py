@@ -23,7 +23,7 @@ from STEP_SHARED.sim_utils import normalize_param_mesh_ids, param_mesh_lock, wri
 
 
 KEY_COLUMNS_BY_STEP = {
-    "step_1_id": ["cos_n", "flux_cm2_min"],
+    "step_1_id": ["cos_n", "flux_cm2_min", "n_tracks"],
     "step_2_id": ["z_p1", "z_p2", "z_p3", "z_p4"],
     "step_3_id": ["eff_p1", "eff_p2", "eff_p3", "eff_p4"],
 }
@@ -149,6 +149,8 @@ def repair_param_mesh_step_ids(mesh_path: Path, *, apply: bool) -> dict[str, int
     if not mesh_path.exists():
         raise FileNotFoundError(f"param_mesh.csv not found: {mesh_path}")
 
+    if apply:
+        raise RuntimeError("Automatic mesh ID rewriting is disabled. Preserve existing realizations and use an explicitly reviewed fresh identity for unpublished rows.")
     with param_mesh_lock(mesh_path):
         try:
             mesh = pd.read_csv(mesh_path)
@@ -204,7 +206,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
             "Repair param_mesh step IDs so each ID maps to exactly one parameter tuple "
-            "(step_1_id: cos/flux, step_2_id: z planes, step_3_id: efficiencies)."
+            "(step_1_id: cos/flux/n_tracks, step_2_id: z planes, step_3_id: efficiencies)."
         )
     )
     parser.add_argument(
@@ -215,7 +217,7 @@ def main() -> None:
     parser.add_argument(
         "--apply",
         action="store_true",
-        help="Write repaired IDs to param_mesh.csv (default is dry-run).",
+        help="Deprecated unsafe automatic rewrite; explicitly rejected.",
     )
     args = parser.parse_args()
 

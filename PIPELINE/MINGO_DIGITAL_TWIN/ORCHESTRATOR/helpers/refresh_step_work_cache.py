@@ -225,7 +225,10 @@ def main() -> int:
             step_outputs.append((sim_dir, ids, mtime))
         scanned_outputs[step_num] = step_outputs
 
+    valid_outputs: dict[int, set[tuple[str, ...]]] = {}
     for step_num in range(1, 11):
+        needed_full = {tuple(row) for row in mesh[step_cols[:step_num]].itertuples(index=False, name=None) if all(row)}
+        valid_outputs[step_num] = set()
         prefix_cols = step_cols[: step_num - 1]
         current_col = step_cols[step_num - 1]
         needed_by_prefix: dict[tuple[str, ...], int] = {}
@@ -251,6 +254,8 @@ def main() -> int:
         produced_dirs = 0
         produced_step1_ids: set[str] = set()
         for sim_dir, ids, _mtime in scanned_outputs[step_num]:
+            if ids not in needed_full or ids in valid_outputs[step_num]:
+                continue
             if step_num == 10:
                 run_name = "SIM_RUN_" + "_".join(ids[:10])
                 # Completed rows are intentionally absent from the pending mesh;
@@ -262,16 +267,18 @@ def main() -> int:
                     if len(broken_records) < max_broken_records:
                         broken_records.append((step_num, sim_dir.name, "stale_physical_lineage", str(sim_dir)))
                     continue
-            produced_dirs += 1
-            if step_num == 1:
-                produced_step1_ids.add(ids[0])
-            else:
-                produced_by_prefix[tuple(ids[: step_num - 1])] += 1
             ok, reason = has_expected_output(step_num, sim_dir)
             if not ok:
                 broken_count += 1
                 if len(broken_records) < max_broken_records:
                     broken_records.append((step_num, sim_dir.name, reason, str(sim_dir)))
+                continue
+            valid_outputs[step_num].add(ids)
+            produced_dirs += 1
+            if step_num == 1:
+                produced_step1_ids.add(ids[0])
+            else:
+                produced_by_prefix[tuple(ids[: step_num - 1])] += 1
 
         if step_num == 1:
             produced_by_prefix[tuple()] = len(produced_step1_ids & needed_step1_ids)
@@ -280,8 +287,7 @@ def main() -> int:
         if step_num == 1:
             available_prefixes.add(tuple())
         else:
-            for _sim_dir, ids, _mtime in scanned_outputs[step_num - 1]:
-                available_prefixes.add(tuple(ids[: step_num - 1]))
+            available_prefixes.update(valid_outputs[step_num - 1])
 
         pending_prefixes = 0
         for prefix in available_prefixes:
