@@ -17,10 +17,10 @@ from .common_report import RESULT_COLUMNS, ResultBuilder
 def _norm_tt(value: object) -> str:
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return ""
-    text = str(value).strip().replace(".0", "")
+    text = str(value).strip().removesuffix(".0")
     if text in {"", "nan", "None", "<NA>"}:
         return ""
-    return "".join(ch for ch in text if ch in "1234")
+    return text
 
 
 def _plot(df: pd.DataFrame, plot_dir: Path) -> None:
@@ -132,6 +132,9 @@ def run(
         notes=", ".join(missing),
     )
 
+    if missing:
+        return rb.to_frame().reindex(columns=RESULT_COLUMNS)
+
     cfg = art.metadata.get("config") or {}
     active_area_bounds = (
         art.metadata.get("active_area_bounds_mm")
@@ -139,12 +142,22 @@ def run(
         or cfg.get("bounds_mm")
         or {}
     )
-    z_positions = cfg.get("z_positions") or cfg.get("z_positions_mm") or cfg.get("z_positions_raw_mm")
-    c_mm_per_ns = float((cfg.get("c_mm_per_ns") or 299.792458))
+    # The producer stores effective normalized coordinates at metadata level;
+    # config.z_positions is the raw geometry selected from the mesh.
+    z_positions = art.metadata.get("z_positions_mm") or cfg.get("z_positions_mm")
+    if z_positions is None:
+        z_positions = (art.metadata.get("z_positions_raw_mm") or cfg.get("z_positions")
+                       or cfg.get("z_positions_raw_mm"))
+        runtime = art.metadata.get("runtime_config") or {}
+        if isinstance(z_positions, (list, tuple)) and len(z_positions) == 4 and runtime.get("normalize_to_first_plane") is True:
+            z_positions = (np.asarray(z_positions, dtype=float) - float(z_positions[0])).tolist()
+    upstream_cfg = (art.metadata.get("upstream") or {}).get("config") or {}
+    c_mm_per_ns = float(cfg.get("c_mm_per_ns", upstream_cfg.get("c_mm_per_ns", 299.792458)))
 
     # tt_crossing consistency with valid planes.
     mismatch = 0
     crossing_mask_mismatch = 0
+    invalid_plane_rows = 0
     min_t_nonzero = 0
     neg_dt = 0
     superluminal = 0
@@ -152,16 +165,20 @@ def run(
         valid_planes: list[int] = []
         zs: list[float] = []
         ts: list[float] = []
+        invalid_plane = False
         for i in range(1, 5):
             x = row.get(f"X_gen_{i}")
             y = row.get(f"Y_gen_{i}")
             z = row.get(f"Z_gen_{i}")
             t = row.get(f"T_sum_{i}_ns")
-            if pd.notna(x) and pd.notna(y):
+            values = np.asarray([x, y, z, t], dtype=float)
+            if np.isfinite(values).all():
                 valid_planes.append(i)
-            if pd.notna(z) and pd.notna(t):
                 zs.append(float(z))
                 ts.append(float(t))
+            elif not np.isnan(values).all():
+                invalid_plane = True
+        invalid_plane_rows += int(invalid_plane)
         expected_tt = "".join(str(i) for i in valid_planes)
         actual_tt = _norm_tt(row.get("tt_crossing"))
         if expected_tt != actual_tt:
@@ -171,7 +188,8 @@ def run(
             actual_mask = pd.to_numeric(
                 pd.Series([row.get("crossing_mask")]), errors="coerce",
             ).iloc[0]
-            if pd.isna(actual_mask) or int(actual_mask) != expected_mask:
+            if (pd.isna(actual_mask) or not np.isfinite(actual_mask)
+                    or actual_mask != expected_mask):
                 crossing_mask_mismatch += 1
 
         if ts:
@@ -200,6 +218,15 @@ def run(
         threshold_low=0,
         threshold_high=0,
         status="PASS" if mismatch == 0 else "FAIL",
+    )
+
+    rb.add(
+        test_id="step2_plane_fields_consistency",
+        test_name="Plane coordinates and time are all finite or all absent",
+        metric_name="invalid_rows",
+        metric_value=invalid_plane_rows,
+        expected_value=0,
+        status="PASS" if invalid_plane_rows == 0 else "FAIL",
     )
 
     rb.add(
@@ -285,7 +312,7 @@ def run(
             notes=f"[{y_min}, {y_max}]",
         )
 
-    if isinstance(z_positions, list) and len(z_positions) == 4:
+    if isinstance(z_positions, (list, tuple)) and len(z_positions) == 4:
         z_bad = 0
         max_res = 0.0
         for i in range(1, 5):

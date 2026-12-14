@@ -120,6 +120,9 @@ def run(
         notes=", ".join(missing),
     )
 
+    if missing:
+        return rb.to_frame().reindex(columns=RESULT_COLUMNS)
+
     cfg = art.metadata.get("config") or {}
     xlim = float(cfg.get("xlim_mm", np.nan))
     ylim = float(cfg.get("ylim_mm", np.nan))
@@ -133,7 +136,7 @@ def run(
     ph = df["Phi_gen"].to_numpy(dtype=float)
 
     if np.isfinite(xlim):
-        x_bad = int((np.abs(x) > (xlim + 1e-9)).sum())
+        x_bad = int(((np.abs(x) > (xlim + 1e-9)) | ~np.isfinite(x)).sum())
         rb.add(
             test_id="step1_x_bounds",
             test_name="X_gen inside configured bounds",
@@ -147,7 +150,7 @@ def run(
         )
 
     if np.isfinite(ylim):
-        y_bad = int((np.abs(y) > (ylim + 1e-9)).sum())
+        y_bad = int(((np.abs(y) > (ylim + 1e-9)) | ~np.isfinite(y)).sum())
         rb.add(
             test_id="step1_y_bounds",
             test_name="Y_gen inside configured bounds",
@@ -161,7 +164,7 @@ def run(
         )
 
     if np.isfinite(z_plane):
-        z_dev = float(np.nanmax(np.abs(z - z_plane)))
+        z_dev = float(np.max(np.abs(z - z_plane))) if np.isfinite(z).all() else np.inf
         rb.add(
             test_id="step1_z_plane",
             test_name="Z_gen matches configured plane",
@@ -277,6 +280,16 @@ def run(
     if "T_thick_s" in df.columns:
         t = df["T_thick_s"].to_numpy(dtype=float)
         finite_t = t[np.isfinite(t)]
+        invalid = int((~np.isfinite(t)).sum())
+        fractional = int(((finite_t % 1) != 0).sum())
+        rb.add(
+            test_id="step1_t_thick_integer",
+            test_name="T_thick_s contains finite integer-second tags",
+            metric_name="invalid_rows",
+            metric_value=invalid + fractional,
+            expected_value=0,
+            status="PASS" if invalid + fractional == 0 else "FAIL",
+        )
         neg = int((finite_t < 0).sum())
         rb.add(
             test_id="step1_t_thick_nonnegative",

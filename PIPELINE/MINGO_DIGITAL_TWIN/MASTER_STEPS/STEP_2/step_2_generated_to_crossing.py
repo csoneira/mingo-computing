@@ -57,24 +57,47 @@ def calculate_intersections(
     c_mm_per_ns: float,
 ) -> pd.DataFrame:
     z_positions = validate_plane_positions(tuple(z_positions))
+    if not np.isfinite(c_mm_per_ns) or c_mm_per_ns <= 0:
+        raise ValueError("c_mm_per_ns must be finite and positive")
+    bounds = (active_area_bounds.x_min, active_area_bounds.x_max,
+              active_area_bounds.y_min, active_area_bounds.y_max)
+    if (not np.isfinite(bounds).all() or bounds[0] >= bounds[1] or bounds[2] >= bounds[3]):
+        raise ValueError("active area must have finite, increasing bounds")
     out = df.copy()
     crossing_array = np.full(len(out), "", dtype=object)
     crossing_mask = np.zeros(len(out), dtype=np.uint8)
 
+    x_gen = out["X_gen"].to_numpy(dtype=float)
+    y_gen = out["Y_gen"].to_numpy(dtype=float)
+    z_gen = out["Z_gen"].to_numpy(dtype=float)
     theta = out["Theta_gen"].to_numpy(dtype=float)
+    phi = out["Phi_gen"].to_numpy(dtype=float)
+    if not all(np.isfinite(v).all() for v in (x_gen, y_gen, z_gen, theta, phi)):
+        raise ValueError("generated positions and angles must be finite")
+    if ((theta < 0) | (theta > np.pi / 2)).any():
+        raise ValueError("Theta_gen must describe the downward hemisphere")
     tan_theta = np.tan(theta)
     cos_theta = np.cos(theta)
-    cos_phi = np.cos(out["Phi_gen"].to_numpy(dtype=float))
-    sin_phi = np.sin(out["Phi_gen"].to_numpy(dtype=float))
+    cos_phi = np.cos(phi)
+    sin_phi = np.sin(phi)
+    # A horizontal ray has no unique intersection with a horizontal plane.
+    forward_direction = theta < np.pi / 2
 
     for plane_idx, z in enumerate(z_positions, start=1):
-        dz = z + out["Z_gen"].to_numpy(dtype=float)
-        x_proj = out["X_gen"].to_numpy(dtype=float) + dz * tan_theta * cos_phi
-        y_proj = out["Y_gen"].to_numpy(dtype=float) + dz * tan_theta * sin_phi
-        t_sum = dz / (c_mm_per_ns * cos_theta)
+        # Z_gen is an upstream offset: the generation coordinate is -Z_gen.
+        dz = z + z_gen
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            x_proj = x_gen + dz * tan_theta * cos_phi
+            y_proj = y_gen + dz * tan_theta * sin_phi
+            t_sum = dz / (c_mm_per_ns * cos_theta)
 
         in_bounds = (
-            (x_proj >= active_area_bounds.x_min)
+            forward_direction
+            & (dz >= 0)
+            & np.isfinite(x_proj)
+            & np.isfinite(y_proj)
+            & np.isfinite(t_sum)
+            & (x_proj >= active_area_bounds.x_min)
             & (x_proj <= active_area_bounds.x_max)
             & (y_proj >= active_area_bounds.y_min)
             & (y_proj <= active_area_bounds.y_max)

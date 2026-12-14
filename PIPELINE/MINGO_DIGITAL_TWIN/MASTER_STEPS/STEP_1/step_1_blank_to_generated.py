@@ -56,6 +56,16 @@ def _validate_thick_rate(rate_hz: float | None, drop_last_second: bool) -> float
     return float(rate_hz)
 
 
+def _validate_generation_geometry(n_tracks: int, xlim: float, ylim: float, z_plane: float) -> None:
+    if (isinstance(n_tracks, (bool, np.bool_)) or
+            not isinstance(n_tracks, (int, np.integer)) or n_tracks < 0):
+        raise ValueError("n_tracks must be a nonnegative integer")
+    if not np.isfinite(xlim) or not np.isfinite(ylim) or xlim <= 0 or ylim <= 0:
+        raise ValueError("generation half-widths must be finite and positive")
+    if not np.isfinite(z_plane):
+        raise ValueError("generation plane must be finite")
+
+
 def generate_muon_sample(
     n_tracks: int,
     xlim: float,
@@ -69,6 +79,7 @@ def generate_muon_sample(
 ) -> pd.DataFrame:
     if isinstance(batch_size, (bool, np.bool_)) or not isinstance(batch_size, (int, np.integer)) or batch_size <= 0:
         raise ValueError("batch_size must be a positive integer")
+    _validate_generation_geometry(n_tracks, xlim, ylim, z_plane)
     rng = np.random.default_rng(seed)
     time_rng = build_time_rng(seed)
     exponent = 1.0 / (validate_angular_exponent(cos_n) + 1.0)
@@ -122,6 +133,7 @@ def generate_muon_batches(
 ) -> Iterable[pd.DataFrame]:
     if isinstance(batch_size, (bool, np.bool_)) or not isinstance(batch_size, (int, np.integer)) or batch_size <= 0:
         raise ValueError("batch_size must be a positive integer")
+    _validate_generation_geometry(n_tracks, xlim, ylim, z_plane)
     rng = np.random.default_rng(seed)
     time_rng = build_time_rng(seed)
     exponent = 1.0 / (validate_angular_exponent(cos_n) + 1.0)
