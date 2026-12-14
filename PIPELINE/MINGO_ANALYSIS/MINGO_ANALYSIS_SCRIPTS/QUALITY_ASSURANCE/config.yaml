@@ -1,43 +1,13 @@
-stations: [1, 2]
-
-date_range:
-  start: null
-  end: null
-
-date_range_excluded_stations:
-  - MINGO00
-
-time_columns_priority:
-  - execution_timestamp
-  - datetime
-
-x_axis:
-  mode: filename_timestamp
-  filename_column: filename_base
-  column: null
-
-plots:
-  dpi: 150
-  format: png
-  figsize_per_col: 4.2
-  figsize_per_row: 2.8
-  line_width: 0.9
-  marker_size: 2.0
-  default_ncols: 4
-  default_max_columns_per_plot: 12
-
-quality_defaults:
-  center_method: mean
-  tolerance_mode: zscore
-  tolerance_value: 3.0
-  min_samples: 8
-  reference_zero_policy: keep
-
-ignore_patterns_common:
-  - filename_base
-  - execution_timestamp
-  - datetime
-  - date
-  - param_hash
-  - qa_*
-  - __*
+# No numerical quality cuts are active until explicitly selected.
+# Modes: ignore, plot_only, quality. Quality requires exactly one nonnegative
+# tolerance_absolute (parameter units) or tolerance_percent (of abs(median)).
+reference: historical_median
+min_samples: 8
+parameters:
+  qf_pedestal: {mode: plot_only}
+  qb_pedestal: {mode: plot_only}
+  tdif_offset_ns: {mode: plot_only}
+  qfb_coefficients: {mode: plot_only}
+  qtdif_coefficients: {mode: plot_only}
+  tsum_offset_ns: {mode: plot_only}
+  slewing_model: {mode: plot_only}

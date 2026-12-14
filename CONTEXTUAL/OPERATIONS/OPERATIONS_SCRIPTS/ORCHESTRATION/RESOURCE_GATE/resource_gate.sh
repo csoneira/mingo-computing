@@ -29,6 +29,7 @@ MAX_SWAP_PCT=""
 MAX_SWAP_KB=""
 MAX_CPU_PCT=""
 MAX_IO_PRESSURE_PCT=""
+SKIP_EXIT_CODE=0
 
 usage() {
   cat <<'EOF'
@@ -38,9 +39,10 @@ Lightweight resource guard for cron commands.
 Usage:
   resource_gate.sh [--tag <name>] [--log-file <path>] [--max-mem-pct N]
                    [--max-swap-pct N] [--max-swap-kb N] [--max-cpu-pct N]
-                   [--max-io-pressure-pct N] -- <command...>
+                   [--max-io-pressure-pct N] [--skip-exit-code N] -- <command...>
 
-If resource limits are exceeded, the command is skipped (exit 0) and a log entry is written.
+If resource limits are exceeded, the command is skipped (exit 0 by default) and a log entry is written.
+An explicit nonzero skip exit code lets a caller distinguish skip from success.
 Defaults load from config_step_1.yaml -> event_data_resource_limits.
 EOF
 }
@@ -73,6 +75,14 @@ while [[ $# -gt 0 ]]; do
       ;;
     --max-io-pressure-pct)
       MAX_IO_PRESSURE_PCT="${2:-}"
+      shift 2
+      ;;
+    --skip-exit-code)
+      SKIP_EXIT_CODE="${2:-}"
+      if [[ ! "$SKIP_EXIT_CODE" =~ ^[0-9]+$ ]] || (( SKIP_EXIT_CODE > 125 )); then
+        echo "--skip-exit-code requires an integer from 0 to 125" >&2
+        exit 2
+      fi
       shift 2
       ;;
     --)
@@ -225,7 +235,7 @@ if (( (mem_gate_enabled == 1 && mem_used_pct >= MAX_MEM_PCT) || \
       (cpu_gate_enabled == 1 && cpu_used_pct >= MAX_CPU_PCT) || \
       (io_pressure_gate_enabled == 1 && io_pressure_pct >= MAX_IO_PRESSURE_PCT) )); then
   log_line "WARN" "Resources high: Mem ${mem_used_pct}% (available ${mem_available_pct}%, limit ${MAX_MEM_PCT}% used), Swap ${swap_used_pct}%/${swap_used_kb}k of ${swap_total_kb}k (limits apply only below 15% RAM available), CPU ${cpu_used_pct}% (limit ${MAX_CPU_PCT}), I/O PSI avg10 ${io_pressure_pct}% (limit ${MAX_IO_PRESSURE_PCT}%). Skipping command."
-  exit 0
+  exit "$SKIP_EXIT_CODE"
 fi
 
 exec "$@"

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compare one station data file with a robust-efficiency-matched MINGO00 envelope.
 
-The study reads the completed products from Tasks 2--5 directly. Each simulation
+Historical research runner: the Task 1--5 numbering and old product tree are
+not the Essential Tasks 0--4 contract. The study reads historical products directly. Each simulation
 file is kept separate, and all comparisons use the same per-file Task-5
 cluster-size gate (or no additional gate as a control).
 """
@@ -31,6 +32,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = next(p for p in HERE.parents if (p / "CONTEXTUAL/CONFIG/config_paths.yaml").is_file())
 sys.path.insert(0, str(ROOT))
 
+from PIPELINE.MINGO_COMPARISONS.COMMON.event_identity import coerce_event_id
 from PIPELINE.MINGO_COMPARISONS.MINGO_SIMULATION_VS_SIMULATION.ANGULAR_SKY_COVERAGE.task5_cluster_gate import (  # noqa: E402
     load_file_crosstalk_thresholds,
     task5_cluster_1_or_2_mask,
@@ -111,18 +113,46 @@ def station_task_dir(station: str, task: int) -> Path:
 def latest_efficiency_rows(station: str) -> pd.DataFrame:
     path = STATIONS / station / "STAGE_1/EVENT_DATA/STEP_1/TASK_4/METADATA/task_4_metadata_robust_efficiency.csv"
     df = pd.read_csv(path, low_memory=False)
+    if df["filename_base"].isna().any():
+        raise ValueError(f"Missing file identity in {path}")
     df["filename_base"] = df["filename_base"].astype(str)
+    df = df.drop_duplicates()
     if "execution_timestamp" in df:
-        df = df.sort_values("execution_timestamp", kind="mergesort")
-    return df.groupby("filename_base", sort=False).tail(1).set_index("filename_base")
+        stamps = pd.to_datetime(df["execution_timestamp"], format="%Y-%m-%d_%H.%M.%S", errors="coerce", utc=True)
+        missing = stamps.isna()
+        stamps.loc[missing] = pd.to_datetime(df.loc[missing, "execution_timestamp"], errors="coerce", utc=True)
+        if stamps.isna().any():
+            raise ValueError(f"Invalid execution timestamp in {path}")
+        df = df.assign(_exec_dt=stamps)
+        if df.duplicated(["filename_base", "_exec_dt"]).any():
+            raise ValueError(f"Conflicting same-time metadata in {path}")
+        df = df.sort_values("_exec_dt", kind="mergesort").groupby("filename_base", sort=False).tail(1)
+        df = df.drop(columns="_exec_dt")
+    elif df["filename_base"].duplicated().any():
+        raise ValueError(f"Ambiguous duplicate metadata without timestamps in {path}")
+    return df.set_index("filename_base")
+
+
+def efficiency_vector(values) -> np.ndarray:
+    vector = np.asarray(values, dtype=float)
+    if vector.shape != (4,) or not np.isfinite(vector).all() or ((vector < 0) | (vector > 1)).any():
+        raise ValueError("Require four finite robust_xyphi efficiencies in [0, 1]; no alternate-estimator fallback")
+    return vector
 
 
 def select_simulations(data_basename: str, target_eff: np.ndarray,
                        explicit_basenames: list[str] | None = None,
                        n_simulations: int = N_SIMULATIONS) -> tuple[pd.DataFrame, np.ndarray]:
     """Select files with exact geometry/beam setup and nearest robust efficiency."""
-    params = pd.read_csv(SIM_PARAMS)
+    target_eff = efficiency_vector(target_eff)
+    if n_simulations < 1:
+        raise ValueError("n_simulations must be positive")
+    if explicit_basenames and len(set(explicit_basenames)) != len(explicit_basenames):
+        raise ValueError("Duplicate explicitly requested simulation")
+    params = pd.read_csv(SIM_PARAMS).drop_duplicates()
     params["basename"] = params["file_name"].astype(str).str.removesuffix(".dat")
+    if params["basename"].duplicated().any():
+        raise ValueError("Ambiguous duplicate simulation acquisition in registry")
     mask = np.ones(len(params), dtype=bool)
     for i, z in enumerate(GEOMETRY, start=1):
         mask &= np.isclose(pd.to_numeric(params[f"z_plane_{i}"], errors="coerce"), z, rtol=0, atol=1e-9)
@@ -141,11 +171,20 @@ def select_simulations(data_basename: str, target_eff: np.ndarray,
     eff_meta = latest_efficiency_rows("MINGO00")
     eff_cols = [f"P{i}_eff_robust_xyphi" for i in range(1, 5)]
     candidates = candidates.join(eff_meta[eff_cols], on="basename", rsuffix="_metadata")
-    candidates = candidates.dropna(subset=eff_cols).copy()
+    candidates[eff_cols] = candidates[eff_cols].apply(pd.to_numeric, errors="coerce")
+    valid = np.isfinite(candidates[eff_cols]).all(axis=1)
+    valid &= candidates[eff_cols].ge(0).all(axis=1) & candidates[eff_cols].le(1).all(axis=1)
+    candidates = candidates.loc[valid].copy()
+    if explicit_basenames:
+        missing = sorted(set(explicit_basenames) - set(candidates["basename"]))
+        if missing:
+            raise ValueError(f"Requested simulations lack complete products or valid matching efficiencies: {missing}")
     candidates["eff_distance"] = np.linalg.norm(
         candidates[eff_cols].to_numpy(float) - target_eff[None, :], axis=1
     )
-    candidates = candidates.sort_values(["eff_distance", "basename"], kind="mergesort").head(n_simulations).copy()
+    candidates = candidates.sort_values(["eff_distance", "basename"], kind="mergesort")
+    if not explicit_basenames:
+        candidates = candidates.head(n_simulations).copy()
     if candidates.empty:
         raise RuntimeError("No complete simulation products match the configured comparison.")
     candidates["mean_efficiency"] = candidates[eff_cols].mean(axis=1)
@@ -158,14 +197,7 @@ def load_task(station: str, task: int, basename: str) -> pd.DataFrame:
     if not path.is_file():
         raise FileNotFoundError(path)
     frame = pd.read_parquet(path)
-    if "event_id" not in frame:
-        raise KeyError(f"{path} has no event_id; cannot align task products safely")
-    ids = pd.to_numeric(frame["event_id"], errors="coerce")
-    if ids.isna().any() or ids.duplicated().any():
-        raise ValueError(f"Invalid or duplicate event_id in {path}")
-    frame = frame.copy()
-    frame["event_id"] = ids.astype(np.int64)
-    return frame
+    return coerce_event_id(frame, str(path))
 
 
 def task3_trigger_col(frame: pd.DataFrame) -> str:
@@ -417,7 +449,10 @@ def cut_event_ids(frames: dict[int, pd.DataFrame], cuts: list[dict]) -> set[int]
             raise ValueError(f"Invalid cut definition or unavailable column: {cut}")
         frame = frames[task]
         values = pd.to_numeric(frame[column], errors="coerce")
-        passed = set(frame.loc[operations[op](values, float(cut["value"])), "event_id"].astype(int))
+        limit = float(cut["value"])
+        if not np.isfinite(limit):
+            raise ValueError(f"Nonfinite cut threshold: {cut}")
+        passed = set(frame.loc[np.isfinite(values) & operations[op](values, limit), "event_id"].astype(int))
         keep = passed if keep is None else keep & passed
     return keep or set()
 
@@ -2819,36 +2854,25 @@ def make_cluster_size_scatter_study(datasets: list[dict], output_dir: Path,
     return counts
 
 
-def rotate_task_figures(output_dir: Path) -> None:
-    """Move the current task figures into LAST before replacing them with a new run."""
-    figure_suffixes = {".png", ".pdf", ".svg", ".jpg", ".jpeg"}
-    def rotate_directory(task_dir: Path) -> None:
-        current_figures = [path for path in task_dir.iterdir()
-                           if path.is_file() and path.suffix.lower() in figure_suffixes]
-        last_dir = task_dir / "LAST"
-        if current_figures:
-            if last_dir.exists():
-                shutil.rmtree(last_dir)
-            last_dir.mkdir()
-            for figure_path in current_figures:
-                shutil.move(str(figure_path), str(last_dir / figure_path.name))
-        for path in task_dir.iterdir():
-            if path == last_dir:
-                continue
-            if path.is_dir():
-                rotate_directory(path)
-            else:
-                path.unlink()
-
-    for task_name in ("TASK_1", "TASK_2", "TASK_3", "TASK_4", "TASK_5"):
-        task_dir = output_dir / task_name
-        if task_dir.is_dir():
-            rotate_directory(task_dir)
+def new_run_directory(output_root: Path, station: str) -> Path:
+    """Never reuse a previous research output directory or write into inputs."""
+    root = Path(output_root)
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+        raise ValueError("Require an existing absolute external --output-root")
+    root = root.resolve()
+    for protected in (ROOT.resolve(), STATIONS.resolve(), SIM_ROOT.resolve()):
+        if root == protected or root in protected.parents or protected in root.parents:
+            raise ValueError(f"Comparison output overlaps source/input tree: {root}")
+    if station not in {f"MINGO{i:02d}" for i in range(5)}:
+        raise ValueError(f"Invalid station: {station}")
+    return Path(tempfile.mkdtemp(prefix=f"{station}_comparison_", dir=root))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Compare task products across data and a simulation envelope.")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="JSON comparison profile")
+    parser.add_argument("--output-root", type=Path, required=True,
+                        help="Existing absolute external directory; each run gets a fresh child.")
     cli = parser.parse_args()
     config = load_config(cli.config)
     if "stations_to_run" in config:
@@ -2868,14 +2892,14 @@ def main() -> None:
             child_config["data_station"] = station
             with tempfile.NamedTemporaryFile(
                     mode="w", suffix=f"_{station}.json", prefix=".comparison_run_",
-                    dir=cli.config.resolve().parent, delete=False, encoding="utf-8") as temp_file:
+                    delete=False, encoding="utf-8") as temp_file:
                 temp_path = Path(temp_file.name)
                 json.dump(child_config, temp_file, indent=2)
                 temp_file.write("\n")
             try:
                 print(f"\n=== Running comparison for {station} ===", flush=True)
                 subprocess.run([sys.executable, str(Path(__file__).resolve()),
-                                "--config", str(temp_path)], check=True)
+                                "--config", str(temp_path), "--output-root", str(cli.output_root)], check=True)
             finally:
                 temp_path.unlink(missing_ok=True)
         return
@@ -2895,18 +2919,13 @@ def main() -> None:
     TRIGGERS = tuple(str(x) for x in config.get("triggers", TRIGGERS))
     COS_N = float(config.get("cos_n", COS_N))
     SIM_TRIGGER_COMBINATIONS = json.dumps(config.get("simulation_trigger_combinations", ["12", "23", "34", "13"]))
-    output_dir = Path(config.get("output_dir", DATA_STATION))
-    OUT = output_dir if output_dir.is_absolute() else (cli.config.resolve().parent / output_dir).resolve()
-    OUT.mkdir(parents=True, exist_ok=True)
+    # Allocate the output only after input selection and validation.
+    output_root = cli.output_root
     data_eff_rows = latest_efficiency_rows(DATA_STATION)
     if data_basename not in data_eff_rows.index:
         raise KeyError(f"No Task-4 robust-efficiency row for {data_basename}")
     eff_cols = [f"P{i}_eff_robust_xyphi" for i in range(1, 5)]
-    data_eff = data_eff_rows.loc[data_basename, eff_cols].to_numpy(float)
-    fallback_eff = data_eff_rows.loc[data_basename, [f"P{i}_eff_robust" for i in range(1, 5)]].to_numpy(float)
-    data_eff = np.where(np.isfinite(data_eff), data_eff, fallback_eff)
-    if not np.isfinite(data_eff).all():
-        raise ValueError(f"No finite per-plane robust-efficiency vector for {DATA_STATION}/{data_basename}")
+    data_eff = efficiency_vector(data_eff_rows.loc[data_basename, eff_cols].to_numpy(float))
     sims, eff_cols = select_simulations(data_basename, data_eff,
                                         config.get("simulation_basenames"),
                                         int(config.get("n_simulations", N_SIMULATIONS)))
@@ -2948,11 +2967,8 @@ def main() -> None:
                          "configured_efficiencies": configured_efficiencies})
         print(f"Loaded {basename}, robust-efficiency distance={row['eff_distance']:.4f}")
 
-    # Keep one prior set of task figures under LAST, then write this run at task level.
-    essential_path = OUT / "ESSENTIAL"
-    if essential_path.is_dir():
-        shutil.rmtree(essential_path)
-    rotate_task_figures(OUT)
+    OUT = new_run_directory(output_root, DATA_STATION)
+    print(f"Fresh research output: {OUT}", flush=True)
 
     selection = sims[["basename", *eff_cols, "mean_efficiency", "eff_distance"]].copy()
     selection.insert(0, "data_basename", data_basename)

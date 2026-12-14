@@ -10,7 +10,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 
 def test_active_station1_configuration():
     scripts=Path(__file__).resolve().parents[3]
-    config=load_config(scripts/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/ESSENTIAL/TASK_2","1")
+    config=load_config(scripts/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2","1")
     assert config["charge_bounds"]["channel"]==[65.,100000.]
     assert config["raw_tsum_bounds"]==[-180.,-70.]
     assert config["tdif"]["fit_topology"]["plane_combination"]==["1111","1110","0111","1101","1011"]
@@ -28,7 +28,7 @@ def test_active_station1_configuration():
 
 def test_entrypoint_import_safe_and_geometry_missing_fails(tmp_path):
     scripts=Path(__file__).resolve().parents[3]
-    path=scripts/"STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py"
+    path=scripts/"STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py"
     spec=importlib.util.spec_from_file_location("essential_task2_entry",path)
     module=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -42,7 +42,7 @@ def test_entrypoint_import_safe_and_geometry_missing_fails(tmp_path):
 
 def test_run_dictionary_geometry_and_provenance(tmp_path):
     scripts=Path(__file__).resolve().parents[3]
-    path=scripts/"STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py"
+    path=scripts/"STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py"
     spec=importlib.util.spec_from_file_location("essential_task2_geometry",path)
     module=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

@@ -11,7 +11,7 @@ import pytest
 
 @pytest.fixture
 def kernels():
-    path = Path(__file__).resolve().parents[1] / "script_4_list_to_fit.py"
+    path = Path(__file__).resolve().parents[3] / "legacy/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py"
     names = {
         "_accumulate_mk_va", "_build_mk_va_base", "_accumulate_mk_va_dynamic_g1",
         "_build_loo_single_step_system", "_detached_vectorized", "combine_fit_estimates",
@@ -138,7 +138,7 @@ def test_convergence_requires_a_finite_solution_within_cut(kernels):
 
 def test_input_completion_follows_fitted_output_publication():
     """Guard against the old duplicate premature completion block."""
-    path = Path(__file__).resolve().parents[1] / "script_4_list_to_fit.py"
+    path = Path(__file__).resolve().parents[3] / "legacy/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py"
     tree = ast.parse(path.read_text())
     moves = [
         node.lineno for node in ast.walk(tree)

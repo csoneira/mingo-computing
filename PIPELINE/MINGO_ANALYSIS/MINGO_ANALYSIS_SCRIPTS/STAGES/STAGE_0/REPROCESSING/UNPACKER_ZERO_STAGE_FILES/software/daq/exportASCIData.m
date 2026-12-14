@@ -17,15 +17,32 @@ if ~isempty(lookUpTables)
 end
 
 s = dir([inPath '*.mat']);
+stagedExport = strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1');
+if stagedExport
+    expectedMat = getenv('MINGO_HLD_SOURCE_MAT');
+    if length(s) ~= 1 || isempty(expectedMat) || ~strcmp(s(1).name, expectedMat)
+        error('HLD staged export requires exactly the selected source MAT');
+    end
+    if zipOutput
+        error('HLD staged export requires uncompressed DAT output');
+    end
+end
 load([inPath s(1).name]);
-
 
 name2Open  = [s(1).name(1:end-4) '.dat'];
 file2Open = [outPath name2Open];
-openFile;
+if stagedExport
+    file2Open = [outPath '.' name2Open '.hld-stage'];
+    if exist(file2Open, 'file') ~= 0 || exist([outPath name2Open], 'file') ~= 0
+        error('HLD staged export destination already exists');
+    end
+end
 
 exportScript = [lookUpTables systemName 'export2asic.m'];
 if exist(exportScript,'file') ~= 2
+    if stagedExport
+        error(['HLD staged export requires the exact station script: ' exportScript]);
+    end
     fallbackScript = [lookUpTables 'mingo01export2asic.m'];
     warning(['exportASCIData: missing script ' exportScript '.']);
     if exist(fallbackScript,'file') == 2
@@ -36,9 +53,27 @@ if exist(exportScript,'file') ~= 2
     end
 end
 
+openFile;
 run(exportScript);
 
-fclose(fp);
+if stagedExport
+    [writeMessage, writeError] = ferror(fp);
+    closeStatus = fclose(fp);
+    if writeError ~= 0 || closeStatus ~= 0
+        error(['HLD DAT export write or close failed: ' writeMessage]);
+    end
+else
+    closeStatus = fclose(fp);
+    if closeStatus ~= 0
+        error('HLD DAT export close failed');
+    end
+end
+
+if stagedExport
+    % A separate checked publisher must fsync and no-clobber publish this
+    % closed stage, then emit an exact output receipt. Never route a stage.
+    return
+end
 
 if zipOutput
     [~, ~] = system(['cd ' outPath '; tar -czvf ./'  name2Open '.tar.gz ./' name2Open ';cd -']);

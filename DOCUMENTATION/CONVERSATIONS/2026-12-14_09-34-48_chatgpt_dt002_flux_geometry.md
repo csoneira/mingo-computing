@@ -1,0 +1,5 @@
+# DT001 acceptance and DT002 source review
+
+Recorded 2026-12-14T09:34:48+02:00 (recording time obtained in chat; prompt seconds unknown). Agent ChatGPT. Branch integration/step1-canonical; starting revision d3b7f85c3b2cfc3ffa76b9407f19ab13e2dc9c4c; packet DT002.
+
+User requests continuation of complete Digital Twin audit with unchanged DAT/hash/history/consumer contracts. Verified DT001 source and report CI success, report-only delta, accepted Codex's 103-test result and guards within tested scope; fixed documentation whitespace. Reviewed angular flux and signed geometry conventions, preserved ordinary forward arithmetic and configured physics. Corrected invalid generation inputs, invalid speed/geometry and backward/horizontal crossings, and validator geometry, mask, truth and finite-field checks. Added independent statistical/geometric regression module, updated audit and dispatched DT002 validation. No local tests/plots or empirical calibration, no production or main changes. Remaining exposure, source extent and other stage qualification documented. Next actor Codex, then ChatGPT review.

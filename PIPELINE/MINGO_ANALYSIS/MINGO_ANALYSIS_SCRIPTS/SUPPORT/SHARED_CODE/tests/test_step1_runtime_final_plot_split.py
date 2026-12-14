@@ -7,6 +7,7 @@ from pathlib import Path
 import unittest
 
 import yaml
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.plot_profile import GROUPS, load_profile
 
 REPO_ROOT = Path(__file__).resolve().parents[6]
 SCRIPTS = REPO_ROOT / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS"
@@ -39,16 +40,25 @@ class RuntimeFinalPlotSplitTests(unittest.TestCase):
                     encoding="utf-8"
                 )
             ) or {}
-            self.assertIn(final_config.get("plot_mode"), {"none", "selected", "all"})
+            if task < 5:
+                self.assertEqual(final_config.get("plot_mode"), "latest_completed")
+                self.assertEqual(set(final_config["plots"]), set(GROUPS[task]))
+                self.assertEqual(load_profile(task).task, task)
+            else:
+                self.assertIn(final_config.get("plot_mode"), {"none", "selected", "all"})
 
-    def test_each_task_has_standalone_final_plotter_with_one_cli_argument(self):
+    def test_each_task_has_standalone_final_plotter(self):
         for task in range(6):
             path = STEP / f"TASK_{task}/final_plots_task_{task}.py"
             source = path.read_text(encoding="utf-8")
             ast.parse(source, filename=str(path))
-            self.assertEqual(source.count("parser.add_argument("), 1, task)
-            self.assertIn('parser.add_argument("parquet_path"', source)
-            self.assertIn(f"config_final_plots_task_{task}.yaml", source)
+            if task < 5:
+                self.assertIn(f"task_main({task},render", source)
+                self.assertNotIn(f"script_{task}_", source)
+            else:
+                self.assertEqual(source.count("parser.add_argument("), 1)
+                self.assertIn('parser.add_argument("parquet_path"', source)
+                self.assertIn("config_final_plots_task_5.yaml", source)
 
     def test_runtime_pdf_creation_is_disabled(self):
         shared = (SCRIPTS / "SUPPORT/SHARED_CODE/step1_shared.py").read_text(encoding="utf-8")

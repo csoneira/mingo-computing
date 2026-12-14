@@ -453,7 +453,9 @@ def send_voltage_lip(message):
 
 @bot.message_handler(commands=['send_voltage_caen'])
 def send_voltage_caen(message):
-    controller = Path('/home/rpcuser/CAEN/monitor.py')
+    controller = BOT_DIRECTORY.parent / "hv_analysis/CAEN/monitor.py"
+    if not os.access(controller, os.X_OK) or not os.access(controller.with_name("variables.txt"), os.R_OK):
+        controller = Path("/home/rpcuser/CAEN/monitor.py")
     if not controller.is_file():
         bot.send_message(message.chat.id, "The CAEN power supply is not installed at this station.")
         return

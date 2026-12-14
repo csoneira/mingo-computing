@@ -5,7 +5,8 @@ import pytest
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import load_physics,geometry_from_rows
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.STEP_1.COIN_TRIGGER.TASK_0 import script_0_acq_to_raw as task0
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.COIN_TRIGGER.TASK_0 import script_0_acq_to_raw as task0
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ingest_step1 import validate_delivery_configuration
 
 
 def test_common_physical_configuration():
@@ -52,6 +53,16 @@ def test_station2_wiring_uses_same_filename_configuration(tmp_path):
             assert mapped[b].iloc[0]==expected[a].iloc[0]
 
 
+@pytest.mark.parametrize("station", ["3", "4"])
+def test_station34_sealed_ingress_configuration(tmp_path, station):
+    run=tmp_path/"run.csv"
+    run.write_text("test run dictionary\nconf,start,end,P1,P2,P3,P4\n"
+                   "1,2026-01-01,2026-12-31,0,90,190,420\n")
+    source=tmp_path/f"mi0{station}26317171353.dat"
+    source.write_bytes(b"sealed fixture")
+    validate_delivery_configuration(source,station,run,None)
+
+
 def test_simulation_filename_and_dat_header_must_agree(tmp_path):
     name="mi0026317171353"
     source=tmp_path/(name+".dat")
@@ -68,3 +79,29 @@ def test_simulation_filename_and_dat_header_must_agree(tmp_path):
     source.write_text("# param_hash=\n")
     with pytest.raises(ValueError,match="Empty simulation"):
         simulation_geometry(registry,name,dat_path=source)
+
+
+@pytest.mark.parametrize("station", ["0", "1", "2", "3", "4"])
+def test_scientific_configuration_is_independent_of_directory_depth(tmp_path, monkeypatch, station):
+    """Relocating the exact task inputs must not change numerical settings."""
+    from pathlib import Path
+    from shutil import copytree
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import (
+        essential_task2_config, essential_task3_config, essential_task4_config,
+    )
+
+    physics = load_physics(PHYSICS_CONFIG)
+    loaders = (
+        (2, essential_task2_config.load_config, (PHYSICS_CONFIG,)),
+        (3, essential_task3_config.load_config, ()),
+        (4, essential_task4_config.load_config, (physics,)),
+    )
+    monkeypatch.chdir(tmp_path)
+    for task, load, extra in loaders:
+        name = f"TASK_{task}"
+        source = PHYSICS_CONFIG.parent / name
+        copytree(source, tmp_path / name)
+        expected = load(source, station, *extra)
+        # A one-component relative directory used to raise IndexError.
+        assert load(Path(name), station, *extra) == expected

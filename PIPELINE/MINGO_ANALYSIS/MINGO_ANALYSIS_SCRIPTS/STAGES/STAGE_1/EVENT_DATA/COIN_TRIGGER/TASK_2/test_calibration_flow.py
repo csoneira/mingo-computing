@@ -9,10 +9,10 @@ import pandas as pd
 import yaml
 
 
-SCRIPT_PATH = Path(__file__).with_name("script_2_clean_to_cal.py")
+LEGACY = Path(__file__).resolve().parents[2] / "legacy"
+SCRIPT_PATH = LEGACY / "COIN_TRIGGER/TASK_2/script_2_clean_to_cal.py"
 CALIBRATION_CONFIG_PATH = (
-    Path(__file__).parents[5]
-    / "SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_calibration_subsample_task_2.yaml"
+    LEGACY / "CONFIG/TASK_2/config_calibration_subsample_task_2.yaml"
 )
 
 

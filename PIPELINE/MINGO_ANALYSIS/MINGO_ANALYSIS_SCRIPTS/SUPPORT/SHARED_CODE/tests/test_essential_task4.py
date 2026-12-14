@@ -23,7 +23,7 @@ SCRIPTS=Path(__file__).resolve().parents[3]
 
 
 def entry():
-    path=SCRIPTS/"STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py"
+    path=SCRIPTS/"STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_4/script_4_list_to_fit.py"
     spec=importlib.util.spec_from_file_location("essential_task4_entry",path)
     module=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

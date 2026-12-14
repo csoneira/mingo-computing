@@ -1,5 +1,9 @@
-# FINAL plots: standalone post-task analysis from the derived parquet only.
-plot_mode: none
-save_png: false
+# Independent hourly plots from one completed acquisition.
+plot_mode: latest_completed
+save_png: true
 save_pdf: false
-plots: {}
+plots:
+  activity_before_after: true
+  raw_endpoint_charge: true
+  raw_endpoint_time: true
+population: raw

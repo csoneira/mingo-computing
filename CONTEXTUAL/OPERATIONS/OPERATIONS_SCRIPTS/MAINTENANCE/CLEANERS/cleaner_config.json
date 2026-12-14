@@ -1,7 +1,6 @@
 {
   "version": 1,
   "disk_threshold_percent": 50,
-  "check_archive_consistency": true,
   "categories": {
     "plots": {"enabled": true, "min_age_hours": 24, "keep_newest": 0},
     "pdfs": {"enabled": false, "min_age_hours": 24, "keep_newest": 5},

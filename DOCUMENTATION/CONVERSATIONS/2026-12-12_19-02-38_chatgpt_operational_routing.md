@@ -1,0 +1,4 @@
+# ChatGPT exchange: C008 acceptance and operational routing
+
+Recorded 2026-12-12T19:02:38+02:00; branch integration/step1-canonical; starting 77a066bf67e7f1fb36c8aa5f6931f6645775b951; packet C009.
+User says continue. Verified Codex C008 19 passed, no warnings, source CI green, report CI partially complete. Inspected physical fetch, HLD unpacker, simulation ingest, legacy/canonical launchers and resource gate. Found reversed disabled-matrix semantics; corrected bypass, introduced external explicit activation profile and station-only compatibility, validated direct argument boundaries, added regression fixtures and inert example. No Task0–4 science changes or production access. Tests pending. C009 authorizes autonomous source-level closure/handoff, cron/resource and legacy boundary implementation and validation; unknown producer closure/deployed facts must be explicit blockers, no live deployment. Next Codex, then ChatGPT independent review.

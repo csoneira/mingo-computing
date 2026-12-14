@@ -1,0 +1,4 @@
+# ChatGPT exchange: Station 0 receipt transaction review
+
+Recorded 2026-12-12T23:10:21+02:00; branch integration/step1-canonical; starting c462b53ee0c2cb869e0d6002b60fc7b3cdf7ca72; packet C011.
+User says continue. Verified C010 source/report CI both green, 45 focused tests reported, actual one-DAT simulation hook. Independent review found guide claim race before receipt, route re-resolution mismatch and false intent on busy preflight. Moved producer bookkeeping callbacks under writer lock/guard, added route consistency and historical alias checks and synthetic regressions. New tests pending. Assigned bounded periodic Station0 source delivery and HLD closure review/actual hook only if supported, physical remote acknowledgement blocker retained. No numerical/production changes, no merge. Next Codex, then ChatGPT review.

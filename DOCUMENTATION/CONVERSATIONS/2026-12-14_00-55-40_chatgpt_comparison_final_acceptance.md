@@ -1,0 +1,3 @@
+# Comparison housekeeping final acceptance
+
+Recorded 2026-12-14T00:55:40+02:00; branch integration/step1-canonical; starting 8e61af077da01dd33097b4de07094279b6379dcd; H004. User says continue. Independently verified exact source/report CI, full tree count 194 active comparison files and all 43 exact archival blob/mode identities. Reviewed final focused regression changes and accepted reported 33 passes, guard/diff and CLI checks; active callers reported absent. No additional executable changes, QAR changes, production action or comprehensive scientific qualification. PDF regression mocked; real study inputs and rendering not tested. Closed handover, no READY packet. Next user decision.

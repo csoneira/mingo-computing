@@ -1,0 +1,4 @@
+# ChatGPT exchange: HLD acceptance and bounded integration closeout
+
+Recorded 2026-12-13T12:33:31+02:00; branch integration/step1-canonical; starting 51e69c15c46df4a1a2e5bb43ebe3d7c99906480e; packet C015.
+User clarified scope: finish already-started HLD work, preserve working adjacent subsystems and avoid expansion; user then says continue. Verified C014 source/report CI green, 81 focused tests reported, source HLD adapter implemented; successful transaction used mocked ingress/decoder, no real experimental HLD parity. Prior ChatGPT Octave parse defect corrected by Codex. Found concrete CSV-versus-YAML run-matrix bug and independent diagnostic suppression; corrected with regression tests pending execution. Recorded scope instruction in protocol, bounded C015 final validation and release checklist. No production or numerical changes, no further upstream redesign; deployment prerequisites documented separately. Next Codex, then ChatGPT final review.

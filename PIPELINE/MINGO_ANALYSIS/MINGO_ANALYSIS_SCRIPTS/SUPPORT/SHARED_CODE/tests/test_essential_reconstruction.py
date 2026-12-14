@@ -81,7 +81,7 @@ def test_essential_task0_cli(tmp_path, include_self):
 
     scripts = Path(__file__).resolve().parents[3]
     checkout = scripts.parents[2]
-    script = scripts / "STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_0/script_0_acq_to_raw.py"
+    script = scripts / "STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_0/script_0_acq_to_raw.py"
     source = tmp_path / "mi0126317171353.dat"
     # Raw mapping: p1_s1_ef_t is acquisition column 55, q is column 63.
     rows = []
@@ -130,7 +130,7 @@ def test_essential_task0_cli(tmp_path, include_self):
     assert retry.returncode != 0  # refuses to overwrite an existing output
     assert source.read_bytes() == original
 
-    task1 = scripts / "STAGES/STAGE_1/EVENT_DATA/STEP_1/COIN_TRIGGER/TASK_1/script_1_raw_to_clean.py"
+    task1 = scripts / "STAGES/STAGE_1/EVENT_DATA/COIN_TRIGGER/TASK_1/script_1_raw_to_clean.py"
     cleaned = tmp_path / "cleaned"
     # Even a malformed sidecar must not be opened by the essential reader.
     (output / "complete.json").write_text("not JSON")

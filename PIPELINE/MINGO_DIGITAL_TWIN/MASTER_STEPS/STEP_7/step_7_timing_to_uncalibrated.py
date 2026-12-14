@@ -53,19 +53,20 @@ def apply_calibration(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     tfront_offsets = cfg.get("tfront_offsets", [[0, 0, 0, 0]] * 4)
     tback_offsets = cfg.get("tback_offsets", [[0, 0, 0, 0]] * 4)
 
+    # STEP 4/6 represent absent timing by NaN; zero is a valid time.
     for plane_idx in range(1, 5):
         for strip_idx in range(1, 5):
             tf_col = f"T_front_{plane_idx}_s{strip_idx}"
             tb_col = f"T_back_{plane_idx}_s{strip_idx}"
             if tf_col in out.columns:
-                vals = out[tf_col].to_numpy(dtype=float)
-                mask = (vals != 0) & ~np.isnan(vals)
+                vals = out[tf_col].to_numpy(dtype=float, copy=True)
+                mask = ~np.isnan(vals)
                 if mask.any():
                     vals[mask] = apply_offsets(vals[mask], tfront_offsets, plane_idx, strip_idx)
                 out[tf_col] = vals
             if tb_col in out.columns:
-                vals = out[tb_col].to_numpy(dtype=float)
-                mask = (vals != 0) & ~np.isnan(vals)
+                vals = out[tb_col].to_numpy(dtype=float, copy=True)
+                mask = ~np.isnan(vals)
                 if mask.any():
                     vals[mask] = apply_offsets(vals[mask], tback_offsets, plane_idx, strip_idx)
                 out[tb_col] = vals

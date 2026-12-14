@@ -670,6 +670,7 @@ def build_pending_backpressure_snapshot(
     simulated_data_dir: Path,
     simulated_data_files_dir: Path,
     stations_step1_dir: Path,
+    *, canonical_root: Path | None = None, baseline_files: dict | None = None,
 ) -> dict[str, int]:
     sim_root_files = [p for p in simulated_data_dir.glob("mi*.dat") if p.is_file()] if simulated_data_dir.exists() else []
     sim_files_files = [p for p in simulated_data_files_dir.glob("mi*.dat") if p.is_file()] if simulated_data_files_dir.exists() else []
@@ -707,11 +708,44 @@ def build_pending_backpressure_snapshot(
     unique_mi_total = len(set().union(*sets.values()))
     duplicate_entries = max(pending_total - unique_mi_total, 0)
 
+    canonical_inbox = 0
+    canonical_baseline = 0
+    if canonical_root is not None:
+        from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA import guide_step1
+        root = guide_step1.prepare_root(canonical_root, "0")
+        with guide_step1.station_lock(root) as acquired:
+            if not acquired:
+                raise BlockingIOError("Canonical station writer busy; defer STEP_FINAL")
+            if any((root / "working").iterdir()):
+                raise RuntimeError("Canonical working or ingress guard unresolved")
+            inbox_files = list((root / "inbox").iterdir())
+            if any(path.is_symlink() or not path.is_file() or path.suffix != ".dat"
+                   or _extract_mi_id(path.name) is None for path in inbox_files):
+                raise ValueError("Invalid canonical inbox acquisition")
+            for path in inbox_files:
+                guide_step1.acquisition_timestamp(path.stem, "0")
+            canonical_inbox = len(inbox_files)
+            sets["canonical_inbox"] = _mi_id_set(inbox_files)
+        baseline = baseline_files or {}
+        for path in sim_files_files:
+            if path.name in baseline:
+                info = path.stat()
+                if [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns] != baseline[path.name]:
+                    raise RuntimeError("Baseline STEP_FINAL DAT changed")
+                canonical_baseline += 1
+        all_files = sim_root_files + sim_files_files + unprocessed_files + processing_files + inbox_files
+        unidentified = sum(_extract_mi_id(path.name) is None for path in all_files)
+        pending_total = len(set().union(*sets.values())) + unidentified
+        unique_mi_total = len(set().union(*sets.values()))
+        duplicate_entries = max(len(all_files) - pending_total, 0)
+
     return {
         "simulated_root": n_sim_root,
         "simulated_files": n_sim_files,
         "unprocessed": n_unprocessed,
         "processing": n_processing,
+        "canonical_inbox": canonical_inbox,
+        "canonical_baseline": canonical_baseline,
         "pending_total": pending_total,
         "unique_mi_total": unique_mi_total,
         "duplicate_entries": duplicate_entries,
@@ -726,6 +760,31 @@ def build_pending_backpressure_snapshot(
         "overlap_sf_p": len(sets["sim_files"] & sets["processing"]),
         "overlap_u_p": len(sets["unprocessed"] & sets["processing"]),
     }
+
+
+def _canonical_backpressure_owner(output_dir: Path) -> tuple[Path | None, dict | None]:
+    """Validate selected Station 0 ownership without waiting for its ingester."""
+    marker = (REPO_ROOT / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO00"
+              / "STAGE_0/SIMULATION/.canonical-step1-owner.json")
+    if not marker.exists() and not marker.is_symlink():
+        return None, None
+    if marker.is_symlink() or not marker.is_file():
+        raise RuntimeError("Invalid canonical simulation owner marker")
+    owner = json.loads(marker.read_text(encoding="utf-8"))
+    if (owner.get("mode") != "canonical-step1"
+            or owner.get("repository_root") != str(REPO_ROOT)
+            or owner.get("source_dir") != str(output_dir / "FILES")
+            or not isinstance(owner.get("baseline_files"), dict)
+            or not owner.get("root") or owner.get("registry") != str(output_dir / "step_final_simulation_params.csv")):
+        raise RuntimeError("Incomplete or mismatched canonical simulation owner")
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_operations import station_arguments
+    arguments = station_arguments(owner["profile"], "0")
+    if arguments is None:
+        raise BlockingIOError("Canonical simulation profile paused; defer STEP_FINAL")
+    options = dict(zip(arguments[::2], arguments[1::2], strict=True))
+    if options.get("--root") != owner["root"] or options.get("--simulation-registry") != owner["registry"]:
+        raise RuntimeError("Canonical simulation route identity changed")
+    return Path(owner["root"]), owner["baseline_files"]
 
 
 def relocate_root_dat_files(output_dir: Path, dat_output_dir: Path) -> int:
@@ -1540,6 +1599,7 @@ def main() -> None:
     if not output_dir.is_absolute():
         output_dir = Path(__file__).resolve().parent / output_dir
     ensure_dir(output_dir)
+    output_dir = output_dir.resolve(strict=True)
     journal = output_dir / ".step-final-publication.json"
     with (output_dir / ".step-final-publication.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -1555,11 +1615,18 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
         args.backpressure_threshold,
         backpressure_config_path,
     )
-    backpressure_snapshot = build_pending_backpressure_snapshot(
-        SIMULATED_DATA_DIR_DEFAULT,
-        SIMULATED_DATA_FILES_DIR_DEFAULT,
-        STATIONS_STEP1_DIR_DEFAULT,
-    )
+    def pending_snapshot():
+        canonical_root, baseline = _canonical_backpressure_owner(output_dir)
+        if canonical_root is not None and (threshold <= 0 or args.ignore_backpressure):
+            raise RuntimeError("Selected canonical route requires active STEP_FINAL backpressure")
+        result = build_pending_backpressure_snapshot(
+            output_dir, output_dir / "FILES", STATIONS_STEP1_DIR_DEFAULT,
+            canonical_root=canonical_root, baseline_files=baseline,
+        )
+        result["canonical_selected"] = canonical_root is not None
+        return result
+
+    backpressure_snapshot = pending_snapshot()
 
     if args.ignore_backpressure:
         _log_info(
@@ -2196,6 +2263,15 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
             if remaining_previous_files and eligible_for_resume:
                 remaining_previous_files -= 1
                 continue
+            if backpressure_snapshot["canonical_selected"]:
+                file_snapshot = pending_snapshot()
+                if file_snapshot["pending_total"] >= threshold:
+                    _log_warn(
+                        "backpressure_gate status=blocked_between_files "
+                        f"threshold={threshold} pending_total={file_snapshot['pending_total']} "
+                        f"current_sim_run={sim_run} next_subfile_index={subfile_index}"
+                    )
+                    break
 
             try:
                 if payload_sampling == "sequential_random_start":
@@ -2473,11 +2549,7 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
 
         processed_sim_runs += 1
         if threshold > 0 and not args.ignore_backpressure:
-            mid_snapshot = build_pending_backpressure_snapshot(
-                SIMULATED_DATA_DIR_DEFAULT,
-                SIMULATED_DATA_FILES_DIR_DEFAULT,
-                STATIONS_STEP1_DIR_DEFAULT,
-            )
+            mid_snapshot = pending_snapshot()
             if mid_snapshot["pending_total"] >= threshold:
                 _log_warn(
                     "backpressure_gate status=blocked_mid_batch "

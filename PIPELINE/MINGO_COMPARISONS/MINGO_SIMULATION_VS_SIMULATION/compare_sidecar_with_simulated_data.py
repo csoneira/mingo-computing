@@ -49,6 +49,10 @@ REPO_ROOT = next(
 )
 if REPO_ROOT is None:
     raise RuntimeError(f"Could not locate repository root from {__file__}")
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+from PIPELINE.MINGO_COMPARISONS.COMMON.event_identity import coerce_event_id
+
 DEFAULT_STEP12_DIR = REPO_ROOT / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS/MINGO00/STAGE_1_PRODUCTS/EVENT_DATA/PARQUET_LAKE"
 DEFAULT_SIDECAR_DIR = REPO_ROOT / "PIPELINE/MINGO_DIGITAL_TWIN/SIMULATION_OUTPUTS/SIMULATED_DATA/FILES_SIDECARS"
 DEFAULT_SIM_PARAMS_CSV = REPO_ROOT / "PIPELINE/MINGO_DIGITAL_TWIN/SIMULATION_OUTPUTS/SIMULATED_DATA/step_final_simulation_params.csv"
@@ -482,22 +486,6 @@ def resolve_angle_columns(step_df: pd.DataFrame, sidecar_df: pd.DataFrame) -> An
         theta_fit=first_present(step_df.columns, THETA_FIT_CANDIDATES, "fitted theta"),
         phi_fit=first_present(step_df.columns, PHI_FIT_CANDIDATES, "fitted phi"),
     )
-
-
-def coerce_event_id(df: pd.DataFrame, source_name: str) -> pd.DataFrame:
-    if EVENT_ID_COLUMN not in df.columns:
-        raise KeyError(f"{source_name} does not contain '{EVENT_ID_COLUMN}'.")
-    out = df.copy()
-    values = pd.to_numeric(out[EVENT_ID_COLUMN], errors="coerce")
-    if (
-        values.isna().any() or (~np.isfinite(values)).any()
-        or (values % 1 != 0).any() or (values < 0).any() or (values >= 2**63).any()
-    ):
-        raise ValueError(f"{source_name} contains invalid or nonintegral event_id values.")
-    out[EVENT_ID_COLUMN] = values.astype(np.int64)
-    if out[EVENT_ID_COLUMN].duplicated().any():
-        raise ValueError(f"{source_name} contains duplicate event_id values.")
-    return out
 
 
 def likely_degrees(series: pd.Series, *, kind: str) -> bool:

@@ -1,6 +1,6 @@
 """Verify the calibration sequence and the immutable working population."""
 import numpy as np
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.STEP_1.COIN_TRIGGER.TASK_2 import script_2_clean_to_cal as flow
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.COIN_TRIGGER.TASK_2 import script_2_clean_to_cal as flow
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE import essential_calibration_steps as steps
 
 

@@ -238,8 +238,9 @@ def geometric_trigger_passes(
     """Evaluate the configured trigger using geometry only (unit efficiency)."""
     triggers = validate_trigger_combinations(triggers, "Trigger combinations")
     numeric = pd.to_numeric(crossing_masks, errors="coerce")
-    if numeric.isna().any():
-        raise ValueError("crossing_mask contains missing or non-numeric values")
+    if (numeric.isna().any() or (~numeric.between(0, 15)).any()
+            or ((numeric % 1) != 0).any()):
+        raise ValueError("crossing_mask must contain integer values from 0 to 15")
     values = numeric.to_numpy(dtype=np.uint8)
     passes = np.zeros(len(values), dtype=bool)
     for trigger in triggers:

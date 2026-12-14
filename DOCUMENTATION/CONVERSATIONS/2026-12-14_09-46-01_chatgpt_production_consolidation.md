@@ -1,0 +1,5 @@
+# Production consolidation priority
+
+Recorded 2026-12-14T09:46:01+02:00 (recording time; prompt seconds unknown). Agent ChatGPT. Starting topic d71e189a6f8a0e69abc23437771a06d1746f424c, main db992d2d4d679b7b91c837b3e27e94b460dfb6fa, P007.
+
+User explicitly requests merge into main, deployment in canonical production location, clean future development and removal of unused branches. DT002 accepted (125 local tests reported, exact-source and report CI verified). Remote has only main and integration/step1-canonical, PR9 mergeable/draft. Verified full tree delta and changed launch/cron contracts; actual host cannot be inspected by ChatGPT connector. Existing H001R uncommitted central CAEN delta and operational ownership/exposure/profile/capacity/consumer blockers require reconciliation. Prepared P007 read-only host preflight before merge or production checkout change; defer DT003. No branch removed, merged, host/schedule/data mutation. Next actor Codex for bounded host evidence, then ChatGPT for exact merge and reviewed deployment.

@@ -33,8 +33,8 @@ def load_config(path):
     config = json.loads(path.read_text())
     if config.get('version') != 1:
         raise ValueError('Unsupported cleaner config version')
-    if type(config.get('check_archive_consistency')) is not bool:
-        raise ValueError('check_archive_consistency must be boolean')
+    if config.get('check_archive_consistency', False) is not False:
+        raise ValueError('Legacy Task 5 consistency checker retired; remove check_archive_consistency from configuration')
     threshold = config.get('disk_threshold_percent')
     if type(threshold) not in (int, float) or not math.isfinite(threshold) or not 0 <= threshold <= 100:
         raise ValueError('disk_threshold_percent must be between 0 and 100')
@@ -329,10 +329,6 @@ def main():
             removed_dirs = prune_empty_plot_directories(root)
             print(f'Empty DEBUG_PLOTS/FIGURE_DIRECTORY folders removed: {removed_dirs}')
         print(f'Total: {sum(v[1] for v in totals.values())/1024**3:.3f} GiB; errors={failures}')
-        if args.apply and config['check_archive_consistency']:
-            env=dict(os.environ,DATAFLOW_CLEAN_ROOT=str(root))
-            result=subprocess.run(['bash',str(HERE/'check_parquet_lake_consistency.sh')],env=env)
-            failures+=result.returncode != 0
         return int(bool(failures))
 
 if __name__ == '__main__':

@@ -15,6 +15,9 @@ if(exist([pathIn 'semaphore'],'dir'))%create the semaphore
             message2log = ['Error when removing the Semaphore skipping.'];
             disp(message2log);
             write2log(logs,message2log,'   ','syslog',OS);
+            if strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1')
+                error('HLD staged semaphore release failed');
+            end
             keyboard
         end
     catch
@@ -23,6 +26,9 @@ if(exist([pathIn 'semaphore'],'dir'))%create the semaphore
         write2log(logs,message2log,'   ','syslog',OS);
         status = 1;
         result = message2log;
+        if strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1')
+            error('HLD staged semaphore release failed');
+        end
         keyboard
     end
 else
@@ -31,6 +37,9 @@ else
     write2log(logs,message2log,'   ','syslog',OS);
     status = 1;
     result = message2log;
+    if strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1')
+        error('HLD staged semaphore missing at release');
+    end
     keyboard
 end
 

@@ -97,7 +97,7 @@ fi
 
 # The wrapper-owned destination must not be rewritten after output begins, but
 # it can be compacted safely here before this script emits its first line.
-if [[ -n "${CRON_LOG_PATH:-}" && -f "$CRON_LOG_PATH" ]]; then
+if ! $DRY_RUN && [[ -n "${CRON_LOG_PATH:-}" && -f "$CRON_LOG_PATH" ]]; then
   self_line_count="$(wc -l < "$CRON_LOG_PATH" || echo 0)"
   if [[ "$self_line_count" =~ ^[0-9]+$ ]] && (( self_line_count > KEEP_LINES )); then
     self_tmp="$(mktemp "${CRON_LOG_PATH}.truncate.XXXXXX")"

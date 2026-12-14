@@ -21,7 +21,12 @@ DRY_RUN=0
 TIME_WAS_SET=0
 SCAN_MODE="all-channels"
 
-CAEN_DIR="${PLATEAU_CAEN_DIR:-/home/rpcuser/CAEN}"
+# Prefer the managed controller after station-local configuration is available.
+DEFAULT_CAEN_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/CAEN"
+if [[ ! -x "${DEFAULT_CAEN_DIR}/monitor.py" || ! -r "${DEFAULT_CAEN_DIR}/variables.txt" ]]; then
+    DEFAULT_CAEN_DIR=/home/rpcuser/CAEN
+fi
+CAEN_DIR="${PLATEAU_CAEN_DIR:-${DEFAULT_CAEN_DIR}}"
 CAEN_CONTROLLER="${PLATEAU_CAEN_CONTROLLER:-${CAEN_DIR}/monitor.py}"
 CAEN_CHANNELS="${PLATEAU_CAEN_CHANNELS:-0 1 2 3 4 5 6 7}"
 ALL_CAEN_CHANNELS="0 1 2 3 4 5 6 7"

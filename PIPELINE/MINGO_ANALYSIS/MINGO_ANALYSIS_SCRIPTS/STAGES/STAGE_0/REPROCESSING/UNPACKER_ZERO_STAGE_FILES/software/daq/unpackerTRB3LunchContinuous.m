@@ -28,7 +28,15 @@ interpreter       = conf.INTERPRETER;
 [status, result] = system(['ls -1rt ' inPath fileType]);
 fileListRun = initFileHandler(Versioning,result,'HADES');
 
-if(size(fileListRun,1) > 1)
+stagedExport = strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1');
+if stagedExport
+    expectedHld = getenv('MINGO_HLD_SELECTED');
+    if size(fileListRun,1) ~= 1 || isempty(expectedHld) || ~strcmp(fileListRun(1).fileNameExt, expectedHld)
+        error('HLD staged unpack requires exactly one selected HLD, without alternate copy');
+    end
+end
+
+if(size(fileListRun,1) > 1 || stagedExport)
     [status, result] = setSemaphore(inPath,logs,OS);
     if ~status
         %Semaphore is in place, creating a "private" area, both for unpacking and for raw2var
@@ -36,12 +44,21 @@ if(size(fileListRun,1) > 1)
         inPathTmp  = [inPath  tmpFolder b];
         outPathTmp = [outPath tmpFolder b];
         
+        if stagedExport && (exist(inPathTmp, 'dir') || exist(outPathTmp, 'dir'))
+            error('HLD staged unpack refuses existing private directories');
+        end
         mkdirOS(inPathTmp,OS,1);
         mvOS(inPath,inPathTmp,fileListRun(1).fileNameExt,OS);
         
         mkdirOS(outPathTmp,OS,1);
         [status, result] = remSemaphore(inPath,logs,OS);
+        if stagedExport && status ~= 0
+            error('HLD staged unpack could not release input semaphore');
+        end
     else
+        if stagedExport
+            error('HLD staged unpack input semaphore busy');
+        end
         message2log = ['Semaphore in place or error during it generation skipping.'];
         disp(message2log);
         write2log(logs,message2log,'   ','syslog',OS);
@@ -60,7 +77,9 @@ end
 
 [status, result] = system(['ls -1rt ' inPathTmp fileType]);
 fileListRun = initFileHandler(Versioning,result,'HADES');
-
+if stagedExport && (size(fileListRun,1) ~= 1 || ~strcmp(fileListRun(1).fileNameExt, expectedHld))
+    error('HLD staged unpack private input identity mismatch');
+end
 
 try
     for hldFile=1
@@ -71,6 +90,9 @@ try
         errorType = unpackTRB3({inPathTmp},{outPathTmp},{fileName},TRBs,bufferSize,writeTDCCal,interpreter,OS);
         
         % Deal with the error during unpacking
+        if stagedExport && ~strcmp(errorType, 'none')
+            error(['HLD staged unpack failed: ' errorType]);
+        end
         if(strcmp(errorType,'No events'))
             %Cause -> No events inside of hld file
             message2log = ['Unpacking error. No valid events inside of ' fileName];disp(message2log);write2log(logs,message2log,'   ','syslog',OS);
@@ -115,7 +137,9 @@ try
         message2log = ['Unpacking done'];disp(message2log);write2log(logs,message2log,'   ','syslog',OS);
     end
 catch exception
-    
+    if stagedExport
+        rethrow(exception);
+    end
     for i = 1:length(exception.stack)
         message2log = ['Error in: ' exception.stack(i).file ' line ' num2str(exception.stack(i).line)];
         disp(message2log);

@@ -11,6 +11,11 @@ adjacent_strip_charge_ratio_cut: 0.1
 keep_all_columns_output: false
 filter_parameter_config_csv: config_filter_parameters_task_2.csv
 calibration_subsample_config_yaml: config_calibration_subsample_task_2.yaml
+# Essential reconstruction uses physical-order binary plane combinations.
+essential_calibration_subsample_config_yaml: config_calibration_subsample_task_2.yaml
+# All five existing calibration mode keys must resolve together to make or file.
+# In file mode only, read this explicit calibration JSON (absolute or relative here).
+essential_calibration_file: null
 # Optional filter-parameter overlay. Keep true to apply
 # config_filter_parameters_task_2.csv bounds/thresholds.
 use_filter_parameter_config: true
@@ -47,15 +52,11 @@ slewing_correction: true
 # Q_sum_1 uses quantile bins; Q_sum_2 uses equal-width bins within each Q_sum_1 bin.
 slewing_delta_t_qsum1_bins: 7
 slewing_delta_t_qsum2_bins: 8
-slewing_delta_t_fit_degree: 1
 # Use signed_log1p(Q_sum) instead of linear Q_sum for the slewing stage and its
 # plots. This retains finite non-zero negative charge values.
 slewing_use_log_qsum: true
-# Reference convention for slewing_per_strip_from_pair_fit: mean_zero | max_charge
-slewing_per_strip_reference_mode: mean_zero
+# Pair residuals estimate a strip-local function; application needs no pair.
 apply_slewing_correction_from_pair_fit: true
-slewing_application_mode: per_channel_polynomial
-slewing_application_reference_mode: mean_zero
 slewing_per_channel_poly_degree: 1
 slewing_per_channel_outside_domain: clip
 slewing_per_channel_curve_max_points_per_channel: 30000
@@ -66,7 +67,6 @@ joined_analysis_time_tolerance_hours: 24
 time_window_filtering: false
 # All hard filters defining and evolving calibration_df live only in:
 # config_calibration_subsample_task_2.yaml
-old_timing_method: true
 # Calibration behaviour flags (moved here from config_parameters_task_2.csv)
 validate_pos_cal: true
 interpolate_fast_charge_log_scale: true

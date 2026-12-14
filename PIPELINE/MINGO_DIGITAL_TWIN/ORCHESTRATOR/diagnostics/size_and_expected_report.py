@@ -191,7 +191,6 @@ def health_snapshot(
         ("step1_all", step1_logs, 180),
         ("step2_all", [logs_root / "MAIN_ANALYSIS" / "STAGE_1" / "EVENT_DATA" / "STEP_2" / "guide_corrected_to_accumulated_all.log"], 180),
         ("step3_all", [logs_root / "MAIN_ANALYSIS" / "STAGE_1" / "EVENT_DATA" / "STEP_3" / "guide_accumulated_to_joined_all.log"], 180),
-        ("stale_locks", [logs_root / "ANCILLARY" / "OPERATIONS" / "SOLVE_STALE_LOCKS" / "solve_stale_locks.cron.log"], 420),
         ("watchdog", [logs_root / "ANCILLARY" / "OPERATIONS" / "WATCHDOG_PROCESS_COUNTS" / "watchdog_process_counts.log"], 420),
     ]
 

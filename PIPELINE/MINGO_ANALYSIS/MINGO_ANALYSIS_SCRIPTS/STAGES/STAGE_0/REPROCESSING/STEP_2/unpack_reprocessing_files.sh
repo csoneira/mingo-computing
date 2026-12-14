@@ -16,6 +16,17 @@ if [[ -z "${DATAFLOW_ROOT:-}" ]]; then
   fi
 fi
 unset _repo_probe
+# An explicitly selected, externally sealed acquisition enters its own
+# transaction before legacy policy, directory creation, queue scans or drains.
+# No historical queue file is admitted by this switch alone.
+if [[ "${2:-}" == "--canonical-hld" ]]; then
+    canonical_station="${1:-}"
+    shift 2
+    exec env PYTHONDONTWRITEBYTECODE=1 \
+        PYTHONPATH="${DATAFLOW_ROOT}${PYTHONPATH:+:${PYTHONPATH}}" \
+        python3 -B -m PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_0.REPROCESSING.hld_canonical_transaction \
+        --station "$canonical_station" "$@"
+fi
 # Usage: ./unpack_reprocessing_files.sh <station>
 # Example: ./unpack_reprocessing_files.sh 1
 
@@ -432,15 +443,9 @@ load_dat_unpacked_basenames() {
 }
 
 load_qa_retry_manifest_basenames() {
+    # Old automatic QA admission is retired. Never consume a stale manifest.
     qa_retry_basenames=()
-    if [[ ! -s "$qa_retry_manifest_csv" ]]; then
-        return
-    fi
-    while IFS=',' read -r retry_base _rest; do
-        retry_base=${retry_base//$'\r'/}
-        [[ -z "$retry_base" || "$retry_base" == "basename" ]] && continue
-        qa_retry_basenames["$retry_base"]=1
-    done < "$qa_retry_manifest_csv"
+
 }
 
 load_active_reprocessing_basenames() {

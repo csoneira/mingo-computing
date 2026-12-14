@@ -21,7 +21,7 @@ set -euo pipefail
 BASE_DIR="${BASE_DIR:-${DATAFLOW_ROOT}}"
 LOG_DIR="${BASE_DIR}/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/ANCILLARY/OPERATIONS/WATCHDOG_PROCESS_COUNTS"
 LOG_FILE="${LOG_FILE:-$LOG_DIR/watchdog_process_counts.log}"
-LOCK_FILE="/tmp/dataflow_watchdog_process_counts.lock"
+LOCK_FILE="${WATCHDOG_LOCK_FILE:-/tmp/dataflow_watchdog_process_counts.lock}"
 CRON_FILE="${WATCHDOG_CRON_FILE:-$BASE_DIR/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/SETUP/analysis_pc.crontab}"
 CRON_REPORT_ENABLED="${WATCHDOG_CRON_REPORT_ENABLED:-1}"
 CRON_REPORT_DIFF_ONLY="${WATCHDOG_CRON_REPORT_DIFF_ONLY:-1}"
@@ -35,8 +35,15 @@ CRON_PROMOTE_FACTOR="${WATCHDOG_CRON_PROMOTE_FACTOR:-2}"
 
 mkdir -p "$LOG_DIR"
 
-WATCHDOG_DRY_RUN="${WATCHDOG_DRY_RUN:-0}"
+# Correcting worker counting must not silently activate previously ineffective
+# automatic termination. Observe by default; live signals require explicit opt-in.
+WATCHDOG_DRY_RUN="${WATCHDOG_DRY_RUN:-1}"
+if [[ "$WATCHDOG_DRY_RUN" != 0 && "$WATCHDOG_DRY_RUN" != 1 ]]; then
+  echo "WATCHDOG_DRY_RUN must be 0 or 1" >&2
+  exit 2
+fi
 WATCHDOG_GRACE_SECONDS="${WATCHDOG_GRACE_SECONDS:-8}"
+WATCHDOG_KILL_BIN="${WATCHDOG_KILL_BIN:-kill}"
 
 MAX_GUIDE_RAW_PER_STATION="${WATCHDOG_GUIDE_RAW_PER_STATION:-1}"
 MAX_GUIDE_STEP2_TOTAL="${WATCHDOG_GUIDE_STEP2_TOTAL:-1}"
@@ -200,6 +207,35 @@ extract_station_flag() {
   fi
 }
 
+# ps args include outer cron/run-job/resource/flock wrappers. Only the script
+# directly executed by this process is a worker; later argv are not evidence.
+actual_worker_is() {
+  local cmd="$1" script="$2" base index=1
+  local -a argv=()
+  read -r -a argv <<<"$cmd"
+  (( ${#argv[@]} > 0 )) || return 1
+  base="${argv[0]##*/}"
+  if [[ "$base" == "$script" ]]; then
+    return 0
+  fi
+  case "$base" in
+    bash|sh|dash)
+      while [[ "${argv[$index]:-}" == -* ]]; do
+        [[ "${argv[$index]}" == -*c* ]] && return 1
+        ((index+=1))
+      done
+      ;;
+    python|python[0-9]*|pypy|pypy[0-9]*)
+      while [[ "${argv[$index]:-}" == -* ]]; do
+        [[ "${argv[$index]}" == "-c" || "${argv[$index]}" == "-m" ]] && return 1
+        ((index+=1))
+      done
+      ;;
+    *) return 1 ;;
+  esac
+  [[ "${argv[$index]:-}" == */"$script" || "${argv[$index]:-}" == "$script" ]]
+}
+
 kill_pids() {
   local reason="$1"
   shift
@@ -208,23 +244,23 @@ kill_pids() {
     return 0
   fi
 
-  log_line "Killing ${#pids[@]} process(es) (${reason}): ${pids[*]}"
   if [[ "$WATCHDOG_DRY_RUN" == "1" ]]; then
-    log_line "DRY_RUN=1 set; no processes terminated."
+    log_line "Would terminate ${#pids[@]} process(es) (${reason}): ${pids[*]}; observation only"
     return 0
   fi
+  log_line "Killing ${#pids[@]} process(es) (${reason}): ${pids[*]}"
 
-  kill -TERM "${pids[@]}" 2>/dev/null || true
+  "$WATCHDOG_KILL_BIN" -TERM "${pids[@]}" 2>/dev/null || true
   sleep "$WATCHDOG_GRACE_SECONDS"
   local -a still=()
   for pid in "${pids[@]}"; do
-    if kill -0 "$pid" 2>/dev/null; then
+    if "$WATCHDOG_KILL_BIN" -0 "$pid" 2>/dev/null; then
       still+=("$pid")
     fi
   done
   if (( ${#still[@]} > 0 )); then
     log_line "Escalating to SIGKILL for ${#still[@]} PIDs: ${still[*]}"
-    kill -KILL "${still[@]}" 2>/dev/null || true
+    "$WATCHDOG_KILL_BIN" -KILL "${still[@]}" 2>/dev/null || true
   fi
 }
 
@@ -260,11 +296,11 @@ handle_group() {
   declare -A group_max=()
   declare -A group_label=()
 
-  while IFS= read -r pid etimes cmd; do
+  while read -r pid etimes cmd; do
     [[ -z "${pid:-}" || -z "${etimes:-}" ]] && continue
     [[ ! "$pid" =~ ^[0-9]+$ ]] && continue
 
-    if [[ "$cmd" == *"guide_raw_to_corrected.sh"* ]]; then
+    if actual_worker_is "$cmd" "guide_raw_to_corrected.sh"; then
       station="$(extract_station_flag "$cmd")"
       [[ -z "$station" ]] && continue
       group="guide_raw_${station}"
@@ -274,7 +310,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"guide_corrected_to_accumulated.sh"* ]]; then
+    if actual_worker_is "$cmd" "guide_corrected_to_accumulated.sh"; then
       group="guide_step2_all"
       group_items["$group"]+="${pid}:${etimes} "
       group_max["$group"]="$MAX_GUIDE_STEP2_TOTAL"
@@ -282,7 +318,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"guide_accumulated_to_joined.sh"* ]]; then
+    if actual_worker_is "$cmd" "guide_accumulated_to_joined.sh"; then
       group="guide_step3_all"
       group_items["$group"]+="${pid}:${etimes} "
       group_max["$group"]="$MAX_GUIDE_STEP3_TOTAL"
@@ -290,7 +326,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"bring_reprocessing_files.sh"* ]]; then
+    if actual_worker_is "$cmd" "bring_reprocessing_files.sh"; then
       station="$(extract_station_after_script "$cmd" "bring_reprocessing_files.sh")"
       [[ -z "$station" ]] && continue
       group="bring_reproc_${station}"
@@ -300,7 +336,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"unpack_reprocessing_files.sh"* ]]; then
+    if actual_worker_is "$cmd" "unpack_reprocessing_files.sh"; then
       station="$(extract_station_after_script "$cmd" "unpack_reprocessing_files.sh")"
       [[ -z "$station" ]] && continue
       group="unpack_reproc_${station}"
@@ -310,7 +346,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"bring_data_and_config_files.sh"* ]]; then
+    if actual_worker_is "$cmd" "bring_data_and_config_files.sh"; then
       station="$(extract_station_after_script "$cmd" "bring_data_and_config_files.sh")"
       [[ -z "$station" ]] && continue
       group="bring_newfiles_${station}"
@@ -320,7 +356,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"run_step.sh"* ]]; then
+    if actual_worker_is "$cmd" "run_step.sh"; then
       group="sim_run_step"
       group_items["$group"]+="${pid}:${etimes} "
       group_max["$group"]="$MAX_SIM_RUN_STEP_TOTAL"
@@ -328,7 +364,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"step_0_setup_to_blank.py"* ]]; then
+    if actual_worker_is "$cmd" "step_0_setup_to_blank.py"; then
       group="sim_step0_setup"
       group_items["$group"]+="${pid}:${etimes} "
       group_max["$group"]="$MAX_SIM_STEP0_SETUP_TOTAL"
@@ -336,7 +372,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"step_final_daq_to_station_dat.py"* ]]; then
+    if actual_worker_is "$cmd" "step_final_daq_to_station_dat.py"; then
       group="sim_step_final"
       group_items["$group"]+="${pid}:${etimes} "
       group_max["$group"]="$MAX_SIM_STEPFINAL_TOTAL"
@@ -344,7 +380,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"sanitize_sim_runs.py"* ]]; then
+    if actual_worker_is "$cmd" "sanitize_sim_runs.py"; then
       group="sim_sanitize"
       group_items["$group"]+="${pid}:${etimes} "
       group_max["$group"]="$MAX_SIM_SANITIZE_TOTAL"
@@ -352,7 +388,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"reset_param_mesh_from_final.py"* ]]; then
+    if actual_worker_is "$cmd" "reset_param_mesh_from_final.py"; then
       group="sim_reset"
       group_items["$group"]+="${pid}:${etimes} "
       group_max["$group"]="$MAX_SIM_RESET_TOTAL"
@@ -360,7 +396,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"ingest_simulated_station_data.py"* ]]; then
+    if actual_worker_is "$cmd" "ingest_simulated_station_data.py"; then
       group="sim_ingest"
       group_items["$group"]+="${pid}:${etimes} "
       group_max["$group"]="$MAX_SIM_INGEST_TOTAL"
@@ -368,7 +404,7 @@ handle_group() {
       continue
     fi
 
-    if [[ "$cmd" == *"copernicus_bring.py"* ]]; then
+    if actual_worker_is "$cmd" "copernicus_bring.py"; then
       station="$(extract_station_after_script "$cmd" "copernicus_bring.py")"
       [[ -z "$station" ]] && continue
       group="copernicus_${station}"

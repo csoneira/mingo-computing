@@ -1,0 +1,4 @@
+# ChatGPT exchange: HLD source closure review
+
+Recorded 2026-12-13T02:57:00+02:00; branch integration/step1-canonical; starting 20644ec38ae58f3850c5ad97ea01872452c2dfbf; packet C013.
+User says continue. Verified C012 source/report CI green; 65 focused tests reported, 231 scientific and 840 general CI; isolated synthetic Octave DAT comparison is not full HLD parity. Reviewed actual exporter, wrapper, unpacker, raw2var, decoder and generator gate. Corrected opt-in exact one-HLD selection, failure propagation, exact station export and write/close verification, exact receipt identity; added tests pending execution. Actual wrapper still blocked, C013 authorizes implementing isolated single-HLD transaction and focused validation; review remaining flow-control boundaries. No production, scientific algorithm or main changes intended. Next Codex, then ChatGPT review.

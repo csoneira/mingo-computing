@@ -1,3 +1,15 @@
+# Essential coincidence grouping policy. Only the Step 1 guide owns grouping.
+# Count is the maximum number of distinct acquisitions in one joint analysis.
+# 1 preserves independent reconstruction. Values >1 enable candidate physical-station grouping.
+# Tolerance is the inclusive span of timestamps encoded in acquisition names.
+# No event, metadata or filesystem timestamp reads for temporal selection.
+# Same station and compatible configured geometry/run settings are required.
+joined_analysis_files: 1
+joined_analysis_time_tolerance_hours: 2.0
+# Preserve expired numerical fields or optional fit diagnostics only on request.
+keep_previous: false
+keep_ancillary: false
+
 event_data_step1_run_matrix:
   # Temporarily paused 2026-11-05 for repository structure/storage work.
   enabled: false
@@ -7,9 +19,9 @@ event_data_step1_run_matrix:
   already_running_log_seconds: 300
   config_refresh_seconds: 60
   stations:
-    "0": [0, 1, 2, 3, 4, 5]
-    "1": [0, 1, 2, 3, 4, 5]
-    "2": [0, 1, 2, 3, 4, 5]
+    "0": [0, 1, 2, 3, 4]
+    "1": [0, 1, 2, 3, 4]
+    "2": [0, 1, 2, 3, 4]
     "3": []
     "4": []
 

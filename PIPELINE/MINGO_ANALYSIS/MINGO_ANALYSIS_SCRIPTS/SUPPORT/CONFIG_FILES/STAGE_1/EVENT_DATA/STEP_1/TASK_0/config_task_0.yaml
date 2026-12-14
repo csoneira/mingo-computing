@@ -1,12 +1,6 @@
-last_file_test: false
-file_selection_mode: random
-process_only_qa_retry_files: false
-prioritize_other_than_qa_files: false
-reprocess_from_completed: false
-reprocess_from_unprocessed: false
-force_replacement: true
-create_plots: false
-limit_number: null
-EXPECTED_COLUMNS_config: 71
-joined_analysis_files: 3
-joined_analysis_time_tolerance_hours: 5
+# Provisional broad raw acquisition-validity limits, not channel physics cuts.
+# Inclusive endpoints; finite values required. Zero is absent in the raw pre-mask.
+expected_columns: 71
+measurement_bounds:
+  q: [-1000, 1000]
+  t: [-1000, 1000]

@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import acquisition_timestamp,ordered_join_members,compatible_run_group
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.STEP_1.COIN_TRIGGER.TASK_2 import script_2_clean_to_cal as task2
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.COIN_TRIGGER.TASK_2 import script_2_clean_to_cal as task2
 
 A="mi0126317171353"
 B="mi0126317172949"

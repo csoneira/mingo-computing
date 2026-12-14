@@ -10,7 +10,7 @@ if isempty(env_system)
     env_system = 'mingo01'; % Fallback if not defined
 end
 
-if strcmp(result, 'manta')
+if strcmp(result, 'manta') && ~strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1')
     OS = 'linux';
     HOSTNAME    = 2;
     SYSTEMNAME  = env_system;

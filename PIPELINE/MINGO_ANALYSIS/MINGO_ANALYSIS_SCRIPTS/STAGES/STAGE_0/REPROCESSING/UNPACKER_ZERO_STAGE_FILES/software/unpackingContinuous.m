@@ -12,8 +12,39 @@ disp(['unpackingContinous.m --> Current HOME used: ' HOME]);  % <-- Echo HOME to
 run([HOME 'software/conf/loadGeneralConf.m']);
 
 %% Load configuration
+stagedExport = strcmp(getenv('MINGO_HLD_STAGED_EXPORT'), '1');
+if stagedExport
+    selectedHld = getenv('MINGO_HLD_SELECTED');
+    expectedMat = getenv('MINGO_HLD_SOURCE_MAT');
+    if ~strcmp(strtrim(RPCRUNMODE), 'oneRun') || isempty(regexp(selectedHld, '^mi0[1-4][0-9]{11}\.hld$', 'once')) || ~strcmp(expectedMat, [selectedHld(1:end-4) '.mat'])
+        error('HLD staged mode requires one selected HLD/MAT and oneRun');
+    end
+    selectedStation = ['mingo0' selectedHld(4)];
+    if ~strcmp(SYSTEMNAME, selectedStation)
+        error('HLD staged mode station identity mismatch');
+    end
+    % Select private runtime BEFORE loadConfiguration creates directories,
+    % logs and a configuration snapshot. HOME remains the software location.
+    [SYS, inputHld] = prepareStagedHldWorkspace(HOME, selectedHld);
+end
 conf = initSystem();
 conf = loadConfiguration({conf,HOSTNAME,SYSTEMNAME,HOME,SYS,INTERPRETER,OS});
+if stagedExport
+    if size(conf.daq,2) ~= 1 || ~conf.daq(1).active || ~conf.daq(1).readable || ...
+            ~conf.daq(1).var2cal.exportAsci || conf.daq(1).var2cal.zipAsci
+        error('HLD staged mode requires exactly one active selected station and uncompressed export');
+    end
+    % Move only the private input copy into the decoder's private directory.
+    % The external closed producer source is retained by the caller.
+    destination = [conf.daq(1).unpacking.path.rawDataDat selectedHld];
+    if exist(destination, 'file')
+        error('HLD staged decoder input already exists');
+    end
+    [ok, message] = movefile(inputHld, destination);
+    if ~ok
+        error(['Cannot stage selected HLD for decoder: ' message]);
+    end
+end
 
 b = conf.bar;
 %
@@ -125,6 +156,12 @@ while 1
                 if conf.daq(i).active
                     TRBs = conf.daq(i).TRB3;
                     raw2varContinuous(inPath,outPath,TRBs,lookUpTables,keepRawFiles,INTERPRETER,logs,OS);
+                    if stagedExport
+                        privateMats = dir([outPath '*.mat']);
+                        if size(privateMats,1) ~= 1 || ~strcmp(privateMats(1).name, expectedMat)
+                            error('HLD staged raw-to-variable MAT identity mismatch');
+                        end
+                    end
                     if exist([inPath 'TDCCal/'],'dir')
                         mkdirOS([inPath '../TDCCal/'],OS,0);
                         mvOS([inPath 'TDCCal/'],[inPath '../TDCCal/'],'*.*',OS)
