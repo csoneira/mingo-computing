@@ -1,0 +1,3 @@
+# Explicit production installation handover
+
+Recorded 2026-12-14T10:35:23+02:00. Agent ChatGPT. Starting main b6619252f739c0e9e408afac50cd7a809395ab2b. User asks to use established CONTINUATION.md workflow for Codex. Remote unchanged since P010 dispatch; previous report absent. User reports production EVENT_DATA still old. Verified canonical source already on main; cannot inspect host or unpublished execution. P010R replaces prior active packet, prioritizes recovery of local P010 state and actual safe production source installation with exact filesystem verification. Live activation and stash review deferred, no data deletion or scientific source changes. Next Codex.
