@@ -196,3 +196,25 @@ directories are supported. No production reserve/scheduler or publication
 integration is claimed. Tests compare all ten stage products and metadata
 with the bounded in-memory reference, verify reuse, work bounds, interrupted
 writes and corrupt chunks. Previous complete reference and reuse CI passed.
+
+
+## Existing-kernel resource defects
+
+STEP 1 previously retained a list of whole event batches until it could
+exclude the final occupied time second. At high rates that list could grow
+with the entire requested population. Now a scalar Poisson-count lookahead
+on a copy of the time RNG determines the retained count before generation.
+It replays the original time RNG for retained events and generates only
+retained coordinates. The final occupied second is still removed even if
+fully filled; empty output retains schema. This trades an additional pass
+over occupied/empty seconds for bounded event-batch memory, and avoids
+generating discarded coordinates. Existing exact full-frame comparisons
+remain; additional edge-case tests cover high/low rates and empty output.
+
+STEP 10's headless CLI previously resolved plotting-only upstream datasets,
+loaded diagnostic samples, parsed STEP 7 plotting settings and sampled
+plotting rows even with --no-plots. All those operations now occur only
+when plotting is enabled. Both storage modes have focused headless tests.
+No science algorithms, production schedules, final DAT/hash/registry or
+historical products change. Production resource improvement is not yet
+benchmarked.
