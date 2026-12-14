@@ -1,0 +1,5 @@
+# Digital Twin audit authorization and initial review
+
+Recorded 2026-12-14T09:04:11+02:00 (recording time obtained in chat; original prompt seconds unknown). Agent ChatGPT. Branch integration/step1-canonical; starting revision ae6bee7d07fbe9c4a175b1ed8c12e2c64d36fa82; packet DT001.
+
+User requests a comprehensive scientific/numerical/internal architecture audit and corrections/regressions for MINGO_DIGITAL_TWIN, retaining existing DAT/hash header, history CSV and all downstream contracts, no main merge or production data changes. Verified open draft PR9, main and both successful baseline CI runs; read protocol, lifecycle and both handovers. H004 remains accepted. Reviewed inventory and key numerical kernels; fixed zero timestamp offset, invalid geometric masks and invalid direct batch sizes; added focused synthetic regression, detailed stage audit and bounded local validation packet. No local tests or plots performed; remote CI for the new source must be verified, and complete scientific audit/empirical qualification remain outstanding. Frozen final publication, config and consumer code untouched. Next actor Codex for DT001 validation, then ChatGPT review.

@@ -67,6 +67,8 @@ def generate_muon_sample(
     drop_last_second: bool = False,
     batch_size: int = 200_000,
 ) -> pd.DataFrame:
+    if isinstance(batch_size, (bool, np.bool_)) or not isinstance(batch_size, (int, np.integer)) or batch_size <= 0:
+        raise ValueError("batch_size must be a positive integer")
     rng = np.random.default_rng(seed)
     time_rng = build_time_rng(seed)
     exponent = 1.0 / (validate_angular_exponent(cos_n) + 1.0)
@@ -118,6 +120,8 @@ def generate_muon_batches(
     drop_last_second: bool,
     batch_size: int,
 ) -> Iterable[pd.DataFrame]:
+    if isinstance(batch_size, (bool, np.bool_)) or not isinstance(batch_size, (int, np.integer)) or batch_size <= 0:
+        raise ValueError("batch_size must be a positive integer")
     rng = np.random.default_rng(seed)
     time_rng = build_time_rng(seed)
     exponent = 1.0 / (validate_angular_exponent(cos_n) + 1.0)
