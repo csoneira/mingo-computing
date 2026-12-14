@@ -1,14 +1,12 @@
-# MINGO repository agent instructions
+# MINGO agent instructions
 
-The authoritative audit and collaboration instructions are maintained in [DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md](DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md).
+Read [current handover](DOCUMENTATION/AUDIT/CONTINUATION.md) and [short protocol](DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md). Read [workspace rules](DOCUMENTATION/AUDIT/CLEAN_AUDIT_LIFECYCLE.md) when running tests or changing source. Do not read historical handovers by default.
 
-**Before doing any work:** read that protocol and the single active [DOCUMENTATION/AUDIT/CONTINUATION.md](DOCUMENTATION/AUDIT/CONTINUATION.md). Follow the latest user authorization, actual repository state and handover status. Before deciding no READY packet exists, check the fetched remote main handover as well as the current topic handover; the main handover governs retirement of a fully merged topic (see protocol). Do not rely on old chat context or historical packets.
+- ChatGPT owns scientific design, source changes, regression tests and remote review. Local Codex executes the one authorized packet, reports, and stops. Never edit concurrently.
+- One active objective; target 3 minutes of agent work, review/stop by 5 minutes. Long scientific jobs are separate from agent sessions. Never terminate a writer to meet the budget.
+- Start from fetched remote main and the explicitly authorized branch in the existing independent checkout. Preserve dirty work, local commits and stashes. No force/reset/clean, branch retirement, merge into main, production edits, job activation or deletion without explicit authorization.
+- Preserve DAT format, physical hash, CSV history, historical data, scientific algorithms and existing interfaces. No plots unless requested.
+- Write one short current handover and one append-only exchange record per session when authorized. Never append historical packets to CONTINUATION.md.
+- Use only targeted reads and checks. Reuse evidence from unchanged revisions; do not repeat broad audits or full suites.
 
-- Development baseline: remote `main`. For new work, use one explicitly authorized topic branch and the existing independent checkout at `/home/mingo/mingo-workspace/development/repository`. The current authorized branch and packet, if any, are identified by the handover. Never infer authority from a historical branch name. Verify actual branch and remote before changes. ChatGPT leads scientific/architectural work; local Codex executes the one READY packet. Work sequentially, not on competing source edits.
-- Accepted source baseline: Stage 1 Step 1, Tasks 0–4 only; compact ungated Task 4 fitted product plus science sidecar. QA and Step 2 are deferred unless explicitly resumed.
-- No production checkout changes, live activation, deletion, branch retirement, main merge, manual plotting or plot-producing tests without explicit active authorization. Independent emergency storage recovery is user-controlled; scientific packets must remain isolated.
-- After synchronizing, update DOCUMENTATION/AUDIT/CONTINUATION.md (root CONTINUATION.md is a pointer) and create one append-only per-exchange record under DOCUMENTATION/CONVERSATIONS/ as specified in the protocol. Execute only the current READY packet; preserve unique work and evidence. Report exact results/blockers, commit/push once, verify and stop.
-
-Follow [clean audit and test lifecycle](DOCUMENTATION/AUDIT/CLEAN_AUDIT_LIFECYCLE.md) for all new audit/testing work; no new production-linked or experiment-specific worktrees. Migration verified. Workspace guard required before and after each new audit; resolve ignored output without automatic deletion.
-
-See [audit index](DOCUMENTATION/AUDIT/README.md) for role guides, the reusable ChatGPT prompt, scientific documentation and evidence history.
+If the task is blocked or interrupted, preserve state and report the exact blocker. The current handover controls execution; older packets are not authority.
