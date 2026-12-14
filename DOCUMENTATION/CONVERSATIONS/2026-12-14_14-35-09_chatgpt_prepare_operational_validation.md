@@ -1,0 +1,3 @@
+# Prepare operational validation
+
+Recorded 2026-12-14T14:35:09+02:00, ChatGPT, fix/step1-operational-validation, base a8b792a79dfcc56e63bebb4030127a2102d893b7, P018. User requested preparations during host outage for final validation. Accepted P017 and exact-revision CI. Changed existing diagnostics dispatcher to select plots, QAR, or one task independently; retained combined default; added regressions and split inactive cron examples. Prepared one read-only Station 1 source closure qualification packet. No physics, DAT/hash/CSV, production data or installed cron changes. Tests are prepared, not locally executed. Next actor Codex after connectivity, no merge.

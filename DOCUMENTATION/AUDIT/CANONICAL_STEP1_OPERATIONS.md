@@ -1,5 +1,20 @@
 # Canonical Step 1 source operations boundary
 
+## Current operational priorities (2026-12-14)
+
+Tasks 0–4 are the release endpoint. P017 confirmed a real Station 0 acquisition
+completed all eight lake products and metadata; the production schedule remains
+held. Validate each Stage 0 producer independently, then activate the same
+reconstruction entry point, one station at a time. No Task 5–7 dependency.
+
+The diagnostics dispatcher supports `--only plots`, `--only qar` and
+`--only task-0` through `--only task-4`. Its existing default remains all
+plotters followed by QAR. The inactive cron template now separates the plot
+and QAR jobs. These are independent read-only consumers, not reconstruction
+gates. QAR emits tables by default; optional QAR plots use its own CLI.
+No installed schedule or producer owner has been changed. Physical station
+publication closure and HLD source closure remain host validation prerequisites.
+
 This document describes source behavior in `integration/step1-canonical`. It is
 not a deployment instruction or an installed schedule. The checked-in cron
 template's legacy coincidence, self-trigger and legacy QA entries are
@@ -77,8 +92,8 @@ The existing `cron_run_logged.sh LOG -- COMMAND...` wrapper captures both
 streams, preserves command exit status and writes `CRON_STATUS`. The inactive
 [cron template](CANONICAL_STEP1_CRON.template) retains the original guide
 log filenames and `-s N` calls for stations 0–4. Its source-only diagnostic
-dispatcher runs Tasks 0–4 plots and QA sequentially for each enabled station
-under one station-specific lock. Its resource gate uses the opt-in
+dispatcher can run Tasks 0–4 plots and QA sequentially; the current template
+uses separate plotting and QAR jobs with distinct station-specific locks. Its resource gate uses the opt-in
 `--skip-exit-code 75`; the wrapper therefore records a skip with code 75
 rather than reporting successful reconstruction. Existing resource-gate
 callers retain their original exit-zero skip behavior. These commands are

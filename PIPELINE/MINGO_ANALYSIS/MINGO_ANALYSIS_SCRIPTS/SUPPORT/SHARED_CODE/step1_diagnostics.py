@@ -1,4 +1,4 @@
-"""Bounded, sequential diagnostics for one explicitly enabled station."""
+"""Independent plotting and QAR jobs for one explicitly enabled station."""
 from __future__ import annotations
 
 import argparse
@@ -12,7 +12,13 @@ PLOT = "PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA
 QA = "PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE.step1_calibration"
 
 
-def run(profile, station, output_root, *, executable=sys.executable):
+SELECTIONS = ("all", "plots", "qar", *(f"task-{n}" for n in range(5)))
+
+
+def run(profile, station, output_root, *, executable=sys.executable, only="all"):
+    """Run only the selected consumer(s); retain the legacy combined default."""
+    if only not in SELECTIONS:
+        raise ValueError(f"Unknown diagnostic selection: {only!r}")
     argv = station_arguments(profile, station)
     if argv is None:
         return False
@@ -24,11 +30,15 @@ def run(profile, station, output_root, *, executable=sys.executable):
     output = output.resolve(strict=True)
     if output == root or output in root.parents or root in output.parents:
         raise ValueError("Diagnostic output overlaps station root")
+    tasks = range(5) if only in ("all", "plots") else ()
+    if only.startswith("task-"):
+        tasks = (int(only.removeprefix("task-")),)
     jobs = [(f"plot Task {task}", [executable, "-B", "-m", PLOT, "--task", str(task),
                                     "--station-root", station, str(root), "--output-root", str(output)])
-            for task in range(5)]
-    jobs.append(("calibration QA", [executable, "-B", "-m", QA, "--station", station,
-                                    "--root", str(root), "--output-root", str(output)]))
+            for task in tasks]
+    if only in ("all", "qar"):
+        jobs.append(("calibration QA", [executable, "-B", "-m", QA, "--station", station,
+                                        "--root", str(root), "--output-root", str(output)]))
     failures = []
     for label, command in jobs:
         try:
@@ -49,8 +59,9 @@ def main():
     parser.add_argument("--profile", type=Path, required=True)
     parser.add_argument("--station", choices=tuple(str(n) for n in range(5)), required=True)
     parser.add_argument("--output-root", type=Path, required=True)
+    parser.add_argument("--only", choices=SELECTIONS, default="all")
     args = parser.parse_args()
-    if not run(args.profile, args.station, args.output_root):
+    if not run(args.profile, args.station, args.output_root, only=args.only):
         print(f"Step 1 diagnostics station {args.station} explicitly disabled", flush=True)
 
 
