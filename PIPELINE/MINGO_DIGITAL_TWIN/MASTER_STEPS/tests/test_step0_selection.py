@@ -121,3 +121,42 @@ def test_step0_geometry_adaptation_uses_station_specific_date_ranges(tmp_path: P
     assert geometry_rows.to_dict("records") == [
         {"P1": 0, "P2": 65, "P3": 130, "P4": 195, "C1": "12", "C2": "23", "C3": "34", "C4": "13"}
     ]
+
+
+def test_step0_reserves_leading_id_of_retained_downstream_runs(tmp_path: Path) -> None:
+    step0 = _load_step0_module()
+    # The upstream STEP_1_TO_2 directory has already been pruned.
+    (tmp_path / "STEP_2_TO_3" / "SIM_RUN_004_001").mkdir(parents=True)
+    (tmp_path / "STEP_10_TO_FINAL" /
+     "SIM_RUN_027_001_001_001_001_001_001_001_001_001").mkdir(parents=True)
+    # Ignore unrelated directories, regular files and malformed IDs.
+    (tmp_path / "unrelated" / "SIM_RUN_099").mkdir(parents=True)
+    (tmp_path / "STEP_10_TO_FINAL" / "SIM_RUN_999").touch()
+    (tmp_path / "STEP_10_TO_FINAL" / "SIM_RUN_inf_001").mkdir()
+    (tmp_path / "STEP_10_TO_FINAL" / "SIM_RUN_99.5_001").mkdir()
+    assert step0._max_existing_step1_id(tmp_path) == 27
+
+
+def test_step0_new_mesh_id_does_not_alias_pruned_upstream_lineage(tmp_path: Path) -> None:
+    import pandas as pd
+
+    step0 = _load_step0_module()
+    (tmp_path / "STEP_10_TO_FINAL" /
+     "SIM_RUN_007_001_001_001_001_001_001_001_001_001").mkdir(parents=True)
+    common = dict(
+        cos_n=2.0, n_tracks=1000, z_p1=0.0, z_p2=65.0,
+        z_p3=130.0, z_p4=195.0, eff_p1=0.9, eff_p2=0.9,
+        eff_p3=0.9, eff_p4=0.9, trigger_c1="12", trigger_c2="23",
+        trigger_c3="34", trigger_c4="13",
+    )
+    mesh = pd.DataFrame([
+        dict(common, flux_cm2_min=1.5, step_1_id="002"),
+        dict(common, flux_cm2_min=2.1, step_1_id=pd.NA),
+        dict(common, flux_cm2_min=2.1, step_1_id=pd.NA),
+        dict(common, flux_cm2_min=2.2, step_1_id=pd.NA),
+    ])
+    assigned = step0._assign_step_ids(mesh, intersteps_dir=tmp_path)
+    assert assigned["step_1_id"].tolist() == ["002", "008", "008", "009"]
+    assert assigned["flux_cm2_min"].tolist() == mesh["flux_cm2_min"].tolist()
+    assert mesh.loc[0, "step_1_id"] == "002"
+    assert pd.isna(mesh.loc[1, "step_1_id"])

@@ -47,19 +47,35 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.executio
 
 
 def _max_existing_step1_id(intersteps_dir: Path) -> int:
-    step1_dir = intersteps_dir / "STEP_1_TO_2"
-    if not step1_dir.exists():
-        return 0
+    """Reserve STEP 1 identities while any dependent realization survives.
+
+    Upstream chunks can be pruned before their downstream products. Looking
+    only in STEP_1_TO_2 permits a new mesh row to reuse the leading ID of a
+    still-existing STEP_10_TO_FINAL run with different physical parameters.
+    Keep the existing naming convention and inspect only the ten native
+    interstep directories, without modifying or recursively reading artifacts.
+    """
     max_id = 0
-    for sim_dir in step1_dir.glob("SIM_RUN_*"):
-        name = sim_dir.name
-        if not name.startswith("SIM_RUN_"):
-            continue
-        first_token = name[len("SIM_RUN_") :].split("_", 1)[0]
-        try:
-            max_id = max(max_id, int(float(first_token)))
-        except (TypeError, ValueError):
-            continue
+    for step in range(1, 11):
+        target = str(step + 1) if step < 10 else "FINAL"
+        stage_dir = intersteps_dir / f"STEP_{step}_TO_{target}"
+        for sim_dir in stage_dir.glob("SIM_RUN_*"):
+            if not sim_dir.is_dir():
+                continue
+            first_token = sim_dir.name[len("SIM_RUN_") :].split("_", 1)[0]
+            try:
+                parsed = int(first_token)
+            except ValueError:
+                # Accept legacy integral decimal IDs, but never truncate a
+                # fractional or nonfinite identifier.
+                try:
+                    number = float(first_token)
+                except (TypeError, ValueError):
+                    continue
+                if not number.is_integer():
+                    continue
+                parsed = int(number)
+            max_id = max(max_id, parsed)
     return max_id
 
 
