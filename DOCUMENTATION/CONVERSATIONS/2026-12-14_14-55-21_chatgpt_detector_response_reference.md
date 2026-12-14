@@ -1,0 +1,3 @@
+# Explicit detector response reference
+
+Recorded 2026-12-14T14:55:21+02:00, ChatGPT, fix/step1-operational-validation, base 4b72efe47072f7622451e5a0c57b2a94915f7ecb. User requested continued development while host unavailable. Prior Essential CI passed; Simulation CI failed one new reference test on Z_gen dtype (float64 versus int64); corrected test inputs to production types without relaxing comparison. Extended reference to STEP 3/4 using original kernels, parent chunk boundaries, explicit seed, geometry inheritance, bounded work and focused tests. No production/source-stage modifications, no DAT/hash/CSV change. New CI pending; legacy CLI random selection may alter RNG state, so full parity not claimed. P018 remains sole active packet.

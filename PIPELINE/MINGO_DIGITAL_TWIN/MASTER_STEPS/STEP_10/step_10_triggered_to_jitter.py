@@ -786,8 +786,6 @@ def main() -> None:
         "upstream": upstream_meta,
         "step_10_id": step_10_id,
     }
-    cfg7 = yaml.safe_load((ROOT_DIR / "MASTER_STEPS/STEP_7/config_step_7_physics.yaml").read_text())
-    cfg10 = physics_cfg
     if chunk_rows:
         def _iter_out() -> Iterable[pd.DataFrame]:
             for chunk in input_iter:
@@ -801,23 +799,25 @@ def main() -> None:
             int(chunk_rows),
             metadata,
         )
-        plot_df = last_chunk
-        rate_df = last_chunk
-        closure_dfs = None
-        max_rows = int(plot_sample_rows) if plot_sample_rows else 200000
-        chain = resolve_upstream_chain(input_path)
-        closure_dfs = {
-            "step6": load_sample_df(chain.get("step6", Path("")), max_rows, cfg.get("seed")),
-            "step7": load_sample_df(chain.get("step7", Path("")), max_rows, cfg.get("seed")),
-            "step8": load_sample_df(chain.get("step8", Path("")), max_rows, cfg.get("seed")),
-            "step9": load_sample_df(chain.get("step9", Path("")), max_rows, cfg.get("seed")),
-            "step10": plot_df,
-        }
-        if plot_sample_rows and plot_df is not None:
-            sample_n = len(plot_df) if plot_sample_rows is True else int(plot_sample_rows)
-            sample_n = min(sample_n, len(plot_df))
-            plot_df = plot_df.sample(n=sample_n, random_state=cfg.get("seed"))
-        if not args.no_plots and plot_df is not None:
+        if not args.no_plots and last_chunk is not None:
+            cfg7 = yaml.safe_load((ROOT_DIR / "MASTER_STEPS/STEP_7/config_step_7_physics.yaml").read_text())
+            cfg10 = physics_cfg
+            plot_df = last_chunk
+            rate_df = last_chunk
+            closure_dfs = None
+            max_rows = int(plot_sample_rows) if plot_sample_rows else 200000
+            chain = resolve_upstream_chain(input_path)
+            closure_dfs = {
+                "step6": load_sample_df(chain.get("step6", Path("")), max_rows, cfg.get("seed")),
+                "step7": load_sample_df(chain.get("step7", Path("")), max_rows, cfg.get("seed")),
+                "step8": load_sample_df(chain.get("step8", Path("")), max_rows, cfg.get("seed")),
+                "step9": load_sample_df(chain.get("step9", Path("")), max_rows, cfg.get("seed")),
+                "step10": plot_df,
+            }
+            if plot_sample_rows and plot_df is not None:
+                sample_n = len(plot_df) if plot_sample_rows is True else int(plot_sample_rows)
+                sample_n = min(sample_n, len(plot_df))
+                plot_df = plot_df.sample(n=sample_n, random_state=cfg.get("seed"))
             plot_dir = sim_run_dir / "PLOTS"
             ensure_dir(plot_dir)
             plot_path = plot_dir / f"{out_stem_base}_plots.pdf"
@@ -829,6 +829,8 @@ def main() -> None:
         out_path = sim_run_dir / f"{out_stem}.{output_format}"
         save_with_metadata(out, out_path, metadata, output_format)
         if not args.no_plots:
+            cfg7 = yaml.safe_load((ROOT_DIR / "MASTER_STEPS/STEP_7/config_step_7_physics.yaml").read_text())
+            cfg10 = physics_cfg
             plot_dir = sim_run_dir / "PLOTS"
             ensure_dir(plot_dir)
             plot_path = plot_dir / f"{out_path.stem}_plots.pdf"

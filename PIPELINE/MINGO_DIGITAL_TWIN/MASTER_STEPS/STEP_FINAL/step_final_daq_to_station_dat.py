@@ -1159,6 +1159,60 @@ def order_simulation_parameter_columns(frame: pd.DataFrame) -> pd.DataFrame:
                 ordered.insert(insertion_index + offset, column)
     return frame.loc[:, ordered]
 
+def build_simulation_parameter_row(*,
+    out_name,
+    simulation_run_id,
+    file_id,
+    param_hash,
+    param_set_id,
+    param_date,
+    upstream_physics,
+    step1_cfg,
+    step3_cfg,
+    step9_cfg,
+    z_vals,
+    total_rows,
+    requested_for_file,
+    selected_rows,
+    particle_crossing_rate_hz,
+    trigger_rate_unit_efficiency_hz,
+    trigger_rate_hz,
+    sample_start_index,
+    sidecar_file_name,
+    last_time,
+):
+    """The existing master CSV row contract, shared with explicit publication."""
+    return {
+        "file_name": out_name,
+        "simulation_run_id": simulation_run_id,
+        "file_id": file_id,
+        "param_hash": param_hash,
+        "param_hash_version": 2,
+        "param_set_id": int(param_set_id),
+        "param_date": str(param_date),
+        "execution_time": now_iso(),
+        "rpc_time_sigma_ns": upstream_physics.get("STEP_4", {}).get("time_sigma_ns"),
+        "effective_upstream_physics_json": json.dumps(upstream_physics, sort_keys=True),
+        "cos_n": step1_cfg.get("cos_n"),
+        "flux_cm2_min": step1_cfg.get("flux_cm2_min"),
+        "z_plane_1": z_vals[0],
+        "z_plane_2": z_vals[1],
+        "z_plane_3": z_vals[2],
+        "z_plane_4": z_vals[3],
+        "efficiencies": json.dumps(step3_cfg.get("efficiencies", [])),
+        "trigger_combinations": json.dumps(step9_cfg.get("trigger_combinations", [])),
+        "original_rows": total_rows,
+        "requested_rows": requested_for_file,
+        "selected_rows": selected_rows,
+        "particle_crossing_rate_hz": particle_crossing_rate_hz,
+        "trigger_rate_unit_efficiency_hz": trigger_rate_unit_efficiency_hz,
+        "trigger_rate_hz": trigger_rate_hz,
+        "sample_start_index": sample_start_index,
+        "sidecar_file_name": sidecar_file_name,
+        "last_event_datetime": last_time.isoformat(),
+    }
+
+
 def build_sidecar_source_record(row_dict: dict, source_row_index: int) -> dict:
     record = {
         "sim_event_id": row_dict.get("event_id", pd.NA),
@@ -2470,35 +2524,28 @@ def _run_step_final(args, config_path, runtime_path, physics_cfg, runtime_cfg, c
                     registry["files"].append(registry_entry)
                     save_output_registry(publication.staged_path(registry_path), registry)
 
-                row = {
-                    "file_name": out_name,
-                    "simulation_run_id": simulation_run_id,
-                    "file_id": file_id,
-                    "param_hash": param_hash,
-                    "param_hash_version": 2,
-                    "param_set_id": int(param_set_id),
-                    "param_date": str(param_date),
-                    "execution_time": now_iso(),
-                    "rpc_time_sigma_ns": upstream_physics.get("STEP_4", {}).get("time_sigma_ns"),
-                    "effective_upstream_physics_json": json.dumps(upstream_physics, sort_keys=True),
-                    "cos_n": step1_cfg.get("cos_n"),
-                    "flux_cm2_min": step1_cfg.get("flux_cm2_min"),
-                    "z_plane_1": z_vals[0],
-                    "z_plane_2": z_vals[1],
-                    "z_plane_3": z_vals[2],
-                    "z_plane_4": z_vals[3],
-                    "efficiencies": json.dumps(step3_cfg.get("efficiencies", [])),
-                    "trigger_combinations": json.dumps(step9_cfg.get("trigger_combinations", [])),
-                    "original_rows": total_rows,
-                    "requested_rows": requested_for_file,
-                    "selected_rows": selected_rows,
-                    "particle_crossing_rate_hz": particle_crossing_rate_hz,
-                    "trigger_rate_unit_efficiency_hz": trigger_rate_unit_efficiency_hz,
-                    "trigger_rate_hz": trigger_rate_hz,
-                    "sample_start_index": sample_start_index,
-                    "sidecar_file_name": sidecar_file_name,
-                    "last_event_datetime": last_time.isoformat(),
-                }
+                row = build_simulation_parameter_row(
+                    out_name=out_name,
+                    simulation_run_id=simulation_run_id,
+                    file_id=file_id,
+                    param_hash=param_hash,
+                    param_set_id=param_set_id,
+                    param_date=param_date,
+                    upstream_physics=upstream_physics,
+                    step1_cfg=step1_cfg,
+                    step3_cfg=step3_cfg,
+                    step9_cfg=step9_cfg,
+                    z_vals=z_vals,
+                    total_rows=total_rows,
+                    requested_for_file=requested_for_file,
+                    selected_rows=selected_rows,
+                    particle_crossing_rate_hz=particle_crossing_rate_hz,
+                    trigger_rate_unit_efficiency_hz=trigger_rate_unit_efficiency_hz,
+                    trigger_rate_hz=trigger_rate_hz,
+                    sample_start_index=sample_start_index,
+                    sidecar_file_name=sidecar_file_name,
+                    last_time=last_time,
+                )
                 new_param_rows.append(row)
 
                 # Stage the parameter index before exposing the station file.

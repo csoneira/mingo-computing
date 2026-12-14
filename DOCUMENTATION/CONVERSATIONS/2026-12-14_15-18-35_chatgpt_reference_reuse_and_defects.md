@@ -1,0 +1,3 @@
+# Persistent reference reuse and defect review
+
+Recorded 2026-12-14T15:18:35+02:00, ChatGPT, fix/step1-operational-validation, base ddbcce756fa6e1eadeeba04324185dd3e83981ae. User requested more Digital Twin improvements. Inspected full-chain CI failure: 971 passed, 21 skipped, one failed due to mutable row aliasing; Essential CI passed. Fixed independent row snapshots and model normalization; added opt-in trusted scratch store with actual parent binding, atomic directory publication and digest validation. Added focused regression tests. No production changes, legacy cache adoption, DAT/hash/CSV changes or automatic deletion. New CI pending; full production-scale streaming and reuse remain unvalidated. P018 remains sole active packet.

@@ -144,3 +144,47 @@ def test_step1_effective_track_count_is_realization_metadata(tmp_path, monkeypat
     assert meta["runtime_config"]["n_tracks"] == 8000
     assert meta["config"] == {**physics, "cos_n": 2.0, "flux_cm2_min": 1.5,
                               "step_1_id": "001"}
+
+
+@pytest.mark.parametrize("rate,n_tracks,batch_size", [
+    (10000000., 2000, 3),  # all events lie in the removed final second
+    (1000., 2000, 7),      # the trailing second spans many chunks
+    (1.5, 120, 11),        # intervening empty seconds
+    (80., 0, 7),           # preserve schema for an empty request
+])
+def test_bounded_generation_preserves_final_second_cut(rate, n_tracks, batch_size):
+    step1 = _load_step1_module()
+    params = dict(n_tracks=n_tracks, xlim=100., ylim=100., z_plane=120.,
+                  cos_n=2., seed=12345, thick_rate_hz=rate, drop_last_second=True)
+    expected = step1.generate_muon_sample(**params)
+    chunks = list(step1.generate_muon_batches(**params, batch_size=batch_size))
+    assert chunks
+    assert all(len(chunk) <= batch_size for chunk in chunks)
+    pd.testing.assert_frame_equal(pd.concat(chunks, ignore_index=True), expected, check_exact=True)
+
+
+def test_cut_counts_complete_last_second_and_empty_seconds():
+    step1 = _load_step1_module()
+    class Counts:
+        def __init__(self):
+            self.counts = iter([0, 3, 0, 2])
+        def poisson(self, rate):
+            return next(self.counts)
+    assert step1._retained_track_count(5, 2., Counts()) == 3
+
+
+def test_discarded_final_second_is_not_generated(monkeypatch):
+    step1 = _load_step1_module()
+    # With all 20,000 events in the discarded second, no nonempty
+    # coordinate arrays or DataFrames should ever be generated.
+    monkeypatch.setattr(step1, "_retained_track_count", lambda *args: 0)
+    original = step1.pd.DataFrame
+    calls = []
+    def capture(data, *args, **kwargs):
+        calls.append(len(data["event_id"]))
+        return original(data, *args, **kwargs)
+    monkeypatch.setattr(step1.pd, "DataFrame", capture)
+    chunks = list(step1.generate_muon_batches(
+        20000, 100., 100., 120., 2., 42, 10000000., True, 7))
+    assert len(chunks) == 1 and chunks[0].empty
+    assert calls == [0]
