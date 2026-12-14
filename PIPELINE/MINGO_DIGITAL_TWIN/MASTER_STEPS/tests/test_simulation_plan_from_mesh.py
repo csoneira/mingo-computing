@@ -428,3 +428,60 @@ def test_stream_verifies_chunks_and_work_limit(tmp_path):
         handle.write(b"changed")
     with pytest.raises(ValueError, match="chunk digest mismatch"):
         store.load_stream("node", None)
+
+
+def test_explicit_stream_publication_matches_existing_dat_and_csv_contract(tmp_path):
+    from datetime import datetime
+    from PIPELINE.MINGO_DIGITAL_TWIN.MASTER_STEPS.STEP_SHARED import simulation_reference_publication as pub
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_raw_parser import build_step1_raw_input_dataframe
+
+    spec = full_chain_spec(tmp_path)
+    root = tmp_path / "store"
+    root.mkdir()
+    store = reference.ReferenceProductStore(root)
+    products = reference.run_stream(spec, store=store, max_work=100000)
+    kwargs = dict(store=store, output=tmp_path / "publication", start_time=datetime(2025, 1, 1),
+                  requested_rows=30, seed=7, param_set_id=1, max_work=100000)
+    dat, csv, sidecar = pub.publish_example(spec, "A", **kwargs)
+    assert dat.name == "mi0025001000000.dat"
+    registry = pd.read_csv(csv)
+    assert len(registry) == 1
+    row = registry.iloc[0]
+    assert row["file_name"] == dat.name and row["selected_rows"] == 30
+    assert row["param_hash_version"] == 2 and len(row["param_hash"]) == 64
+    assert dat.read_text().splitlines()[0] == "# param_hash=" + row["param_hash"]
+    assert all(len(line.split()) == 71 for line in dat.read_text().splitlines()[1:])
+    frame, read, valid = build_step1_raw_input_dataframe(dat, None, 71)
+    assert read == valid == len(frame) == 30
+    z, identity = simulation_geometry(csv, dat.stem, dat_path=dat)
+    assert identity == row["param_hash"]
+    np.testing.assert_array_equal(z, [0, 65, 130, 195])
+    truth = pd.read_parquet(sidecar)
+    assert truth["event_id"].tolist() == frame["event_id"].tolist()
+    plan = json.loads(spec)
+    product = products[plan["targets"]["A"]]
+    assert row["simulation_run_id"] == product.realization_id
+    source = pd.concat(list(product.iter_frames()), ignore_index=True)
+    start = int(row["sample_start_index"])
+    assert truth["sim_event_id"].tolist() == source.iloc[start:start+30]["event_id"].tolist()
+    expected = [pub.final.build_payload(item._asdict()).split()
+                for item in source.iloc[start:start+30].itertuples(index=False)]
+    assert [line.split()[7:] for line in dat.read_text().splitlines()[1:]] == expected
+    assert not (dat.parent / ".publication.json").exists()
+    with pytest.raises(FileExistsError):
+        pub.publish_example(spec, "A", **kwargs)
+
+
+def test_explicit_publication_requires_completed_products(tmp_path):
+    from datetime import datetime
+    from PIPELINE.MINGO_DIGITAL_TWIN.MASTER_STEPS.STEP_SHARED import simulation_reference_publication as pub
+    spec = full_chain_spec(tmp_path)
+    root = tmp_path / "store"
+    root.mkdir()
+    output = tmp_path / "publication"
+    with pytest.raises(ValueError, match="Missing completed STEP 1"):
+        pub.publish_example(spec, "A", store=reference.ReferenceProductStore(root),
+                            output=output, start_time=datetime(2025, 1, 1),
+                            requested_rows=30, seed=7, param_set_id=1, max_work=100000)
+    assert not output.exists()

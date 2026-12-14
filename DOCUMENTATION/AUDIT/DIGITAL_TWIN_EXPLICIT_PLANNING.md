@@ -218,3 +218,29 @@ when plotting is enabled. Both storage modes have focused headless tests.
 No science algorithms, production schedules, final DAT/hash/registry or
 historical products change. Production resource improvement is not yet
 benchmarked.
+
+
+## Scratch STEP_FINAL bridge and early physical validation
+
+The existing master CSV row construction is now shared by the legacy publisher
+and an explicit scratch-only bridge. `simulation_reference_publication.publish_example`
+loads the committed actual product chain, resolves supported physical settings
+using the existing geometry and electronics helpers, samples a bounded contiguous
+interval without wrapping, and uses the existing v2 hash, DAT formatter,
+truth sidecar, interval-rate calculations and ordered publication transaction.
+The CSV retains the existing fields; the extra scratch evidence JSON records
+the actual plan/product identities and publication seed. No production parameter
+ID allocation, mesh mutation, scheduler/backpressure integration or existing
+registry append is attempted. Only the current supported resolved YAML field
+sets and normalized increasing publication geometry are accepted. Unknown
+settings fail closed, rather than being silently omitted from the physics hash.
+The current production hash algorithm is unchanged; cross-architecture hash
+equivalence still requires an independently checked native lineage comparison.
+
+Shared config validation now rejects invalid generation dimensions, propagation
+speed, Townsend coefficient, induced fraction, charge-difference width, thresholds
+and malformed offset matrices before calculation. The previous generation and
+headless STEP 10 changes passed both CI workflows. New tests exercise real
+stream-to-DAT/CSV/sidecar compatibility, parser and geometry lookup, payload and
+truth alignment, duplicate output rejection and missing product rejection.
+No production publication or release has been authorized.

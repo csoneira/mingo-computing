@@ -178,6 +178,7 @@ class ChunkedReferenceProduct:
                 or sum(part["rows"] for part in chunks) != receipt["row_count"]):
             raise ValueError("Invalid stream chunk manifest")
         self._chunks = chunks
+        self.realization_id = receipt["realization_id"]
         self.row_count = receipt["row_count"]
         self.metadata = receipt["metadata"]
 

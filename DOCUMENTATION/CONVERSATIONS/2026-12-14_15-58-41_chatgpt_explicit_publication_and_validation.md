@@ -1,0 +1,3 @@
+# Explicit STEP_FINAL scratch bridge and physical validation
+
+Recorded 2026-12-14T15:58:41+02:00, ChatGPT, develop, base 09410995b4434cd926ae9440089650200b54adcf, P018. User authorized publication integration and config defect corrections. Both prior CI workflows passed. Shared existing master CSV row function; added scratch publication of verified planned stream lineage with bounded contiguous sampling, original DAT/hash/sidecar/transaction functions, and explicit provenance. Extended shared physical validators. New regression tests committed; CI pending. Supported resolved YAML fields only; no native-lineage hash equivalence or production scheduler integration claimed. No production or test/main change; P018 remains sole active packet.
