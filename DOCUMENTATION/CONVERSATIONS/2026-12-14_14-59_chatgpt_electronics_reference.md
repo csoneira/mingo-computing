@@ -1,0 +1,3 @@
+# Explicit signal and electronics reference
+
+Recorded 2026-12-14 14:59+02:00 (minute precision), ChatGPT, fix/step1-operational-validation, base cc33829a525f1edff75f836fb1a32a33aa698270. User requested continuation. Both previous CI workflows succeeded. Extended reference to STEP 5–8, extracted existing STEP 8 configuration resolution for reuse without changing physical provenance fields, added calibration digest check and focused tests. No production, scheduler or DAT/hash/CSV change. New CI pending. P018 remains sole active packet; next actor Codex when host available, otherwise ChatGPT remote development.

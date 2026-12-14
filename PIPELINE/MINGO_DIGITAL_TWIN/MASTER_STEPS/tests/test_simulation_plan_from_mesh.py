@@ -150,5 +150,94 @@ def test_reference_avalanche_and_induction_chunked(tmp_path):
 
 def test_reference_stage_limit(tmp_path):
     spec = build(make_mesh(tmp_path / "mesh.csv"))
-    with pytest.raises(ValueError, match="stages 1 through 4"):
-        reference.run_prefix(spec, through=5)
+    with pytest.raises(ValueError, match="stages 1 through 8"):
+        reference.run_prefix(spec, through=9)
+
+
+@pytest.mark.parametrize("model", ["tot_curve_inverse", "linear_q_to_time_factor"])
+def test_reference_electronics_chain(tmp_path, model):
+    mesh = make_mesh(tmp_path / "mesh.csv")
+    configs = bridge.stage_settings()
+    for step in (4, 5, 6, 7):
+        configs[str(step)]["chunk_rows"] = 13
+    configs["8"]["charge_conversion_model"] = model
+    if model == "linear_q_to_time_factor":
+        configs["8"].pop("tot_to_charge_calibration_path")
+        configs["8"].pop("tot_calibration_sha256")
+    spec = bridge.build_plan(
+        batch_id="electronics", implementation_id="test-code", master_seed=42,
+        requests=bridge.mesh_requests(mesh, {"A": 0, "B": 1}, share_group="population"),
+        stage_configs=configs,
+    )
+    plan = json.loads(spec)
+    frames = reference.run_prefix(spec, through=8)
+    assert len(frames) == 15
+    for key, frame in frames.items():
+        node = plan["nodes"][key]
+        stage = node["step"]
+        if stage < 5:
+            continue
+        parent = node["parent_node_id"]
+        parent_frame = frames[parent]
+        cfg = node["configuration"]
+        rng = np.random.default_rng(cfg["seed"])
+        size = plan["nodes"][parent]["configuration"]["chunk_rows"]
+        chunks = [parent_frame.iloc[i:i + size].reset_index(drop=True)
+                  for i in range(0, len(parent_frame), size)]
+        assert len(chunks) > 1
+        if stage == 5:
+            expected = [reference.differences.prune_step5(
+                reference.differences.compute_tdiff_qdiff(chunk, configs["1"]["c_mm_per_ns"],
+                                                         cfg["qdiff_width"], rng)) for chunk in chunks]
+        elif stage == 6:
+            expected = [reference.endpoints.prune_step6(reference.endpoints.compute_front_back(chunk))
+                        for chunk in chunks]
+        elif stage == 7:
+            expected = [reference.offsets.prune_step7(reference.offsets.apply_calibration(chunk, cfg))
+                        for chunk in chunks]
+        else:
+            calibration = None
+            if model == "tot_curve_inverse":
+                calibration = reference.electronics.TotChargeCalibration.from_csv(
+                    cfg["tot_to_charge_calibration_path"])
+                threshold = float(calibration.charge_fc_to_width_ns(cfg["charge_threshold_fc"]))
+            else:
+                threshold = cfg["charge_threshold_fc"] * cfg["q_to_time_factor"]
+            expected = []
+            for chunk in chunks:
+                out = reference.electronics.apply_fee(
+                    chunk, cfg["t_fee_sigma_ns"], cfg["q_fee_sigma_ns"], model,
+                    cfg["q_to_time_factor"], calibration, cfg["qfront_offsets"], cfg["qback_offsets"], rng)
+                out = reference.electronics.apply_threshold(out, threshold)
+                out = reference.electronics.apply_charge_offsets(out, cfg["qfront_offsets"], cfg["qback_offsets"])
+                expected.append(reference.electronics.prune_step8(out))
+        pd.testing.assert_frame_equal(frame, pd.concat(expected, ignore_index=True))
+        assert frame["event_id"].tolist() == parent_frame["event_id"].tolist()
+        assert not frame.empty
+
+
+def test_reference_rejects_changed_calibration_before_generation(tmp_path, monkeypatch):
+    mesh = make_mesh(tmp_path / "mesh.csv")
+    configs = bridge.stage_settings()
+    configs["8"]["tot_calibration_sha256"] = "0" * 64
+    spec = bridge.build_plan(
+        batch_id="changed-calibration", implementation_id="test-code", master_seed=42,
+        requests=bridge.mesh_requests(mesh, {"A": 0}), stage_configs=configs,
+    )
+    def unexpected(**kwargs):
+        pytest.fail("Generation must not start with a changed calibration")
+    monkeypatch.setattr(reference.generation, "generate_muon_batches", unexpected)
+    with pytest.raises(ValueError, match="calibration content differs"):
+        reference.run_prefix(spec, through=8)
+
+
+def test_fee_settings_provenance_matches_existing_contract():
+    cfg = bridge.stage_settings()["8"]
+    provenance = {}
+    *_, threshold, path = reference.electronics.resolve_fee_settings(
+        cfg, provenance, expected_calibration_sha256=cfg["tot_calibration_sha256"])
+    assert provenance["resolved_charge_threshold_ns"] == threshold
+    assert provenance["tot_to_charge_calibration_path"] == str(path)
+    assert provenance["tot_calibration_sha256"] == cfg["tot_calibration_sha256"]
+    assert provenance["tot_calibration_model"] == "monotone_pchip_with_linear_upper_extrapolation_v1"
+    assert provenance["charge_conversion_model"] == "tot_curve_inverse"

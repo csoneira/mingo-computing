@@ -1,4 +1,4 @@
-"""Bounded in-memory reference execution of planned STEP 1 through STEP 4.
+"""Bounded in-memory reference execution of planned STEP 1 through STEP 8.
 
 This is not a production executor. No product persistence, cache lookup,
 registry, publication, scheduler, or DAT modifications.
@@ -15,6 +15,10 @@ from ..STEP_1 import step_1_blank_to_generated as generation
 from ..STEP_2 import step_2_generated_to_crossing as crossing
 from ..STEP_3 import step_3_crossing_to_hit as avalanche
 from ..STEP_4 import step_4_hit_to_measured as induction
+from ..STEP_5 import step_5_measured_to_triggered as differences
+from ..STEP_6 import step_6_triggered_to_timing as endpoints
+from ..STEP_7 import step_7_timing_to_uncalibrated as offsets
+from ..STEP_8 import step_8_uncalibrated_to_threshold as electronics
 
 # Bound the total input-row upper bound across all executed nodes.
 MAX_REFERENCE_WORK = 100_000
@@ -36,8 +40,8 @@ def run_prefix(plan_json, *, through=2):
     and never discover inputs from the filesystem. Frames are ephemeral
     numerical references, not durable realization or publication records.
     """
-    if type(through) is not int or not 1 <= through <= 4:
-        raise ValueError("Reference prefix supports stages 1 through 4")
+    if type(through) is not int or not 1 <= through <= 8:
+        raise ValueError("Reference prefix supports stages 1 through 8")
     plan = json.loads(plan_json)
     identity = plan.pop("plan_id")
     if plan.get("schema_version") != 1 or _digest(plan) != identity:
@@ -73,6 +77,20 @@ def run_prefix(plan_json, *, through=2):
         work += count
         if work > MAX_REFERENCE_WORK:
             raise ValueError("Reference work exceeds bounded in-memory limit")
+    # Resolve external calibration assets before running any kernel. Compare
+    # actual bytes against the planned digest, not a filename or timestamp.
+    fee_settings = {}
+    if through >= 8:
+        for node_id, node in nodes.items():
+            if node["step"] != 8:
+                continue
+            cfg = node["configuration"]
+            model = str(cfg.get("charge_conversion_model", "linear_q_to_time_factor")).strip().lower()
+            expected = cfg.get("tot_calibration_sha256")
+            if model == "tot_curve_inverse" and not expected:
+                raise ValueError("Planned inverse ToT calibration requires its content SHA-256")
+            fee_settings[node_id] = electronics.resolve_fee_settings(
+                cfg, {}, expected_calibration_sha256=expected)
     products = {}
     for node_id, node in nodes.items():
         if node["step"] != 1:
@@ -111,7 +129,7 @@ def run_prefix(plan_json, *, through=2):
             cfg = node["configuration"]
             parent_cfg = nodes[parent]["configuration"]
             rng = np.random.default_rng(cfg["seed"])
-            chunks = _input_chunks(products[parent], parent_cfg.get("chunk_rows"))
+            chunks = _input_chunks(products[parent], parent_cfg.get("chunk_rows") if cfg.get("chunk_rows") else None)
             if stage == 3:
                 frames = [
                     avalanche.prune_step3(avalanche.build_avalanche(
@@ -121,7 +139,7 @@ def run_prefix(plan_json, *, through=2):
                         float(cfg.get("avalanche_electron_sigma", 0.2)), rng))
                     for chunk in chunks
                 ]
-            else:
+            elif stage == 4:
                 geometry_cfg = nodes[nodes[parent]["parent_node_id"]]["configuration"]
                 geometry_bounds, _ = crossing.resolve_active_area_bounds(geometry_cfg)
                 metadata = {"active_area_bounds_mm": induction.rect_bounds_to_dict(geometry_bounds)}
@@ -142,5 +160,39 @@ def run_prefix(plan_json, *, through=2):
                         readout, rng, None, None))
                     for chunk in chunks
                 ]
+            elif stage == 5:
+                # The existing helper selects the closest declared upstream c.
+                lineage = []
+                cursor = nodes[parent]
+                while True:
+                    lineage.append(cursor["configuration"])
+                    if cursor["parent_node_id"] is None:
+                        break
+                    cursor = nodes[cursor["parent_node_id"]]
+                metadata = None
+                for ancestor in reversed(lineage):
+                    metadata = {"config": ancestor, "upstream": metadata}
+                speed = differences.resolve_c_mm_per_ns(cfg, metadata)
+                width = float(cfg["qdiff_width"])
+                if not np.isfinite(speed) or speed <= 0 or not np.isfinite(width) or width < 0:
+                    raise ValueError("Invalid signal propagation speed or charge-difference width")
+                frames = [differences.prune_step5(differences.compute_tdiff_qdiff(
+                    chunk, speed, width, rng)) for chunk in chunks]
+            elif stage == 6:
+                frames = [endpoints.prune_step6(endpoints.compute_front_back(chunk))
+                          for chunk in chunks]
+            elif stage == 7:
+                frames = [offsets.prune_step7(offsets.apply_calibration(chunk, cfg))
+                          for chunk in chunks]
+            else:
+                (t_sigma, q_sigma, model, factor, calibration, qfront, qback,
+                 threshold, _) = fee_settings[node_id]
+                frames = []
+                for chunk in chunks:
+                    frame = electronics.apply_fee(chunk, t_sigma, q_sigma, model,
+                                                  factor, calibration, qfront, qback, rng)
+                    frame = electronics.apply_threshold(frame, threshold)
+                    frame = electronics.apply_charge_offsets(frame, qfront, qback)
+                    frames.append(electronics.prune_step8(frame))
             products[node_id] = pd.concat(frames, ignore_index=True)
     return products

@@ -109,3 +109,19 @@ numbers before scientific calls. That distinction must be tested separately
 before adopting this executor. Previous CI found a strict dtype mismatch in
 the STEP 1 comparison (integer test Z versus floating production Z); the direct
 test call now uses the same float arguments and arithmetic order as production.
+
+
+## Signal and electronics reference (STEP 5 through STEP 8)
+
+The reference accepts `through=8` and uses existing kernels for time/charge
+differences, front/back signals, timing offsets, and front-end electronics.
+STEP 8 resolves its conversion model, calibration, thresholds and provenance
+through the same extracted function used by the legacy CLI; the calculation
+order remains electronics noise/conversion, threshold, then charge offsets.
+For planned inverse conversion, the actual calibration digest is checked
+before any generation. Tests cover both conversion models, packed parent
+chunks, exact direct-kernel frames, event identities, and changed calibration
+rejection. The default reference depth is still 2. A child configured without
+chunking receives the entire parent frame, rather than resetting RNG call
+boundaries at parent chunks. This remains a bounded in-memory comparison, not
+a publication or production executor. STEPS 9–10 and STEP_FINAL remain pending.
