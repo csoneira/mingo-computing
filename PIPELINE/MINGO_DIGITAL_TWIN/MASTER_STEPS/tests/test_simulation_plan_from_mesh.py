@@ -2,6 +2,7 @@
 import csv
 import json
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -59,9 +60,9 @@ def test_reference_real_kernels_shared_generation(tmp_path):
     generated = products[generated_id]
     cfg = plan["nodes"][generated_id]["configuration"]
     expected = reference.generation.prune_step1(reference.generation.generate_muon_sample(
-        n_tracks=cfg["n_tracks"], xlim=cfg["xlim_mm"], ylim=cfg["ylim_mm"],
-        z_plane=cfg["z_plane_mm"], cos_n=cfg["cos_n"], seed=cfg["seed"],
-        thick_rate_hz=1.5 * (2 * cfg["xlim_mm"]) * (2 * cfg["ylim_mm"]) / 100 / 60,
+        n_tracks=cfg["n_tracks"], xlim=float(cfg["xlim_mm"]), ylim=float(cfg["ylim_mm"]),
+        z_plane=float(cfg["z_plane_mm"]), cos_n=cfg["cos_n"], seed=cfg["seed"],
+        thick_rate_hz=(2.0 * float(cfg["xlim_mm"])) * (2.0 * float(cfg["ylim_mm"])) / 100.0 * float(cfg["flux_cm2_min"]) / 60.0,
         drop_last_second=True,
     ))
     pd.testing.assert_frame_equal(generated, expected)
@@ -97,3 +98,57 @@ def test_tampered_plan_rejected(tmp_path):
     data["batch_id"] = "changed"
     with pytest.raises(ValueError, match="plan identity"):
         reference.run_prefix(json.dumps(data))
+
+
+def test_reference_avalanche_and_induction_chunked(tmp_path):
+    mesh = make_mesh(tmp_path / "mesh.csv")
+    configs = bridge.stage_settings()
+    configs["2"]["chunk_rows"] = 7
+    configs["3"]["chunk_rows"] = 5
+    spec = bridge.build_plan(
+        batch_id="response", implementation_id="test-code", master_seed=42,
+        requests=bridge.mesh_requests(mesh, {"A": 0, "B": 1}, share_group="one-population"),
+        stage_configs=configs,
+    )
+    plan = json.loads(spec)
+    frames = reference.run_prefix(spec, through=4)
+    assert len(frames) == 7
+    again = reference.run_prefix(spec, through=4)
+    for key, frame in frames.items():
+        pd.testing.assert_frame_equal(frame, again[key])
+        node = plan["nodes"][key]
+        stage = node["step"]
+        if stage not in (3, 4):
+            continue
+        parent = node["parent_node_id"]
+        parent_frame = frames[parent]
+        cfg = node["configuration"]
+        rng = np.random.default_rng(cfg["seed"])
+        size = plan["nodes"][parent]["configuration"]["chunk_rows"]
+        chunks = [parent_frame.iloc[i:i + size].reset_index(drop=True)
+                  for i in range(0, len(parent_frame), size)]
+        assert len(chunks) > 1
+        if stage == 3:
+            expected = [reference.avalanche.prune_step3(reference.avalanche.build_avalanche(
+                chunk, cfg["efficiencies"], cfg["townsend_alpha_per_mm"],
+                cfg["avalanche_gap_mm"], cfg["avalanche_electron_sigma"], rng))
+                for chunk in chunks]
+            assert frame["tt_avalanche"].notna().any()
+        else:
+            ancestor = plan["nodes"][plan["nodes"][parent]["parent_node_id"]]
+            bounds, _ = reference.crossing.resolve_active_area_bounds(ancestor["configuration"])
+            readout, _ = reference.induction.resolve_step4_readout_geometry(cfg, bounds)
+            expected = [reference.induction.prune_step4(reference.induction.induce_signal(
+                reference.induction.select_step4_input_columns(chunk),
+                cfg["x_noise_mm"], cfg["time_sigma_ns"], cfg["lorentzian_gamma_mm"],
+                cfg["induced_charge_fraction"], readout, rng, None, None))
+                for chunk in chunks]
+            assert frame["tt_hit"].notna().any()
+        pd.testing.assert_frame_equal(frame, pd.concat(expected, ignore_index=True))
+        assert frame["event_id"].tolist() == parent_frame["event_id"].tolist()
+
+
+def test_reference_stage_limit(tmp_path):
+    spec = build(make_mesh(tmp_path / "mesh.csv"))
+    with pytest.raises(ValueError, match="stages 1 through 4"):
+        reference.run_prefix(spec, through=5)

@@ -86,3 +86,26 @@ and crossed frames with direct existing-kernel calls using seeded inputs.
 The adapter and reference prefix do not write DAT, CSV, or intermediate
 products. Persistent product identities, full-chain parity, and execution
 integration remain future work.
+
+
+## Detector response reference (STEP 3 and STEP 4)
+
+The same bounded reference now accepts `run_prefix(plan_json, through=4)`.
+The default remains STEP 2 for compatibility. It calls the existing avalanche
+and induced-signal kernels, preserving angle-dependent primary ionization,
+charge amplification, active-area inheritance, readout geometry, noise,
+induced charge fractions and stage-specific retained columns. Each node uses
+one seeded RNG and its parent's packed output chunk boundaries, as the existing
+manifest reader supplies them. A separate plotting RNG is not used. No
+intermediate storage is written. Empty reference products retain a schema;
+the legacy empty manifest may contain no chunks.
+
+The work bound now includes every executed node's ancestor track count as a
+conservative input-row upper bound. New tests force small distinct parent
+chunk sizes, compare seeded frames to direct kernel invocations, verify event
+identity retention and repeated execution. They do not prove exact equivalence
+to legacy CLI RNG streams: the legacy selection logic can consume random
+numbers before scientific calls. That distinction must be tested separately
+before adopting this executor. Previous CI found a strict dtype mismatch in
+the STEP 1 comparison (integer test Z versus floating production Z); the direct
+test call now uses the same float arguments and arithmetic order as production.
