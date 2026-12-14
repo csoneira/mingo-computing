@@ -3,9 +3,12 @@ name: Simulation Checks
 on:
   push:
     branches:
+      - develop
+      - test
       - main
   pull_request:
     branches:
+      - test
       - main
 
 jobs:
