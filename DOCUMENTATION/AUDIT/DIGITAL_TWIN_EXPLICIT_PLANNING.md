@@ -173,3 +173,26 @@ even to cache hits. It does not import historical products or share across
 unrelated batches. No automatic retention or deletion policy is introduced.
 Tests cover independent row snapshots, reuse during a second invocation with
 a new geometry branch, exact parent binding and corrupt payload rejection.
+
+
+## Disk-backed chunk execution
+
+The small reference and the new `run_stream(plan_json, store=..., max_work=...)`
+share the same stage-call functions. The latter consumes and persists one
+chunked intermediate product at a time. It returns receipt handles, not all
+event DataFrames. Compatible cached products are verified and reused, and
+each child's receipt identifies its actual committed parent. Chunked and
+whole-frame reference storage have distinct receipt schemas/addresses.
+No existing cache conversion or deletion occurs.
+
+Every executed stage must specify positive chunk_rows <= 100,000; callers
+must supply a positive explicit cumulative requested-work bound. The chunk
+packer preserves row order and an empty schema, and trigger summaries are
+committed even for zero accepted events. The existing STEP 1 generator may
+also buffer a final time second; this is not a strict process-memory guarantee.
+A reused product is verified before reuse and its chunks are checked again
+when read; I/O overhead must be measured. Only trusted private scratch
+directories are supported. No production reserve/scheduler or publication
+integration is claimed. Tests compare all ten stage products and metadata
+with the bounded in-memory reference, verify reuse, work bounds, interrupted
+writes and corrupt chunks. Previous complete reference and reuse CI passed.

@@ -372,3 +372,59 @@ def test_reference_store_binds_exact_parent_and_detects_corruption(tmp_path):
         handle.write(b"corruption")
     with pytest.raises(ValueError, match="payload digest mismatch"):
         store.load("child", "parent-one")
+
+
+@pytest.mark.parametrize("zero_efficiency", [False, True])
+def test_streaming_matches_full_reference(tmp_path, zero_efficiency, monkeypatch):
+    spec = full_chain_spec(tmp_path, zero_efficiency=zero_efficiency)
+    expected = reference.run_prefix(spec, through=10)
+    root = tmp_path / "stream"
+    root.mkdir()
+    products = reference.run_stream(
+        spec, store=reference.ReferenceProductStore(root), max_work=100000)
+    assert set(products) == set(expected)
+    plan = json.loads(spec)
+    for key, product in products.items():
+        chunks = list(product.iter_frames())
+        size = plan["nodes"][key]["configuration"]["chunk_rows"]
+        assert all(len(chunk) <= size for chunk in chunks)
+        actual = pd.concat(chunks, ignore_index=True)
+        actual.attrs.update(product.metadata)
+        pd.testing.assert_frame_equal(actual, expected[key])
+        assert actual.attrs == expected[key].attrs
+        assert product.row_count == len(actual)
+    def unexpected(*args, **kwargs):
+        pytest.fail("A committed stage must not be recalculated")
+    monkeypatch.setattr(reference.generation, "generate_muon_batches", unexpected)
+    monkeypatch.setattr(reference.digitization, "apply_jitter", unexpected)
+    resumed = reference.run_stream(
+        spec, store=reference.ReferenceProductStore(root), max_work=100000)
+    assert {k: v.product_id for k, v in resumed.items()} == {
+        k: v.product_id for k, v in products.items()}
+
+
+def test_stream_failure_does_not_publish_partial_product(tmp_path):
+    store = reference.ReferenceProductStore(tmp_path)
+    def interrupted():
+        yield pd.DataFrame({"event_id": [1]})
+        raise RuntimeError("interrupted")
+    with pytest.raises(RuntimeError, match="interrupted"):
+        store.commit_stream("node", None, interrupted(), {}, max_chunk_rows=2)
+    assert store.load_stream("node", None) is None
+    assert not list(tmp_path.iterdir())
+
+
+def test_stream_verifies_chunks_and_work_limit(tmp_path):
+    root = tmp_path / "stream"
+    root.mkdir()
+    store = reference.ReferenceProductStore(root)
+    spec = full_chain_spec(tmp_path)
+    with pytest.raises(ValueError, match="bounded execution limit"):
+        reference.run_stream(spec, store=store, max_work=1)
+    product = store.commit_stream("node", None,
+        iter([pd.DataFrame({"event_id": [1, 2]})]), {}, max_chunk_rows=2)
+    payload = next(product.path.glob("part_*.pkl"))
+    with payload.open("ab") as handle:
+        handle.write(b"changed")
+    with pytest.raises(ValueError, match="chunk digest mismatch"):
+        store.load_stream("node", None)
