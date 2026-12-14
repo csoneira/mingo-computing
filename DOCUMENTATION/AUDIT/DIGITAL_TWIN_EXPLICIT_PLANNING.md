@@ -49,8 +49,40 @@ resolver or an execution-ready scientific configuration.
 
 ## Next bounded development
 
-Map the actual existing configuration loader and explicit stage inputs to this
-contract, then execute a small seeded reference chain outside production and
-compare event products against the existing path. Only after numerical parity
+The existing configuration loader and selected pending mesh rows now feed the
+planner through the read-only adapter below. Extend the bounded reference
+execution from STEP 2 to subsequent scientific stages, then compare the full
+seeded chain against the existing path. Only after numerical parity
 and measured I/O/runtime benefit, replace selection logic incrementally. Do not
 expand legacy mesh repair. P018 remains the sole local execution packet.
+
+
+## Repository configuration adapter and first numerical execution
+
+The adapter uses the existing YAML loader for all ten stages, discards named
+legacy routing/plot controls, preserves chunk size and normalization, and loads
+the selected STEP 8 calibration with the existing calibration reader. Its
+content hash is captured; kernel defaults and other external dependencies are
+not certified by this adapter. Row selection is explicit; published or
+assigned rows are rejected. The caller supplies stable request names and an
+implementation/environment label. Example (only read the selected CSV):
+
+```bash
+python -m PIPELINE.MINGO_DIGITAL_TWIN.MASTER_STEPS.STEP_SHARED.simulation_plan_from_mesh \
+  --mesh /absolute/param_mesh.csv --request A=0 --request B=1 \
+  --batch-id demo --implementation-id verified-code-and-environment \
+  --master-seed 42 --share-group geometry-study
+```
+
+The `simulation_reference_prefix.run_prefix(plan_json)` function calls the
+existing generation and crossing kernels and returns ephemeral DataFrames
+keyed by planned node ID. It uses no registry, directory search or simulation
+selection. Each shared generation is computed once; each geometry consumes
+its explicit parent. The hard bound of 100,000 total requested generation
+plus crossing-input rows keeps it a small reference experiment, not a
+production path. It preserves the final-second removal, active-area crossing,
+geometry normalization and stage pruning. Tests compare its actual generated
+and crossed frames with direct existing-kernel calls using seeded inputs.
+The adapter and reference prefix do not write DAT, CSV, or intermediate
+products. Persistent product identities, full-chain parity, and execution
+integration remain future work.
