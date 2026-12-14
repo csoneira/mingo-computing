@@ -1,7 +1,7 @@
 """Bounded in-memory reference execution of planned STEP 1 through STEP 10.
 
-This is not a production executor. No product persistence, cache lookup,
-registry, publication, scheduler, or DAT modifications.
+This is not a production executor. Optional trusted scratch-store reuse only;
+no legacy registry, production publication, scheduler, or DAT modifications.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from .simulation_plan import _digest
+from .simulation_reference_store import ReferenceProductStore
 from ..STEP_1 import step_1_blank_to_generated as generation
 from ..STEP_2 import step_2_generated_to_crossing as crossing
 from ..STEP_3 import step_3_crossing_to_hit as avalanche
@@ -35,12 +36,13 @@ def _input_chunks(frame, chunk_rows):
             yield frame.iloc[start:start + chunk_rows].reset_index(drop=True)
 
 
-def run_prefix(plan_json, *, through=2):
+def run_prefix(plan_json, *, through=2, store=None):
     """Return {planned node ID: DataFrame} for distinct STEP 1–through computations.
 
     Consume one verified immutable plan, calculate each shared node once,
     and never discover inputs from the filesystem. Frames are ephemeral
-    numerical references, not durable realization or publication records.
+    numerical references, optionally persisted in a private reference store.
+    Reuse is scoped to the same planned node and actual parent product ID.
     """
     if type(through) is not int or not 1 <= through <= 10:
         raise ValueError("Reference prefix supports stages 1 through 10")
@@ -93,9 +95,28 @@ def run_prefix(plan_json, *, through=2):
                 raise ValueError("Planned inverse ToT calibration requires its content SHA-256")
             fee_settings[node_id] = electronics.resolve_fee_settings(
                 cfg, {}, expected_calibration_sha256=expected)
+    if store is not None and not isinstance(store, ReferenceProductStore):
+        raise TypeError("store must be a ReferenceProductStore")
     products = {}
+    actual_ids = {}
+
+    def reuse(node_id, parent):
+        if store is None:
+            return False
+        hit = store.load(node_id, actual_ids[parent] if parent is not None else None)
+        if hit is None:
+            return False
+        products[node_id], actual_ids[node_id] = hit
+        return True
+
+    def remember(node_id, parent, frame):
+        if store is not None:
+            actual_ids[node_id] = store.commit(
+                node_id, actual_ids[parent] if parent is not None else None, frame)
+        products[node_id] = frame
+
     for node_id, node in nodes.items():
-        if node["step"] != 1:
+        if node["step"] != 1 or reuse(node_id, None):
             continue
         cfg = node["configuration"]
         x, y = float(cfg["xlim_mm"]), float(cfg["ylim_mm"])
@@ -105,15 +126,18 @@ def run_prefix(plan_json, *, through=2):
                     seed=cfg["seed"], thick_rate_hz=rate, drop_last_second=True)
         if cfg.get("chunk_rows"):
             frames = generation.generate_muon_batches(**args, batch_size=cfg["chunk_rows"])
-            products[node_id] = pd.concat(
+            result = pd.concat(
                 [generation.prune_step1(frame) for frame in frames], ignore_index=True
             )
         else:
-            products[node_id] = generation.prune_step1(generation.generate_muon_sample(**args))
+            result = generation.prune_step1(generation.generate_muon_sample(**args))
+        remember(node_id, None, result)
     for node_id, node in nodes.items():
         if through < 2 or node["step"] != 2:
             continue
         parent = node["parent_node_id"]
+        if reuse(node_id, parent):
+            continue
         cfg = node["configuration"]
         parent_cfg = nodes[parent]["configuration"]
         bounds, _ = crossing.resolve_active_area_bounds(cfg)
@@ -121,13 +145,15 @@ def run_prefix(plan_json, *, through=2):
         speed = float(cfg.get("c_mm_per_ns", parent_cfg.get("c_mm_per_ns", 299.792458)))
         frame = crossing.calculate_intersections(products[parent], z, bounds, speed)
         frame = frame[frame["tt_crossing"].notna()].reset_index(drop=True)
-        products[node_id] = crossing.prune_step2(frame)
+        remember(node_id, parent, crossing.prune_step2(frame))
     # Each node has a single RNG and consumes its parent's packed chunks.
     for stage in range(3, through + 1):
         for node_id, node in nodes.items():
             if node["step"] != stage:
                 continue
             parent = node["parent_node_id"]
+            if reuse(node_id, parent):
+                continue
             cfg = node["configuration"]
             parent_cfg = nodes[parent]["configuration"]
             rng = np.random.default_rng(cfg["seed"])
@@ -216,5 +242,5 @@ def run_prefix(plan_json, *, through=2):
             elif stage == 10:
                 result.attrs["geometric_rate_counters"] = dict(
                     products[parent].attrs["geometric_rate_counters"])
-            products[node_id] = result
+            remember(node_id, parent, result)
     return products

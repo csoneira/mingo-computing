@@ -38,7 +38,8 @@ def stage_settings(masters=MASTERS, *, repo=REPO):
             if key not in ROUTING_KEYS and not re.fullmatch(r"step_\d+_id", key)
         }
         if step == 8:
-            model = str(cfg.get("charge_conversion_model", "linear_q_to_time_factor"))
+            model = str(cfg.get("charge_conversion_model", "linear_q_to_time_factor")).strip().lower()
+            cfg["charge_conversion_model"] = model
             if model == "tot_curve_inverse":
                 asset = cfg.get("tot_to_charge_calibration_path")
                 asset = Path(asset) if asset else default_tot_charge_calibration_path(repo)
@@ -78,7 +79,7 @@ def mesh_requests(mesh, selections, *, share_group=None):
     for request_id, position in selections.items():
         if type(position) is not int or not 0 <= position < len(rows):
             raise ValueError(f"Invalid mesh row position: {position}")
-        row = rows[position]
+        row = dict(rows[position])  # Independent snapshot for each request
         if None in row or any(value is None for value in row.values()):
             raise ValueError("Malformed mesh row")
         if row["done"].strip() != "0" or row["param_set_id"].strip() or row["param_date"].strip():

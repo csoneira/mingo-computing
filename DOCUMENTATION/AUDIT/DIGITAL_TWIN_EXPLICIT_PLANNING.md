@@ -146,3 +146,30 @@ legacy scheduler replacement, production-scale streaming, durable realization
 record or full legacy CLI statistical equivalence is established by this
 reference. Next, bind the STEP 10 result and complete resolved physical
 lineage to existing STEP_FINAL publication functions in an isolated fixture.
+
+
+## Persistent reuse and shared-row defect correction
+
+Simulation CI at ddbcce7 failed the two-trigger branch test: 971 passed,
+21 skipped, one failed. Root cause was mutable dictionary aliasing when two
+requests selected the same CSV row. Each request now receives a separate
+snapshot; the regression checks both the adapter and the original full-chain
+branch behavior. The conversion model label is also normalized consistently
+with the existing STEP 8 resolver.
+
+The bounded reference supports an opt-in `ReferenceProductStore` in an
+existing private scratch directory. Pass it as `store=` to `run_prefix`.
+The same plan, or an expanded plan using the same batch, implementation and
+sharing scope, can reuse committed nodes in a new invocation. Lookup requires
+the planned node and the actual parent product ID. A separate realization
+UUID and payload digest are recorded; a receipt and pickle payload are
+published together by directory rename. Reuse verifies identity, digest and
+row count. No committed product is overwritten or automatically repaired.
+
+This is a trusted-local pickle reference store, not an untrusted-input
+format, production cache or a substitute for bounded streaming. All frames
+still reside in memory and the existing conservative work bound applies
+even to cache hits. It does not import historical products or share across
+unrelated batches. No automatic retention or deletion policy is introduced.
+Tests cover independent row snapshots, reuse during a second invocation with
+a new geometry branch, exact parent binding and corrupt payload rejection.

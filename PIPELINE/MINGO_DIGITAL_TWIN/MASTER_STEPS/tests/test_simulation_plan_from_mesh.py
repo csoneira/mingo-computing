@@ -322,3 +322,53 @@ def test_zero_trigger_acceptance_preserves_denominators(tmp_path):
         assert summary["unit_efficiency_trigger_rows"] > 0
         assert summary["actual_trigger_rows"] == 0
         assert "daq_jitter_ns" in frame
+
+
+def test_mesh_same_row_requests_are_independent(tmp_path):
+    path = make_mesh(tmp_path / "mesh.csv")
+    requests = bridge.mesh_requests(path, {"A": 0, "B": 0}, share_group="population")
+    requests[1]["row"]["trigger_c1"] = "1234"
+    assert requests[0]["row"]["trigger_c1"] == "12"
+    assert requests[0]["row"] is not requests[1]["row"]
+
+
+def test_persistent_reference_reuse_and_new_branch(tmp_path, monkeypatch):
+    root = tmp_path / "store"
+    root.mkdir()
+    mesh = make_mesh(tmp_path / "mesh.csv")
+    configs = bridge.stage_settings()
+    kwargs = dict(batch_id="persisted-study", implementation_id="test-code",
+                  master_seed=42, stage_configs=configs)
+    first = bridge.build_plan(**kwargs, requests=bridge.mesh_requests(
+        mesh, {"A": 0}, share_group="population"))
+    initial = reference.run_prefix(first, through=2, store=reference.ReferenceProductStore(root))
+    assert len(list(root.iterdir())) == 2
+
+    def unexpected(**kwargs):
+        pytest.fail("A compatible generation must not be repeated")
+    monkeypatch.setattr(reference.generation, "generate_muon_batches", unexpected)
+    second = bridge.build_plan(**kwargs, requests=bridge.mesh_requests(
+        mesh, {"A": 0, "B": 1}, share_group="population"))
+    resumed = reference.run_prefix(second, through=2, store=reference.ReferenceProductStore(root))
+    assert len(resumed) == 3
+    assert len(list(root.iterdir())) == 3
+    for key, frame in initial.items():
+        pd.testing.assert_frame_equal(frame, resumed[key])
+    assert len(set(resumed) - set(initial)) == 1
+
+
+def test_reference_store_binds_exact_parent_and_detects_corruption(tmp_path):
+    store = reference.ReferenceProductStore(tmp_path)
+    frame = pd.DataFrame({"event_id": [1, 2]})
+    product_id = store.commit("child", "parent-one", frame)
+    result, restored_id = store.load("child", "parent-one")
+    pd.testing.assert_frame_equal(result, frame)
+    assert product_id == restored_id
+    assert store.load("child", "parent-two") is None
+    with pytest.raises(FileExistsError):
+        store.commit("child", "parent-one", frame)
+    path = next(tmp_path.glob("*/events.pkl"))
+    with path.open("ab") as handle:
+        handle.write(b"corruption")
+    with pytest.raises(ValueError, match="payload digest mismatch"):
+        store.load("child", "parent-one")
