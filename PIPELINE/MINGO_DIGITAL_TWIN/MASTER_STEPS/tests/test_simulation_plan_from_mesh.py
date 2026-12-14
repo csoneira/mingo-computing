@@ -150,8 +150,8 @@ def test_reference_avalanche_and_induction_chunked(tmp_path):
 
 def test_reference_stage_limit(tmp_path):
     spec = build(make_mesh(tmp_path / "mesh.csv"))
-    with pytest.raises(ValueError, match="stages 1 through 8"):
-        reference.run_prefix(spec, through=9)
+    with pytest.raises(ValueError, match="stages 1 through 10"):
+        reference.run_prefix(spec, through=11)
 
 
 @pytest.mark.parametrize("model", ["tot_curve_inverse", "linear_q_to_time_factor"])
@@ -241,3 +241,84 @@ def test_fee_settings_provenance_matches_existing_contract():
     assert provenance["tot_calibration_sha256"] == cfg["tot_calibration_sha256"]
     assert provenance["tot_calibration_model"] == "monotone_pchip_with_linear_upper_extrapolation_v1"
     assert provenance["charge_conversion_model"] == "tot_curve_inverse"
+
+
+def full_chain_spec(tmp_path, *, zero_efficiency=False):
+    mesh = make_mesh(tmp_path / "mesh.csv", count=3000)
+    configs = bridge.stage_settings()
+    configs["1"].update(xlim_mm=150.0, ylim_mm=150.0, chunk_rows=400)
+    configs["8"]["chunk_rows"] = 73
+    configs["9"]["chunk_rows"] = 41
+    requests = bridge.mesh_requests(mesh, {"A": 0, "B": 0}, share_group="population")
+    for req in requests:
+        if zero_efficiency:
+            for i in range(1, 5):
+                req["row"][f"eff_p{i}"] = "0"
+    # Same population and detector response; different trigger requirements.
+    for i in range(1, 5):
+        requests[1]["row"][f"trigger_c{i}"] = "1234"
+    return bridge.build_plan(
+        batch_id="complete-chain", implementation_id="test-code", master_seed=42,
+        requests=requests, stage_configs=configs)
+
+
+def test_full_reference_trigger_and_digitization(tmp_path):
+    spec = full_chain_spec(tmp_path)
+    plan = json.loads(spec)
+    frames = reference.run_prefix(spec, through=10)
+    assert len(frames) == 12
+    again = reference.run_prefix(spec, through=10)
+    for key, frame in frames.items():
+        pd.testing.assert_frame_equal(frame, again[key])
+        assert frame.attrs == again[key].attrs
+        node = plan["nodes"][key]
+        stage = node["step"]
+        if stage < 9:
+            continue
+        parent = node["parent_node_id"]
+        parent_frame = frames[parent]
+        cfg = node["configuration"]
+        size = plan["nodes"][parent]["configuration"]["chunk_rows"]
+        chunks = [parent_frame.iloc[i:i + size].reset_index(drop=True)
+                  for i in range(0, len(parent_frame), size)]
+        if stage == 9:
+            counter = reference.trigger.GeometricRateCounter()
+            expected = [reference.trigger.prune_step9(reference.trigger.apply_trigger(
+                chunk, cfg["trigger_combinations"], counter)) for chunk in chunks]
+            summary = counter.summary()
+            assert len(chunks) > 1
+            assert summary["crossing_rows"] == len(parent_frame)
+            ideal = reference.trigger.geometric_trigger_passes(
+                parent_frame["crossing_mask"], cfg["trigger_combinations"])
+            assert summary["unit_efficiency_trigger_rows"] == int(ideal.sum())
+            assert summary["actual_trigger_rows"] == len(frame)
+            assert len(frame) <= int(ideal.sum())
+            assert set(frame["event_id"]) <= set(parent_frame["event_id"])
+        else:
+            rng = np.random.default_rng(cfg["seed"])
+            expected = [reference.digitization.prune_step10(reference.digitization.apply_jitter(
+                chunk, cfg["jitter_width_ns"], cfg["tdc_sigma_ns"], rng)) for chunk in chunks]
+            summary = parent_frame.attrs["geometric_rate_counters"]
+            assert frame["event_id"].tolist() == parent_frame["event_id"].tolist()
+            assert (frame["daq_jitter_ns"].abs() <= cfg["jitter_width_ns"] / 2).all()
+        pd.testing.assert_frame_equal(frame, pd.concat(expected, ignore_index=True))
+        assert frame.attrs["geometric_rate_counters"] == summary
+    first = frames[plan["targets"]["A"]]
+    second = frames[plan["targets"]["B"]]
+    assert not first.empty
+    assert set(second["event_id"]) <= set(first["event_id"])
+
+
+def test_zero_trigger_acceptance_preserves_denominators(tmp_path):
+    spec = full_chain_spec(tmp_path, zero_efficiency=True)
+    plan = json.loads(spec)
+    frames = reference.run_prefix(spec, through=10)
+    for target in plan["targets"].values():
+        frame = frames[target]
+        assert frame.empty
+        summary = frame.attrs["geometric_rate_counters"]
+        assert summary["status"] == "available"
+        assert summary["crossing_rows"] > 0
+        assert summary["unit_efficiency_trigger_rows"] > 0
+        assert summary["actual_trigger_rows"] == 0
+        assert "daq_jitter_ns" in frame

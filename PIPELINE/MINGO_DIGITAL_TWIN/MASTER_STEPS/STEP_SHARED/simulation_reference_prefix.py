@@ -1,4 +1,4 @@
-"""Bounded in-memory reference execution of planned STEP 1 through STEP 8.
+"""Bounded in-memory reference execution of planned STEP 1 through STEP 10.
 
 This is not a production executor. No product persistence, cache lookup,
 registry, publication, scheduler, or DAT modifications.
@@ -19,6 +19,8 @@ from ..STEP_5 import step_5_measured_to_triggered as differences
 from ..STEP_6 import step_6_triggered_to_timing as endpoints
 from ..STEP_7 import step_7_timing_to_uncalibrated as offsets
 from ..STEP_8 import step_8_uncalibrated_to_threshold as electronics
+from ..STEP_9 import step_9_threshold_to_trigger as trigger
+from ..STEP_10 import step_10_triggered_to_jitter as digitization
 
 # Bound the total input-row upper bound across all executed nodes.
 MAX_REFERENCE_WORK = 100_000
@@ -40,8 +42,8 @@ def run_prefix(plan_json, *, through=2):
     and never discover inputs from the filesystem. Frames are ephemeral
     numerical references, not durable realization or publication records.
     """
-    if type(through) is not int or not 1 <= through <= 8:
-        raise ValueError("Reference prefix supports stages 1 through 8")
+    if type(through) is not int or not 1 <= through <= 10:
+        raise ValueError("Reference prefix supports stages 1 through 10")
     plan = json.loads(plan_json)
     identity = plan.pop("plan_id")
     if plan.get("schema_version") != 1 or _digest(plan) != identity:
@@ -184,7 +186,7 @@ def run_prefix(plan_json, *, through=2):
             elif stage == 7:
                 frames = [offsets.prune_step7(offsets.apply_calibration(chunk, cfg))
                           for chunk in chunks]
-            else:
+            elif stage == 8:
                 (t_sigma, q_sigma, model, factor, calibration, qfront, qback,
                  threshold, _) = fee_settings[node_id]
                 frames = []
@@ -194,5 +196,25 @@ def run_prefix(plan_json, *, through=2):
                     frame = electronics.apply_threshold(frame, threshold)
                     frame = electronics.apply_charge_offsets(frame, qfront, qback)
                     frames.append(electronics.prune_step8(frame))
-            products[node_id] = pd.concat(frames, ignore_index=True)
+            elif stage == 9:
+                # One counter per planned trigger node, not per input chunk.
+                rate_counter = trigger.GeometricRateCounter()
+                frames = [trigger.prune_step9(trigger.apply_trigger(
+                    chunk, cfg["trigger_combinations"], rate_counter)) for chunk in chunks]
+            else:
+                width = float(cfg.get("jitter_width_ns", 10.0))
+                sigma = float(cfg.get("tdc_sigma_ns", 0.016))
+                if not np.isfinite(width) or width < 0 or not np.isfinite(sigma) or sigma < 0:
+                    raise ValueError("Invalid digitization noise settings")
+                frames = [digitization.prune_step10(digitization.apply_jitter(
+                    chunk, width, sigma, rng)) for chunk in chunks]
+            result = pd.concat(frames, ignore_index=True)
+            if stage == 9:
+                # Reference-only metadata; retains denominators even with no
+                # accepted events. A future publisher must carry it durably.
+                result.attrs["geometric_rate_counters"] = rate_counter.summary()
+            elif stage == 10:
+                result.attrs["geometric_rate_counters"] = dict(
+                    products[parent].attrs["geometric_rate_counters"])
+            products[node_id] = result
     return products

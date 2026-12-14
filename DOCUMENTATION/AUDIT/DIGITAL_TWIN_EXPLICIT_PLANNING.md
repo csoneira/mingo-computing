@@ -125,3 +125,24 @@ rejection. The default reference depth is still 2. A child configured without
 chunking receives the entire parent frame, rather than resetting RNG call
 boundaries at parent chunks. This remains a bounded in-memory comparison, not
 a publication or production executor. STEPS 9–10 and STEP_FINAL remain pending.
+
+
+## Complete bounded numerical reference (STEP 9 and STEP 10)
+
+`run_prefix(plan_json, through=10)` now covers all ten simulation stages.
+It calls the original trigger and jitter kernels. Each STEP 9 node has its
+own chunk-continuous geometric rate counter; STEP 10 inherits its summary.
+The reference stores this summary in DataFrame attributes, including zero
+accepted populations. It is not a durable publication metadata record.
+Trigger-specific branches share earlier response products when explicitly
+requested, and rejected events are not reintroduced during digitization.
+Tests compare direct seeded kernel calls, both trigger branches, geometric
+denominators, event identities, repeated results, jitter support and empty
+trigger output. All previous STEP 1–8 tests passed CI at 1da9673.
+
+The default depth remains 2. All frames are retained in memory and the
+conservative 100,000 input-row work bound still applies. No DAT publication,
+legacy scheduler replacement, production-scale streaming, durable realization
+record or full legacy CLI statistical equivalence is established by this
+reference. Next, bind the STEP 10 result and complete resolved physical
+lineage to existing STEP_FINAL publication functions in an isolated fixture.
