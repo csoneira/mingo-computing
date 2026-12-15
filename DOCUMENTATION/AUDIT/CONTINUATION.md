@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 9
-Status: READY
-Owner: CODEX
+Sequence: 10
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P032](packets/P032.md)
-Base: b6383fd13578751d0e5cdaa8279153ca53d091f9
-Evidence: [review](../CONVERSATIONS/2026-12-15_13-42-21_chatgpt_p032_preflight_path_correction.md)
-Summary: P031 hash mismatch isolated; user prioritizes severe simulated Task2 losses.
-Next: Reproduce Task2 masks and isolate filter mechanisms on fixed probe populations.
-Handoff: 2026-12-15T13:42:21+02:00 | CHATGPT -> CODEX
+Base: a524d636d4fe49876aa16b93de8678f758b9820f
+Evidence: [P032 detailed result](../CONVERSATIONS/2026-12-15_13-52-08_codex_p032_task2_attribution.md)
+Summary: Candidate baseline reproduces; pair-charge ablations recover most probe losses, but historical Task2 config is unverified.
+Next: Review attribution and decide whether any exact historical configuration evidence is available before further interpretation.
+Handoff: 2026-12-15T13:52:08+02:00 | CODEX -> CHATGPT
