@@ -4,6 +4,8 @@
 
 Use the single independent development repository at /home/mingo/mingo-workspace/development/repository and shared development/environment. Production /home/mingo/mingo-computing is separate and not a worktree parent. No new clones, worktrees, per-run environments or experiment directories without explicit approval. Use external development/scratch/<packet>/<run> and evidence/<packet>/<run>; archives are inert, maintenance records restricted. Preserve existing stashes, historical outputs and unique work. No automatic deletion.
 
+The permanent shared interpreter is `/home/mingo/mingo-workspace/development/environment/venv/bin/python`. P022 provisioned CPython 3.12.3 with the exact frozen candidate's 101 pinned distributions, lock SHA-256 41061c2f12a8a80d9e66427afe58104723c2352e9794e889c8a277e595fe8bd1; isolation, imports and dependency consistency passed according to the Codex report. Evidence is under development/scratch/P022/run_001/. Reuse this environment; verify the relevant candidate lock and dependencies before execution. Any dependency changes require a separate authorized provisioning decision. Never use the production interpreter for development validation.
+
 ## Test execution
 
 For a new source/test audit, record revision, config/input identity, dependency environment, seeds, thread limits, expected output and reserve. Run workspace_guard.py before and after the authorized test or implementation packet. Verify branch, tracked/untracked/ignored state, checkout independence, refs and filesystem path delta (including empty directories). Keep caches, TMPDIR, MPLCONFIGDIR, XDG_CACHE_HOME and pytest temporary paths external; disable bytecode. Inputs read-only or private fixtures, no production links. The guard is not a sandbox.
