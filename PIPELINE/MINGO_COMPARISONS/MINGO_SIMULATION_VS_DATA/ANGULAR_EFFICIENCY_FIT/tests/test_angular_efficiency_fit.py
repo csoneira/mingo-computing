@@ -160,3 +160,28 @@ def test_completed_acquisition_pair_fit_and_outputs(tmp_path):
     with pytest.raises(ValueError, match="trigger combinations differ"):
         run(spec_path, tmp_path/"incompatible")
     assert not (tmp_path/"incompatible").exists()
+
+
+    # No invented trigger/operating condition. Strict remains the default.
+    spec["real"].pop("trigger_combinations")
+    spec["real"].pop("trigger_evidence")
+    spec["real"].pop("condition")
+    spec_path.write_text(json.dumps(spec))
+    with pytest.raises(ValueError, match="documented"):
+        run(spec_path, tmp_path/"missing_provenance")
+    assert not (tmp_path/"missing_provenance").exists()
+    spec["mode"] = "descriptive"
+    spec_path.write_text(json.dumps(spec))
+    output = run(spec_path, tmp_path/"descriptive")
+    rows = pd.read_csv(output/"fits.csv")
+    assert rows.comparison_mode.eq("descriptive").all()
+    assert rows.loc[rows.dataset.eq("real"), "trigger_provenance"].eq("unknown").all()
+    assert rows.loc[rows.dataset.eq("real"), "status"].eq("fit").all()
+    meta = json.loads((output/"study.json").read_text())
+    assert meta["samples"]["real"]["trigger_combinations"] is None
+    assert meta["samples"]["real"]["condition"] is None
+    assert "NOT established" in meta["limitations"]
+    spec["real"]["trigger_combinations"] = ["13"]
+    spec_path.write_text(json.dumps(spec))
+    with pytest.raises(ValueError, match="guessed"):
+        run(spec_path, tmp_path/"guessed_trigger")

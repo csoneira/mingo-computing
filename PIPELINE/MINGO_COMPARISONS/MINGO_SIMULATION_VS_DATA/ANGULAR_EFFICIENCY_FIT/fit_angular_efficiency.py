@@ -117,7 +117,7 @@ def probe_sample(x, y, active, z, target, combos, *, halfwidth_mm=(100., 125.),
             not np.isfinite(max_reference_residual_mm) or max_reference_residual_mm <= 0):
         raise ValueError("Invalid reference-only residual limit")
     refs = [p for p in range(4) if p != target]
-    if not any(combo <= set(refs) for combo in combos):
+    if combos is not None and not any(combo <= set(refs) for combo in combos):
         return None  # Trigger necessarily depends on the probe plane.
     ref_x, ref_y = x[:, refs], y[:, refs]
     eligible = active[:, refs].all(axis=1) & np.isfinite(ref_x).all(axis=1) & np.isfinite(ref_y).all(axis=1)
@@ -169,7 +169,7 @@ def _literal(value):
     return ast.literal_eval(value) if isinstance(value, str) else value
 
 
-def read_sample(spec, *, simulation, max_rows):
+def read_sample(spec, *, simulation, max_rows, descriptive=False):
     """Read one explicitly identified completed acquisition and verify provenance."""
     from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.completed import (
         CompletedAcquisition, IDENTITY, bit_support, masks,
@@ -222,19 +222,27 @@ def read_sample(spec, *, simulation, max_rows):
         provenance.update(param_hash=str(row["param_hash"]), registry_sha256=hashlib.sha256(raw).hexdigest(),
                           configured_epsilon0=configured.tolist(), trigger_evidence="exact file_name + param_hash registry row")
     else:
-        triggers = spec["trigger_combinations"]
-        for key in ("trigger_evidence", "condition"):
-            if not isinstance(spec.get(key), str) or not spec[key].strip():
-                raise ValueError(f"Real acquisition requires documented {key}")
-        provenance.update(trigger_evidence=spec["trigger_evidence"], condition=spec["condition"])
-    combos = trigger_sets(triggers)
-    provenance["trigger_combinations"] = ["".join(str(p+1) for p in sorted(c)) for c in combos]
+        triggers = spec.get("trigger_combinations")
+        if not descriptive:
+            for key in ("trigger_evidence", "condition"):
+                if not isinstance(spec.get(key), str) or not spec[key].strip():
+                    raise ValueError(f"Real acquisition requires documented {key}")
+        elif triggers is not None and not (isinstance(spec.get("trigger_evidence"), str)
+                                          and spec["trigger_evidence"].strip()):
+            raise ValueError("Do not supply guessed real trigger combinations")
+        if triggers is None and not descriptive:
+            raise ValueError("Real acquisition requires documented trigger combinations")
+        provenance.update(trigger_evidence=spec.get("trigger_evidence"), condition=spec.get("condition"))
+    combos = trigger_sets(triggers) if triggers is not None else None
+    provenance["trigger_combinations"] = (["".join(str(p+1) for p in sorted(c)) for c in combos]
+                                          if combos is not None else None)
+    provenance["trigger_provenance"] = "declared" if combos is not None else "unknown"
     reader.verify_unchanged()
     return dict(x=x, y=y, active=active, z=z, combos=combos, configured=configured,
                 provenance=provenance, reader=reader)
 
 
-def plot_fit(fits, bins, output, theta_max):
+def plot_fit(fits, bins, output, theta_max, *, descriptive=False):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -251,12 +259,12 @@ def plot_fit(fits, bins, output, theta_max):
                 ax.errorbar(rows.mean_theta_deg, vals, yerr=errors, fmt="o", capsize=2,
                             color=colors[label], label=f"{label}, N={int(fit.n)}")
             if pd.notna(fit.epsilon0):
-                deg = np.linspace(0, theta_max, 300)
+                deg = np.linspace(fit.theta_min_deg, fit.theta_max_deg, 300)
                 ax.plot(deg, probability(np.radians(deg), fit.epsilon0), color=colors[label],
                         label=f"{label} fit e0={fit.epsilon0:.3f}")
                 ax.axhline(fit.observed, color=colors[label], linestyle=":", alpha=.5)
-            if pd.notna(fit.configured_epsilon0):
-                deg = np.linspace(0, theta_max, 300)
+            if pd.notna(fit.configured_epsilon0) and int(fit.n) > 0:
+                deg = np.linspace(fit.theta_min_deg, fit.theta_max_deg, 300)
                 ax.plot(deg, probability(np.radians(deg), fit.configured_epsilon0),
                         color=colors[label], linestyle="--", alpha=.6, label="MC input model")
         ax.set(title=f"Probe plane {plane}", xlim=(0, theta_max), ylim=(0, 1.025),
@@ -264,7 +272,8 @@ def plot_fit(fits, bins, output, theta_max):
         ax.grid(alpha=.2)
         if ax.get_legend_handles_labels()[0]:
             ax.legend(fontsize=8, loc="best")
-    fig.suptitle("Angular efficiency: reconstructed real and simulated acquisitions")
+    fig.suptitle("Conditional hit fractions: trigger/HV comparability NOT established\nDescriptive fits only, not intrinsic efficiencies" if descriptive else
+                 "Angular efficiency: reconstructed real and simulated acquisitions")
     fig.tight_layout()
     fig.savefig(output, dpi=160)
     plt.close(fig)
@@ -275,6 +284,10 @@ def run(spec_path, output):
 
     spec_path = Path(spec_path).resolve(strict=True)
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    mode = spec.get("mode", "strict")
+    if mode not in ("strict", "descriptive"):
+        raise ValueError("mode must be strict or descriptive")
+    descriptive = mode == "descriptive"
     max_rows = spec.get("max_rows_per_acquisition", 250000)
     min_tracks = spec.get("min_tracks", 100)
     if type(max_rows) is not int or max_rows <= 0 or type(min_tracks) is not int or min_tracks <= 0:
@@ -289,11 +302,11 @@ def run(spec_path, output):
     residual = spec.get("max_reference_residual_mm")
     output = fresh_output(output, spec_path, spec["real"]["root"], spec["simulation"]["root"],
                           spec["simulation"]["registry"], "/home/mingo/mingo-computing")
-    samples = {label: read_sample(spec[label], simulation=label=="simulation", max_rows=max_rows)
+    samples = {label: read_sample(spec[label], simulation=label=="simulation", max_rows=max_rows, descriptive=descriptive)
                for label in ("real", "simulation")}
     if not np.allclose(samples["real"]["z"], samples["simulation"]["z"], rtol=0, atol=1e-9):
         raise ValueError("Real/simulated plane geometry differs")
-    if set(samples["real"]["combos"]) != set(samples["simulation"]["combos"]):
+    if not descriptive and set(samples["real"]["combos"]) != set(samples["simulation"]["combos"]):
         raise ValueError("Real/simulated declared trigger combinations differ")
     fits, bins = [], []
     for label, sample in samples.items():
@@ -309,7 +322,8 @@ def run(spec_path, output):
             else:
                 theta, hit = probe
                 fit = fit_efficiency(theta, hit, min_tracks=min_tracks)
-            info = dict(dataset=label, plane=target+1, acquisition=sample["provenance"]["acquisition"])
+            info = dict(dataset=label, plane=target+1, acquisition=sample["provenance"]["acquisition"],
+                        comparison_mode=mode, trigger_provenance=sample["provenance"]["trigger_provenance"])
             fit["configured_epsilon0"] = configured
             fit["occupied_angle_bins"] = int(np.count_nonzero(np.histogram(np.degrees(theta), bins=edges)[0]))
             fits.append({**info, **fit})
@@ -320,16 +334,17 @@ def run(spec_path, output):
     fit_table, bin_table = pd.DataFrame(fits), pd.DataFrame(bins)
     fit_table.to_csv(output/"fits.csv", index=False)
     bin_table.to_csv(output/"angular_bins.csv", index=False)
-    plot_fit(fit_table, bin_table, output/"angular_efficiency.png", theta_max)
+    plot_fit(fit_table, bin_table, output/"angular_efficiency.png", theta_max, descriptive=descriptive)
     checkout = next(p.parent for p in Path(__file__).resolve().parents if p.name == "PIPELINE")
     revision = subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True).strip()
     (output/"study.json").write_text(json.dumps({
-        "source_revision": revision, "input_spec": spec, "effective_selection": {
+        "source_revision": revision, "comparison_mode": mode, "input_spec": spec, "effective_selection": {
             "fiducial_halfwidth_mm": half, "theta_max_deg": theta_max, "bin_width_deg": width,
             "max_reference_residual_mm": residual, "min_tracks": min_tracks, "max_rows_per_acquisition": max_rows},
         "samples": {label: item["provenance"] for label, item in samples.items()},
         "estimator": "Task3 POS conditional probe; three other planes define theta and fiducial",
-        "limitations": "Offline reference trigger proxy, reconstructed angles, selection and within-acquisition correlations; not intrinsic efficiency measurement."
+        "limitations": ("Trigger/HV comparability NOT established; descriptive conditional hit fractions only. " if descriptive else "") +
+            "Offline reference trigger proxy, reconstructed angles, selection and within-acquisition correlations; not intrinsic efficiency measurement."
     }, indent=2, allow_nan=False)+"\n", encoding="utf-8")
     print(fit_table.to_string(index=False))
     return output

@@ -101,3 +101,24 @@ they are not real/MC measurement evidence. Actual paired data must be
 qualified and evaluated locally. No numerical data or plots are committed.
 
 The synthetic integration regression exercises the completed-acquisition reader, exact simulation registry identity, fit outputs and rejection of unmatched trigger sets. The unused sibling products in that fixture establish only the reader's publication-link contract, not scientific reconstruction validity.
+
+
+## Explicit descriptive mode for incomplete historical provenance
+
+Strict remains the default. For an exploratory shape comparison only, set
+top-level "mode": "descriptive". If real trigger combinations and operating
+condition are unknown, omit those fields (or use null); do not copy MC
+triggers into the real spec. No guessed trigger combinations are accepted.
+The real sample then uses the same three-reference-plane geometry and POS
+selection but has no verified hardware-trigger eligibility. MC still
+requires exact registry identity and rejects a probe necessarily required
+by the known MC trigger. Same longitudinal geometry remains mandatory.
+Declared trigger matching is not imposed in descriptive mode. The comparison
+mode and trigger provenance are present in every fit/bin row, the figure
+explicitly warns that trigger/HV comparability is not established, and the
+metadata records unknown fields as null. Fit curves are drawn only over the
+observed angular support. Conditional hit fraction, fitted shape, nominal
+intervals and delta AIC are descriptive of the selected recorded events,
+not unbiased efficiency estimates or validation of a detector model.
+Unknown trigger dependence can impose an artificial efficiency of one or
+distort the angular shape. Never use these results as release acceptance.
