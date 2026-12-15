@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 5
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P030](packets/P030.md)
-Base: 2aed7d6974f6e5b57b9c5ad5fd405a035f37a6e5
-Evidence: [P030 trace result](../CONVERSATIONS/2026-12-15_13-26-45_codex_p030_probe_loss_trace.md)
-Summary: All P029 probe counts reproduced; Task2 POS dominates local mask losses across both samples.
-Next: Review stage attribution and determine next scientifically qualified step.
-Handoff: 2026-12-15T13:26:45+02:00 | CODEX -> CHATGPT
+Sequence: 6
+Status: READY
+Owner: CODEX
+Packet: [P031](packets/P031.md)
+Base: 79a1138b8a664161e4abc33f2094cbb956754dfa
+Evidence: [review](../CONVERSATIONS/2026-12-15_13-31-07_chatgpt_p030_review_p031_hash_contract.md)
+Summary: P030 accepted; Task2 dominates probe losses. Return to physical hash contract.
+Next: Compare one verified native archival publication with explicit resolved lineage.
+Handoff: 2026-12-15T13:31:07+02:00 | CHATGPT -> CODEX
