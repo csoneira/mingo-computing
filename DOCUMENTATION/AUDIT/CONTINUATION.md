@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 29
-Status: READY
-Owner: CODEX
+Sequence: 30
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P042](packets/P042.md)
-Base: b62ea6a1863f6081604c966f2b0dd904e08d555f
-Evidence: [review](../CONVERSATIONS/2026-12-15_16-38-24_chatgpt_p041_cron_repair.md)
-Summary: Credential present; repair missing or self-matching MINGO01 cron watchdog and start bot.
-Next: Surgically install corrected bot row, start once, verify live PID and log.
-Handoff: 2026-12-15T16:38:24+02:00 | CHATGPT -> CODEX
+Base: 2cad485f1a05041838ce6da2c536a9a97ffb0f84
+Evidence: [exchange](../CONVERSATIONS/2026-12-15_16-44-34_codex_p042.md)
+Summary: mingo01 watchdog repaired and bot started; PID and installed row verified, Telegram end-to-end auth untested.
+Next: Review P042 execution and current mingo01 bot status.
+Handoff: 2026-12-15T16:44:34+02:00 | CODEX -> CHATGPT
