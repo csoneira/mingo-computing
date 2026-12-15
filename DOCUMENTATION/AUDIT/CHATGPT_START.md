@@ -1,19 +1,21 @@
-# Starting a new ChatGPT audit conversation
+# Historical branch redirect — no execution authority
 
-Copy the text below into a new conversation. The repository files, not a pasted historical transcript, define the current state.
+**STOP: this file on main is not a live handover or agent protocol. Remote develop is the sole coordination authority under the shared ChatGPT–Codex protocol v2.0.0.** Main is a stable-release branch, not a task-dispatch or handover-publication branch. Do not execute historical packets, infer ownership from this branch, publish a handover to main, or repeat a completed computation.
 
----
+For every `continue`, even in a long-lived session or a checkout on main/test, discard stale coordination context and fetch the actual remote develop ref before deciding ownership. From the existing repository (read-only with respect to the checkout):
 
-Continue the MINGO Computing scientific, numerical and architectural audit.
+```bash
+git fetch --no-tags origin refs/heads/develop:refs/remotes/origin/develop &&
+snapshot=$(git rev-parse --verify refs/remotes/origin/develop) &&
+git show "$snapshot:AGENTS.md" &&
+git show "$snapshot:DOCUMENTATION/COLLABORATION/PROJECT.md" &&
+git show "$snapshot:DOCUMENTATION/AUDIT/CONTINUATION.md"
+```
 
-Repository: https://github.com/csoneira/mingo-computing
+Read the project-specific rules and single active packet identified by those files from the same snapshot. Check the shared protocol initially or on version change. If any fetch/read fails, stop and report remote verification failure; never fall back to main, test, a stale local copy or conversation memory. Follow the live Owner and Sequence fields. Preserve project constraints, local changes and production data; no checkout switch or scientific execution is authorized by this redirect. Publish only to develop under its live protocol. Use the common two-line response footer.
 
-Use the GitHub integration to inspect the actual remote state. Read the root `AGENTS.md`, `DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md`, and the single active handover identified in `AGENTS.md`. The audit index is `DOCUMENTATION/AUDIT/README.md`. Use remote `main` as the baseline and the single explicitly authorized topic branch, if any, identified by the handover; verify the live branch, main, relevant pull requests and CI rather than assuming old revisions are current. If the branch or release scope has changed, follow the latest authorized handover.
+ChatGPT via GitHub: explicitly select the remote develop revision, not the default branch. The current [bootstrap](https://github.com/csoneira/mingo-computing/blob/develop/AGENTS.md), [project adapter](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/COLLABORATION/PROJECT.md), [shared protocol](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/COLLABORATION/README.md) and [sole live handover](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/AUDIT/CONTINUATION.md) are on develop.
 
-Follow the sequential ChatGPT/Codex protocol and the binding clean audit lifecycle in DOCUMENTATION/AUDIT/CLEAN_AUDIT_LIFECYCLE.md. Independently review the latest Codex results, preserve accepted scientific evidence, implement only necessary corrections and prepare the next bounded execution packet. Update the active handover and create one new summarized user prompt/ChatGPT response record under DOCUMENTATION/CONVERSATIONS/ as defined in AGENT_PROTOCOL.md, commit on the authorized development branch and verify the remote state. If Codex has a READY packet or is still executing, do not duplicate or race its work.
+This is a compatibility safety redirect, not a second handover or new release. No scientific source, data, tags, validation candidate or active task is changed by this file.
 
-Current accepted source baseline: Stage 1 Step 1, Tasks 0–4, ending at compact ungated Task 4 fitted product and science sidecar. Local workspace relocation completed; reuse the independent checkout at /home/mingo/mingo-workspace/development/repository. Read live handover for remaining guard, testing and integration gates. QA, Tasks 5–7, downstream and live operational integration are deferred unless explicitly requested. Do not add new scientific features or rerun accepted validation without a demonstrated reason.
-
-Preserve historical commits, scientific reports and unique local evidence. No unapproved main merge, production changes, deletion, plotting, or branch/worktree retirement. Distinguish source readiness from live activation. Report verified results, remaining blockers, the remote commit and the next responsible actor.
-
----
+The superseded contents remain preserved at the immutable [previous revision](https://github.com/csoneira/mingo-computing/blob/a8b792a79dfcc56e63bebb4030127a2102d893b7/DOCUMENTATION/AUDIT/CHATGPT_START.md) for historical evidence only.

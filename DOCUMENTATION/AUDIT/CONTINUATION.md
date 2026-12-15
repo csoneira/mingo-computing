@@ -1,7 +1,21 @@
-# MINGO current handover
+# Historical branch redirect — no execution authority
 
-**P017 EXECUTED — interruption status only; no READY packet remains.** Remote main at P017 start was `78cac0e8cfd197a1feb2f8ea1544421339ee0a9c`. The clean independent checkout fast-forwarded to it. Production remains clean on `main` at `4663655fe618ccc4a6bfd42ccaab60e7e9ce538c`; no production source update occurred in P017. The installed maintenance schedule remains 17 active / 33 held, SHA-256 `e5bfbe3221d1bfa8776a1d41472c32ad41e1a80ccdca5872d4e3ce7e078bcfaa`.
+**STOP: this file on main is not a live handover or agent protocol. Remote develop is the sole coordination authority under the shared ChatGPT–Codex protocol v2.0.0.** Main is a stable-release branch, not a task-dispatch or handover-publication branch. Do not execute historical packets, infer ownership from this branch, publish a handover to main, or repeat a completed computation.
 
-P016 was interrupted after these operations had completed: native mesh rows 0 and 1 changed only in `step_1_id` (`001→011`, `002→012`), old mesh SHA `6a5f5b5135ec267475e2d1427df6f47df7c81e215b05482dcb8e5e4e77a24d7d`, current SHA `4f501e524adf99a29ef1911cedb734ea3a0f465fe7a20824d1865334c0db471e`, mode 0600. The installed mesh audit reported zero issues. One historical acquisition, `mi0015244000000`, completed canonical Station 0 Tasks 0–4 with 50,000 aligned primary events, eight archive/lake hardlinks, calibration metadata and Task 0–4 execution rows. Compact Task 5 and Task 6 each ran for 50,000 events. Its exact superseded Task 1 queue Parquet was atomically moved, without deletion, to `/home/data/mingo/ESSENTIAL_STEP1_V3/LEGACY_PENDING_RECOVERY/mi0015244000000/raw_mi0015244000000.parquet`; private intent and completion receipt verify the target inode and digest. Pending count after the move was 19.
+For every `continue`, even in a long-lived session or a checkout on main/test, discard stale coordination context and fetch the actual remote develop ref before deciding ownership. From the existing repository (read-only with respect to the checkout):
 
-No finite native simulation generation was launched. P017's one-time process and lock snapshot found no affected scientific worker or held simulation/station lock; no simulation-generation log exists. The canonical `working` publication area is empty, the `.publishing` guard is absent, and the queue move receipt is complete. No known data mutation or publication transaction remains incomplete. P016 is superseded; do not resume it. **Next actor: ChatGPT** to review this actual execution state and decide the next bounded objective. Preserve the mesh, canonical products, recovery Parquet, all historical data and existing schedule.
+```bash
+git fetch --no-tags origin refs/heads/develop:refs/remotes/origin/develop &&
+snapshot=$(git rev-parse --verify refs/remotes/origin/develop) &&
+git show "$snapshot:AGENTS.md" &&
+git show "$snapshot:DOCUMENTATION/COLLABORATION/PROJECT.md" &&
+git show "$snapshot:DOCUMENTATION/AUDIT/CONTINUATION.md"
+```
+
+Read the project-specific rules and single active packet identified by those files from the same snapshot. Check the shared protocol initially or on version change. If any fetch/read fails, stop and report remote verification failure; never fall back to main, test, a stale local copy or conversation memory. Follow the live Owner and Sequence fields. Preserve project constraints, local changes and production data; no checkout switch or scientific execution is authorized by this redirect. Publish only to develop under its live protocol. Use the common two-line response footer.
+
+ChatGPT via GitHub: explicitly select the remote develop revision, not the default branch. The current [bootstrap](https://github.com/csoneira/mingo-computing/blob/develop/AGENTS.md), [project adapter](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/COLLABORATION/PROJECT.md), [shared protocol](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/COLLABORATION/README.md) and [sole live handover](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/AUDIT/CONTINUATION.md) are on develop.
+
+This is a compatibility safety redirect, not a second handover or new release. No scientific source, data, tags, validation candidate or active task is changed by this file.
+
+The superseded contents remain preserved at the immutable [previous revision](https://github.com/csoneira/mingo-computing/blob/a8b792a79dfcc56e63bebb4030127a2102d893b7/DOCUMENTATION/AUDIT/CONTINUATION.md) for historical evidence only.
