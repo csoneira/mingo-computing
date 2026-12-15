@@ -12,6 +12,7 @@ import stat
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 SCRIPTS=next(p for p in Path(__file__).resolve().parents if p.name=="MINGO_ANALYSIS_SCRIPTS")
 CHECKOUT=SCRIPTS.parents[2]
@@ -19,7 +20,7 @@ sys.path.insert(0,str(CHECKOUT))
 
 import pandas as pd
 
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import PREFIXES
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import PREFIXES, read_active_retention
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import acquisition_timestamp,load_step1_settings,compatible_run_group
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_raw_mapping import station_matches_file
@@ -28,7 +29,8 @@ CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1"
 STEP1_CONFIG=CONFIG/"config_step_1.yaml"
 NAMES=("script_0_acq_to_raw","script_1_raw_to_clean","script_2_clean_to_cal",
        "script_3_cal_to_list","script_4_list_to_fit")
-STATUS_FIELDS=("acquisition","execution_date","completion_fraction")
+LEGACY_STATUS_FIELDS=("acquisition","execution_date","completion_fraction")
+STATUS_FIELDS=(*LEGACY_STATUS_FIELDS,"active_retention_fraction")
 TASK_LAKE=Path("lake/PARQUET_LAKE")
 PUBLISHING=".publishing"
 
@@ -251,8 +253,51 @@ def publish_completed_group(root,works):
     return [root/TASK_LAKE/"TASK_4"/f"fitted_{work.name}.parquet" for work in works]
 
 
-def record_status(root,task,name,date,fraction):
-    """Append execution observations; never read earlier reporting rows."""
+def ensure_status_schema(root, task):
+    """Upgrade only the old three-column report under the station writer lock.
+
+    No historical values are inferred. Ordinary processing reads only the
+    header; historical rows are streamed only during this one-time upgrade.
+    Selection and reconstruction never consume these observations.
+    """
+    path = root/"metadata"/f"task_{task}.csv"
+    if path.is_symlink():
+        raise ValueError("Symlink execution report")
+    if not path.exists() or path.stat().st_size == 0:
+        return
+    temp = None
+    try:
+        with path.open("r", newline="", encoding="utf-8") as source:
+            reader = csv.reader(source, strict=True)
+            fields = tuple(next(reader, ()))
+            if fields == STATUS_FIELDS:
+                return
+            if fields != LEGACY_STATUS_FIELDS:
+                raise ValueError(f"Unknown execution report schema: {path}")
+            mode = stat.S_IMODE(path.stat().st_mode)
+            with tempfile.NamedTemporaryFile(
+                mode="w", newline="", encoding="utf-8", dir=path.parent,
+                prefix=f".{path.name}.", suffix=".schema-tmp", delete=False
+            ) as output:
+                temp = Path(output.name)
+                writer = csv.writer(output)
+                writer.writerow(STATUS_FIELDS)
+                for row in reader:
+                    if len(row) != len(LEGACY_STATUS_FIELDS):
+                        raise ValueError(f"Malformed historical execution report: {path}")
+                    writer.writerow((*row, ""))
+                output.flush()
+                os.fchmod(output.fileno(), mode)
+                os.fsync(output.fileno())
+        os.replace(temp, path)
+        sync_directory(path.parent)
+    finally:
+        if temp is not None and temp.exists():
+            temp.unlink()
+
+
+def record_status(root,task,name,date,fraction,active_retention=None):
+    """Append a single observation using the prepared report schema."""
     path=root/"metadata"/f"task_{task}.csv"
     if path.is_symlink():
         raise ValueError("Symlink execution report")
@@ -261,7 +306,9 @@ def record_status(root,task,name,date,fraction):
         writer=csv.writer(stream)
         if header:
             writer.writerow(STATUS_FIELDS)
-        writer.writerow((name,date,fraction))
+        writer.writerow((name,date,fraction,
+                         "" if active_retention is None or pd.isna(active_retention)
+                         else active_retention))
 
 
 def choose_group(root,station,count,hours,limit,run_table=None):
@@ -299,6 +346,9 @@ def run_task(argv):
 
 def process_group(root,station,group,run_config,registry,step1_config,physics_config,
                   task2_config_dir,execute,keep_previous=False,keep_ancillary=False):
+    # Prepare the reporting schema before claiming any source.
+    for task in range(5):
+        ensure_status_schema(root, task)
     works=[]
     for source in group:
         work=root/"working"/source.stem
@@ -340,6 +390,7 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
                 record_status(root,task,work.name,date,0.)
             try:
                 execute(argv)
+                retention={}
                 for work in batch:
                     output=work/f"task{task}"
                     expected=output/f"{PREFIXES[task]}_{work.name}.parquet"
@@ -352,13 +403,14 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
                         products.append(output/f"fitted_science_{work.name}.parquet")
                     if any(not path.is_file() or path.is_symlink() for path in products):
                         raise RuntimeError(f"Missing Task {task} product: {work.name}")
+                    retention[work.name]=read_active_retention(expected,task)
                     inputs[work.name]=expected
             except Exception:
                 for work in batch:
                     record_status(root,task,work.name,date,-1.)
                 raise
             for work in batch:
-                record_status(root,task,work.name,date,1.)
+                record_status(root,task,work.name,date,1.,retention[work.name])
     return publish_completed_group(root,works)
 
 

@@ -8,7 +8,7 @@ from .essential_join_policy import acquisition_timestamp
 from .reconstruction_activity import measurement_activity, project_activity
 from .essential_reconstruction import reconstruction_input_activity
 from .reconstruction_artifact import ACQUISITION_EXPOSURE_COLUMNS,atomic_write_parquet,require_event_ids
-from .essential_columns import ACTIVITY_MAP, INTERNAL_ACTIVITY, MEASUREMENT_COLUMNS, RESIDUALS, output_columns, schema_matches, science_columns
+from .essential_columns import ACTIVITY_MAP, INTERNAL_ACTIVITY, ACTIVITY_OWNED, MEASUREMENT_COLUMNS, RESIDUALS, output_columns, schema_matches, science_columns
 
 PREFIXES=("raw","cleaned","calibrated","listed","fitted")
 COLUMN_COUNTS=tuple(len(output_columns(task)) for task in range(5))
@@ -123,3 +123,25 @@ def science_frame(data,*,keep_ancillary=False):
 def write_science(data,target,*,keep_ancillary=False):
     product=science_frame(data,keep_ancillary=keep_ancillary)
     atomic_write_parquet(product,target,engine="pyarrow",compression="zstd",index=False)
+
+
+def active_retention_fraction(frame, task):
+    """Fraction of active PRE bits surviving the local filter, across all rows.
+
+    This is an observational quantity, not detector efficiency or truth purity.
+    Empty support is undefined, including empty acquisitions.
+    """
+    pre, condition, pos = (frame[name].to_numpy() for name in ACTIVITY_OWNED[task])
+    for pattern in (pre, condition, pos):
+        project_activity(pattern, task, task)
+    if not np.array_equal(pre & condition, pos):
+        raise ValueError(f"Task {task} activity transition mismatch")
+    initial = sum(int(value).bit_count() for value in pre)
+    retained = sum(int(value).bit_count() for value in pos)
+    return retained / initial if initial else float("nan")
+
+
+def read_active_retention(source, task):
+    """Read only the three local masks from a newly written primary product."""
+    return active_retention_fraction(
+        pd.read_parquet(source, columns=list(ACTIVITY_OWNED[task])), task)
