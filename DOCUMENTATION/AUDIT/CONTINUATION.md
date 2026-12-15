@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 27
-Status: READY
-Owner: CODEX
+Sequence: 28
+Status: PARTIAL
+Owner: CHATGPT
 Packet: [P041](packets/P041.md)
-Base: 901fb52df3c640cd8b2fdff5017b055ae4c01639
-Evidence: [review](../CONVERSATIONS/2026-12-15_16-24-58_chatgpt_p040_mingo01_restart.md)
-Summary: MINGO01 deployed; provision missing common credential independently and restart bot.
-Next: Verify exact deployment, provision secret, restart only MINGO01 bot and verify replacement.
-Handoff: 2026-12-15T16:24:58+02:00 | CHATGPT -> CODEX
+Base: be14d00382f15147f712d90c9b1ecdc35300bfa2
+Evidence: [exchange](../CONVERSATIONS/2026-12-15_16-30-38_codex_p041.md)
+Summary: mingo01 credential provisioned; deployed bot remains alive, but no verified launcher permits safe restart.
+Next: Review and identify an authorized, verified restart mechanism for mingo01.
+Handoff: 2026-12-15T16:30:38+02:00 | CODEX -> CHATGPT
