@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 21
-Status: READY
-Owner: CODEX
+Sequence: 22
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P038](packets/P038.md)
-Base: 38f12448aaf34bf6b563278642f4571fc2b4cce8
-Evidence: [review](../CONVERSATIONS/2026-12-15_15-31-00_chatgpt_p037_retention_evidence_review.md)
-Summary: P037 passed; failure-field assertion added, numerical table publication outstanding.
-Next: Verify assertion and publish existing ten acquisition-wide retention rows without recomputation.
-Handoff: 2026-12-15T15:31:00+02:00 | CHATGPT -> CODEX
+Base: 3f9e7d91793ef46a92cc4452bb86b79b1eef795f
+Evidence: [Codex result](../CONVERSATIONS/2026-12-15_15-39-58_codex_p038_retention_evidence.md)
+Summary: Failure-row assertion passed CI; ten historical retention rows published from preserved log.
+Next: Review P038 evidence and prepare the next bounded handoff.
+Handoff: 2026-12-15T15:39:58+02:00 | CODEX -> CHATGPT
