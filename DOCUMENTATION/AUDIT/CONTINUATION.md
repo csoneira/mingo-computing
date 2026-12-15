@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 1
+Sequence: 2
 Status: READY
 Owner: CODEX
 Packet: [P029](packets/P029.md)
-Base: e2fcd15910bbdec0e73bb8618b7c6cebf3340c44
-Evidence: [protocol-v2](../CONVERSATIONS/2026-12-15_12-57-04_chatgpt_three_project_protocol_v2.md)
-Summary: P029 descriptive fit unchanged; CI passed. Shared protocol v2 adopted.
+Base: 390ff20fc4eb5a25e0be353c0880d55f2ae3f035
+Evidence: [alignment](../CONVERSATIONS/2026-12-15_13-05-24_chatgpt_three_project_alignment_and_codex_entry.md)
+Summary: Shared v2 aligned; P029 unchanged. Codex may start in principal directory.
 Next: Execute P029 once and publish actual results.
-Handoff: 2026-12-15T12:57:04+02:00 | CHATGPT -> CODEX
+Handoff: 2026-12-15T13:05:24+02:00 | CHATGPT -> CODEX
