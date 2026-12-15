@@ -11,6 +11,7 @@ Research comparisons, not scheduled or qualified production stages.
 - [ROBUST_EFF_VS_THREE_TO_FOUR_PLANE_EFF](ROBUST_EFF_VS_THREE_TO_FOUR_PLANE_EFF/),
   [TT12_CHANNEL_MAPPING_AUDIT](TT12_CHANNEL_MAPPING_AUDIT/), [TT13_STUDIES](TT13_STUDIES/),
   [PARTICLE_IDENTIFICATION](PARTICLE_IDENTIFICATION/): specialized studies.
+- [ANGULAR_EFFICIENCY_FIT](ANGULAR_EFFICIENCY_FIT/README.md): exploratory normal-incidence efficiency fits using matched Essential real/simulated acquisitions, reference-only angle reconstruction and explicit trigger evidence.
 - Other named subdirectories retain investigation scripts and run-config
   snapshots for reproducibility; the Task 5 studies refer to the old schema.
 
