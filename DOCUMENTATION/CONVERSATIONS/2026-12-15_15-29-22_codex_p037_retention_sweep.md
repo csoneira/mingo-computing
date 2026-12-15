@@ -1,0 +1,3 @@
+# Codex P037 result
+
+2026-12-15T15:29:22+02:00; develop, source 831ddbe43bf1104191ea0a9b94a6dd1e8e1e4a86. Exact-source Essential and Simulation CI passed; no local pytest. The read-only smoke exited 0 in 622 ms and matched independent bit-position counts across 10 acquisition/task rows (12,137 real; 49,700 simulation events). Guards and input snapshots passed; no archived data changed. Metadata tests cover legacy-row preservation, joined acquisitions, zero support and mask validity. Failure path writes retention blank by default, though the fixture does not assert that field directly. Evidence: /home/mingo/mingo-workspace/development/scratch/P037/run_001/report.md. No source/production edits. Next: ChatGPT review.

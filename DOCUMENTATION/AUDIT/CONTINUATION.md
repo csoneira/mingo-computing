@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 19
-Status: READY
-Owner: CODEX
+Sequence: 20
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P037](packets/P037.md)
-Base: 308a017725f681ceaf1ad992fd849004ffb60699
-Evidence: [review](../CONVERSATIONS/2026-12-15_15-20-05_chatgpt_p036_active_retention.md)
-Summary: P036 qualified; active-only retention column implemented for Tasks0–4.
-Next: Qualify metadata schema and report full-acquisition historical mask fractions.
-Handoff: 2026-12-15T15:20:05+02:00 | CHATGPT -> CODEX
+Base: 831ddbe43bf1104191ea0a9b94a6dd1e8e1e4a86
+Evidence: [Codex result](../CONVERSATIONS/2026-12-15_15-29-22_codex_p037_retention_sweep.md)
+Summary: Active-only retention matched independent bit counts across both full acquisitions.
+Next: Review P037 results and the failure-field assertion gap; prepare the next bounded handoff.
+Handoff: 2026-12-15T15:29:22+02:00 | CODEX -> CHATGPT
