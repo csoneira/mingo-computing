@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 2
-Status: READY
-Owner: CODEX
+Sequence: 3
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P029](packets/P029.md)
-Base: 390ff20fc4eb5a25e0be353c0880d55f2ae3f035
-Evidence: [alignment](../CONVERSATIONS/2026-12-15_13-05-24_chatgpt_three_project_alignment_and_codex_entry.md)
-Summary: Shared v2 aligned; P029 unchanged. Codex may start in principal directory.
-Next: Execute P029 once and publish actual results.
-Handoff: 2026-12-15T13:05:24+02:00 | CHATGPT -> CODEX
+Base: 6343aaa78c27481d7093cfb30583c153f0a7c6fc
+Evidence: [P029 result](../CONVERSATIONS/2026-12-15_13-12-03_codex_p029_descriptive_fit.md)
+Summary: Descriptive paired angular fit completed; trigger/HV qualification remains unknown.
+Next: Review the measured result and decide whether to close or prepare a separately scoped follow-up.
+Handoff: 2026-12-15T13:12:03+02:00 | CODEX -> CHATGPT

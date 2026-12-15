@@ -1,0 +1,15 @@
+# P029 execution — descriptive angular-efficiency fit
+
+- Agent: Codex. Branch: develop. Starting checkout revision: b171c1d5e9771bd09c2d4923ebc9d3081c1eadb0; executed source: 6343aaa78c27481d7093cfb30583c153f0a7c6fc. Packet P029.
+- User asked to continue under shared protocol v2.0.0. Local checkout fast-forwarded only; production checkout remained on clean main at 4663655fe618ccc4a6bfd42ccaab60e7e9ce538c. An initial accidental fetch added its origin/develop tracking ref; that exact newly created ref was removed and production HEAD/status reverified.
+- Permanent P022 Python 3.12.3 environment used; frozen lock SHA-256 matched 41061c2f12a8a80d9e66427afe58104723c2352e9794e889c8a277e595fe8bd1. Study and test source blobs matched the CI-passing 9ca6f21; focused tests were therefore not repeated. Workspace guard passed before and after.
+- Read-only archival inputs: real mi0126317171353 (12,137 listed rows), MC mi0000001000000 (49,700); both full eight-product publications and exact geometry [0,90,190,420] mm passed the study reader. Registry SHA-256 11467ccd687e3b5d6488e346b72325d33f74b7999a926c7f59750639d5c6a74d; configured MC e0 [0.95,0.95,0.95,0.95]. Real trigger/HV provenance remains unknown.
+- The first command exited before reading data because its output directory existed. Preserved that failure and made the single permitted mechanical retry at a fresh output path; exit 0 in 2.221 s. Outputs: /home/mingo/mingo-workspace/development/scratch/P029/run_001/output_retry_001/ (fits.csv, angular_bins.csv, study.json, descriptive PNG); private logs/spec remain in the same run directory. DAT inode/size/mtime and registry identity remained unchanged; no production/reconstruction/source changes.
+- Results per plane (n/k, fitted epsilon0 [nominal 95% profile CI], delta AIC angle-vs-constant, observed angle degrees, occupied bins):
+  - P1 real 532/320, .5851 [.5434,.6261], -2.238, 1.15–34.95, 7; MC 807/307, .3675 [.3353,.4006], -.390, .55–32.77, 7.
+  - P2 real 689/436, .6127 [.5764,.6482], -3.108, .39–34.03, 7; MC 987/409, .3976 [.3679,.4278], -1.091, .95–36.93, 8.
+  - P3 real 652/446, .6662 [.6297,.7014], +2.173, .68–34.54, 7; MC 930/416, .4302 [.3992,.4616], +.198, .13–36.81, 8.
+  - P4 real 485/265, .5299 [.4860,.5735], -.331, .14–33.97, 7; MC 673/256, .3668 [.3316,.4031], -.203, .72–34.42, 7.
+- Every plane has seven common occupied bins spanning 0–35 degrees. In those bins, aggregate real / MC n,k, model-predicted hits, aggregate standardized residual: P1 532,320,319.654,+.031 / 807,307,306.918,+.006; P2 689,436,435.487,+.041 / 982,406,406.490,-.032; P3 652,446,446.218,-.018 / 923,412,412.427,-.028; P4 485,265,264.919,+.007 / 673,256,255.950,+.004. Largest absolute individual common-bin standardized residuals by plane: real/MC P1 1.680/1.805, P2 2.000/2.589, P3 .972/1.485, P4 1.102/1.821.
+- Interpretation is descriptive conditional recorded hit fraction only; unknown real trigger/HV can impose unity or distort shape. No release or intrinsic-efficiency claim. No source changes. Next actor: ChatGPT to review and determine closure or a separately scoped follow-up.
+- Handoff timestamp: 2026-12-15T13:12:03+02:00.
