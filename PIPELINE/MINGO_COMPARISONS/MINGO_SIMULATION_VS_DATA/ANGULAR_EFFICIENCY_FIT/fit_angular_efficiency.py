@@ -99,9 +99,9 @@ def trigger_sets(values):
     return tuple(dict.fromkeys(combos))
 
 
-def probe_sample(x, y, active, z, target, combos, *, halfwidth_mm=(100., 125.),
-                 theta_max_deg=60., max_reference_residual_mm=None):
-    """Fit x(z), y(z) using only three reference planes; measure target POS."""
+def probe_selection(x, y, active, z, target, combos, *, halfwidth_mm=(100., 125.),
+                    theta_max_deg=60., max_reference_residual_mm=None):
+    """Return angles and original row indices using only three reference planes."""
     x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
     active, z = np.asarray(active), np.asarray(z, dtype=float)
     half = np.asarray(halfwidth_mm, dtype=float)
@@ -135,7 +135,19 @@ def probe_sample(x, y, active, z, target, combos, *, halfwidth_mm=(100., 125.),
         residual = np.hypot(ref_x-mx[:, None]-sx[:, None]*dz,
                             ref_y-my[:, None]-sy[:, None]*dz)
         selected &= (residual <= max_reference_residual_mm).all(axis=1)
-    return theta[selected], active[eligible, target][selected]
+    return theta[selected], np.flatnonzero(eligible)[selected]
+
+
+def probe_sample(x, y, active, z, target, combos, *, halfwidth_mm=(100., 125.),
+                 theta_max_deg=60., max_reference_residual_mm=None):
+    """Fit reference tracks and measure target POS on the selected rows."""
+    result = probe_selection(x, y, active, z, target, combos, halfwidth_mm=halfwidth_mm,
+                             theta_max_deg=theta_max_deg,
+                             max_reference_residual_mm=max_reference_residual_mm)
+    if result is None:
+        return None
+    theta, rows = result
+    return theta, np.asarray(active)[rows, target]
 
 
 def bin_results(theta, hit, fit, edges_deg):

@@ -122,3 +122,7 @@ intervals and delta AIC are descriptive of the selected recorded events,
 not unbiased efficiency estimates or validation of a detector model.
 Unknown trigger dependence can impose an artificial efficiency of one or
 distort the angular shape. Never use these results as release acceptance.
+
+## Trace reconstruction losses after a descriptive fit
+
+`python -m PIPELINE.MINGO_COMPARISONS.MINGO_SIMULATION_VS_DATA.ANGULAR_EFFICIENCY_FIT.trace_probe_losses --prior-output <P029 output directory> --output <fresh private directory>` reads only the existing Tasks 0–3 masks, reuses the exact reference selection, checks prior input identity and all eight n/k pairs, and reports sequential plane occupancy and first loss counts. Task0 PRE is recorded finite nonzero measurement occupancy, not true crossing or avalanche; Task1 PRE requires Q/T pairing, Task2 PRE requires double-ended strips. Local filters are distinguished from these reductions. No cuts are changed, and no new fit or simulation is required. This is diagnostic, not intrinsic efficiency.
