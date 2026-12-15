@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 31
-Status: READY
-Owner: CODEX
+Sequence: 32
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P043](packets/P043.md)
-Base: a474090b7cd41280941f6ffc927c7fdea2545f0e
-Evidence: [review](../CONVERSATIONS/2026-12-15_16-47-39_chatgpt_p042_password_rotation.md)
-Summary: Bot and watchdog operational; replace common credential on MINGO01 and protected local copy.
-Next: Obtain exact replacement privately, update both files and verify equality without disclosure.
-Handoff: 2026-12-15T16:47:39+02:00 | CHATGPT -> CODEX
+Base: 84518b7551a110d35aceb30825da48f6a37cf28f
+Evidence: [exchange](../CONVERSATIONS/2026-12-15_17-29-13_codex_p043.md)
+Summary: mingo01 credential rotated; protected local and station files are mode 0600 and equality verified; bot not restarted.
+Next: Review rotation result and verify fresh terminal authentication.
+Handoff: 2026-12-15T17:29:13+02:00 | CODEX -> CHATGPT
