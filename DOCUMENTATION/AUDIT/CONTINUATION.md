@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 17
-Status: READY
-Owner: CODEX
+Sequence: 18
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P036](packets/P036.md)
-Base: e335daed2627d2cab11026a175a47dd407d00af6
-Evidence: [review](../CONVERSATIONS/2026-12-15_15-03-16_chatgpt_p035_explicit_relation_policy.md)
-Summary: Explicit relation-specific candidate configured; only interplane Qsum widened.
-Next: Verify loaded limits and support against P035 reference replay.
-Handoff: 2026-12-15T15:03:16+02:00 | CHATGPT -> CODEX
+Base: 79c0a675c9158a57b69829e493433354cfcdde04
+Evidence: [Codex result](../CONVERSATIONS/2026-12-15_15-13-13_codex_p036_explicit_relation_replay.md)
+Summary: Loaded explicit relation candidate reproduced P035 overlay counts and support.
+Next: Review P036 qualification and prepare the next bounded handoff.
+Handoff: 2026-12-15T15:13:13+02:00 | CODEX -> CHATGPT
