@@ -14,6 +14,8 @@ Follow the Owner field and read the single linked packet/result: if it names Cha
 
 For an actual exchange, replace the compact live handover, append one new summarized exchange record under DOCUMENTATION/CONVERSATIONS, commit on develop with expected-head protection and verify remote. Keep the nine-field handover at most 100 words and 2,000 UTF-8 bytes, increment sequence, validate proposed handover; history and long commands separate. No unapproved main merge, production changes, deletion, plotting, or branch/worktree retirement. No raw private evidence. Do not assume execution or publication succeeded without verification.
 
-End every final response with next actor, project, sequence, packet/status and remote publication state, then actual date/time in Europe/Bucharest with seconds and UTC offset on the final line. Get time from a real clock; no text after it. No-op responses do not change the remote handover. The user need not paste reports; retrieve them from GitHub.
+End every final response with next actor, project, sequence, packet/status and remote publication state, then actual UTC date/time with seconds on the final line. Get time from a real clock; no text after it. No-op responses do not change the remote handover. The user need not paste reports; retrieve them from GitHub.
 
 ---
+
+The last line of every ChatGPT and Codex response is exclusively the actual response-completion timestamp in UTC, exactly `YYYY-MM-DD HH:MM:SS UTC` (24-hour clock, seconds, no prefix, bullets, code fences, bold, local time or trailing text). Obtain it after remote verification; Codex uses `date -u '+%Y-%m-%d %H:%M:%S UTC'`; ChatGPT uses an actual clock and converts to UTC. If unavailable, use `Completion time unavailable` alone. This is a display rule: retain existing offset-aware Handoff fields and archive timestamp conventions; do not rewrite history.

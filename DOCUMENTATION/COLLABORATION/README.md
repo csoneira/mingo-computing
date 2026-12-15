@@ -1,6 +1,6 @@
 # Shared ChatGPT–Codex collaboration standard
 
-**Protocol version 2.0.0 (2026-12-15).** Independent of model, repository and scientific domain. Copy the common kit unchanged; customize only the project adapter and live files. Developed by combining the MINGO Computing, RPC-EQS and RPC Avalanche Physics workflows.
+**Protocol version 2.0.1 (2026-12-15).** Independent of model, repository and scientific domain. Copy the common kit unchanged; customize only the project adapter and live files. Developed by combining the MINGO Computing, RPC-EQS and RPC Avalanche Physics workflows.
 
 ## Common architecture
 
@@ -36,10 +36,12 @@ Every repository-related final response ends with these **two lines**, no text a
 
 ```text
 Next actor: Codex | MINGO Computing | Handoff #17 | P042 READY | Remote handoff verified: <short SHA>
-2026-12-15 12:45:34 (Europe/Bucharest, UTC+02:00)
+2026-12-15 10:45:34 UTC
 ```
 
-Project name, sequence, packet, status and verified short commit identify the actual remote handoff. The final time is **actual response-completion clock time**, not copied from an older handover, in Europe/Bucharest with seconds and UTC offset. Record Handoff ISO time before commit; retain the actual verified handover commit metadata as a stable identity/time reference. Do not equate any of these with exact network publication latency. For no-op, use the same remote sequence/packet/SHA and replace the publication phrase with "No new handoff; remote: <SHA>"; the final observation time is fresh. For failed/unverified publication use "Next actor: Verify remote" and "Handoff NOT published" or "Remote unverified"; identify known last remote state, do not invent SHA/time/owner. If the clock is unavailable say "Completion time unavailable". Actual remote owner, sequence and verified commit override wall clocks and stale screens. No text follows the time line.
+Project name, sequence, packet, status and verified short commit identify the actual remote handoff. The final time is **actual response-completion clock time**, not copied from an older handover, in UTC with seconds. Record Handoff ISO time before commit; retain the actual verified handover commit metadata as a stable identity/time reference. Do not equate any of these with exact network publication latency. For no-op, use the same remote sequence/packet/SHA and replace the publication phrase with "No new handoff; remote: <SHA>"; the final observation time is fresh. For failed/unverified publication use "Next actor: Verify remote" and "Handoff NOT published" or "Remote unverified"; identify known last remote state, do not invent SHA/time/owner. If the clock is unavailable say "Completion time unavailable". Actual remote owner, sequence and verified commit override wall clocks and stale screens. No text follows the time line.
+
+The last line of every ChatGPT and Codex response is exclusively the actual response-completion timestamp in UTC, exactly `YYYY-MM-DD HH:MM:SS UTC` (24-hour clock, seconds, no prefix, bullets, code fences, bold, local time or trailing text). Obtain it after remote verification; Codex uses `date -u '+%Y-%m-%d %H:%M:%S UTC'`; ChatGPT uses an actual clock and converts to UTC. If unavailable, use `Completion time unavailable` alone. This is a display rule: retain existing offset-aware Handoff fields and archive timestamp conventions; do not rewrite history.
 
 ## Adoption
 
