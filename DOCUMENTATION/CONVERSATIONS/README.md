@@ -6,4 +6,4 @@ For each exchange, record the starting SHA, branch, packet/status, requested obj
 
 From P024 onward both agents publish their compact outcome via the live handover and a new exchange record on develop. Detailed local evidence stays private. See the report-only procedure in the binding protocol; routine user copying of reports is no longer required.
 
-The final visible response ends with the next actor, packet/status, publication state and actual Europe/Bucharest time on the final line. See [portable core and copyable templates](../COLLABORATION/README.md). A no-op has no new handoff or exchange commit.
+The final visible response ends with the next actor, project, sequence, packet/status, publication state and actual Europe/Bucharest time on the final line. See [portable core and copyable templates](../COLLABORATION/README.md). A no-op has no new handoff or exchange commit.

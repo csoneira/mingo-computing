@@ -1,0 +1,3 @@
+# ChatGPT START HERE — adapt repository identity
+
+Repository: <URL>. Use GitHub integration to pin actual remote develop. Read root AGENTS, DOCUMENTATION/COLLABORATION/PROJECT.md, common core initially/on version change, and the sole live handover and linked packet/result. Follow Owner and exact evidence, not chat memory. Review CI/PRs relevant to current task. ChatGPT leads reasoning/development; economical Codex executes. Publish verified compact numbered handoff and exchange record only when authorized; wrong owner/IDLE read-only. Preserve project-specific scientific and operational constraints. Thereafter continue is sufficient. Finish with common two-line footer and actual Europe/Bucharest completion time.

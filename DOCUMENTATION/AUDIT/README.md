@@ -15,7 +15,7 @@ This directory is the central entry point for the scientific, numerical, archite
 | [Evidence and history index](EVIDENCE.md) | Accepted scientific evidence, historical checkpoints, and links to the original reports. |
 | [Release checklist](../REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/PREPRODUCTION_RELEASE_CHECKLIST.md) | Current release gates and branch/worktree disposition. |
 
-Root [AGENTS.md](../../AGENTS.md) is a small bootstrap for agent discovery. The sole handover resides in this directory on remote develop, even when local validation is on test or main is released. Root CONTINUATION.md is a compatibility pointer only. Do not write a second handover.
+Root [AGENTS.md](../../AGENTS.md) is a small bootstrap for agent discovery. The sole handover resides in this directory on remote develop, even when local validation is on test or main is released. Shared v2: max 100 words/2000 bytes, exact nine fields; active execution instructions are linked from packets/. See the [three-project master prompt](../COLLABORATION/MASTER_PROMPT.md). Root CONTINUATION.md is a compatibility pointer only. Do not write a second handover.
 
 Local workspace consolidation is complete (see [closure](LOCAL_WORKSPACE_CLOSURE.md)); permanent source/CI integration is a separate gate. The final independent development checkout is `/home/mingo/mingo-workspace/development/repository` (L004 verified); the canonical production checkout remains unchanged. See [maintenance utility review](MAINTENANCE_REVIEW.md).
 
