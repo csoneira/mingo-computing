@@ -88,8 +88,9 @@ BASE_DIR=/home/rpcuser/station_automation_scripts
 */5 * * * * /home/rpcuser/gate/python/log_CTSrates_multiProcessing.py -t 50 -p /home/rpcuser/logs/
 
 # Bot
-# Check if the bot is running and run it if it is not. Every minute
-* * * * * pgrep -f "[m]initrasgo_bot.py" > /dev/null || python3 $BASE_DIR/bot_scripts/minitrasgo_bot.py 1
+# Check only a Python bot process, not the cron shell containing its filename.
+# Serialize watchdog launches; preserve startup errors in a station-local log.
+* * * * * /usr/bin/flock -n /home/rpcuser/station_automation_scripts/bot_scripts/.bot-watchdog.lock /bin/sh -c '/usr/bin/pgrep -u rpcuser -f "^([^ ]*/)?python3([.][0-9]+)?( +-u)? +(/home/rpcuser/station_automation_scripts/bot_scripts/)?minitrasgo_bot[.]py +1$" >/dev/null || exec /usr/bin/python3 -u /home/rpcuser/station_automation_scripts/bot_scripts/minitrasgo_bot.py 1' >> /home/rpcuser/station_automation_scripts/bot_scripts/bot-startup.log 2>&1
 
 
 # --------------------------------------------------------------------------------------
