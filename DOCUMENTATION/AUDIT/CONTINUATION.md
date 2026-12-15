@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 23
-Status: READY
-Owner: CODEX
+Sequence: 24
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P039](packets/P039.md)
-Base: 0fa229b583e419fcaa5cd8a5f7ff466e4e046e8c
-Evidence: [review](../CONVERSATIONS/2026-12-15_15-42-03_chatgpt_p038_review_p039_mc_reconstruction.md)
-Summary: Retention evidence qualified; full MC reconstruction on verified archival input authorized.
-Next: Run isolated Task0–4 candidate and compare acquisition-wide retention and historical masks.
-Handoff: 2026-12-15T15:42:03+02:00 | CHATGPT -> CODEX
+Base: a1198721afaa5ab82db33ab4335b208551b965a7
+Evidence: [Codex result](../CONVERSATIONS/2026-12-15_16-05-21_codex_p039_mc_reconstruction.md)
+Summary: Full MC reconstruction and historical filter replay completed; retention rows and track diagnostics published.
+Next: Review P039 results, including Task2 gained/lost bits and deferred real/truth checks.
+Handoff: 2026-12-15T16:05:21+02:00 | CODEX -> CHATGPT
