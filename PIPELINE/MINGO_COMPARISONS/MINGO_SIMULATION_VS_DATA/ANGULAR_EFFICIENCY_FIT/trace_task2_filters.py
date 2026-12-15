@@ -143,7 +143,7 @@ def distribution(a):
     return dict(n=len(a), quantiles=np.quantile(a,[0,.05,.5,.95,1]).tolist() if len(a) else [])
 
 
-def run(prior, trace, output):
+def run(prior, trace, output, *, reference_attribution=None):
     prior, trace = Path(prior).resolve(strict=True), Path(trace).resolve(strict=True)
     metadata = json.loads((prior/"study.json").read_text())
     old_trace = json.loads((trace/"trace.json").read_text())
@@ -155,6 +155,12 @@ def run(prior, trace, output):
     output = fresh_output(output,prior,trace,spec["real"]["root"],spec["simulation"]["root"],
                           spec["simulation"]["registry"],"/home/mingo/mingo-computing")
     old_fits=pd.read_csv(prior/"fits.csv")
+    reference = None
+    if reference_attribution is not None:
+        reference_attribution = Path(reference_attribution).resolve(strict=True)
+        reference = json.loads(reference_attribution.read_text())
+        if reference["source_study_sha256"] != digest(prior/"study.json"):
+            raise ValueError("Reference attribution population differs")
     report={"scope":"Selected P029 probe events; candidate current config replay, not historical config provenance",
             "source_study_sha256":digest(prior/"study.json"),"datasets":{}}
     rows_out=[]
@@ -210,8 +216,25 @@ def run(prior, trace, output):
         configured = configured_qsum_pair_limits(CONFIG, reader.station)
         result["configured_qsum_pair_limits"] = configured
         result["configured_qsum_csv_sha256"] = digest(CONFIG / "config_filter_parameters_task_2.csv")
-        cases, mismatch=variants(values,pre,condition,config["gate_limits"],config["relation_limits"],
+        baseline_relations = config["relation_limits"]
+        if reference is not None:
+            old = reference["datasets"][label]
+            if not old["baseline_reproduced"] or old["station"] != reader.station:
+                raise ValueError("Reference baseline or station differs")
+            if old["gate_limits"] != config["gate_limits"] or old["configured_qsum_pair_limits"] != configured:
+                raise ValueError("Reference gate or configured Qsum values differ")
+            baseline_relations = old["relation_limits"]
+            if config["relation_limits"] != with_configured_qsum(baseline_relations, configured, ("any",)):
+                raise ValueError("Loaded candidate differs from the intended interplane-only overlay")
+            result["reference_relation_limits"] = baseline_relations
+            result["reference_attribution_sha256"] = digest(reference_attribution)
+        cases, mismatch=variants(values,pre,condition,config["gate_limits"],baseline_relations,
                                  configured_qsum=configured)
+        if reference is not None and cases is not None:
+            cases["loaded_candidate"] = pre & strip_filter_mask(
+                values,pre,gate_limits=config["gate_limits"],relation_limits=config["relation_limits"])
+            if not np.array_equal(cases["loaded_candidate"],cases["configured_interplane_qsum"]):
+                raise ValueError("Loaded candidate support differs from P035 overlay")
         result["baseline_reproduced"]=mismatch is None
         if mismatch is not None:
             result["mismatch"]=mismatch
@@ -241,5 +264,7 @@ if __name__=="__main__":
     p.add_argument("--prior",required=True,type=Path)
     p.add_argument("--trace",required=True,type=Path)
     p.add_argument("--output",required=True,type=Path)
+    p.add_argument("--reference-attribution",type=Path,
+                   help="Explicit P035 attribution JSON for historical baseline replay")
     a=p.parse_args()
-    run(a.prior,a.trace,a.output)
+    run(a.prior,a.trace,a.output,reference_attribution=a.reference_attribution)

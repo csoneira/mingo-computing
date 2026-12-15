@@ -19,6 +19,9 @@ essential_calibration_file: null
 # Optional filter-parameter overlay. Keep true to apply
 # config_filter_parameters_task_2.csv bounds/thresholds.
 use_filter_parameter_config: true
+# Essential final filter: require all three explicit relation rows in the resolved configuration.
+# Generic strip_combination_* rows are retained for diagnostic/historical comparison only.
+essential_require_explicit_relations: true
 strip_pair_min_events: 10
 track_removed_rows_task2: false
 save_time_slewing_pair_residuals: false

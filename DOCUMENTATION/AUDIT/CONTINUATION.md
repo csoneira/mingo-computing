@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 16
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P035](packets/P035.md)
-Base: 6ae92312e8f1ee966bc4b0f8dd39fd69df1cbd97
-Evidence: [Codex result](../CONVERSATIONS/2026-12-15_14-57-25_codex_p035_qsum_replay.md)
-Summary: Configured Qsum variants matched no-interplane-charge counts; corrected qualification passed.
-Next: Review P035 results and prepare the next bounded handoff.
-Handoff: 2026-12-15T14:57:25+02:00 | CODEX -> CHATGPT
+Sequence: 17
+Status: READY
+Owner: CODEX
+Packet: [P036](packets/P036.md)
+Base: e335daed2627d2cab11026a175a47dd407d00af6
+Evidence: [review](../CONVERSATIONS/2026-12-15_15-03-16_chatgpt_p035_explicit_relation_policy.md)
+Summary: Explicit relation-specific candidate configured; only interplane Qsum widened.
+Next: Verify loaded limits and support against P035 reference replay.
+Handoff: 2026-12-15T15:03:16+02:00 | CHATGPT -> CODEX

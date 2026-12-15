@@ -21,7 +21,7 @@ def test_active_station1_configuration():
     assert config["qfb"]["degree"]==4 and config["qtdif"]["degree"]==1
     assert config["relation_limits"]["same_strip"]["q_sum_sum_left"]==-20
     assert config["relation_limits"]["same_plane"]["q_sum_sum_left"]==10
-    assert config["relation_limits"]["any"]["q_sum_dif_threshold"]==10
+    assert config["relation_limits"]["any"]["q_sum_dif_threshold"]==240
     assert config["gate_limits"]["qsum"]==[-1000.,100000.]
     assert config["geometry_constants"]["tdiff_to_x"]==pytest.approx(199.8616388,rel=1e-8)
 
@@ -52,3 +52,27 @@ def test_run_dictionary_geometry_and_provenance(tmp_path):
         {"y_mm":[[0,30,60,90]]*4,"c_mm_ns":300.,"tdiff_to_x":200.})
     assert geometry["z_mm"]==[0.,90.,190.,420.]
     assert identity=="17"
+
+
+@pytest.mark.parametrize("station", ["0","1","2","3","4"])
+def test_explicit_relation_policy_all_stations(station):
+    scripts=Path(__file__).resolve().parents[3]
+    config=load_config(scripts/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2",station)
+    tlo,thi=(-220,-60) if station=="0" else (-200,-90)
+    def row(qlo,qhi,qd,qs,dd,td,ts,tt):
+        return dict(q_sum_sum_left=qlo,q_sum_sum_right=qhi,q_sum_dif_threshold=qd,
+                    q_dif_sum_threshold=qs,q_dif_dif_threshold=dd,
+                    t_sum_sum_left=tlo,t_sum_sum_right=thi,t_sum_dif_threshold=td,
+                    t_dif_sum_threshold=ts,t_dif_dif_threshold=tt)
+    assert config["relation_limits"] == {
+        "same_strip":row(-20,650 if station=="0" else 300,0,10,0,0,2,0),
+        "same_plane":row(10,50,10,40,40,5,2,2),
+        "any":row(-5,400 if station=="0" else 300,320 if station=="0" else 240,40,40,5,2,2),
+    }
+
+
+def test_explicit_relation_policy_rejects_missing_limit():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task2_config import _relation_limits
+    with pytest.raises(ValueError,match="Missing explicit relation limit"):
+        _relation_limits({"essential_require_explicit_relations":True,
+                          "Q_sum_left_cal":-20})
