@@ -51,3 +51,9 @@ def test_absolute_gate_and_self_gate_separated():
     assert result["absolute_gate"].tolist()==[1,1]
     assert result["self_only"].tolist()==[1,0]
     assert result["baseline"].tolist()==[1,0]
+
+
+def test_configuration_path_resolves_to_existing_task2_files():
+    from PIPELINE.MINGO_COMPARISONS.MINGO_SIMULATION_VS_DATA.ANGULAR_EFFICIENCY_FIT.trace_task2_filters import CONFIG
+    assert (CONFIG / 'config_task_2.yaml').is_file()
+    assert (CONFIG / 'config_filter_parameters_task_2.csv').is_file()
