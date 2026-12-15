@@ -10,8 +10,41 @@ ChatGPT designs and implements substantive code/tests, verifies remote CI and pr
 
 - ChatGPT records the branch, starting revision, one objective, permitted commands/actions, expected evidence and stop conditions in the live packet. Codex fetches only the relevant refs, checks the packet status, executes it and returns control. An unreachable host or remote is a blocker, not permission to retry indefinitely or guess state.
 - Codex reports the tested revision, commands and exit status, numerical results or changed paths, actual timing, blockers, and whether source/production state changed. Distinguish observed results, hypotheses and untested claims. Preserve unique local work and report unexpected failures without broad repair. ChatGPT independently reviews the evidence, fixes defects in develop and issues the next bounded packet.
-- Validation in test uses a frozen candidate. Report evidence through chat or an authorized develop exchange record referencing that exact test SHA; never alter test to make validation pass. Only reviewed promotions change test. Main releases require separate approval.
+- Validation in test uses a frozen candidate. Publish the result directly to develop using the report-only procedure below, referencing that exact test SHA; never alter test to make validation pass. Chat is a fallback only if the remote report cannot be published. Only reviewed promotions change test. Main releases require separate approval.
 - Keep one writer at a time; while Codex is running, ChatGPT reviews read-only. When the host is unavailable, remote development can proceed in develop if no local agent is writing. No agent assumes a successful test, synchronized checkout or completed computation without evidence.
+
+## Direct repository exchange (mandatory from P024)
+
+After a packet finishes, including BLOCKED or INTERRUPTED, Codex replaces the live handover with its compact result and an immutable evidence-record link, sets the actual status and next actor ChatGPT, and writes one append-only exchange record. No next READY packet. Include tested SHA, quantitative outcomes, failed attempts, limitations, timings, evidence locations and lifecycle results. No raw private evidence. The user need only signal completion; ChatGPT fetches develop and reviews the report before issuing another packet. If a durable job is still running, publish RUNNING with PID/start/log and no new task; finalize only after postflight.
+
+The user's standing authorization covers report-only updates on develop, even while test is checked out. Prefer the existing GitHub integration if available. Otherwise, after numerical postflight, use a temporary Git index in the existing private scratch run directory to make a documentation-only child of the exact fetched develop head. This avoids switching branches or changing the real index/config. Prepare the replacement handover and unique new exchange Markdown in scratch. With the verified independent repository as cwd, check the exact remote develop head (git ls-remote origin refs/heads/develop) against the packet's fetched base; stop if different. Confirm no existing exchange path at that base. Use the following procedure with absolute private paths, normal Git identity and the expected base SHA:
+
+```bash
+# Variables base, run, handover, exchange, exchange_path are set explicitly.
+# exchange_path must be a NEW DOCUMENTATION/CONVERSATIONS/*_codex_*.md.
+# Require no inherited Git redirection variables; choose an absent index path.
+(
+  set -e
+  export GIT_INDEX_FILE="$run/report.index"
+  test ! -e "$GIT_INDEX_FILE" && test ! -L "$GIT_INDEX_FILE"
+  git read-tree "$base"
+  hblob=$(git hash-object -w -- "$handover")
+  eblob=$(git hash-object -w -- "$exchange")
+  git update-index --add --cacheinfo "100644,$hblob,DOCUMENTATION/AUDIT/CONTINUATION.md"
+  git update-index --add --cacheinfo "100644,$eblob,$exchange_path"
+  tree=$(git write-tree)
+  git diff-tree --no-commit-id --name-status -r "$base" "$tree"
+  # Before creating the commit, require exactly M CONTINUATION and A exchange;
+  # otherwise stop. (Perform the check, not merely print the diff.)
+  commit=$(git commit-tree "$tree" -p "$base" -m "Codex: record packet outcome")
+  printf '%s\n' "$commit" > "$run/report_commit.txt"
+  # Reconfirm expected remote head, then push once without force.
+  test "$(git ls-remote origin refs/heads/develop | cut -f1)" = "$base"
+  git push origin "$commit:refs/heads/develop"
+)
+```
+
+Check remote develop equals the recorded commit, main/test unchanged and checkout still clean if previously clean. Use actual status rather than claiming success if guards failed. A report-only push may update origin/develop; compare numerical snapshots before this intentional report publication. No real index/worktree/config changes, forced push, new branch, stash, retry on conflict, or source changes. Preserve scratch report and commit identity on any failure; tell the user only the short blocker (not a full pasted report). Never report credentials or private raw data.
 
 ## Contracts
 
@@ -21,4 +54,4 @@ For specific frozen scientific contracts or unusual operations, consult the rele
 
 ## Exchange record
 
-One new Markdown file in [CONVERSATIONS](../CONVERSATIONS/README.md) per exchange, with actual Europe/Bucharest ISO timestamp and filename YYYY-MM-DD_HH-MM-SS_agent_subject.md; unique suffix if needed. Include agent, branch, starting revision, packet, request, outcome, decisions, tests, limitations and next actor. No private evidence or invented timing. Defer logs during concurrent execution and label retrospective records. Commit handover and log once, expected-head guard, verify remote. Keep handover under 800 words, current task only; link history by immutable revision instead of copying it. No unnecessary reports.
+One new Markdown file in [CONVERSATIONS](../CONVERSATIONS/README.md) per exchange, with actual Europe/Bucharest ISO timestamp and filename YYYY-MM-DD_HH-MM-SS_agent_subject.md; unique suffix if needed. Include agent, branch, starting revision, packet, request, outcome, decisions, tests, limitations and next actor. No private evidence or invented timing. Defer logs during concurrent execution and label retrospective records. Direct repository reporting replaces routine pasted chat output. Commit handover and log once, expected-head guard, verify remote. Keep handover under 800 words, current task only; link history by immutable revision instead of copying it. No unnecessary reports.

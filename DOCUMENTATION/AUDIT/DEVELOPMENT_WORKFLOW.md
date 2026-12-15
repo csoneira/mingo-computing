@@ -23,4 +23,4 @@ Prefer single-responsibility, self-explanatory functions and concise docstrings 
 
 ## Migration
 
-Develop inherits all work at 830736c08c3c5db1bf2c565cc9b9e92316306128; test starts from the stable main revision a8b792a79dfcc56e63bebb4030127a2102d893b7. The earlier topic is preserved, but is no longer an active development source. PR #12 is superseded by this branch structure; do not merge it into main. P018 remains the only local operational packet, now on develop. Its read-only qualification does not itself constitute release approval.
+Develop inherits all work at 830736c08c3c5db1bf2c565cc9b9e92316306128; test starts from the stable main revision a8b792a79dfcc56e63bebb4030127a2102d893b7. The earlier topic is preserved, but is no longer an active development source. PR #12 is superseded by this branch structure; do not merge it into main. The current handover on develop is the sole authority for local packets and reports. Codex reports validation outcomes directly to develop without moving the frozen test candidate.
