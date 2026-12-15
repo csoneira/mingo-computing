@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 13
-Status: READY
-Owner: CODEX
+Sequence: 14
+Status: BLOCKED
+Owner: CHATGPT
 Packet: [P034](packets/P034.md)
-Base: b94fd24daadb2006920658b507b0c760d179ff5a
-Evidence: [review](../CONVERSATIONS/2026-12-15_14-22-45_chatgpt_p033_review_p034_configured_qsum.md)
-Summary: P033 accepted as diagnostic; explicit configured Qsum-only candidates added without production changes.
-Next: Replay fixed populations and compare exact P033 parity, recoveries and losses.
-Handoff: 2026-12-15T14:22:45+02:00 | CHATGPT -> CODEX
+Base: 715c7dac0edd605634dc9ea3ff88504b57a35bfb
+Evidence: [P034 test blocker](../CONVERSATIONS/2026-12-15_14-48-18_codex_p034_test_blocker.md)
+Summary: Focused regression failed on the configured Qsum overlay; fixed-population diagnostic was not run.
+Next: Review the failed relation-scope assertion before issuing a replacement execution packet.
+Handoff: 2026-12-15T14:48:18+02:00 | CODEX -> CHATGPT
