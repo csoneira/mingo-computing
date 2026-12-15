@@ -146,7 +146,9 @@ def test_interrupted_group_is_not_resumed_from_metadata(tmp_path):
     assert (root/"inbox"/f"{C}.dat").is_file()
     assert not list((root/guide.TASK_LAKE).rglob("*.parquet"))
     with (root/"metadata/task_2.csv").open() as stream:
-        assert [row["completion_fraction"] for row in csv.DictReader(stream)]==["0.0","0.0","-1.0","-1.0"]
+        rows=list(csv.DictReader(stream))
+        assert [row["completion_fraction"] for row in rows]==["0.0","0.0","-1.0","-1.0"]
+        assert [row["active_retention_fraction"] for row in rows]==[""]*4
     with pytest.raises(RuntimeError,match="Interrupted processing"):
         list(guide.process_ready(root,"1",run,None,step1_config=cfg,execute=stub_executor([])))
 
