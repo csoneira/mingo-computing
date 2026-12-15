@@ -38,10 +38,12 @@ def pack(support):
     return np.sum(support*(np.uint16(1)<<np.arange(16,dtype=np.uint16)), axis=1, dtype=np.uint16)
 
 
-def relax(relations, prefixes, *, keys=None):
+def relax(relations, prefixes, *, keys=None, relation_names=("same_plane", "any")):
     """Disable only named pair constraints, preserving all self constraints."""
     result = deepcopy(relations)
-    for name in ("same_plane", "any"):
+    for name in relation_names:
+        if name not in ("same_plane", "any"):
+            raise ValueError("Only distinct-strip relations may be relaxed")
         for key in result[name]:
             if keys is not None and key not in keys:
                 continue
@@ -73,6 +75,18 @@ def variants(values, pre, condition, gate, relations):
         ("no_pair_qsum_difference",relax(relations,("q_",),keys={"q_sum_dif_threshold"})),
     ):
         result[label] = pre & strip_filter_mask(values,pre,gate_limits=gate,relation_limits=setting)
+    result["no_interplane_charge"] = pre & strip_filter_mask(
+        values,pre,gate_limits=gate,relation_limits=relations,
+        interplane_charge_compatibility=False)
+    result["no_within_plane_pair_charge"] = pre & strip_filter_mask(
+        values,pre,gate_limits=gate,relation_limits=relax(
+            relations,("q_",),relation_names=("same_plane",)))
+    for name, keys in (
+        ("no_interplane_qsum_mean", {"q_sum_sum_left","q_sum_sum_right"}),
+        ("no_interplane_qsum_difference", {"q_sum_dif_threshold"}),
+    ):
+        result[name] = pre & strip_filter_mask(values,pre,gate_limits=gate,
+            relation_limits=relax(relations,("q_",),keys=keys,relation_names=("any",)))
     result["baseline"] = pre&baseline
     for a,b in zip(("pre","positive_finite","absolute_gate","self_only"),
                    ("positive_finite","absolute_gate","self_only","baseline")):

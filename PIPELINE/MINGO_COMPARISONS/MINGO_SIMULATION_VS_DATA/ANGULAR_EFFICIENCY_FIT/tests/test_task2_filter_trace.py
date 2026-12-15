@@ -57,3 +57,19 @@ def test_configuration_path_resolves_to_existing_task2_files():
     from PIPELINE.MINGO_COMPARISONS.MINGO_SIMULATION_VS_DATA.ANGULAR_EFFICIENCY_FIT.trace_task2_filters import CONFIG
     assert (CONFIG / 'config_task_2.yaml').is_file()
     assert (CONFIG / 'config_filter_parameters_task_2.csv').is_file()
+
+
+def test_interplane_candidate_does_not_remove_within_plane_charge_constraints():
+    values=np.full((2,16,4),np.nan)
+    values[0,[0,4]]=[[5,0,-120,0],[45,0,-120,0]]
+    values[1,[0,1]]=[[5,0,-120,0],[45,0,-120,0]]
+    pre=np.array([17,3],dtype=np.uint16)
+    limits=settings()
+    cond=strip_filter_mask(values,pre,gate_limits=None,relation_limits=limits)
+    cases,error=variants(values,pre,cond,None,limits)
+    assert error is None
+    assert cases["no_interplane_charge"][0]==17
+    assert cases["no_interplane_charge"][1]==cases["baseline"][1]
+    assert cases["no_within_plane_pair_charge"][0]==cases["baseline"][0]
+    assert cases["no_within_plane_pair_charge"][1]==3
+    assert cases["no_pair_charge"].tolist()==[17,3]

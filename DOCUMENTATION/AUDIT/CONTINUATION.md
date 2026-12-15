@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 10
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P032](packets/P032.md)
-Base: a524d636d4fe49876aa16b93de8678f758b9820f
-Evidence: [P032 detailed result](../CONVERSATIONS/2026-12-15_13-52-08_codex_p032_task2_attribution.md)
-Summary: Candidate baseline reproduces; pair-charge ablations recover most probe losses, but historical Task2 config is unverified.
-Next: Review attribution and decide whether any exact historical configuration evidence is available before further interpretation.
-Handoff: 2026-12-15T13:52:08+02:00 | CODEX -> CHATGPT
+Sequence: 11
+Status: READY
+Owner: CODEX
+Packet: [P033](packets/P033.md)
+Base: 04ee1b5316053692b9f1204cba25401cc1d4a959
+Evidence: [review](../CONVERSATIONS/2026-12-15_14-03-12_chatgpt_p032_review_p033_independent_plane_charge.md)
+Summary: Pair charge dominates rejection; narrow independent-plane candidate implemented.
+Next: Qualify candidate against unchanged P032 results and report detailed counts.
+Handoff: 2026-12-15T14:03:12+02:00 | CHATGPT -> CODEX
