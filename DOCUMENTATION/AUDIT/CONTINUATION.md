@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 12
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P033](packets/P033.md)
-Base: dc95cb4725d1c114db17aad06ba3d2745bf708fc
-Evidence: [P033 fixed-population comparison](../CONVERSATIONS/2026-12-15_14-12-57_codex_p033_independent_plane_charge.md)
-Summary: Candidate cross-plane charge relaxation matches broad charge recovery with zero newly lost probes on these fixed populations.
-Next: Review the candidate results, historical-config limitation, and need for full reconstruction/truth qualification.
-Handoff: 2026-12-15T14:12:57+02:00 | CODEX -> CHATGPT
+Sequence: 13
+Status: READY
+Owner: CODEX
+Packet: [P034](packets/P034.md)
+Base: b94fd24daadb2006920658b507b0c760d179ff5a
+Evidence: [review](../CONVERSATIONS/2026-12-15_14-22-45_chatgpt_p033_review_p034_configured_qsum.md)
+Summary: P033 accepted as diagnostic; explicit configured Qsum-only candidates added without production changes.
+Next: Replay fixed populations and compare exact P033 parity, recoveries and losses.
+Handoff: 2026-12-15T14:22:45+02:00 | CHATGPT -> CODEX

@@ -19,6 +19,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
     STRIP_COMPONENTS, STRIP_KEYS, strip_magnitudes, strip_filter_mask,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task2_config import load_config
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.config_loader import load_parameter_overrides
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_calibration_steps import apply_pedestals
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import (
     MEASUREMENT_COLUMNS, planes_from_strips,
@@ -52,7 +53,32 @@ def relax(relations, prefixes, *, keys=None, relation_names=("same_plane", "any"
     return result
 
 
-def variants(values, pre, condition, gate, relations):
+QSUM_PAIR_KEYS = ("q_sum_sum_left", "q_sum_sum_right", "q_sum_dif_threshold")
+
+
+def configured_qsum_pair_limits(directory, station):
+    """Read the three unused generic CSV entries, not a production policy."""
+    config = load_parameter_overrides(
+        Path(directory) / "config_filter_parameters_task_2.csv", station,
+        resolve_references=False)
+    limits = {key: float(config[f"strip_combination_{key}"]) for key in QSUM_PAIR_KEYS}
+    if not np.isfinite(list(limits.values())).all() or limits["q_sum_sum_left"] > limits["q_sum_sum_right"]:
+        raise ValueError("Invalid configured Qsum pair limits")
+    limits["q_sum_dif_threshold"] = abs(limits["q_sum_dif_threshold"])
+    return limits
+
+
+def with_configured_qsum(relations, limits, relation_names):
+    """Explicit diagnostic relation overlay: leave self, Qdif and timing alone."""
+    if set(limits) != set(QSUM_PAIR_KEYS) or not set(relation_names) <= {"same_plane", "any"}:
+        raise ValueError("Invalid Qsum-only relation overlay")
+    result = deepcopy(relations)
+    for name in relation_names:
+        result[name].update(limits)
+    return result
+
+
+def variants(values, pre, condition, gate, relations, *, configured_qsum=None):
     """Exact baseline, nested stages, and isolated pair-filter counterfactuals."""
     active = bit_support(pre,16)
     if np.any(np.abs(values[active & np.isfinite(values).all(axis=2)]) >= WIDE/100):
@@ -87,6 +113,14 @@ def variants(values, pre, condition, gate, relations):
     ):
         result[name] = pre & strip_filter_mask(values,pre,gate_limits=gate,
             relation_limits=relax(relations,("q_",),keys=keys,relation_names=("any",)))
+    if configured_qsum is not None:
+        for name, relation_names in (
+            ("configured_interplane_qsum", ("any",)),
+            ("configured_all_pair_qsum", ("same_plane", "any")),
+        ):
+            setting = with_configured_qsum(relations, configured_qsum, relation_names)
+            result[name] = pre & strip_filter_mask(
+                values, pre, gate_limits=gate, relation_limits=setting)
     result["baseline"] = pre&baseline
     for a,b in zip(("pre","positive_finite","absolute_gate","self_only"),
                    ("positive_finite","absolute_gate","self_only","baseline")):
@@ -173,7 +207,11 @@ def run(prior, trace, output):
                 "qsum_pedestal_matches":bool(np.allclose(expected_q,cal_q,rtol=1e-6,atol=1e-6,equal_nan=False)),
                 "qf_pedestal":cal["qf_pedestal"],"qb_pedestal":cal["qb_pedestal"]}
         report["datasets"][label]=result
-        cases, mismatch=variants(values,pre,condition,config["gate_limits"],config["relation_limits"])
+        configured = configured_qsum_pair_limits(CONFIG, reader.station)
+        result["configured_qsum_pair_limits"] = configured
+        result["configured_qsum_csv_sha256"] = digest(CONFIG / "config_filter_parameters_task_2.csv")
+        cases, mismatch=variants(values,pre,condition,config["gate_limits"],config["relation_limits"],
+                                 configured_qsum=configured)
         result["baseline_reproduced"]=mismatch is None
         if mismatch is not None:
             result["mismatch"]=mismatch

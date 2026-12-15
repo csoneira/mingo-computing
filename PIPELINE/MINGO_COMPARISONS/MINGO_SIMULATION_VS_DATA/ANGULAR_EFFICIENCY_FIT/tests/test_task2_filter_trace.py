@@ -73,3 +73,35 @@ def test_interplane_candidate_does_not_remove_within_plane_charge_constraints():
     assert cases["no_within_plane_pair_charge"][0]==cases["baseline"][0]
     assert cases["no_within_plane_pair_charge"][1]==3
     assert cases["no_pair_charge"].tolist()==[17,3]
+
+
+def test_configured_qsum_overlay_preserves_every_other_constraint():
+    from copy import deepcopy
+    from PIPELINE.MINGO_COMPARISONS.MINGO_SIMULATION_VS_DATA.ANGULAR_EFFICIENCY_FIT.trace_task2_filters import (
+        CONFIG, configured_qsum_pair_limits, with_configured_qsum,
+    )
+    for station in ("0", "1", "2", "3", "4"):
+        limits = configured_qsum_pair_limits(CONFIG, station)
+        assert limits == dict(q_sum_sum_left=-5., q_sum_sum_right=400. if station=="0" else 300.,
+                              q_sum_dif_threshold=320. if station=="0" else 240.)
+    original = settings()
+    saved = deepcopy(original)
+    limits = configured_qsum_pair_limits(CONFIG, "1")
+    candidate = with_configured_qsum(original, limits, ("any",))
+    assert original == saved
+    assert candidate["same_strip"] == saved["same_strip"]
+    assert candidate["same_plane"] == saved["same_plane"]
+    assert candidate["any"] == {**saved["any"], **limits}
+
+    values = np.full((3,16,4), np.nan)
+    values[0,[0,4]] = [[5,0,-120,0],[45,0,-120,0]]
+    values[1,[0,1]] = [[5,0,-120,0],[45,0,-120,0]]
+    values[2,[0,4]] = [[5,0,-120,0],[45,0,-100,0]]
+    pre = np.array([17,3,17], dtype=np.uint16)
+    baseline = strip_filter_mask(values,pre,gate_limits=None,relation_limits=original)
+    cases,error = variants(values,pre,baseline,None,original,configured_qsum=limits)
+    assert error is None
+    assert cases["configured_interplane_qsum"][0] == 17
+    assert cases["configured_interplane_qsum"][1] == baseline[1]
+    assert cases["configured_all_pair_qsum"][1] == 3
+    assert cases["configured_all_pair_qsum"][2] != 17  # timing still rejects
