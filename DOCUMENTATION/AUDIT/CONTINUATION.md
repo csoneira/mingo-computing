@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 11
-Status: READY
-Owner: CODEX
+Sequence: 12
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P033](packets/P033.md)
-Base: 04ee1b5316053692b9f1204cba25401cc1d4a959
-Evidence: [review](../CONVERSATIONS/2026-12-15_14-03-12_chatgpt_p032_review_p033_independent_plane_charge.md)
-Summary: Pair charge dominates rejection; narrow independent-plane candidate implemented.
-Next: Qualify candidate against unchanged P032 results and report detailed counts.
-Handoff: 2026-12-15T14:03:12+02:00 | CHATGPT -> CODEX
+Base: dc95cb4725d1c114db17aad06ba3d2745bf708fc
+Evidence: [P033 fixed-population comparison](../CONVERSATIONS/2026-12-15_14-12-57_codex_p033_independent_plane_charge.md)
+Summary: Candidate cross-plane charge relaxation matches broad charge recovery with zero newly lost probes on these fixed populations.
+Next: Review the candidate results, historical-config limitation, and need for full reconstruction/truth qualification.
+Handoff: 2026-12-15T14:12:57+02:00 | CODEX -> CHATGPT
