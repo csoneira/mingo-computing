@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 30
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P042](packets/P042.md)
-Base: 2cad485f1a05041838ce6da2c536a9a97ffb0f84
-Evidence: [exchange](../CONVERSATIONS/2026-12-15_16-44-34_codex_p042.md)
-Summary: mingo01 watchdog repaired and bot started; PID and installed row verified, Telegram end-to-end auth untested.
-Next: Review P042 execution and current mingo01 bot status.
-Handoff: 2026-12-15T16:44:34+02:00 | CODEX -> CHATGPT
+Sequence: 31
+Status: READY
+Owner: CODEX
+Packet: [P043](packets/P043.md)
+Base: a474090b7cd41280941f6ffc927c7fdea2545f0e
+Evidence: [review](../CONVERSATIONS/2026-12-15_16-47-39_chatgpt_p042_password_rotation.md)
+Summary: Bot and watchdog operational; replace common credential on MINGO01 and protected local copy.
+Next: Obtain exact replacement privately, update both files and verify equality without disclosure.
+Handoff: 2026-12-15T16:47:39+02:00 | CHATGPT -> CODEX
