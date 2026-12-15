@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 24
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P039](packets/P039.md)
-Base: a1198721afaa5ab82db33ab4335b208551b965a7
-Evidence: [Codex result](../CONVERSATIONS/2026-12-15_16-05-21_codex_p039_mc_reconstruction.md)
-Summary: Full MC reconstruction and historical filter replay completed; retention rows and track diagnostics published.
-Next: Review P039 results, including Task2 gained/lost bits and deferred real/truth checks.
-Handoff: 2026-12-15T16:05:21+02:00 | CODEX -> CHATGPT
+Sequence: 25
+Status: READY
+Owner: CODEX
+Packet: [P040](packets/P040.md)
+Base: 19f3fd46a6bad1e997af551a89cc932e4cbb6710
+Evidence: [review](../CONVERSATIONS/2026-12-15_16-10-00_chatgpt_p039_deferred_station_bot.md)
+Summary: Reconstruction deferred; isolated common-password terminal and restart-button hotfix.
+Next: Test, provision protected secret, targeted rsync and verify; do not restart.
+Handoff: 2026-12-15T16:10:00+02:00 | CHATGPT -> CODEX

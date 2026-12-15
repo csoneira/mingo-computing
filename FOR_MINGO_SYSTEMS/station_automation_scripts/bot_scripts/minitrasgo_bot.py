@@ -9,6 +9,7 @@ import json
 
 import os
 import hmac
+import stat
 import math
 import shlex
 import socket
@@ -28,6 +29,7 @@ TERMINAL_PASSWORD_PATH = BOT_DIRECTORY / "TERMINAL_PASSWORD.txt"
 TERMINAL_BASE_DIRECTORY = Path.home()
 MAX_MESSAGE_CHARS = 3500
 TERMINAL_COMMAND_TIMEOUT_SEC = 300
+TERMINAL_ALLOWED_USER_IDS = frozenset({6445882713})
 NOISE_CONTROL_PLANE_COMBINATION_REPORT_CANDIDATES = (
     *(
         [
@@ -77,7 +79,6 @@ else:
 import telebot
 from telebot import types as telebot_types
 bot = telebot.TeleBot(api_key)
-#bot = telebot.TeleBot("8012230734:AAFN1MH_9zbQ3RRoXnKBqalhkJSiEB3V3DE")
 
 BOT_COMMAND_SPECS = [
     ("start", "Welcome message"),
@@ -86,6 +87,7 @@ BOT_COMMAND_SPECS = [
     ("get_ip", "Show this station's IP addresses"),
     ("terminal", "Enable authenticated terminal mode"),
     ("exit", "Disable terminal mode"),
+    ("restart_bot", "Restart this Telegram bot (authenticated)"),
     ("send_voltage", "Send LIP power-supply voltage (legacy alias)"),
     ("send_voltage_lip", "Send LIP power-supply voltage"),
     ("send_voltage_caen", "Send voltage status for all CAEN channels"),
@@ -211,22 +213,51 @@ def truncate_message(text: str) -> str:
     return text[: MAX_MESSAGE_CHARS - 3] + "..."
 
 
+def terminal_user_allowed(message) -> bool:
+    """Bind the common secret to authorized accounts in private chats."""
+    user = getattr(message, "from_user", None)
+    if getattr(message.chat, "type", None) != "private" or user is None:
+        return False
+    if user.id != message.chat.id:
+        return False
+    try:
+        extra = {int(value.strip()) for value in
+                 os.environ.get("MINITRASGO_TERMINAL_ALLOWED_USER_IDS", "").split(",")
+                 if value.strip()}
+    except ValueError:
+        return False
+    return (user.id in TERMINAL_ALLOWED_USER_IDS or user.id in extra
+            or str(user.id) in passwords)
+
+
 def load_terminal_password() -> str | None:
+    """Use one station-local common secret, never a tracked password."""
     environment_password = os.environ.get("MINITRASGO_TERMINAL_PASSWORD", "").strip()
     if environment_password:
         return environment_password
     try:
+        if TERMINAL_PASSWORD_PATH.is_symlink():
+            return None
+        info = TERMINAL_PASSWORD_PATH.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+            return None
         password = TERMINAL_PASSWORD_PATH.read_text(encoding="utf-8").strip()
-    except FileNotFoundError:
-        print(
-            "Terminal mode disabled: password file not found at "
-            f"{TERMINAL_PASSWORD_PATH}"
-        )
+    except OSError:
         return None
-    if not password:
-        print(f"Terminal mode disabled: password file is empty: {TERMINAL_PASSWORD_PATH}")
-        return None
-    return password
+    return password or None
+
+
+def terminal_session_allowed(message) -> bool:
+    return (terminal_user_allowed(message)
+            and message.chat.id in TERMINAL_ACTIVE_CHATS
+            and load_terminal_password() is not None)
+
+
+def restart_bot_keyboard():
+    keyboard = telebot_types.InlineKeyboardMarkup()
+    keyboard.add(telebot_types.InlineKeyboardButton(
+        "Restart Telegram bot", callback_data="restart_station_bot"))
+    return keyboard
 
 
 def get_chat_cwd(chat_id: int) -> Path:
@@ -306,7 +337,7 @@ def run_terminal_command(command_text: str, cwd: Path) -> str:
 
 def maybe_handle_terminal_message(message) -> bool:
     chat_id = message.chat.id
-    if chat_id not in TERMINAL_ACTIVE_CHATS:
+    if not terminal_session_allowed(message):
         return False
     text = (message.text or "").strip()
     if not text:
@@ -354,15 +385,23 @@ def station_ip_report() -> str:
 @bot.message_handler(commands=['terminal', 'term'])
 def handle_terminal(message):
     chat_id = message.chat.id
+    if not terminal_user_allowed(message):
+        bot.send_message(chat_id, "Terminal access is restricted to authorized private chats.")
+        return
     terminal_password = load_terminal_password()
     if terminal_password is None:
         bot.send_message(chat_id, "Terminal mode is disabled because no password is configured.")
         return
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) < 2 or not parts[1].strip():
-        bot.send_message(chat_id, "Usage: /term <password> (or /terminal <password>)")
+        bot.send_message(chat_id, "Usage: /terminal <common password>")
         return
-    if not hmac.compare_digest(parts[1].strip(), terminal_password):
+    # Best-effort removal of the credential message, including a failed attempt.
+    try:
+        bot.delete_message(chat_id, message.message_id)
+    except Exception:
+        pass
+    if not hmac.compare_digest(parts[1].strip().encode("utf-8"), terminal_password.encode("utf-8")):
         bot.send_message(chat_id, "Wrong password.")
         return
     TERMINAL_ACTIVE_CHATS.add(chat_id)
@@ -370,8 +409,39 @@ def handle_terminal(message):
     bot.send_message(
         chat_id,
         f"Terminal mode enabled. Current directory: {TERMINAL_BASE_DIRECTORY}\n"
-        "Any text will run as a shell command. Use /exit to leave.",
+        "Send a command, or use /exit to leave.",
+        reply_markup=restart_bot_keyboard(),
     )
+
+
+@bot.message_handler(commands=['restart_bot'])
+def request_bot_restart(message):
+    if not terminal_session_allowed(message):
+        bot.send_message(message.chat.id, "Authenticate with /terminal first.")
+        return
+    bot.send_message(message.chat.id, "Restart only this Telegram bot?",
+                     reply_markup=restart_bot_keyboard())
+
+
+@bot.callback_query_handler(func=lambda call: call.data == "restart_station_bot")
+def restart_bot_callback(call):
+    message = call.message
+    user = getattr(call, "from_user", None)
+    if (message is None or user is None or
+            getattr(message.chat, "type", None) != "private" or
+            user.id != message.chat.id):
+        bot.answer_callback_query(call.id, "Not authorized.")
+        return
+    # Callback messages are authored by the bot; use the actual clicking user.
+    from types import SimpleNamespace
+    identity = SimpleNamespace(chat=message.chat, from_user=user)
+    if not terminal_session_allowed(identity):
+        bot.answer_callback_query(call.id, "Authenticate with /terminal first.")
+        return
+    bot.answer_callback_query(call.id, "Restarting Telegram bot.")
+    bot.send_message(message.chat.id, "Restarting this bot. Authenticate again after restart.")
+    # Replace only this process, retaining interpreter, station argument and environment.
+    os.execv(sys.executable, [sys.executable, str(SCRIPT_PATH), *sys.argv[1:]])
 
 
 @bot.message_handler(commands=['exit'])
@@ -1362,6 +1432,7 @@ def echo_all(message):
     - /get_ip: Show the station hostname and IP addresses.
     - /term <password>: Enable terminal mode (also available as /terminal).
     - /exit: Leave terminal mode.
+    - /restart_bot: Show the authenticated bot restart button.
 
     -------------------------------------------
 
