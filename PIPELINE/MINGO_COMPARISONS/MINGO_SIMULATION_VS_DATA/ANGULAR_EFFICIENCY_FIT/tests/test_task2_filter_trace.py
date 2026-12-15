@@ -102,6 +102,14 @@ def test_configured_qsum_overlay_preserves_every_other_constraint():
     cases,error = variants(values,pre,baseline,None,original,configured_qsum=limits)
     assert error is None
     assert cases["configured_interplane_qsum"][0] == 17
-    assert cases["configured_interplane_qsum"][1] == baseline[1]
+    # The kernel returns a condition mask; unobserved bits stay set.
+    # Diagnostic variants return surviving PRE support, not conditions.
+    expected_support = pre & baseline
+    np.testing.assert_array_equal(cases["baseline"], expected_support)
+    assert int(baseline[1] & ~pre[1]) == int(~pre[1])
+    assert int(expected_support[1]).bit_count() == 1
+    assert cases["configured_interplane_qsum"][1] == expected_support[1]
     assert cases["configured_all_pair_qsum"][1] == 3
-    assert cases["configured_all_pair_qsum"][2] != 17  # timing still rejects
+    for name in ("configured_interplane_qsum", "configured_all_pair_qsum"):
+        assert not np.any(cases[name] & ~pre)
+        assert int(cases[name][2]).bit_count() == 1  # timing still rejects

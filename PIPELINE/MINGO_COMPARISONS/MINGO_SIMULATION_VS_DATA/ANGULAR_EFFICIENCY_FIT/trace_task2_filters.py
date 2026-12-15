@@ -199,7 +199,7 @@ def run(prior, trace, output):
         expected_q=corrected[:,:,0][active]
         error=np.abs(expected_q.astype(float)-cal_q)
         config=load_config(CONFIG,reader.station)
-        result={"unique_probe_events":len(union),"gate_limits":config["gate_limits"],
+        result={"station":reader.station,"unique_probe_events":len(union),"gate_limits":config["gate_limits"],
                 "relation_limits":config["relation_limits"],
                 "raw_qsum":distribution(raw_q),"calibrated_qsum":distribution(cal_q),
                 "raw_positive_to_cal_nonpositive":int(((raw_q>0)&(cal_q<=0)).sum()),
