@@ -7,9 +7,9 @@ from types import SimpleNamespace
 import time
 
 from .refresh import refresh
+from .runtime_sources import load_config, configured_roots, scope_identity
 
 APP=Path("/home/mingo/.local/share/mingo-dashboard")
-STATION_BASE=Path("/home/data/mingo/ESSENTIAL_STEP1_V3")
 
 
 def main():
@@ -17,19 +17,13 @@ def main():
     parser.add_argument("--config",type=Path,required=True)
     parser.add_argument("--initial",action="store_true")
     args=parser.parse_args()
-    config=json.loads(args.config.read_text(encoding="utf-8"))
-    roots=[]
-    for station in range(5):
-        root=STATION_BASE/f"MINGO0{station}"
-        marker=root/f".essential-step1-v3-station-{station}"
-        if marker.is_file() and not marker.is_symlink() and not root.is_symlink():
-            roots.append(f"{station}={root}")
+    station_base,configured,provenance=load_config(args.config)
+    roots=configured_roots(station_base)
     if not roots:
         raise RuntimeError("No compatible live station roots; keep previous snapshot")
     unavailable=[]; sources={}
     for key in ("simulation_times","registry","mesh"):
-        raw=config.get(key)
-        path=Path(raw) if raw else None
+        path=configured[key]
         if path is not None and path.is_file():
             sources[key]=str(path.resolve(strict=True))
         else:
@@ -40,7 +34,8 @@ def main():
         snapshot=refresh(SimpleNamespace(station_root=roots,cache=APP/"cache",
             bins=100,limit=5,max_new=35,calibration_limit=100,parameter_limit=2000,
             sim_days=7,backfill=True,minimum_free_bytes=5368709120,
-            expected_stations=range(5),unavailable=unavailable,require_clean=args.initial,quiet=not args.initial,**sources))
+            expected_stations=range(5),unavailable=unavailable,require_clean=args.initial,quiet=not args.initial,
+            runtime_provenance=provenance,runtime_scope=scope_identity(station_base,configured,provenance),**sources))
     except BlockingIOError:
         if args.initial:
             raise

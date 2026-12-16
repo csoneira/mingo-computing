@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 93
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P071](packets/P071.md)
-Base: 7c4c0ef575cd00d519c7d49c0fccd027ea48923d
-Evidence: [result](../CONVERSATIONS/2026-12-16_15-38-48_codex_p071.md)
-Summary: P071 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-16T15:38:48+02:00 | CODEX -> CHATGPT
+Sequence: 94
+Status: READY
+Owner: CODEX
+Packet: [P072](packets/P072.md)
+Base: 14f3b81d5cb2414e285e925a9b97c57f1785e8ba
+Evidence: [review](../CONVERSATIONS/2026-12-16_15-44-09_chatgpt_p071_review.md)
+Summary: Accept effective route evidence; implement explicit read-only environment selection and provenance.
+Next: Qualify central configuration and dashboard reader.
+Handoff: 2026-12-16T15:44:09+02:00 | CHATGPT -> CODEX

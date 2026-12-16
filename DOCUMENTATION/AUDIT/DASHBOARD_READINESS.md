@@ -43,3 +43,7 @@ P068 confirmed one canonical MINGO00 acquisition and calibration group, ten old 
 ## P069 deployed / P070 route alignment
 
 P069 deployed the history UI, worker unchanged; snapshot still one canonical MINGO00 acquisition. User suspects branch/directory configuration. Source has separate Python, shell, cron, canonical profile and dashboard path mechanisms. [Runtime route alignment](RUNTIME_ROUTE_ALIGNMENT.md) records the intended explicit role contract. P070 identifies actual installed effective paths and gates before changing exact configuration. Do not set global main repo_root to develop or activate processing without authorization.
+
+## P071 accepted / P072 explicit environment selection
+
+No matching scientific schedules observed in inspected user/system cron or timers; no explicit profile. Shell path differs from cron path. P072 implements a central read-only environment selection file and dashboard source resolver, preserving existing observed data roots/provenance and compatibility. No newly created scientific data, writer activation or production redirect. Test and then deploy the dashboard configuration; explicit writer ownership/canary approval remains separate.

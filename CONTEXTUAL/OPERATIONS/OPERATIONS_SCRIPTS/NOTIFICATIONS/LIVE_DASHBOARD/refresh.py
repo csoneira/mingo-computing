@@ -410,7 +410,10 @@ def refresh(args):
     with (cache/".refresh.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         backfill=getattr(args,"backfill",False)
-        scope=hashlib.sha256(json.dumps({s:str(p) for s,p in roots.items()},sort_keys=True).encode()).hexdigest()
+        scope_payload={s:str(p) for s,p in roots.items()}
+        if getattr(args,"runtime_scope",None) is not None:
+            scope_payload={"roots":scope_payload,"configuration":args.runtime_scope}
+        scope=hashlib.sha256(json.dumps(scope_payload,sort_keys=True).encode()).hexdigest()
         previous=read_json(cache/"index.json") if backfill and (cache/"index.json").exists() else {}
         if previous.get("source_scope")!=scope:
             previous={}
@@ -548,6 +551,8 @@ def refresh(args):
             calibration=points,simulation=sim,parameters=params,errors=errors[:50]+([f"{len(errors)-50} additional errors"] if len(errors)>50 else []),
             built=built,reused=reused,limits=dict(acquisitions=args.limit,calibration=args.calibration_limit,
             parameter_rows=args.parameter_limit,simulation_days=args.sim_days))
+        if getattr(args,"runtime_provenance",None) is not None:
+            snapshot["runtime_provenance"]=args.runtime_provenance
         if getattr(args,"require_clean",False) and errors:
             raise RuntimeError("Initial live refresh refused publication: "+json.dumps(errors[:10]))
         write_json(cache/"index.json",snapshot)
