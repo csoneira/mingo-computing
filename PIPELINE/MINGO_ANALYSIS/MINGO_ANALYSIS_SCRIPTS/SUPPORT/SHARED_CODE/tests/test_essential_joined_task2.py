@@ -63,7 +63,7 @@ def test_joined_products_fit_once_and_preserve_local_ids(tmp_path,monkeypatch):
     monkeypatch.setattr(task2,"strip_magnitudes",lambda frame,pre:np.zeros((len(pre),16,4)))
     monkeypatch.setattr(task2,"endpoints",lambda frame,pre:np.zeros((len(pre),16,2,2)))
     calls=[]; saved={}
-    def fit(raw,ends,pre,config,geometry):
+    def fit(raw,ends,pre,config,geometry,*,progress=None):
         calls.append(pre.copy())
         values=np.broadcast_to(np.arange(len(pre))[:,None,None],raw.shape).copy()
         conditions=np.array([0xFFFF,0xFFFE,0xFFFF],dtype=np.uint16)

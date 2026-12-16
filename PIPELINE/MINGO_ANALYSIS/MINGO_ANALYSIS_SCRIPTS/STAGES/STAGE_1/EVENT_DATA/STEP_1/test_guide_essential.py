@@ -44,6 +44,7 @@ def stub_executor(calls,fail_task=None):
         names=[source.stem if task==0 else source.stem.removeprefix(guide.PREFIXES[task-1]+"_") for source in sources]
         calls.append((task,names))
         if task==fail_task:
+            guide.append_observation(Path(argv[argv.index("--progress-file")+1]),names,0.4)
             raise RuntimeError("Injected task failure")
         for name,output in zip(names,outputs):
             output.mkdir()
@@ -147,7 +148,7 @@ def test_interrupted_group_is_not_resumed_from_metadata(tmp_path):
     assert not list((root/guide.TASK_LAKE).rglob("*.parquet"))
     with (root/"metadata/task_2.csv").open() as stream:
         rows=list(csv.DictReader(stream))
-        assert [row["completion_fraction"] for row in rows]==["0.0","0.0","-1.0","-1.0"]
+        assert [row["completion_fraction"] for row in rows]==["0.0","0.0","0.4","0.4"]
         assert [row["active_retention_fraction"] for row in rows]==[""]*4
     with pytest.raises(RuntimeError,match="Interrupted processing"):
         list(guide.process_ready(root,"1",run,None,step1_config=cfg,execute=stub_executor([])))

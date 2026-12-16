@@ -24,11 +24,11 @@ svg{width:100%;height:auto;min-height:180px;display:block}svg text{fill:currentC
 const $=id=>document.getElementById(id);
 const tabs=["Overview","Execution","Calibration","Histograms","Digital Twin","Parameter Space"];
 const colors=["#2584b8","#d57a26","#29976e","#aa59ad","#b5a020","#ca5050","#7799ad","#7660c0"];
-let snapshot=null,tab="Overview",generation=0;
+let snapshot=null,tab="Overview",generation=0,retentionFloor=0.5,refreshing=false;
 function node(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
 function clear(e){e.replaceChildren()}
 function select(parent,label,values,change){const l=node("label",label),s=node("select");for(const v of values){const o=node("option",String(v));o.value=String(v);s.append(o)}l.append(s);parent.append(l);s.addEventListener("change",change);return s}
-function table(parent,rows,keys){if(!rows.length){parent.append(node("p","No records in this snapshot."));return}const wrap=node("div");wrap.className="scroll";const t=node("table"),h=node("tr");keys.forEach(k=>h.append(node("th",k)));t.append(h);for(const r of rows){const tr=node("tr");keys.forEach(k=>tr.append(node("td",r[k]??"—")));t.append(tr)}wrap.append(t);parent.append(wrap)}
+function table(parent,rows,keys){if(!rows.length){parent.append(node("p","No records in this snapshot."));return}const wrap=node("div");wrap.className="scroll";const t=node("table"),h=node("tr");keys.forEach(k=>h.append(node("th",k)));t.append(h);for(const r of rows){const tr=node("tr");keys.forEach(k=>{const cell=node("td");if(k==="completion"&&typeof r[k]==="number"&&r[k]>=0&&r[k]<=1){const bar=node("progress");bar.max=1;bar.value=r[k];bar.style.width="6em";cell.append(bar,node("span"," "+Math.round(100*r[k])+"%"))}else cell.textContent=r[k]??"—";tr.append(cell)});t.append(tr)}wrap.append(t);parent.append(wrap)}
 function chart(parent,series,xlabel,ylabel,{log=false,scatter=false}={}){
  const valid=p=>Number.isFinite(p[0])&&Number.isFinite(p[1])&&(!log||p[1]>0);
  const points=series.flatMap(s=>s.points.filter(valid));if(!points.length){parent.append(node("p","No finite observations."));return}
@@ -60,25 +60,29 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
   out.append(node("p","Execution health unavailable: snapshot predates the health schema."));
  }else{
   const rows=stationRows(snapshot.execution_latest),sources=stationRows(snapshot.execution_sources);
-  const floor=node("input");floor.type="number";floor.min="0";floor.max="1";floor.step="0.05";floor.value="0.5";
+  const floor=node("input");floor.type="number";floor.min="0";floor.max="1";floor.step="0.05";floor.value=String(retentionFloor);
   const label=node("label","Exploratory active retention warning floor (0–1)");label.append(floor);controls.append(label);
   const health=node("section");out.append(health);
   function drawHealth(){
    clear(health);
-   const threshold=Number(floor.value),failed=rows.filter(r=>r.completion===-1),open=rows.filter(r=>r.completion===0),
+   const threshold=Number(floor.value),failed=rows.filter(r=>r.completion===-1),open=rows.filter(r=>r.completion>=0&&r.completion<1),
     success=rows.filter(r=>r.completion===1),unknown=success.filter(r=>r.retention==null),
     low=success.filter(r=>typeof r.retention==="number"&&r.retention<threshold);
-   health.append(node("h3","Execution health — latest task outcomes"));
-   health.append(node("p",failed.length+" failed · "+open.length+" started without terminal record · "+success.length+" successful · "+low.length+" below retention floor · "+unknown.length+" successful with unknown retention"));
-   health.append(node("p","Bounded snapshot history. Start is not proof of an active worker. Active retention is task-local, not event-count efficiency. Warning floor is exploratory, not a scientific threshold."));
+   const age=r=>Math.max(0,Math.floor((Date.now()-Date.parse(r.time))/1000));
+   const warning=r=>age(r)>=300?"incomplete · no update for ≥5 min":"incomplete · recent update";
+   const stale=open.filter(r=>age(r)>=300);
+   health.append(node("h3","Execution health — latest task progress"));
+   health.append(node("p",failed.length+" historical failures · "+open.length+" incomplete ("+stale.length+" without update for ≥5 min) · "+success.length+" completed · "+low.length+" below retention floor · "+unknown.length+" completed with unknown retention"));
+   health.append(node("p","Bounded snapshot history. Incomplete progress does not prove a running or failed process; the 5-minute warning is exploratory. Fractions measure work checkpoints, not elapsed time. Active retention is task-local, not event-count efficiency."));
    if(!rows.length)health.append(node("p","No execution observations; health unknown."));
    if(!sources.length)health.append(node("p","No execution source coverage available."));
    const gaps=sources.filter(r=>r.state!=="ok");
    if(gaps.length){health.append(node("h3","Missing, empty or stale execution sources"));table(health,gaps,["station","task","state"])}
-   const flagged=[...failed.map(r=>({...r,warning:"failed"})),...open.map(r=>({...r,warning:"no terminal record"})),...low.map(r=>({...r,warning:"low active retention"}))].sort((a,b)=>b.time.localeCompare(a.time));
-   health.append(node("h3","Flagged observations (latest 50)"));table(health,flagged.slice(0,50),["station","task","acquisition","time","completion","retention","warning"]);
+   const flagged=[...failed.map(r=>({...r,warning:"historical failure (-1)"})),...open.map(r=>({...r,warning:warning(r)})),...low.map(r=>({...r,warning:"low active retention"}))].sort((a,b)=>b.time.localeCompare(a.time));
+   health.append(node("h3","Recent progress (latest 20)"));table(health,rows.slice().sort((a,b)=>b.time.localeCompare(a.time)).slice(0,20).map(r=>({...r,age_seconds:age(r)})),["station","task","acquisition","age_seconds","completion","retention"]);
+   health.append(node("h3","Flagged observations (latest 50)"));table(health,flagged.slice(0,50).map(r=>({...r,age_seconds:age(r)})),["station","task","acquisition","time","age_seconds","completion","retention","warning"]);
   }
-  floor.onchange=()=>{if(floor.value!==""&&floor.validity.valid)drawHealth()};
+  floor.onchange=()=>{if(floor.value!==""&&floor.validity.valid){retentionFloor=Number(floor.value);drawHealth()}};
   drawHealth();
  }
  out.append(node("h3","Published products"));table(out,products,["station","task","product","acquisition","execution_time"]);return
@@ -93,6 +97,6 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
  if(tab==="Parameter Space"){const rows=snapshot.parameters.flatMap(p=>p.rows);const numeric=[...new Set(rows.flatMap(r=>Object.keys(r).filter(k=>typeof r[k]==="number")))];const x=select(controls,"X",numeric,draw),y=select(controls,"Y",numeric,draw),mode=select(controls,"Mode",["Scatter","Histogram"],draw);if(numeric.includes("flux_cm2_min"))x.value="flux_cm2_min";if(numeric.includes("cos_n"))y.value="cos_n";const search=node("input");search.placeholder="Filter by exact hash or text";search.addEventListener("input",draw);controls.append(search);function draw(){clear(out);const r=rows.filter(v=>!search.value||Object.values(v).some(w=>String(w).includes(search.value)));const series=[];for(const source of ["completed","mesh"]){const subset=r.filter(v=>v.source===source);let points;if(mode.value==="Scatter"){points=subset.map(v=>[v[x.value],v[y.value]])}else{const a=subset.map(v=>v[x.value]).filter(Number.isFinite);points=[];if(a.length){let lo=Math.min(...a),hi=Math.max(...a);if(lo===hi){lo-=.5;hi+=.5}const n=40,d=(hi-lo)/n,c=Array(n).fill(0);for(const v of a)c[Math.min(n-1,Math.floor((v-lo)/d))]++;for(let i=0;i<n;i++)points.push([lo+i*d,c[i]],[lo+(i+1)*d,c[i]])}}series.push({label:source,points})}chart(out,series,x.value,mode.value==="Scatter"?y.value:"Counts",{scatter:mode.value==="Scatter"});out.append(node("p",snapshot.parameters.map(p=>p.source+": showing "+p.shown+" of "+p.selected+" selected ("+p.total+" total)").join(" · ")));table(out,r.slice(-100).reverse(),[...new Set(["source","param_hash",x.value,y.value,...numeric])])}draw()}
 }
 for(const name of tabs){const b=node("button",name);b.onclick=()=>{tab=name;for(const child of $("tabs").children)child.classList.toggle("active",child.textContent===name);render()};if(name===tab)b.className="active";$("tabs").append(b)}
-async function refresh(){try{const r=await fetch("/api/index");if(!r.ok)throw Error("Snapshot unavailable");snapshot=await r.json();$("fresh").textContent="Snapshot UTC: "+snapshot.updated+" · refresh builder runs separately";$("errors").textContent=snapshot.errors.join("\n")||"None";const old=$("station").value;clear($("station"));for(const s of ["all",...new Set([...snapshot.index,...snapshot.execution,...snapshot.calibration].map(r=>r.station))]){const o=node("option",s);$("station").append(o)}if([...$("station").options].some(o=>o.value===old))$("station").value=old;render()}catch(e){$("fresh").textContent=e.message}}
-$("refresh").onclick=refresh;$("station").onchange=render;refresh();
+async function refresh(){if(refreshing)return;refreshing=true;try{const r=await fetch("/api/index");if(!r.ok)throw Error("Snapshot unavailable");snapshot=await r.json();const snapshotAge=Math.max(0,Math.floor((Date.now()-Date.parse(snapshot.updated))/1000));$("fresh").textContent="Snapshot UTC: "+snapshot.updated+" · age "+snapshotAge+" s"+(snapshotAge>=180?" · STALE SNAPSHOT":"")+" · refresh builder runs separately";$("errors").textContent=snapshot.errors.join("\n")||"None";const old=$("station").value;clear($("station"));for(const s of ["all",...new Set([...snapshot.index,...snapshot.execution,...snapshot.calibration,...(snapshot.execution_sources??[])].map(r=>r.station))]){const o=node("option",s);$("station").append(o)}if([...$("station").options].some(o=>o.value===old))$("station").value=old;render()}catch(e){$("fresh").textContent="Refresh failed; previous display may be stale: "+e.message}finally{refreshing=false}}
+$("refresh").onclick=refresh;$("station").onchange=render;refresh();setInterval(()=>{if(tab==="Overview"&&document.visibilityState==="visible"&&document.activeElement?.tagName!=="INPUT")refresh()},30000);
 </script></body></html>

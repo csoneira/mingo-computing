@@ -304,7 +304,8 @@ def execution(root, station):
                     raise ValueError("Execution station mismatch")
                 completion=number(row["completion_fraction"])
                 retention=number(row.get("active_retention_fraction"))
-                if completion not in (-1,0,1) or retention is not None and (completion!=1 or not 0<=retention<=1):
+                if (completion is None or not (completion==-1 or 0<=completion<=1)
+                        or retention is not None and (completion!=1 or not 0<=retention<=1)):
                     raise ValueError("Invalid completion or retention")
                 result.append(dict(station=station,task=task,acquisition=name,
                     time=utc(row["execution_date"]),completion=completion,retention=retention))

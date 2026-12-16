@@ -20,6 +20,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import validate_activity_patterns
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG,load_physics,geometry_from_rows
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,read_coincidence,write_product,write_science
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import task_progress
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task4_config import load_config
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_event import (
     CORE,accepted_plane_inputs,event_charge,event_and_fit_conditions,final_track_quality,
@@ -134,18 +135,23 @@ def main():
     parser.add_argument("--physics-config",type=Path,default=PHYSICS_CONFIG)
     parser.add_argument("--keep-previous",action="store_true")
     parser.add_argument("--keep-ancillary",action="store_true")
+    parser.add_argument("--progress-file",type=Path,help="Guide-owned execution metadata CSV")
     args=parser.parse_args()
+    progress=task_progress(args.progress_file,args.station,[args.input_file],4)
     source=args.input_file.resolve(strict=True)
     output=external_output(args.output_dir,CHECKOUT)
     data=read_coincidence(source,args.station,3)
     geometry=geometry_from_rows(data,load_physics(args.physics_config))
     config=load_config(args.config_dir,args.station,geometry)
     population=capture_event_population(data,source=str(source))
+    progress(0.25)
     result=reconstruct_events(data,config,geometry,compact=True)
+    progress(0.75)
     validate_activity_patterns(result,4,include_occupancy=False,start_task=4)
     validate_event_population(result,population,source=str(source))
     output.mkdir(parents=True,exist_ok=False)
     save_data(result,output,source,keep_previous=args.keep_previous,keep_ancillary=args.keep_ancillary)
+    progress(0.95)
     print(f"Essential Task 4: {len(result)} events saved to {output}")
 
 

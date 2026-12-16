@@ -13,12 +13,44 @@ import numpy as np
 import pandas as pd
 
 from ..refresh import histogram, columns_for, cache_directory, write_json, summarize, summary_key, refresh, PRODUCTS, product_directory, product_paths
-from ..refresh import latest_execution
+from ..refresh import latest_execution, execution
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import append_observation, task_progress
 from ..server import handler
 from http.server import ThreadingHTTPServer
 
 
 class DashboardTests(unittest.TestCase):
+    def test_progress_metadata_is_durable_and_legacy_compatible(self):
+        import csv
+        from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.STATUS_GUI.step1_status_timeline_gui import _parse_completion, _completion_label
+        name="mi0126317171353"
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"station"; root.mkdir()
+            (root/"metadata").mkdir()
+            path=root/"metadata"/"task_2.csv"
+            append_observation(path,[name],0)
+            report=task_progress(path,"1",[Path("cleaned_"+name+".parquet")],2)
+            report(0.2)
+            report(0.6)
+            with self.assertRaises(ValueError):
+                report(0.5)
+            with self.assertRaises(ValueError):
+                report(1)
+            rows=execution(root,1)
+            self.assertEqual([r["completion"] for r in rows],[0,0.2,0.6])
+            self.assertEqual(latest_execution(rows)[0]["completion"],0.6)
+            self.assertTrue(all(r["retention"] is None for r in rows))
+            with path.open("a",newline="") as stream:
+                csv.writer(stream).writerow(("mi0126317171354","2026-01-01T00:00:00+00:00",-1,""))
+            self.assertIn(-1,[r["completion"] for r in execution(root,1)])
+            append_observation(path,[name],1,.42)
+            self.assertEqual(latest_execution(execution(root,1))[-1]["retention"],.42)
+            self.assertEqual(_parse_completion("0.6"),.6)
+            self.assertEqual(_completion_label(.6),"60%")
+            self.assertEqual(_parse_completion("-1"),-1)
+            with self.assertRaises(ValueError):
+                _parse_completion("1.1")
+
     def test_latest_execution_distinguishes_start_failure_and_retention(self):
         def row(name,task,time,completion,retention=None,station=1):
             return dict(station=station,acquisition=name,task=task,time=time,

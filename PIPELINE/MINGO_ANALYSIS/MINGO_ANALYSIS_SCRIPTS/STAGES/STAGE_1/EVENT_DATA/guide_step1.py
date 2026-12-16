@@ -22,6 +22,7 @@ sys.path.insert(0,str(CHECKOUT))
 import pandas as pd
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import PREFIXES, read_active_retention
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import append_observation, FIELDS as STATUS_FIELDS
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import acquisition_timestamp,load_step1_settings,compatible_run_group,load_calibration_deferral
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip_timing import INSUFFICIENT_TIMING_EXIT
@@ -32,7 +33,6 @@ STEP1_CONFIG=CONFIG/"config_step_1.yaml"
 NAMES=("script_0_acq_to_raw","script_1_raw_to_clean","script_2_clean_to_cal",
        "script_3_cal_to_list","script_4_list_to_fit")
 LEGACY_STATUS_FIELDS=("acquisition","execution_date","completion_fraction")
-STATUS_FIELDS=(*LEGACY_STATUS_FIELDS,"active_retention_fraction")
 TASK_LAKE=Path("lake/PARQUET_LAKE")
 PUBLISHING=".publishing"
 
@@ -389,21 +389,6 @@ def ensure_status_schema(root, task):
             temp.unlink()
 
 
-def record_status(root,task,name,date,fraction,active_retention=None):
-    """Append a single observation using the prepared report schema."""
-    path=root/"metadata"/f"task_{task}.csv"
-    if path.is_symlink():
-        raise ValueError("Symlink execution report")
-    header=not path.exists() or path.stat().st_size==0
-    with path.open("a",newline="",encoding="utf-8") as stream:
-        writer=csv.writer(stream)
-        if header:
-            writer.writerow(STATUS_FIELDS)
-        writer.writerow((name,date,fraction,
-                         "" if active_retention is None or pd.isna(active_retention)
-                         else active_retention))
-
-
 def choose_group(root,station,count,hours,limit,run_table=None):
     """No acquisition contents, mtimes or metadata are accessed here."""
     if any((root/"working").iterdir()):
@@ -481,9 +466,9 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
                 argv+=["--keep-previous"]
             if task==4 and keep_ancillary:
                 argv+=["--keep-ancillary"]
-            date=datetime.now(timezone.utc).isoformat()
-            for work in batch:
-                record_status(root,task,work.name,date,0.)
+            progress_file=root/"metadata"/f"task_{task}.csv"
+            argv+=["--progress-file",str(progress_file)]
+            append_observation(progress_file,[work.name for work in batch],0.)
             try:
                 execute(argv)
                 retention={}
@@ -502,8 +487,6 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
                     retention[work.name]=read_active_retention(expected,task)
                     inputs[work.name]=expected
             except Exception as exc:
-                for work in batch:
-                    record_status(root,task,work.name,date,-1.)
                 if (defer_insufficient and station!="0" and task==2 and len(works)==1
                         and isinstance(exc,subprocess.CalledProcessError)
                         and exc.returncode==INSUFFICIENT_TIMING_EXIT):
@@ -511,7 +494,7 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
                     return []
                 raise
             for work in batch:
-                record_status(root,task,work.name,date,1.,retention[work.name])
+                append_observation(progress_file,[work.name],1.,retention[work.name])
     return publish_completed_group(root,works)
 
 

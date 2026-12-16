@@ -22,6 +22,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import capture_event_population,validate_event_population
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,read_coincidence,write_product
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import task_progress
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import (
     activity_patterns, validate_activity_patterns,
@@ -72,7 +73,9 @@ def main():
     parser.add_argument("--input-file", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--progress-file",type=Path,help="Guide-owned execution metadata CSV")
     args = parser.parse_args()
+    progress=task_progress(args.progress_file,args.station,[args.input_file],1)
     source = args.input_file.resolve(strict=True)
     output=external_output(args.output_dir,CHECKOUT)
     config = load_config(args.config, args.station)
@@ -81,6 +84,7 @@ def main():
     # LOAD: strict input contract, original identity and accepted 64-bit pattern.
     data = load_data(source, args.station)
     population = capture_event_population(data, source=str(source))
+    progress(0.25)
 
     # INFER: charge AND time establish channel presence.
     pre = reconstruction_input_activity(data["pos_column_activity"].to_numpy(), 1)
@@ -91,6 +95,7 @@ def main():
 
     # CALCULATE: channel Q/T are already measured, pair quantities are transient.
     magnitudes, active = channel_magnitudes(data, pre)
+    progress(0.5)
 
     # FILTER: configured self and pair constraints, minimum offender removal.
     conditions = channel_filter_mask(magnitudes, active, config["relation_limits"])
@@ -100,11 +105,13 @@ def main():
     data["pre_channel_activity"] = pre
     data["passes_task_1"] = conditions
     data["pos_channel_activity"] = pos
+    progress(0.75)
 
     # SAVE AND EXIT: no duplicated accepted Q/T columns or secondary studies.
     validate_activity_patterns(data,1,include_occupancy=False,start_task=1)
     validate_event_population(data, population, source=str(source))
     save_data(data,output,source)
+    progress(0.95)
     print(f"Essential Task 1: {len(data)} events saved to {output}")
 
 

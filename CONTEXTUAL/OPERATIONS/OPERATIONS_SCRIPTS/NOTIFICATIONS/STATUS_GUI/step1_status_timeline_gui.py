@@ -76,7 +76,7 @@ def _parse_datetime(value: str) -> datetime:
 
 def _parse_completion(value: str) -> float:
     numeric = float(value)
-    if numeric not in (-1.0, 0.0, 1.0):
+    if not (numeric == -1.0 or 0.0 <= numeric <= 1.0):
         raise ValueError(f"Invalid canonical completion status: {value}")
     return numeric
 
@@ -124,7 +124,8 @@ def load_status_events(
             before = path.stat()
             with path.open(newline="", encoding="utf-8") as handle:
                 reader = csv.DictReader(handle)
-                if reader.fieldnames != ["acquisition", "execution_date", "completion_fraction"]:
+                if reader.fieldnames not in (["acquisition", "execution_date", "completion_fraction"],
+                                              ["acquisition", "execution_date", "completion_fraction", "active_retention_fraction"]):
                     raise ValueError(f"Invalid execution metadata columns: {path}")
                 for row in reader:
                     if None in row or any(value is None for value in row.values()):
@@ -159,7 +160,7 @@ def _progress_color(progress: float) -> str:
 
 
 def _completion_label(progress: float) -> str:
-    return {-1.0: "failed", 0.0: "started", 1.0: "completed"}[progress]
+    return {-1.0: "failed (legacy)", 0.0: "started", 1.0: "completed"}.get(progress, f"{progress:.0%}")
 
 
 def _parse_id_filter(
