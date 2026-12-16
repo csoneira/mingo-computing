@@ -23,3 +23,7 @@ P064 ten dashboard tests passed, first refresh 1.311 s and unchanged refresh 0.0
 ## P065 acceptance and network-control parity
 
 P065 26 tests and JS model passed; both CI workflows passed, no browser or deployment qualification. User clarified that GUI_NETWORK_CONTROL is the authoritative reference for station status and the dashboard should replace required desktop GUIs. Scientific program records exact pinned source, status colors, DAQ freshness threshold, parity and separate authorization for controls. P066 qualifies a minimal read-only probe and observes actual central-host station SSH routes once; no schedule or DAQ change. Physical delivery and reconstruction remain separate.
+
+## P066 acceptance and immediate dashboard update
+
+P066 nine station probe tests passed; both CI workflows passed. Central observation MINGO01 SSH connected, dabc_exe running, recent DAQ file age 1283 s; MINGO02–04 SSH unsuccessful, actual measurement state unknown. No production writes or DAQ commands. User authorized immediate dashboard-only deployment after qualification. P067 pins the already-qualified UI/reader source, retains prior version and backups, updates only the existing refresh cron and HTML, and verifies loopback responses plus freshness. No station probe schedule or reconstruction activation. Physical station canonical roots still absent; new UI cannot fabricate physical metadata. User browser feedback required before further visual work.
