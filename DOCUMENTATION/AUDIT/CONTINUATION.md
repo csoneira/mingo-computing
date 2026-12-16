@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 133
-Status: READY
-Owner: CODEX
+Sequence: 134
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P091](packets/P091.md)
-Base: 6fab11b2066f368985057e7188fc9011a86d6c53
-Evidence: [review](../CONVERSATIONS/2026-12-16_19-24-24_chatgpt_p090_review.md)
-Summary: P090 manual commands and dashboard accepted; install short recurring launchers.
-Next: Execute P091 once; report cron installation result.
-Handoff: 2026-12-16T19:24:24+02:00 | CHATGPT -> CODEX
+Base: 546e967929b8ab1834dcd222e23737db4fa199f6
+Evidence: [result](../CONVERSATIONS/2026-12-16_19-26-05_codex_p091.md)
+Summary: P091 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-16T19:26:05+02:00 | CODEX -> CHATGPT
