@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 89
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P069](packets/P069.md)
-Base: 4e0c356a62986faf066fb774060ab17e2a00f970
-Evidence: [result](../CONVERSATIONS/2026-12-16_14-27-46_codex_p069.md)
-Summary: P069 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-16T14:27:46+02:00 | CODEX -> CHATGPT
+Sequence: 90
+Status: READY
+Owner: CODEX
+Packet: [P070](packets/P070.md)
+Base: ad52275ad5501c4dd2db3ad97fc6f19fbffa6114
+Evidence: [review](../CONVERSATIONS/2026-12-16_14-29-12_chatgpt_branch_paths.md)
+Summary: Accept deployed history UI; resolve user-reported branch and runtime path mismatch.
+Next: Inventory effective configuration and installed routes before targeted correction.
+Handoff: 2026-12-16T14:29:12+02:00 | CHATGPT -> CODEX

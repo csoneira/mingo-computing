@@ -39,3 +39,7 @@ User sees sparse MINGO00 plots and one calibration point. The installed default 
 ## P068 root cause and immediate correction
 
 P068 confirmed one canonical MINGO00 acquisition and calibration group, ten old execution rows, no retention values, empty producer FILES and canonical inbox/working, missing canonical owner marker, no matching ingress/reconstruction schedule in inspected user cron. Historical thousands of task records are distinct legacy contracts, not interchangeable with canonical observations. P069 updates only the history UI. Operational priority is explicitly authorized simulation generator/ingress/reconstruction cutover with ownership and storage gates, a bounded fresh acquisition canary, verified dashboard observations and separate approval for recurring activation. Do not conflate an old simulation acquisition epoch with execution date. Keep history and all existing products intact.
+
+## P069 deployed / P070 route alignment
+
+P069 deployed the history UI, worker unchanged; snapshot still one canonical MINGO00 acquisition. User suspects branch/directory configuration. Source has separate Python, shell, cron, canonical profile and dashboard path mechanisms. [Runtime route alignment](RUNTIME_ROUTE_ALIGNMENT.md) records the intended explicit role contract. P070 identifies actual installed effective paths and gates before changing exact configuration. Do not set global main repo_root to develop or activate processing without authorization.

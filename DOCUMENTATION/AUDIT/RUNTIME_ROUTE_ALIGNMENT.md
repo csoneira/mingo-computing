@@ -1,0 +1,17 @@
+# Explicit runtime route alignment
+
+User observation 2026-12-16: branch/directory selection may be the reason the dashboard sees only one MINGO00 acquisition. This document distinguishes proposed architecture from verified host configuration.
+
+## Existing mechanisms
+
+- `CONTEXTUAL/CONFIG/config_paths.yaml`: `path_config.load_repo_paths` discovers source checkout; optional `DATAFLOW_PATHS_CONFIG` and `repo_root` override also redirect stations/config/runtime paths. Do not globally point a main process at develop.
+- `CONTEXTUAL/CONFIG/CONTENTS/environment/dataflow.sh`: shell independently derives DATAFLOW_ROOT from its own file and selects that checkout's .venv. Cron template substitutes @REPO_ROOT@; `run-job.sh` uses that root's production-enabled marker.
+- Canonical Step1 external profile: explicit station root, registry/run config, step1 config, resource limits, global/station activation. It is not the Git path override.
+- Installed dashboard: private version-pinned worker; live-config.json selects simulation timings/registry/mesh; station base is fixed /home/data/mingo/ESSENTIAL_STEP1_V3.
+- Digital Twin runtime YAML uses checkout-relative outputs; final runtime currently has registry_enabled: false (source setting, effective installed override not established). Canonical ingestion explicitly requires STEP_FINAL geometry registry and exclusive owner.
+
+## Desired contract
+
+One explicit selected execution role (develop preview, frozen test candidate, stable main) resolves exact code revision, interpreter, configuration and disjoint runtime roots. A dashboard instance is read-only and declares its selected data environment; UI/worker revisions are independent from data producer provenance. Display archive/history separately from live canonical observations. Do not point production at the mutable development checkout, share acquisition writer roots, change branch meaning or silently adopt legacy queues. No need for a new clone. Existing independent development checkout and interpreter remain development-only; stable principal checkout remains separate. Choose an authorized pinned runtime candidate for any actual production change.
+
+P070 inventories effective host routes, path overrides, configured gates and installed schedules (including bounded system-level visibility), actual dashboard simulation paths and existing roots. Then decide which exact config values must change. Do not install a speculative global override, invent a profile location, create data roots or activate jobs during inventory. After route selection, prepare an inert explicit role profile with validated disjoint paths and provenance, qualify a bounded canary, and seek explicit authorization for processing activation. The existing dashboard-only authorization does not activate scientific jobs or release main.
