@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 96
-Status: READY
-Owner: CODEX
+Sequence: 97
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P073](packets/P073.md)
-Base: 728090b2ee8d0eb73fecc3998c29a69e69b86cce
-Evidence: [review](../CONVERSATIONS/2026-12-16_16-12-29_chatgpt_single_main.md)
-Summary: User approved single main, external products root and SemVer; qualify simplified configuration.
-Next: Run final pre-cutover configuration and storage checks.
-Handoff: 2026-12-16T16:12:29+02:00 | CHATGPT -> CODEX
+Base: 33a6a6993043d33dae2a7bdbf2bb39dca5c43b28
+Evidence: [result](../CONVERSATIONS/2026-12-16_16-17-55_codex_p073.md)
+Summary: P073 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-16T16:17:55+02:00 | CODEX -> CHATGPT
