@@ -1,0 +1,27 @@
+# Products storage cutover plan
+
+Authority: main only. Candidate version 1.0.0-rc.1 (unreleased). User-selected products_root /home/data/mingo-computing-products, central config CONTEXTUAL/CONFIG/config_paths.yaml. Source checkout and permanent products must be separate. Existing paths remain authoritative until a qualified cutover.
+
+## Migration units (actual P074 locations)
+
+| Existing source | Target relative to products_root | Method |
+|---|---|---|
+| /home/data/mingo/ESSENTIAL_STEP1_V3 | ESSENTIAL_STEP1_V3 | Same-device whole-root rename only after station writer and ingress quiescence, hardlink integrity, ownership/absolute-path review and rollback. Do not copy station hardlinks individually. |
+| /home/data/mingo/MINGO_ANALYSIS_STATIONS | MINGO_ANALYSIS_STATIONS | Same-device rename after legacy writer/consumer and symlink route review; preserve acquisition history and separate legacy contract. |
+| /home/data/mingo/SIMULATION_INTERSTEPS | SIMULATION_INTERSTEPS | Same-device rename after producer/processing quiescence and existing alias verification. |
+| principal PIPELINE/MINGO_DIGITAL_TWIN/SIMULATION_OUTPUTS/SIMULATED_DATA | SIMULATED_DATA | Cross-device staged copy preserving links, attributes, exact content and registry/history, verified before switch; preserve source for rollback. |
+| principal PIPELINE/MINGO_DIGITAL_TWIN/PLOTTERS/EXECUTION/SIMULATION_TIME/simulation_execution_times.csv | SIMULATION_TIME/simulation_execution_times.csv | Copy only mutable timing CSV; leave tracked plotter and YAML in repository. |
+| principal CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME | selected log/monitoring products only, later | Do not move active locks, activation gate, process state or secrets as scientific products. Keep operational state with the one installation until explicitly qualified. |
+
+The first three sources and destination parent are on device 2049; other paths are on 66306 (P074). Never assume free capacity from prior observations. Current registry, timings and mesh are read sources, not evidence that generator is running. Canonical and legacy products remain distinct; no merging tables, silent queue adoption, duplication of writer locks or manufactured provenance. No symlink inside a canonical station root. A compatibility link at an old location is a possible transition mechanism, not permission to bypass canonical explicit root requirements; verify every writer and lock identity before switching.
+
+## Minimal execution sequence
+
+1. P076 gathers only missing actionable facts: existing aliases for station and intersteps paths, bounded cross-filesystem size, target capacity/inodes, current selected scheduler entries, exact lock/state and station marker/owner observations. No data move. If inventory times out, preserve partial findings; no unlimited scan.
+2. Review exact facts. Prepare a journaled staged copy/rename plan, qualify it on disposable same-device and simulated cross-device fixtures including interruption/rollback and hardlink preservation. Source code must remain compatible with existing path resolution until cutover. Use config-derived target paths for newly installed producer/ingress/dashboard, not branch names. For old installed path consumers, preserve required aliases only when verified. Source and installed revision differ; do not merge over ignored scientific files blindly.
+3. Before any real cutover, explicit user authorization of operations and safe boundary, exact writer/scheduler quiescence, reserve and collision checks, no unverified owner or working entry. Preserve sources or reversible rename journal; verify content, metadata, hardlinks, and current paths. Never rename a directory containing a live lock or open writer merely to simplify paths. Do not delete rollback evidence automatically.
+4. Configure one bounded fresh MINGO00 generation/ingress/reconstruction canary (actual producer closure and registry enabled, explicit canonical owner/profile and source directory). Validate progress, retention, calibration, eight products and dashboard sources. Existing physical station acquisition routes remain unchanged until separate closure evidence. Resume continuous jobs only after explicit activation decision. Stable 1.0.0 after qualified operational acceptance.
+
+## Scope of current packet
+
+Read-only preflight; no automatic execution of any subsequent phase. P075 branch retirement complete. No new release or version bump for this coordination/preflight change.

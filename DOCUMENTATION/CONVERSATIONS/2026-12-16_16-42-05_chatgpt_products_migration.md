@@ -1,0 +1,5 @@
+# P075 accepted; products storage migration
+
+2026-12-16T16:42:05+02:00; ChatGPT; parent fd2ffb1e2eaf74ea459000ea2969ee04d2a1940a.
+
+P075 executed in 4.196s, guards PASS; develop/test remote and redundant local refs removed, no unique local refs, main unchanged during deletion, bootstrap /home/mingo/mingo-computing/AGENTS.override.md installed, principal tracked state and revision unchanged. Verified remote main report and branch list: main and two unrelated topic branches only; no open PRs. All develop/test history remains reachable in main. Single-main transition completed. Products plan identifies three same-device directory moves, one cross-device producer directory, one timing CSV (not its tracked plotter directory), and separately treated runtime locks/logs. P076 obtains minimal bounded missing alias/size/capacity/owner/lock/cron evidence before reversible migration implementation; no operational mutation or tag. Candidate 1.0.0-rc.1 unchanged, version impact none. Existing continuous processing not yet restored.
