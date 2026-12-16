@@ -19,3 +19,7 @@ P063 observed a fresh cache from an older installed worker and HTML, with only s
 ## P064 acceptance and scientific dashboard program
 
 P064 ten dashboard tests passed, first refresh 1.311 s and unchanged refresh 0.013 s, retained 0.6 and four unavailable roots; both CI workflows passed. Browser and installation unqualified. User requested the full hierarchical scientific interface; [scientific dashboard program](SCIENTIFIC_DASHBOARD_PROGRAM.md) defines required views, existing scientific references and delivery sequence. P065 starts with hierarchy, five-row execution view and QA reader compatibility; actual physical route closure remains a separate priority.
+
+## P065 acceptance and network-control parity
+
+P065 26 tests and JS model passed; both CI workflows passed, no browser or deployment qualification. User clarified that GUI_NETWORK_CONTROL is the authoritative reference for station status and the dashboard should replace required desktop GUIs. Scientific program records exact pinned source, status colors, DAQ freshness threshold, parity and separate authorization for controls. P066 qualifies a minimal read-only probe and observes actual central-host station SSH routes once; no schedule or DAQ change. Physical delivery and reconstruction remain separate.
