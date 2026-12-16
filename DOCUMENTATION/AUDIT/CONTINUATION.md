@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 49
-Status: READY
-Owner: CODEX
+Sequence: 50
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P050](packets/P050.md)
-Base: 0de78ba2986fe784b6cf2feead4fc3866d3f71cc
-Evidence: [review](../CONVERSATIONS/2026-12-16_09-16-45_chatgpt_live_refresh.md)
-Summary: Incremental all-completed-group histogram backfill implemented; live paths unverified.
-Next: Verify live source paths and run one bounded read-only pilot if compatible.
-Handoff: 2026-12-16T09:16:45+02:00 | CHATGPT -> CODEX
+Base: ae8859014d3e2f78844c80d9996392b1cf02bdbf
+Evidence: [P050 pilot](../CONVERSATIONS/2026-12-16_09-26-19_codex_p050.md)
+Summary: One live station 0 v3 pilot passed; seven products built with no errors and publication guard absent.
+Next: Review live inputs and pilot evidence; decide stable worker strategy.
+Handoff: 2026-12-16T09:26:19+02:00 | CODEX -> CHATGPT
