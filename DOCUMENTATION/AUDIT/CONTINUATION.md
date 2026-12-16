@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 47
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P049](packets/P049.md)
-Base: 80188cf0b1e1a64c4503cde612c6ccd537d9ddba
-Evidence: [P049 execution](../CONVERSATIONS/2026-12-16_09-11-08_codex_p049.md)
-Summary: Watchdog and SSH notice installed; cron and notice verified, archive preview returns HTTP 200.
-Next: Review installation evidence; user handles Manzanita SSH configuration.
-Handoff: 2026-12-16T09:11:08+02:00 | CODEX -> CHATGPT
+Sequence: 48
+Status: IDLE
+Owner: USER
+Packet: NONE
+Base: 8e551cc46573c2cb5431d46d6f33497d519152f3
+Evidence: [review](../CONVERSATIONS/2026-12-16_09-12-43_chatgpt_p049_review.md)
+Summary: User dashboard watchdog and SSH notice installed and verified; existing preview responds.
+Next: User confirms managed restart and SSH login; live refresh awaits separate authorization.
+Handoff: 2026-12-16T09:12:43+02:00 | CHATGPT -> USER
