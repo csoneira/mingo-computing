@@ -23,7 +23,13 @@ For operational incidents follow the Error Finder-first rule in AGENTS.md. Use i
 
 After a packet finishes, including BLOCKED or INTERRUPTED, Codex replaces the live handover with its compact result and an immutable evidence-record link, sets the actual status and next actor ChatGPT, and writes one append-only exchange record. No next READY packet from Codex. Use the portable nine-field schema, increment Sequence and final ISO timestamp/author/owner. Include tested SHA, quantitative outcomes, failed attempts, limitations, timings, evidence locations and lifecycle results. No raw private evidence. The user need only signal completion; ChatGPT fetches develop and reviews the report before issuing another packet. If a durable job is still running, publish RUNNING with Owner: CODEX, PID/start/log and no new task; finalize only after postflight. On later user-triggered status check, use current remote parent, not the original READY commit; retain the exact tested source and job identity.
 
-The user's standing authorization covers report-only updates on develop, even while test is checked out. Prefer the existing GitHub integration if available. Otherwise, after numerical postflight, use a temporary Git index in the existing private scratch run directory to make a documentation-only child of the exact fetched develop head. This avoids switching branches or changing the real index/config. Prepare the replacement handover and unique new exchange Markdown in scratch. With the verified independent repository as cwd, check the exact remote develop head (git ls-remote origin refs/heads/develop) against the packet's fetched base; stop if different. Confirm no existing exchange path at that base. Use the following procedure with absolute private paths, normal Git identity and the expected base SHA:
+The user's standing authorization covers report-only updates on develop, even while test is checked out. Prefer the existing GitHub integration if available. Otherwise, after numerical postflight, use a temporary Git index in the existing private scratch run directory to make a documentation-only child of the exact fetched develop head. This avoids switching branches or changing the real index/config. For ordinary completed or partial packets use the automated report-only publisher from the independent checkout, with a concise already-written scratch report and the exact fetched develop base:
+
+```bash
+python -B DOCUMENTATION/AUDIT/tools/publish_codex_report.py --base "$base" --status PARTIAL --report "$run/report.md"
+```
+
+Use EXECUTED, PARTIAL, BLOCKED or INTERRUPTED as appropriate. Do not manually compose Summary/Next or reread old reports. The following manual procedure is retained only for an explicitly authorized fallback; do not repeat it by default.
 
 ```bash
 # Variables base, run, handover, exchange, exchange_path are set explicitly.

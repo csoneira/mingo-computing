@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 63
-Status: PARTIAL
-Owner: CHATGPT
-Packet: [P056](packets/P056.md)
-Base: 1541191ec4e5bd51e3dd11ea8a8d801d09780eeb
-Evidence: [P056 partial execution](../CONVERSATIONS/2026-12-16_11-49-43_codex_p056_partial.md)
-Summary: Offline regression passed. Error Finder review and ten-name MINGO01 accounting completed; all ten are in STAGE_0_TO_1, with the first also in Task0 COMPLETED. A later arrival and the MINGO03 SSH cause remain unresolved.
-Next: ChatGPT to review partial evidence and decide whether to issue a bounded follow-up for the later arrival and transport diagnosis.
-Handoff: 2026-12-16T11:49:43+02:00 | CODEX -> CHATGPT
+Sequence: 64
+Status: READY
+Owner: CODEX
+Packet: [P057](packets/P057.md)
+Base: 924caf1b9709c6405f6fd144200d42e16c35d027
+Evidence: [review](../CONVERSATIONS/2026-12-16_12-06-10_chatgpt_p056_review.md)
+Summary: MINGO01 input confirmed; simplify Codex execution and publication.
+Next: One private real-acquisition replay.
+Handoff: 2026-12-16T12:06:10+02:00 | CHATGPT -> CODEX
