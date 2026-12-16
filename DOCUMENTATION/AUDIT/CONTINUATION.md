@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 112
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P080](packets/P080.md)
-Base: 29dd1328ec2e7082150b26e4cd410649802ed157
-Evidence: [result](../CONVERSATIONS/2026-12-16_18-15-37_codex_p080.md)
-Summary: P080 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-16T18:15:37+02:00 | CODEX -> CHATGPT
+Sequence: 113
+Status: READY
+Owner: CODEX
+Packet: [P081](packets/P081.md)
+Base: ecc1686d941d0e6ac7bca25ba9d34b55fceb6c0f
+Evidence: [review](../CONVERSATIONS/2026-12-16_18-17-31_chatgpt_live_products_cutover.md)
+Summary: Accept P080; user authorizes controlled live products migration.
+Next: Establish exclusive boundary, relocate verified data, restore prior schedule.
+Handoff: 2026-12-16T18:17:31+02:00 | CHATGPT -> CODEX

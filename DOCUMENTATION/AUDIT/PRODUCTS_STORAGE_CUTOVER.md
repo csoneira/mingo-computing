@@ -41,3 +41,7 @@ P078 succeeded, 8258277029 apparent B copied and checksum/metadata comparison em
 ## P079 accepted; P080 configured writer compatibility
 
 P079 six fixture tests PASS, guards PASS, 0.538s total. P080 centralizes expected canonical STEP_FINAL FILES and timing CSV paths. Existing layout stays unchanged; products mode uses explicit physical external paths, rejects symlinks. Generator output resolves physically; verify its alias, configured registry and backpressure before activating. Header migration now writes the selected physical timing file, not its compatibility alias. No live relocation, activation or operational update. Explicit authorization to pause relevant jobs and establish quiescence remains required.
+
+## P080 accepted; authorized live cutover P081
+
+35 focused tests passed, shell syntax and guards PASS, CI green. User authorized controlled operational restoration. P081 executes actual relocation with verified exclusive local boundary, private schedule backup, exact old/staged comparison, no-clobber journal, original backups and aliases. Installed cron includes paths that may bypass production gate; pause actual relevant central entries, not remote DAQ. Old software remains installed and new generator/reconstruction jobs are not activated in this packet. Next deployment and live dashboard/canary after migration review. No new tag.
