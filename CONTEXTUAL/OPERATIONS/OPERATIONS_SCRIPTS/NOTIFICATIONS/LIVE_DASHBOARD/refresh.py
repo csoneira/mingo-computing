@@ -375,8 +375,36 @@ def latest_execution(rows):
     return sorted(latest.values(),key=lambda row:row["time"])
 
 
+def station_coverage(expected, roots, status, sources, stale):
+    """Report source coverage and observed execution age independently of cache age."""
+    expected=set(expected)
+    if not set(roots)<=expected or not expected<=set(range(5)):
+        raise ValueError("Invalid expected dashboard stations")
+    result=[]
+    for station in sorted(expected):
+        rows=[r for r in status if r["station"]==station]
+        states=[r["state"] for r in sources if r["station"]==station]
+        if station not in roots:
+            state="root unavailable"
+        elif station in stale or "stale" in states:
+            state="source stale"
+        elif len(states)!=5 or any(s!="ok" for s in states):
+            state="metadata incomplete"
+        elif not rows:
+            state="no execution observations"
+        else:
+            state="metadata observed"
+        result.append(dict(station=station,coverage_state=state,
+            latest_execution=max((r["time"] for r in rows),default=None),
+            latest_task4_completion=max((r["time"] for r in rows if r["task"]==4 and r["completion"]==1),default=None)))
+    return result
+
+
 def refresh(args):
     roots=station_roots(args.station_root)
+    expected=set(getattr(args,"expected_stations",roots))
+    if not set(roots)<=expected or not expected<=set(range(5)):
+        raise ValueError("Invalid expected dashboard stations")
     external=[Path(p) for p in (args.simulation_times,args.registry,args.mesh) if p]
     cache=cache_directory(args.cache,[*roots.values(),*external])
     with (cache/".refresh.lock").open("a") as lock:
@@ -516,6 +544,7 @@ def refresh(args):
             mode="incremental" if backfill else "recent",source_scope=scope,deferred=deferred,inventory=inventory,stale_stations=stale,
             unavailable=getattr(args,"unavailable",[]),
             execution=status,execution_latest=latest_execution(status),execution_sources=execution_sources,
+            station_coverage=station_coverage(expected,roots,status,execution_sources,stale),
             calibration=points,simulation=sim,parameters=params,errors=errors[:50]+([f"{len(errors)-50} additional errors"] if len(errors)>50 else []),
             built=built,reused=reused,limits=dict(acquisitions=args.limit,calibration=args.calibration_limit,
             parameter_rows=args.parameter_limit,simulation_days=args.sim_days))

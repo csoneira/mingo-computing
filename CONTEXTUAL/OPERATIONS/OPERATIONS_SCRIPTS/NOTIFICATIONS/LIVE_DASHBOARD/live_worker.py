@@ -40,7 +40,7 @@ def main():
         snapshot=refresh(SimpleNamespace(station_root=roots,cache=APP/"cache",
             bins=100,limit=5,max_new=35,calibration_limit=100,parameter_limit=2000,
             sim_days=7,backfill=True,minimum_free_bytes=5368709120,
-            unavailable=unavailable,require_clean=args.initial,quiet=not args.initial,**sources))
+            expected_stations=range(5),unavailable=unavailable,require_clean=args.initial,quiet=not args.initial,**sources))
     except BlockingIOError:
         if args.initial:
             raise

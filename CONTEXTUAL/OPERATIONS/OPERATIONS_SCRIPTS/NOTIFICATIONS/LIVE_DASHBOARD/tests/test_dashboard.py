@@ -13,13 +13,28 @@ import numpy as np
 import pandas as pd
 
 from ..refresh import histogram, columns_for, cache_directory, write_json, summarize, summary_key, refresh, PRODUCTS, product_directory, product_paths
-from ..refresh import latest_execution, execution
+from ..refresh import latest_execution, execution, station_coverage
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import append_observation, task_progress
 from ..server import handler
 from http.server import ThreadingHTTPServer
 
 
 class DashboardTests(unittest.TestCase):
+    def test_station_coverage_distinguishes_unavailable_stale_and_observed(self):
+        time="2026-12-14T08:00:00+00:00"
+        rows=[dict(station=1,task=4,time=time,completion=1),
+              dict(station=1,task=2,time="2026-12-14T09:00:00+00:00",completion=.6)]
+        sources=[dict(station=station,task=i,state="ok" if station==1 else "stale")
+                 for station in (1,2) for i in range(5)]
+        coverage=station_coverage(range(5),{1:Path("/a"),2:Path("/b")},rows,sources,[])
+        self.assertEqual([r["station"] for r in coverage],list(range(5)))
+        self.assertEqual([r["coverage_state"] for r in coverage],
+                         ["root unavailable","metadata observed","source stale","root unavailable","root unavailable"])
+        self.assertEqual(coverage[1]["latest_task4_completion"],time)
+        self.assertEqual(coverage[1]["latest_execution"],"2026-12-14T09:00:00+00:00")
+        self.assertIsNone(coverage[0]["latest_execution"])
+        self.assertIsNone(coverage[2]["latest_task4_completion"])
+
     def test_progress_metadata_is_durable_and_legacy_compatible(self):
         import csv
         from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.STATUS_GUI.step1_status_timeline_gui import _parse_completion, _completion_label
@@ -127,11 +142,13 @@ class DashboardTests(unittest.TestCase):
             args=SimpleNamespace(station_root=[f"1={root}"],cache=Path(d)/"cache",
                 bins=10,limit=5,max_new=14,calibration_limit=100,parameter_limit=2000,
                 sim_days=7,simulation_times=None,registry=None,mesh=None,backfill=True,
-                minimum_free_bytes=0,quiet=True)
+                minimum_free_bytes=0,quiet=True,expected_stations=range(5))
             first=refresh(args)
             self.assertEqual((first["built"],first["reused"],first["deferred"]),(1,0,1))
             self.assertEqual(first["errors"],[])
             self.assertEqual(first["execution_latest"],[])
+            self.assertEqual([r["coverage_state"] for r in first["station_coverage"]],
+                ["root unavailable","metadata incomplete","root unavailable","root unavailable","root unavailable"])
             self.assertEqual([r["state"] for r in first["execution_sources"]],["missing"]*5)
             self.assertEqual([r["product"] for r in first["index"]],["raw"])
             with patch("pandas.read_parquet",side_effect=AssertionError("Unchanged Parquet reread")):
