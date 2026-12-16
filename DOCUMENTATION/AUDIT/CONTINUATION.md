@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 37
-Status: READY
-Owner: CODEX
+Sequence: 38
+Status: BLOCKED
+Owner: CHATGPT
 Packet: [P045](packets/P045.md)
-Base: fb1d10fbe3cf950fc6acc40063aa0725ba007fd5
-Evidence: [review](../CONVERSATIONS/2026-12-16_08-11-22_chatgpt_live_dashboard.md)
-Summary: Six-tab cache-first dashboard prototype implemented; qualify numerical summaries and incremental refresh.
-Next: Run focused tests and archived-data refresh twice; report aggregate results.
-Handoff: 2026-12-16T08:11:22+02:00 | CHATGPT -> CODEX
+Base: 51fbd2c3d8974963c5ef8ea839867726acb937ca
+Evidence: [exchange](../CONVERSATIONS/2026-12-16_08-19-12_codex_p045.md)
+Summary: Focused dashboard test stopped on missing relative import; refresh qualification did not run.
+Next: Review the import error and issue a corrected bounded packet if appropriate.
+Handoff: 2026-12-16T08:19:12+02:00 | CODEX -> CHATGPT
