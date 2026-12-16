@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 119
-Status: READY
-Owner: CODEX
+Sequence: 120
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P084](packets/P084.md)
-Base: be3644e5a2fb0077d5d89686837eaf8caa430021
-Evidence: [review](../CONVERSATIONS/2026-12-16_18-44-59_chatgpt_p083_review.md)
-Summary: P083 partial; dashboard live, processing schedules absent, catalog cap corrected.
-Next: Execute P084 once; report errors and activation prerequisites.
-Handoff: 2026-12-16T18:44:59+02:00 | CHATGPT -> CODEX
+Base: 3e4083aac35c38717c1d9252afb8ee879751570d
+Evidence: [result](../CONVERSATIONS/2026-12-16_18-46-14_codex_p084.md)
+Summary: P084 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-16T18:46:14+02:00 | CODEX -> CHATGPT
