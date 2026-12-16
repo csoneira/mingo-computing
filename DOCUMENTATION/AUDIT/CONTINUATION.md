@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 81
-Status: READY
-Owner: CODEX
+Sequence: 82
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P066](packets/P066.md)
-Base: 99502c5bd4bf5884cd151b876eefa03bb1391ffa
-Evidence: [review](../CONVERSATIONS/2026-12-16_13-33-51_chatgpt_p065_review.md)
-Summary: Accept scientific navigation; qualify station status against existing network-control GUI.
-Next: Run focused read-only station probe once.
-Handoff: 2026-12-16T13:33:51+02:00 | CHATGPT -> CODEX
+Base: 29c711da0832efc458a75e4deb9b8c4e0884322e
+Evidence: [result](../CONVERSATIONS/2026-12-16_13-36-55_codex_p066.md)
+Summary: P066 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-16T13:36:55+02:00 | CODEX -> CHATGPT
