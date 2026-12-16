@@ -7,3 +7,7 @@ User priority, 2026-12-16: reliable operational/scientific monitoring before dee
 3. Make operational warnings and browser refresh reliable without destroying user selections. Add queue/deferred visibility, data/event counts and justified task/station retention criteria where contracts support them. Preserve histogram and calibration provenance.
 4. Exercise successful, deferred, unexpected failed, anomalously low-retention and stale/unavailable cases end-to-end including browser; test resource bounds and isolation. Promote reviewed coherent candidate to test; no main release or activation without explicit authorization. Verify production dashboard against actual live sources after authorized deployment.
 5. Only then prioritize deeper data interpretation. Do not change scientific thresholds or historical data to make dashboard tests pass.
+
+## Evidence accepted after P062
+
+P062 passed the two physical replays and dashboard snapshot regression. The smaller acquisition retained Task 2 progress 0.6; the larger completed all five tasks. No additional CSV columns. CI passed the tested source. Installed worker/server revisions, live coverage and browser behavior remain unverified. P063 is a bounded read-only inventory before deciding the next integrated candidate or operational change.
