@@ -24,3 +24,19 @@ Histograms: original debug_plots.py quantile edge algorithm, duplicate edges rem
 Parameter Space: latest bounded rows, not full coverage; completed registry vs mesh done=0 (not proof of currently running), existing PDF parameter expansion when applicable. Actual registry rows shown, selectable numeric axes, scatter/histogram, table search. Simulation durations are recorded step execution durations, not queue or reference-reuse proof. Advanced throughput/coverage, exact linked drilldown, browser zoom, automatic incremental scheduling and deployment follow qualification. Legacy PDFs/GUI untouched.
 
 Run focused tests: "$PY" -B -m unittest "$MOD.tests.test_dashboard". No production changes. This prototype must pass archive smoke and resource measurements before deployment.
+
+## Qualified archive preview (P048)
+
+P048 at 29788b10e7bf3aaa93ff2bdc017ec89512fcd00b passed five tests, 14 summaries, 1,726 histograms, exact historical Task 2 supports and source signature checks. Initial refresh 3.164 s, unchanged refresh 0.138 s, total cache 3,352,973 bytes; both CI suites passed. Browser rendering and production workload remain unqualified. The cache contains two acquisitions (one real, one MC), 20 execution records, 384 calibration records, one parameter-source table, and no simulation execution timings. Do not interpret this archive snapshot as live monitoring.
+
+On the central MINGO computer, the user may start a foreground, loopback-only development preview from the existing P048 cache, without regenerating histograms or involving Codex:
+
+```bash
+cd /home/mingo/mingo-workspace/development/repository || exit 1
+PY=/home/mingo/mingo-workspace/development/environment/venv/bin/python
+MOD=CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD
+CACHE=/home/mingo/mingo-workspace/development/scratch/P048/run_001/histogram-cache
+"$PY" -B -m "$MOD.server" --cache "$CACHE" --port 8765
+```
+
+Use the qualified development checkout, not the production checkout. If the port is occupied, do not stop an unrelated process; choose another port and forward that same port. From a separate terminal on the browser computer, if remote, run `ssh -N -L 8765:127.0.0.1:8765 mingo@YOUR_HOST`, then open http://localhost:8765. If browsing directly on the MINGO computer, no SSH tunnel is necessary. Ctrl+C stops the foreground server; there is no daemon, scheduler or production deployment. Report interface defects and missing data before live-source selection. Task2 investigation remains paused.
