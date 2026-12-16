@@ -364,6 +364,16 @@ def parameter_rows(path, source, limit):
     return dict(rows=rows,total=total,selected=selected,shown=len(rows))
 
 
+def latest_execution(rows):
+    """Last observation per station/acquisition/task; ties follow append order."""
+    latest={}
+    for row in rows:
+        key=(row["station"],row["acquisition"],row["task"])
+        if key not in latest or row["time"]>=latest[key]["time"]:
+            latest[key]=row
+    return sorted(latest.values(),key=lambda row:row["time"])
+
+
 def refresh(args):
     roots=station_roots(args.station_root)
     external=[Path(p) for p in (args.simulation_times,args.registry,args.mesh) if p]
@@ -376,7 +386,7 @@ def refresh(args):
         if previous.get("source_scope")!=scope:
             previous={}
         index=[]; errors=[]; status=[]; points=[]; built=0; reused=0; deferred=0
-        inventory={}; stale=[]
+        inventory={}; stale=[]; execution_sources=[]
         def prior(field,station):
             return [r for r in previous.get(field,[]) if r.get("station")==station]
         for station_index,(station,root) in enumerate(roots.items()):
@@ -386,9 +396,14 @@ def refresh(args):
                 task_paths=[metadata_directory(root)/f"task_{i}.csv" for i in range(5)]
                 events=metadata_memo(cache,f"execution_{station}",task_paths,{},lambda:execution(root,station)) if backfill else execution(root,station)
                 status.extend(events[-5000:])
+                observed={r["task"] for r in events}
+                execution_sources.extend(dict(station=station,task=i,
+                    state="missing" if not p.exists() else "ok" if i in observed else "empty")
+                    for i,p in enumerate(task_paths))
             except (OSError,ValueError,RuntimeError) as e:
                 errors.append(f"MINGO0{station} execution: {e}"); events=prior("execution",station)
                 status.extend(events)
+                execution_sources.extend(dict(station=station,task=i,state="stale") for i in range(5))
             try:
                 paths=calibration_paths(root,args.calibration_limit)
                 points.extend(metadata_memo(cache,f"calibration_{station}",paths,{"limit":args.calibration_limit},
@@ -499,7 +514,8 @@ def refresh(args):
         snapshot=dict(version=VERSION,updated=datetime.now(timezone.utc).isoformat(),index=index,
             mode="incremental" if backfill else "recent",source_scope=scope,deferred=deferred,inventory=inventory,stale_stations=stale,
             unavailable=getattr(args,"unavailable",[]),
-            execution=status,calibration=points,simulation=sim,parameters=params,errors=errors[:50]+([f"{len(errors)-50} additional errors"] if len(errors)>50 else []),
+            execution=status,execution_latest=latest_execution(status),execution_sources=execution_sources,
+            calibration=points,simulation=sim,parameters=params,errors=errors[:50]+([f"{len(errors)-50} additional errors"] if len(errors)>50 else []),
             built=built,reused=reused,limits=dict(acquisitions=args.limit,calibration=args.calibration_limit,
             parameter_rows=args.parameter_limit,simulation_days=args.sim_days))
         if getattr(args,"require_clean",False) and errors:

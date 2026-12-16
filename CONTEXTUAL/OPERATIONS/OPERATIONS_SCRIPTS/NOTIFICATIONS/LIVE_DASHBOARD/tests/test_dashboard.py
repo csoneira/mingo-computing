@@ -13,11 +13,31 @@ import numpy as np
 import pandas as pd
 
 from ..refresh import histogram, columns_for, cache_directory, write_json, summarize, summary_key, refresh, PRODUCTS, product_directory, product_paths
+from ..refresh import latest_execution
 from ..server import handler
 from http.server import ThreadingHTTPServer
 
 
 class DashboardTests(unittest.TestCase):
+    def test_latest_execution_distinguishes_start_failure_and_retention(self):
+        def row(name,task,time,completion,retention=None,station=1):
+            return dict(station=station,acquisition=name,task=task,time=time,
+                        completion=completion,retention=retention)
+        a="2026-12-16T08:00:00+00:00"
+        b="2026-12-16T09:00:00+00:00"
+        rows=[row("small",2,a,0),row("small",2,a,-1),
+              row("large",2,b,0),row("large",2,b,1,.12),
+              row("other",2,b,0),row("retry",1,b,1,.7),
+              row("retry",1,a,-1),row("large",2,b,1,.9,2)]
+        latest={(r["station"],r["acquisition"],r["task"]):r for r in latest_execution(rows)}
+        self.assertEqual(len(latest),5)
+        self.assertEqual(latest[(1,"small",2)]["completion"],-1)
+        self.assertIsNone(latest[(1,"small",2)]["retention"])
+        self.assertEqual(latest[(1,"large",2)]["retention"],.12)
+        self.assertEqual(latest[(1,"other",2)]["completion"],0)
+        self.assertEqual(latest[(1,"retry",1)]["completion"],1)
+        self.assertEqual(latest[(2,"large",2)]["retention"],.9)
+
     def test_quantile_reference_and_conservation(self):
         v=np.array([0,1,2,3,4,10,50,100,np.nan,np.inf,999.])
         active=np.array([True]*10+[False])
@@ -79,6 +99,8 @@ class DashboardTests(unittest.TestCase):
             first=refresh(args)
             self.assertEqual((first["built"],first["reused"],first["deferred"]),(1,0,1))
             self.assertEqual(first["errors"],[])
+            self.assertEqual(first["execution_latest"],[])
+            self.assertEqual([r["state"] for r in first["execution_sources"]],["missing"]*5)
             self.assertEqual([r["product"] for r in first["index"]],["raw"])
             with patch("pandas.read_parquet",side_effect=AssertionError("Unchanged Parquet reread")):
                 second=refresh(args)

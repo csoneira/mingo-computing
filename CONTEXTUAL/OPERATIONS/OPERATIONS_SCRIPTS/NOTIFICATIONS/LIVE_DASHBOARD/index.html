@@ -53,7 +53,36 @@ function timeSeries(rows,key,group){const groups=new Map();for(const r of rows){
 const stationRows=rows=>rows.filter(r=>$("station").value==="all"||String(r.station)===$("station").value);
 async function render(){const token=++generation,main=$("main");clear(main);if(!snapshot)return;
  const title=node("h2",tab);main.append(title);const controls=node("div");controls.className="controls";main.append(controls);const out=node("div");out.className="panel";main.append(out);
- if(tab==="Overview"){out.append(node("p","Cached products: "+snapshot.index.length+" · built on last refresh: "+snapshot.built+" · reused: "+snapshot.reused));table(out,stationRows(snapshot.index),["station","task","product","acquisition","execution_time"]);return}
+ if(tab==="Overview"){
+ const products=stationRows(snapshot.index);
+ out.append(node("p","Cached products: "+products.length+" · built on last refresh (all stations): "+snapshot.built+" · reused: "+snapshot.reused));
+ if(!Array.isArray(snapshot.execution_latest)||!Array.isArray(snapshot.execution_sources)){
+  out.append(node("p","Execution health unavailable: snapshot predates the health schema."));
+ }else{
+  const rows=stationRows(snapshot.execution_latest),sources=stationRows(snapshot.execution_sources);
+  const floor=node("input");floor.type="number";floor.min="0";floor.max="1";floor.step="0.05";floor.value="0.5";
+  const label=node("label","Exploratory active retention warning floor (0–1)");label.append(floor);controls.append(label);
+  const health=node("section");out.append(health);
+  function drawHealth(){
+   clear(health);
+   const threshold=Number(floor.value),failed=rows.filter(r=>r.completion===-1),open=rows.filter(r=>r.completion===0),
+    success=rows.filter(r=>r.completion===1),unknown=success.filter(r=>r.retention==null),
+    low=success.filter(r=>typeof r.retention==="number"&&r.retention<threshold);
+   health.append(node("h3","Execution health — latest task outcomes"));
+   health.append(node("p",failed.length+" failed · "+open.length+" started without terminal record · "+success.length+" successful · "+low.length+" below retention floor · "+unknown.length+" successful with unknown retention"));
+   health.append(node("p","Bounded snapshot history. Start is not proof of an active worker. Active retention is task-local, not event-count efficiency. Warning floor is exploratory, not a scientific threshold."));
+   if(!rows.length)health.append(node("p","No execution observations; health unknown."));
+   if(!sources.length)health.append(node("p","No execution source coverage available."));
+   const gaps=sources.filter(r=>r.state!=="ok");
+   if(gaps.length){health.append(node("h3","Missing, empty or stale execution sources"));table(health,gaps,["station","task","state"])}
+   const flagged=[...failed.map(r=>({...r,warning:"failed"})),...open.map(r=>({...r,warning:"no terminal record"})),...low.map(r=>({...r,warning:"low active retention"}))].sort((a,b)=>b.time.localeCompare(a.time));
+   health.append(node("h3","Flagged observations (latest 50)"));table(health,flagged.slice(0,50),["station","task","acquisition","time","completion","retention","warning"]);
+  }
+  floor.onchange=()=>{if(floor.value!==""&&floor.validity.valid)drawHealth()};
+  drawHealth();
+ }
+ out.append(node("h3","Published products"));table(out,products,["station","task","product","acquisition","execution_time"]);return
+ }
  if(tab==="Execution"){const rows=stationRows(snapshot.execution),task=select(controls,"Task",["all",0,1,2,3,4],draw),metric=select(controls,"Metric",["retention","completion"],draw);function draw(){clear(out);const r=rows.filter(v=>task.value==="all"||String(v.task)===task.value).map(v=>({...v,series:"MINGO0"+v.station+" / T"+v.task}));chart(out,timeSeries(r,metric.value,"series"),"Execution time (UTC)",metric.value,{scatter:true});table(out,r.slice(-50).reverse(),["station","task","acquisition","time","completion","retention"])}draw();return}
  if(tab==="Calibration"){const rows=stationRows(snapshot.calibration),families=[...new Set(rows.map(r=>r.family))],family=select(controls,"Family",families,choose),element=select(controls,"Element",[],draw),coefficient=select(controls,"Coefficient",[],draw);function options(s,v){clear(s);v.forEach(x=>{const o=node("option",x);o.value=x;s.append(o)})}function choose(){const r=rows.filter(v=>v.family===family.value);options(element,[...new Set(r.map(v=>v.element))]);options(coefficient,[...new Set(r.map(v=>v.coefficient))]);draw()}function draw(){clear(out);const r=rows.filter(v=>v.family===family.value&&v.element===element.value&&v.coefficient===coefficient.value).map(v=>({...v,series:"MINGO0"+v.station+" / "+v.definition.slice(0,7)}));chart(out,timeSeries(r,"value","series"),"Acquisition time (UTC)",r[0]?.unit??"Value",{scatter:true});table(out,r.slice(-30).reverse(),["station","acquisition","value","unit","status","mode","group"])}choose();return}
  if(tab==="Histograms"){
