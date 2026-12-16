@@ -535,6 +535,118 @@ def update_issue_catalog(
     return True
 
 
+
+def compact_family(signature: str) -> str:
+    """Presentation grouping only; retain exact catalog keys and samples."""
+    value = normalize_issue_signature(signature)
+    value = re.sub(r"\bmi0[0-4]\d{8,}\b", "<ACQUISITION>", value, flags=re.I)
+    value = re.sub(r"\b[0-9a-f]{24,}\b", "<ID>", value, flags=re.I)
+    value = re.sub(r"<N>(?:\.<N>)+", "<N>", value)
+    value = re.sub(r"\s+", " ", value).strip()
+    if "Cannot resolve STEP <N> trigger lineage" in value:
+        if "not found in param_mesh.csv" in value:
+            return "STEP 9 trigger lineage: mesh row missing"
+        if "selected mesh row has param_set_id" in value:
+            return "STEP 9 trigger lineage: parameter-set mismatch"
+    if "selected mesh row has param_set_id" in value:
+        return "STEP 9 trigger lineage: parameter-set mismatch"
+    return value
+
+
+def _report_text(value, limit=240):
+    text = " ".join(str(value).split())
+    if re.search(r"password|passwd|secret|credential|bearer|authorization|api[_ -]?key|token|private.key|cookie|https?://|@", text, re.I):
+        return "[sensitive text omitted]"
+    return text if len(text) <= limit else text[:limit - 3] + "..."
+
+
+def compact_report(issues, tracebacks, statuses, now, *, limit=12):
+    """Bounded current-view report; no catalog mutation or raw samples.
+
+    Counts are historical catalog counts. Last seen is scanner observation,
+    not proof that a job is still failing. Traceback catalog has first_seen
+    only; do not describe these entries as current incidents.
+    """
+    from datetime import timedelta
+    cutoff = (datetime.strptime(now, "%Y-%m-%d %H:%M:%S UTC")
+              - timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S UTC")
+    groups = {}
+    for entry in issues.values():
+        if not isinstance(entry, dict):
+            continue
+        severity = str(entry.get("severity", "unknown"))
+        if severity not in ("ERROR", "WARN"):
+            continue
+        last = str(entry.get("last_seen", ""))
+        if last < cutoff:
+            continue
+        # Do not let generic wrapper/status duplicates obscure root causes.
+        signature = str(entry.get("signature", ""))
+        if "cron job status failed:" in signature or "[CRON_RUN] status=failed" in signature:
+            continue
+        family = compact_family(signature)
+        key = (severity, family)
+        group = groups.setdefault(key, {"last": "", "count": 0, "sources": Counter(), "variants": 0})
+        group["last"] = max(group["last"], last)
+        group["count"] += int(entry.get("occurrences", 0))
+        group["variants"] += 1
+        counts = entry.get("source_counts", {})
+        if isinstance(counts, dict):
+            group["sources"].update({str(k): int(v) for k,v in counts.items()})
+    lines = ["MINGO Error Finder | " + now,
+             f"Historical catalog: {len(issues)} issue signatures; {len(tracebacks)} traceback signatures.",
+             "Issue families observed within 48 h; counts are lifetime counts of included signatures.",
+             "Cron wrapper/status duplicates excluded here; latest failed job statuses listed separately."]
+    for severity in ("ERROR", "WARN"):
+        selected = [(family, group) for (level, family), group in groups.items() if level == severity]
+        selected.sort(key=lambda pair: (pair[1]["last"], pair[1]["count"], pair[0]), reverse=True)
+        lines.append(f"\n{severity}: {len(selected)} recent families; showing {min(limit,len(selected))}")
+        for family, group in selected[:limit]:
+            jobs = ", ".join(_report_text(Path(p).name, 70) for p,_ in group["sources"].most_common(2))
+            lines.append(f"- {group['last']} | {group['count']} observations / {group['variants']} signatures | {jobs} | {_report_text(family)}")
+    failed = []
+    for job,event in statuses.items():
+        fields = str(event).rsplit("|", 2)
+        if len(fields) == 3 and fields[1] == "failed":
+            failed.append((fields[0], str(job), fields[2]))
+    failed.sort(reverse=True)
+    lines.append(f"\nLatest recorded failed cron jobs: {len(failed)}; showing {min(limit,len(failed))} (may be historical).")
+    for finished, job, code in failed[:limit]:
+        lines.append(f"- {_report_text(finished, 40)} | {_report_text(Path(job).name, 100)} | exit {_report_text(code, 20)}")
+    families = {}
+    for entry in tracebacks.values():
+        if not isinstance(entry, dict):
+            continue
+        first = str(entry.get("first_seen", ""))
+        tb = str(entry.get("traceback", ""))
+        family = compact_family(traceback_terminal_line(tb))
+        source = str(entry.get("source_log", ""))
+        key = (source, family)
+        item = families.setdefault(key, {"first": "", "variants": 0})
+        item["first"] = max(item["first"], first)
+        item["variants"] += 1
+    recent = sorted(families.items(), key=lambda pair: (pair[1]["first"],pair[1]["variants"],pair[0]), reverse=True)
+    lines.append(f"\nHistorical traceback families: {len(families)}; showing {min(limit,len(recent))} by newest first observation.")
+    for (job,family), item in recent[:limit]:
+        lines.append(f"- {item['first']} | {item['variants']} signatures | {_report_text(Path(job).name, 80)} | {_report_text(family)}")
+    lines.append("\nFull evidence retained in issue_catalog.json, traceback_catalog.json and historical logs.")
+    return "\n".join(lines) + "\n"
+
+
+def write_compact_report(path, issues, tracebacks, statuses, now):
+    import tempfile
+    report = compact_report(issues, tracebacks, statuses, now)
+    # Unique same-directory temp file and atomic replacement for readers.
+    fd, temporary = tempfile.mkstemp(prefix=".operational-summary-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(report)
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return report
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
@@ -547,11 +659,35 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Re-scan the complete cron logs, ignoring previous markers and state.",
     )
+    parser.add_argument("--summary-only", action="store_true", help="Render existing catalogs without scanning logs.")
+    parser.add_argument("--catalog-dir", type=Path, help="Existing catalog directory; summary-only.")
+    parser.add_argument("--summary-output", type=Path, help="Explicit summary destination; summary-only.")
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
+    if args.summary_only:
+        if args.full_scan:
+            raise SystemExit("--summary-only and --full-scan are mutually exclusive")
+        root = args.catalog_dir or OUTPUT_DIR
+        destination = args.summary_output or OUTPUT_DIR / "operational_summary.txt"
+        required = (root / ISSUE_CATALOG_FILE.name, root / TRACEBACK_CATALOG_FILE.name, root / STATE_FILE.name)
+        if not all(p.is_file() for p in required):
+            raise SystemExit("Required summary catalog or state file is missing")
+        # Fail on corrupt input rather than silently presenting an empty report.
+        issues, traces, state = (json.loads(p.read_text(encoding="utf-8")) for p in required)
+        if not all(isinstance(v, dict) for v in (issues, traces, state)):
+            raise SystemExit("Invalid summary input")
+        statuses = state.get("cron_status_events", {})
+        if not isinstance(statuses, dict):
+            raise SystemExit("Invalid cron status state")
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        write_compact_report(destination, issues, traces, statuses, now)
+        return
+    if args.catalog_dir or args.summary_output:
+        raise SystemExit("Explicit summary paths require --summary-only")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     log_roots, status_roots = load_scan_roots(CONFIG_FILE, PROJECT_ROOT)
 
@@ -750,6 +886,7 @@ def main() -> None:
         append_issue_entries(issue_entries_to_write)
     if issue_catalog_modified:
         save_issue_catalog(ISSUE_CATALOG_FILE, issue_catalog)
+    write_compact_report(OUTPUT_DIR / "operational_summary.txt", issue_catalog, catalog, cron_status_events, now)
 
 
 if __name__ == "__main__":
