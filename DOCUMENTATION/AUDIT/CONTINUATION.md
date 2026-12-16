@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 84
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P067](packets/P067.md)
-Base: b0423ad7dc9aeecaa799addfd9e5ac6e2318828e
-Evidence: [result](../CONVERSATIONS/2026-12-16_13-41-34_codex_p067.md)
-Summary: P067 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-16T13:41:34+02:00 | CODEX -> CHATGPT
+Sequence: 85
+Status: IDLE
+Owner: USER
+Packet: NONE
+Base: 8814e98e757911a1ba946a27b13977d6c931e599
+Evidence: [review](../CONVERSATIONS/2026-12-16_13-49-46_chatgpt_p067_review.md)
+Summary: P067 deployed and verified; user browser feedback requested.
+Next: Confirm new navigation and revision or describe discrepancy.
+Handoff: 2026-12-16T13:49:46+02:00 | CHATGPT -> USER

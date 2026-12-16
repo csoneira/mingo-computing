@@ -27,3 +27,7 @@ P065 26 tests and JS model passed; both CI workflows passed, no browser or deplo
 ## P066 acceptance and immediate dashboard update
 
 P066 nine station probe tests passed; both CI workflows passed. Central observation MINGO01 SSH connected, dabc_exe running, recent DAQ file age 1283 s; MINGO02–04 SSH unsuccessful, actual measurement state unknown. No production writes or DAQ commands. User authorized immediate dashboard-only deployment after qualification. P067 pins the already-qualified UI/reader source, retains prior version and backups, updates only the existing refresh cron and HTML, and verifies loopback responses plus freshness. No station probe schedule or reconstruction activation. Physical station canonical roots still absent; new UI cannot fabricate physical metadata. User browser feedback required before further visual work.
+
+## P067 installed dashboard update accepted
+
+P067 verified served source 29c711da0832efc458a75e4deb9b8c4e0884322e and fresh snapshot at 2026-12-16T11:41:33.747808+00:00; seven products, ten execution rows, station0 observed and physical roots unavailable. Rollback preserved. Server/watchdog unchanged; only dashboard refresh entry replaced. Both CI workflows passed. Operator browser feedback is now the next action before additional interface development. Actual periodic station probe UI and physical delivery remain pending.
