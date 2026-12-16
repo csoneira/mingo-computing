@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 46
-Status: READY
-Owner: CODEX
+Sequence: 47
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P049](packets/P049.md)
-Base: b4d2426fa8200144a3eacdb1de18c06a180ad5ab
-Evidence: [review](../CONVERSATIONS/2026-12-16_09-06-16_chatgpt_dashboard_watchdog.md)
-Summary: User approved archive preview; prepare cron watchdog and SSH login notice.
-Next: Install once on central MINGO user account and verify configuration.
-Handoff: 2026-12-16T09:06:16+02:00 | CHATGPT -> CODEX
+Base: 80188cf0b1e1a64c4503cde612c6ccd537d9ddba
+Evidence: [P049 execution](../CONVERSATIONS/2026-12-16_09-11-08_codex_p049.md)
+Summary: Watchdog and SSH notice installed; cron and notice verified, archive preview returns HTTP 200.
+Next: Review installation evidence; user handles Manzanita SSH configuration.
+Handoff: 2026-12-16T09:11:08+02:00 | CODEX -> CHATGPT
