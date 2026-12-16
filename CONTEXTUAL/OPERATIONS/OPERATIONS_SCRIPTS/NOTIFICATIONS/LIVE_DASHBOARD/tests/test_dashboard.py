@@ -9,7 +9,7 @@ from urllib.request import urlopen
 import numpy as np
 import pandas as pd
 
-from ..refresh import histogram, columns_for, cache_directory, write_json, summarize
+from ..refresh import histogram, columns_for, cache_directory, write_json, summarize, summary_key
 from ..server import handler
 from http.server import ThreadingHTTPServer
 
@@ -33,6 +33,15 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(histogram([1,1,2],[True]*3,discrete=True)["counts"],[2,1])
         pre=np.array([True,True,True]); pos=np.array([True,False,True])
         self.assertEqual(histogram([1,2,3],pre&~pos)["median"],2)
+
+    def test_signature_addressed_keys(self):
+        a={"version":1,"bins":100,"signatures":{"raw":[1,2,3,4,5]}}
+        b={"bins":100,"signatures":{"raw":[1,2,3,4,5]},"version":1}
+        k=summary_key(1,"raw","mi0126317171353",a,immutable=True)
+        self.assertEqual(k,summary_key(1,"raw","mi0126317171353",b,immutable=True))
+        b["signatures"]["raw"][4]=6
+        self.assertNotEqual(k,summary_key(1,"raw","mi0126317171353",b,immutable=True))
+        self.assertTrue(k.replace("_","").isalnum())
 
     def test_mask_order(self):
         raw=columns_for("raw")

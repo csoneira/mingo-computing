@@ -69,6 +69,14 @@ def write_json(path, obj):
             temp.unlink(missing_ok=True)
 
 
+def summary_key(station, product, name, identity, *, immutable=False):
+    key=f"{station}_{product}_{name}"
+    if immutable:
+        digest=hashlib.sha256(json.dumps(identity,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        key+="_"+digest
+    return key
+
+
 def read_json(path):
     return json.loads(regular(path).read_text(encoding="utf-8"))
 
@@ -257,18 +265,32 @@ def refresh(args):
     cache=cache_directory(args.cache,[*roots.values(),*external])
     with (cache/".refresh.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        index=[]; errors=[]; status=[]; points=[]; built=0; reused=0
-        for station,root in roots.items():
+        backfill=getattr(args,"backfill",False)
+        previous=read_json(cache/"index.json") if backfill and (cache/"index.json").exists() else {}
+        index=[]; errors=[]; status=[]; points=[]; built=0; reused=0; deferred=0
+        inventory={}; stale=[]
+        def prior(field,station):
+            return [r for r in previous.get(field,[]) if r.get("station")==station]
+        for station_index,(station,root) in enumerate(roots.items()):
+            station_built=0
+            quota=(args.max_new//len(roots)+int(station_index<args.max_new%len(roots))) if backfill else args.max_new
             try:
                 events=execution(root,station)
                 status.extend(events[-5000:])
             except (OSError,ValueError,RuntimeError) as e:
-                errors.append(f"MINGO0{station} execution: {e}"); events=[]
+                errors.append(f"MINGO0{station} execution: {e}"); events=prior("execution",station)
+                status.extend(events)
             try:
                 points.extend(calibration(root,station,args.calibration_limit))
             except (OSError,ValueError,RuntimeError) as e:
                 errors.append(f"MINGO0{station} calibration: {e}")
+                points.extend(prior("calibration",station))
             lake=root/"lake/PARQUET_LAKE/TASK_4"
+            marker=root/f".essential-step1-v3-station-{station}"
+            if backfill and (not lake.is_dir() or not marker.is_file() or marker.is_symlink() or
+                             (root/"working/.publishing").exists() or (root/"working/.publishing").is_symlink()):
+                errors.append(f"MINGO0{station}: source unavailable or publication active; previous histogram index retained")
+                stale.append(station); index.extend(prior("index",station)); continue
             names=[]
             for path in lake.glob("fitted_*.parquet"):
                 name=path.stem.removeprefix("fitted_")
@@ -295,32 +317,52 @@ def refresh(args):
                 recent=sorted((n for n in available if (task,n) in latest),
                               key=lambda n:latest[(task,n)],reverse=True)[:args.limit]
                 selected[product]=set(acquired[:args.limit])|set(recent)
-            for name in sorted(set().union(*selected.values()),key=lambda n:acquisition_identity(n)[1],reverse=True):
+            visible=set().union(*selected.values())
+            priority=sorted(visible,key=lambda n:acquisition_identity(n)[1],reverse=True)
+            candidates=priority+([n for n in acquired if n not in visible] if backfill else [])
+            inventory[str(station)]={"completed_candidates":len(acquired),"visible_candidates":len(visible)}
+            for name in candidates:
                 try:
                     view=CompletedAcquisition(root,name)
                 except (OSError,ValueError,RuntimeError) as e:
                     errors.append(f"{name}: {e}"); continue
                 for product,task in PRODUCTS.items():
-                    if name not in selected[product]:
+                    show=name in selected[product]
+                    if not show and not backfill:
                         continue
                     key=f"{station}_{product}_{name}"
-                    path=cache/(key+".json")
-                    deps=[product] + (["fitted"] if product=="fitted_science" else [])
-                    identity=dict(version=VERSION,bins=args.bins,signatures={p:signature(view.paths[p]) for p in deps})
                     try:
-                        old=read_json(path) if path.exists() else {}
-                        if old.get("identity")==identity:
-                            reused+=1
-                        elif built<args.max_new:
-                            summary=summarize(view,product,args.bins)
-                            write_json(path,dict(summary,identity=identity))
-                            built+=1
+                        deps=[product] + (["fitted"] if product=="fitted_science" else [])
+                        identity=dict(version=VERSION,bins=args.bins,signatures={p:list(view.signatures[view.paths[p]]) for p in deps})
+                        key=summary_key(station,product,name,identity,immutable=backfill)
+                        path=cache/(key+".json")
+                        # Immutable signature-addressed files need no JSON decoding on reuse.
+                        if backfill:
+                            cached=path.is_file() and not path.is_symlink()
                         else:
-                            errors.append(f"{key}: deferred by refresh budget"); continue
-                        view.verify_unchanged()
-                        index.append(dict(key=key,station=station,task=task,product=product,acquisition=name,
-                            acquisition_time=acquisition_identity(name)[1].isoformat()+"Z",
-                            execution_time=latest.get((task,name))))
+                            old=read_json(path) if path.exists() else {}
+                            cached=old.get("identity")==identity
+                        if cached:
+                            reused+=1
+                        elif built<args.max_new and station_built<quota:
+                            if backfill:
+                                import shutil
+                                if shutil.disk_usage(cache).free<getattr(args,"minimum_free_bytes",5368709120):
+                                    raise RuntimeError("Cache filesystem reserve reached")
+                            summary=summarize(view,product,args.bins)
+                            view.verify_unchanged()
+                            write_json(path,dict(summary,identity=identity))
+                            built+=1; station_built+=1
+                        else:
+                            deferred+=1
+                            if not backfill:
+                                errors.append(f"{key}: deferred by refresh budget")
+                            continue
+                        if show:
+                            view.verify_unchanged()
+                            index.append(dict(key=key,station=station,task=task,product=product,acquisition=name,
+                                acquisition_time=acquisition_identity(name)[1].isoformat()+"Z",
+                                execution_time=latest.get((task,name))))
                     except (OSError,ValueError,RuntimeError,KeyError) as e:
                         errors.append(f"{key}: {e}")
         sim=[]; params=[]
@@ -335,18 +377,21 @@ def refresh(args):
                      for r in records[-10000:] if math.isfinite(r.duration) and r.duration>=0]
             except (OSError,ValueError,RuntimeError) as e:
                 errors.append(f"Simulation timings: {e}")
+                sim=previous.get("simulation",[])
         for source,path in (("completed",args.registry),("mesh",args.mesh)):
             if path:
                 try:
                     params.append(dict(source=source,**parameter_rows(Path(path),source,args.parameter_limit)))
                 except (OSError,ValueError,RuntimeError) as e:
                     errors.append(f"{source} parameters: {e}")
+                    params.extend(p for p in previous.get("parameters",[]) if p.get("source")==source)
         snapshot=dict(version=VERSION,updated=datetime.now(timezone.utc).isoformat(),index=index,
-            execution=status,calibration=points,simulation=sim,parameters=params,errors=errors,
+            mode="incremental" if backfill else "recent",deferred=deferred,inventory=inventory,stale_stations=stale,
+            execution=status,calibration=points,simulation=sim,parameters=params,errors=errors[:50]+([f"{len(errors)-50} additional errors"] if len(errors)>50 else []),
             built=built,reused=reused,limits=dict(acquisitions=args.limit,calibration=args.calibration_limit,
             parameter_rows=args.parameter_limit,simulation_days=args.sim_days))
         write_json(cache/"index.json",snapshot)
-        print(json.dumps({k:snapshot[k] for k in ("updated","built","reused","errors")}))
+        print(json.dumps({k:snapshot[k] for k in ("updated","built","reused","deferred","inventory","stale_stations","errors")}))
         return snapshot
 
 
@@ -358,6 +403,8 @@ def main():
     p.add_argument("--bins",type=int,default=100)
     p.add_argument("--limit",type=int,default=5)
     p.add_argument("--max-new",type=int,default=70)
+    p.add_argument("--backfill",action="store_true",help="Summarize all published groups progressively; index recent selections only")
+    p.add_argument("--minimum-free-bytes",type=int,default=5368709120)
     p.add_argument("--calibration-limit",type=int,default=100)
     p.add_argument("--parameter-limit",type=int,default=2000)
     p.add_argument("--sim-days",type=int,default=7)
@@ -366,7 +413,7 @@ def main():
     p.add_argument("--mesh")
     args=p.parse_args()
     if not (1<=args.bins<=500 and 1<=args.limit<=20 and 1<=args.max_new<=500
-            and 1<=args.calibration_limit<=500 and 1<=args.parameter_limit<=10000 and 1<=args.sim_days<=365):
+            and args.minimum_free_bytes>=1073741824 and 1<=args.calibration_limit<=500 and 1<=args.parameter_limit<=10000 and 1<=args.sim_days<=365):
         p.error("Invalid refresh bounds")
     if args.acquisition:
         try:
