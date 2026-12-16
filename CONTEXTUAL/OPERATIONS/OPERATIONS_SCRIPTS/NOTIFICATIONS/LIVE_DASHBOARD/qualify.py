@@ -28,8 +28,9 @@ def main():
     root=a.run_dir.resolve(strict=True)
     if a.run_dir.is_symlink() or not root.is_dir():
         raise ValueError("Invalid run directory")
-    if (root/"cache").exists() or (root/"cache").is_symlink():
-        raise ValueError("Qualification requires fresh cache")
+    cache = root/"histogram-cache"
+    if cache.exists() or cache.is_symlink():
+        raise ValueError(f"Qualification requires absent histogram cache: {cache}")
     if shutil.disk_usage(root).free<1073741824:
         raise RuntimeError("Insufficient reserve")
     start=time.perf_counter()
@@ -45,7 +46,7 @@ def main():
         source_paths.extend(path/"metadata"/f"task_{i}.csv" for i in range(5))
         source_paths.append(path/"metadata"/f"calibration_{name}.json")
     source_signatures={p:signature(p) for p in source_paths if p.is_file()}
-    args=SimpleNamespace(station_root=[f"{s}={p}" for s,p,_,_,_ in FIXTURES],cache=root/"cache",
+    args=SimpleNamespace(station_root=[f"{s}={p}" for s,p,_,_,_ in FIXTURES],cache=cache,
         acquisition=[n for _,_,n,_,_ in FIXTURES],bins=100,limit=1,max_new=70,
         calibration_limit=100,parameter_limit=2000,sim_days=7,
         simulation_times=None,registry=str(REG),mesh=None)
