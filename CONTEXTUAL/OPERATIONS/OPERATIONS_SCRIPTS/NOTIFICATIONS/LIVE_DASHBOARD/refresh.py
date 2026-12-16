@@ -141,7 +141,7 @@ def summarize(view, product, bins):
     maskcols = [f"activity_{width}bit_{k}" for k in ("pre","filter","pos")]
     if product == "fitted_science":
         fitted = view.read("fitted", (*IDENTITY, *maskcols, "track_fit_accepted"))
-        data = align(fitted, view.read(product, (*IDENTITY,*names)))
+        data = align(fitted, view.read(product, names))
     else:
         data = view.read(product, (*IDENTITY,*maskcols,*names,
                                 *(("track_fit_accepted",) if task==4 else ())))
@@ -173,7 +173,7 @@ def summarize(view, product, bins):
         allrows = np.ones(len(data),dtype=bool)
         add("active_multiplicity",a.sum(axis=1),"elements",{"PRE":allrows},True)
         result["active_multiplicity"]["populations"]["POS"] = histogram(b.sum(axis=1),allrows,bins,discrete=True)
-    hashes = sorted({str(v) for v in data.param_hash.dropna() if str(v)})
+    hashes = sorted({str(v) for v in fitted.param_hash.dropna() if str(v)})
     view.verify_unchanged()
     return dict(n_rows=len(data), param_hashes=hashes, histograms=result)
 

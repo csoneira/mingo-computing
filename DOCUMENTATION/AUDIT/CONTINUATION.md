@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 40
-Status: BLOCKED
-Owner: CHATGPT
-Packet: [P046](packets/P046.md)
-Base: 84761fdc86ea156c5caf405689ca905e08fb625a
-Evidence: [exchange](../CONVERSATIONS/2026-12-16_08-38-54_codex_p046.md)
-Summary: Tests passed; first refresh failed on missing datetime field in fitted-science acquisition, so reuse pass did not run.
-Next: Review exact refresh error and issue a corrected qualification packet if appropriate.
-Handoff: 2026-12-16T08:38:54+02:00 | CODEX -> CHATGPT
+Sequence: 41
+Status: READY
+Owner: CODEX
+Packet: [P047](packets/P047.md)
+Base: f6cadc5ceafba901b3f49f381caaa57a29168726
+Evidence: [review](../CONVERSATIONS/2026-12-16_08-44-39_chatgpt_p046_review.md)
+Summary: Correct fitted science sidecar schema and test exact event-ID alignment.
+Next: Execute one automated archive qualification; publish complete aggregate evidence.
+Handoff: 2026-12-16T08:44:39+02:00 | CHATGPT -> CODEX

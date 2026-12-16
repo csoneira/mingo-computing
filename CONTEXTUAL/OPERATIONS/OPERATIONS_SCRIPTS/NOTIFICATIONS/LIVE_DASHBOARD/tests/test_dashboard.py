@@ -7,8 +7,9 @@ import unittest
 from urllib.request import urlopen
 
 import numpy as np
+import pandas as pd
 
-from ..refresh import histogram, columns_for, cache_directory, write_json
+from ..refresh import histogram, columns_for, cache_directory, write_json, summarize
 from ..server import handler
 from http.server import ThreadingHTTPServer
 
@@ -40,6 +41,35 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual([x[1] for x in clean],[i//2 for i in range(64)])
         self.assertEqual(columns_for("calibrated")[-1][:2],("p4_s4_tdif_cal",15))
         self.assertEqual(columns_for("listed")[-1][:2],("p4_qsum",3))
+
+    def test_science_sidecar_exact_schema_and_shuffled_ids(self):
+        # Scientific companion intentionally lacks all identity fields except event_id.
+        # Accepted primary event 10 must select residual 7, not the first stored row.
+        from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import science_columns
+        primary=pd.DataFrame(dict(event_id=[10,20],datetime=pd.to_datetime(["2025-01-01","2025-01-01"]),
+            acquisition_type=["simulation","simulation"],param_hash=["reference","reference"],
+            activity_1bit_pre=np.array([1,1],dtype=np.uint8),
+            activity_1bit_filter=np.array([1,0],dtype=np.uint8),
+            activity_1bit_pos=np.array([1,0],dtype=np.uint8),
+            track_fit_accepted=[True,False]))
+        science=pd.DataFrame({"event_id":[20,10],**{c:[99.,7.] for c in science_columns()[1:]}})
+        self.assertEqual(tuple(science.columns),science_columns())
+        class View:
+            def read(self,product,columns):
+                frame=primary if product=="fitted" else science
+                return frame.loc[:,list(dict.fromkeys(("event_id",*columns)))].copy()
+            def verify_unchanged(self):
+                pass
+        summary=summarize(View(),"fitted_science",100)
+        self.assertEqual(summary["param_hashes"],["reference"])
+        self.assertEqual(summary["n_rows"],2)
+        self.assertEqual(len(summary["histograms"]),24)
+        for record in summary["histograms"].values():
+            h=record["populations"]["accepted"]
+            self.assertEqual((h["n_valid"],h["n_inactive"],h["median"]),(1,1,7.))
+        science.loc[0,"event_id"]=30
+        with self.assertRaisesRegex(ValueError,"Event population mismatch"):
+            summarize(View(),"fitted_science",100)
 
     def test_cache_disjoint_and_http(self):
         with tempfile.TemporaryDirectory() as d:

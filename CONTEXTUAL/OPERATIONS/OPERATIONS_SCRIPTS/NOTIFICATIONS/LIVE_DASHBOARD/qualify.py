@@ -58,7 +58,7 @@ def main():
         print(json.dumps(dict(pass_number=i+1,seconds=times[-1],built=snapshot["built"],
                               reused=snapshot["reused"],errors=snapshot["errors"])),flush=True)
         if snapshot["errors"]:
-            raise RuntimeError("Refresh reported errors; preserve evidence")
+            raise RuntimeError("Refresh reported errors: "+json.dumps(snapshot["errors"]))
         if shutil.disk_usage(root).free<1073741824:
             raise RuntimeError("Reserve breached")
     first,second=snapshots
