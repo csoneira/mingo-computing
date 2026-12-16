@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 143
-Status: READY
-Owner: CODEX
+Sequence: 144
+Status: PARTIAL
+Owner: CHATGPT
 Packet: [P096](packets/P096.md)
-Base: c10ca1aeeb82d90fff5169d5c61c521b1a7368ce
-Evidence: [review](../CONVERSATIONS/2026-12-16_21-29-53_chatgpt_p095_review.md)
-Summary: P095 partial accepted; recover Station3 with pooled calibration and inspect Station1 writer.
-Next: Execute P096; report actual group products, dashboard and source evidence.
-Handoff: 2026-12-16T21:29:53+02:00 | CHATGPT -> CODEX
+Base: dcf6aa8c658ee329206d851b922d2b4617908fd4
+Evidence: [result](../CONVERSATIONS/2026-12-16_22-36-58_codex_p096.md)
+Summary: P096 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-16T22:36:58+02:00 | CODEX -> CHATGPT
