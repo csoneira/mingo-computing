@@ -26,7 +26,7 @@ const domains={"Simulation":[["Digital Twin","Digital Twin processing times"],["
 const stationColors=["#1f77b4","#ff7f0e","#2ca02c","#9467bd","#8c564b"];
 const taskLabels=["Acquisition → Raw","Raw → Clean","Clean → Calibrated","Calibrated → Listed","Listed → Fitted"];
 const colors=["#2584b8","#d57a26","#29976e","#aa59ad","#b5a020","#ca5050","#7799ad","#7660c0"];
-let snapshot=null,domain="Reconstruction",tab="Overview",generation=0,retentionFloor=0.5,refreshing=false,executionHours="24",executionMetric="completion";
+let snapshot=null,domain="Reconstruction",tab="Overview",generation=0,retentionFloor=0.5,refreshing=false,executionHours="all",executionMetric="completion";
 const selectedViews={Simulation:"Digital Twin",Reconstruction:"Overview"};
 function node(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
 function clear(e){e.replaceChildren()}
@@ -39,7 +39,7 @@ function chart(parent,series,xlabel,ylabel,{log=false,scatter=false,xRange=null,
  let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
  for(const p of points){xmin=Math.min(xmin,p[0]);xmax=Math.max(xmax,p[0]);ymin=Math.min(ymin,yval(p[1]));ymax=Math.max(ymax,yval(p[1]))}
  if(xRange)[xmin,xmax]=xRange;if(yRange)[ymin,ymax]=yRange;
- if(xmin===xmax){xmin-=.5;xmax+=.5}if(ymin===ymax){ymin-=.5;ymax+=.5}
+ if(xmin===xmax){const half=xlabel.includes("(UTC)")?60000:.5;xmin-=half;xmax+=half}if(ymin===ymax){ymin-=.5;ymax+=.5}
  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 960 340");
  function el(tag,attrs,text){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;svg.append(e);return e}
  const X=x=>78+852*(x-xmin)/(xmax-xmin),Y=y=>284-260*(yval(y)-ymin)/(ymax-ymin);
@@ -63,8 +63,9 @@ function executionWindow(rows,hours,now){
  const stamps=rows.map(r=>Date.parse(r.time)).filter(Number.isFinite);
  if(hours!=="all")return [now-Number(hours)*3600000,now];
  if(!stamps.length)return [now-86400000,now];
- const lo=Math.min(...stamps),hi=Math.max(...stamps);
- return lo===hi?[lo-60000,hi+60000]:[lo,hi];
+ let lo=Infinity,hi=-Infinity;for(const t of stamps){lo=Math.min(lo,t);hi=Math.max(hi,t)}
+ const pad=Math.max(60000,(hi-lo)*.02);
+ return [lo-pad,hi+pad];
 }
 function executionSeries(rows,task,metric,range,stations){
  return stations.map(station=>({label:"MINGO0"+station,color:stationColors[station],
@@ -132,15 +133,18 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
    const panel=node("section");panel.className="panel";panel.dataset.task=String(task);out.append(panel);
    panel.append(node("h3","Task "+task+" · "+taskLabels[task]));
    const series=executionSeries(rows,task,executionMetric,range,stations);
+   const total=rows.filter(r=>r.task===task),count=series.reduce((n,s)=>n+s.points.length,0);
+   const times=total.map(r=>r.time).sort();
+   panel.append(node("p",count+" plotted observations · "+total.length+" cached rows · "+new Set(total.map(r=>r.acquisition)).size+" distinct acquisitions"+(times.length?" · latest UTC "+times[times.length-1]:"")));
    chart(panel,series,"Execution time (UTC)",executionMetric==="completion"?"Completion fraction":"Active retention fraction",{scatter:true,xRange:range,yRange:[0,1]});
-   if(!series.some(s=>s.points.length))panel.append(node("p","No observations in this time window."));
+   if(!count)panel.append(node("p",total.length?"No finite observations for this metric/window. Try all available history; check source age.":"No execution metadata for this task and station selection."));
   }
   const recent=rows.filter(r=>Date.parse(r.time)>=range[0]&&Date.parse(r.time)<=range[1]).sort((a,b)=>b.time.localeCompare(a.time)).slice(0,50);
   table(out,recent,["station","task","acquisition","time","completion","retention"]);
  }
  draw();return
  }
- if(tab==="Calibration"){const rows=stationRows(snapshot.calibration),families=[...new Set(rows.map(r=>r.family))],family=select(controls,"Family",families,choose),element=select(controls,"Element",[],draw),coefficient=select(controls,"Coefficient",[],draw);function options(s,v){clear(s);v.forEach(x=>{const o=node("option",x);o.value=x;s.append(o)})}function choose(){const r=rows.filter(v=>v.family===family.value);options(element,[...new Set(r.map(v=>v.element))]);options(coefficient,[...new Set(r.map(v=>v.coefficient))]);draw()}function draw(){clear(out);const r=rows.filter(v=>v.family===family.value&&v.element===element.value&&v.coefficient===coefficient.value).map(v=>({...v,series:"MINGO0"+v.station+" / "+v.definition.slice(0,7)}));chart(out,timeSeries(r,"value","series"),"Acquisition time (UTC)",r[0]?.unit??"Value",{scatter:true});table(out,r.slice(-30).reverse(),["station","acquisition","value","unit","status","mode","group"])}choose();return}
+ if(tab==="Calibration"){const rows=stationRows(snapshot.calibration),families=[...new Set(rows.map(r=>r.family))],family=select(controls,"Family",families,choose),element=select(controls,"Element",[],draw),coefficient=select(controls,"Coefficient",[],draw);function options(s,v){clear(s);v.forEach(x=>{const o=node("option",x);o.value=x;s.append(o)})}function choose(){const r=rows.filter(v=>v.family===family.value);options(element,[...new Set(r.map(v=>v.element))]);options(coefficient,[...new Set(r.map(v=>v.coefficient))]);draw()}function draw(){clear(out);const r=rows.filter(v=>v.family===family.value&&v.element===element.value&&v.coefficient===coefficient.value).map(v=>({...v,series:"MINGO0"+v.station+" / "+v.definition.slice(0,7)}));out.append(node("p",new Set(rows.map(v=>v.acquisition)).size+" cached calibration acquisitions · "+r.filter(v=>Number.isFinite(v.value)).length+" finite values for selected family/element/coefficient · "+new Set(r.map(v=>v.group)).size+" recorded groups"));if(new Set(rows.map(v=>v.acquisition)).size<2)out.append(node("p","Insufficient calibration history to assess temporal stability. A single measured point is not a trend."));chart(out,timeSeries(r,"value","series"),"Acquisition time (UTC)",r[0]?.unit??"Value",{scatter:true});table(out,r.slice(-30).reverse(),["station","acquisition","value","unit","status","mode","group"])}choose();return}
  if(tab==="Histograms"){
  const entries=stationRows(snapshot.index),product=select(controls,"Product",[...new Set(entries.map(r=>r.product))],load),order=select(controls,"Sort",["acquisition_time","execution_time"],load),amount=select(controls,"Files",[5,1,2,3,4,10,20],load),variable=select(controls,"Observable",[],draw),population=select(controls,"Population",["POS","PRE","REJECTED","accepted","accepted_ndf_positive"],draw),scale=select(controls,"Y scale",["linear","log"],draw);let summaries=[],serial=0;
  async function load(){const seq=++serial;clear(out);out.append(node("p","Loading summaries…"));const chosen=entries.filter(r=>r.product===product.value&&r[order.value]).sort((a,b)=>b[order.value].localeCompare(a[order.value])).slice(0,Number(amount.value));try{const result=await Promise.all(chosen.map(async r=>{const response=await fetch("/api/summary?key="+encodeURIComponent(r.key));if(!response.ok)throw Error("Summary unavailable");return {...r,data:await response.json()}}));if(seq!==serial||token!==generation)return;summaries=result;const old=variable.value;clear(variable);for(const k of [...new Set(summaries.flatMap(r=>Object.keys(r.data.histograms)))]){const o=node("option",k);variable.append(o)}if([...variable.options].some(o=>o.value===old))variable.value=old;const pops=Object.keys(summaries[0]?.data.histograms[variable.value]?.populations??{});if(!pops.includes(population.value)&&pops.length)population.value=pops[0];draw()}catch(e){if(token===generation&&seq===serial){clear(out);out.append(node("p",e.message))}}}

@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 85
-Status: IDLE
-Owner: USER
-Packet: NONE
-Base: 8814e98e757911a1ba946a27b13977d6c931e599
-Evidence: [review](../CONVERSATIONS/2026-12-16_13-49-46_chatgpt_p067_review.md)
-Summary: P067 deployed and verified; user browser feedback requested.
-Next: Confirm new navigation and revision or describe discrepancy.
-Handoff: 2026-12-16T13:49:46+02:00 | CHATGPT -> USER
+Sequence: 86
+Status: READY
+Owner: CODEX
+Packet: [P068](packets/P068.md)
+Base: 1f5fec1c6d16b78e993395af4152baecb2ec85aa
+Evidence: [review](../CONVERSATIONS/2026-12-16_13-52-29_chatgpt_dashboard_feedback.md)
+Summary: User sees sparse MINGO00 plots; distinguish window filtering from absent reconstruction history.
+Next: Diagnose actual source history and validate display correction.
+Handoff: 2026-12-16T13:52:29+02:00 | CHATGPT -> CODEX

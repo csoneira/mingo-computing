@@ -18,7 +18,9 @@ const result=vm.runInContext(`(()=>{
  ];
  const range=executionWindow(rows,"24",now);
  return {domains:Object.keys(domains),simulation:domains.Simulation.map(x=>x[0]),reconstruction:domains.Reconstruction.map(x=>x[0]),tasks:taskLabels.length,
- range,completion:executionSeries(rows,2,"completion",range,[0,1,2,3,4]),
+ range,defaultHours:executionHours,allRange:executionWindow(rows,"all",now),
+ allSeries:executionSeries(rows,2,"completion",executionWindow(rows,"all",now),[0,1,2,3,4]),
+ completion:executionSeries(rows,2,"completion",range,[0,1,2,3,4]),
  retention:executionSeries(rows,2,"retention",range,[0,1,2,3,4])};
 })()`,context);
 const out=JSON.parse(JSON.stringify(result));
@@ -27,6 +29,10 @@ assert.deepEqual(out.simulation,["Digital Twin","Parameter Space"]);
 assert.deepEqual(out.reconstruction,["Overview","Execution","Calibration","Histograms"]);
 assert.equal(out.tasks,5);
 assert.equal(out.range[1]-out.range[0],86400000);
+assert.equal(out.defaultHours,"all");
+assert.equal(out.allSeries[2].points.length,1);
+assert.ok(out.allRange[0]<out.allSeries[2].points[0][0]);
+assert.ok(out.allRange[1]>out.completion[1].points[0][0]);
 assert.equal(out.completion.length,5);
 assert.deepEqual(out.completion[1].points.map(p=>p[1]),[.6,1]);
 assert.equal(out.completion[1].color,"#ff7f0e");
