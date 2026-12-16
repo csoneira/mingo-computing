@@ -18,3 +18,7 @@ No main cutover, production deployment, data migration, tag creation or job acti
 ## P073 review and authority transition
 
 P073 passed 21 tests, UI model and guards, both CI suites. Prior proposed nested destination was not created; user corrected the absolute location to /home/data/mingo-computing-products. New parent /home/data still requires local stat verification. Earlier parent device 2049 and free 210887798784 bytes; canonical/legacy/intersteps device 2049, simulated_data/timing/runtime device 66306. Do not assume new parent device or capacity. Main and test are ancestors of reviewed develop 023ef95a21e5c2ad492f52f75681018a4a1dcaad, ahead 129/119, behind zero. Main integration through reviewed non-squash PR, exact head; no live update. This transition commit freezes old coordination with SUPERSEDED, then main is sole authority once merged and a new main READY packet is published. Historical refs remain untouched after cutover. No new branch, tag, operational configuration or data movement.
+
+## Main authority established
+
+PR #14 merged at 94f3ce25c482a91a61c0b8be29d4c0f091aa9a69 after both CI suites passed. Main now sole active branch; old develop/test preserved, frozen and non-authoritative. P074 qualifies existing independent checkout and report transport on main and verifies corrected storage destination. No installed update or tag. Candidate remains 1.0.0-rc.1.
