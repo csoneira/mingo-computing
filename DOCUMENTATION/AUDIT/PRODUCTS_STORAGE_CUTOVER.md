@@ -33,3 +33,7 @@ Destination /home/data/mingo-computing-products absent; parent writable device 2
 ## Direct staging after P077
 
 P077 verified main only, branch consolidation finished. P078 performs additive cross-device staging in the requested products root (private .staging-P078) before the live cutover. No existing source paths are changed. This replaces further repeated inventory; final quiescent checksum reconciliation and safe alias/canonical-root switch remain separate. Do not treat staged data as authoritative or configure producers to use it yet.
+
+## P078 staged; P079 relocation qualification
+
+P078 succeeded, 8258277029 apparent B copied and checksum/metadata comparison empty; timing SHA256 db1a210dd1bd804c9aceae23eb52bf76c33e48bd6b82da600be6d953c328ac19, 247.939s. Originals authoritative. P079 qualifies journaled no-clobber migration primitives, no live execution. Before writer activation resolve two concrete compatibility constraints: canonical ingress and canonical_delivery require resolved producer FILES to equal literal checkout-relative path, while run_step.sh may replace timing CSV symlink during header upgrade. Integrate explicit products-derived writer routes and test them. No copying active locks as proof of quiescence. Live cutover requires user-authorized pause of relevant physical ingress and other writers, lock ownership, exact source revalidation, journal/rollback and dashboard verification. Never infer absence of active writers from cron counts.
