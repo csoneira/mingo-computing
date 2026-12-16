@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 122
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P085](packets/P085.md)
-Base: 58f7ef335c4dc56ee643918f3ce65ee0e87bbff2
-Evidence: [result](../CONVERSATIONS/2026-12-16_18-50-22_codex_p085.md)
-Summary: P085 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-16T18:50:22+02:00 | CODEX -> CHATGPT
+Sequence: 123
+Status: READY
+Owner: CODEX
+Packet: [P086](packets/P086.md)
+Base: 4300d150e7e71aa9f4e923992a69a19df4d1ead3
+Evidence: [review](../CONVERSATIONS/2026-12-16_18-53-18_chatgpt_p085_recovery.md)
+Summary: P085 accepted; execute bounded live MINGO00 recovery.
+Next: Run P086 once; publish acquisition evidence or exact blocker.
+Handoff: 2026-12-16T18:53:18+02:00 | CHATGPT -> CODEX
