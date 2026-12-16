@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 140
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P094](packets/P094.md)
-Base: a4e958f852e54d19d4e579e0d051634c962a39b4
-Evidence: [result](../CONVERSATIONS/2026-12-16_20-06-33_codex_p094.md)
-Summary: P094 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-16T20:06:33+02:00 | CODEX -> CHATGPT
+Sequence: 141
+Status: READY
+Owner: CODEX
+Packet: [P095](packets/P095.md)
+Base: acb65cae9461a48e0ba3a4683757debd80d418fd
+Evidence: [review](../CONVERSATIONS/2026-12-16_20-10-58_chatgpt_p094_review.md)
+Summary: P094 accepted; recover all physical stations, Tasks0–4 and dashboard coverage.
+Next: Execute P095; report each station's real products, schedule and blockers.
+Handoff: 2026-12-16T20:10:58+02:00 | CHATGPT -> CODEX
