@@ -278,6 +278,12 @@ def refresh(args):
                 except ValueError:
                     continue
             acquired=sorted(set(names),key=lambda n:acquisition_identity(n)[1],reverse=True)
+            requested=getattr(args,"acquisition",None)
+            if requested:
+                wanted={n for n in requested if acquisition_identity(n)[0]==str(station)}
+                if not wanted <= set(acquired):
+                    raise ValueError(f"Requested acquisition missing at MINGO0{station}")
+                acquired=[n for n in acquired if n in wanted]
             latest={}
             available=set(acquired)
             for e in events:
@@ -348,6 +354,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--station-root",action="append",required=True)
     p.add_argument("--cache",required=True,type=Path)
+    p.add_argument("--acquisition",action="append",help="Optional explicit acquisition selection")
     p.add_argument("--bins",type=int,default=100)
     p.add_argument("--limit",type=int,default=5)
     p.add_argument("--max-new",type=int,default=70)
@@ -361,6 +368,13 @@ def main():
     if not (1<=args.bins<=500 and 1<=args.limit<=20 and 1<=args.max_new<=500
             and 1<=args.calibration_limit<=500 and 1<=args.parameter_limit<=10000 and 1<=args.sim_days<=365):
         p.error("Invalid refresh bounds")
+    if args.acquisition:
+        try:
+            configured=set(station_roots(args.station_root))
+            if any(int(acquisition_identity(n)[0]) not in configured for n in args.acquisition):
+                p.error("Acquisition station not configured")
+        except ValueError as exc:
+            p.error(str(exc))
     refresh(args)
 
 

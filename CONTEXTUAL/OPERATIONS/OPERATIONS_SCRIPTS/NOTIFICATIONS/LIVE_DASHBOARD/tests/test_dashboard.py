@@ -8,8 +8,8 @@ from urllib.request import urlopen
 
 import numpy as np
 
-from .refresh import histogram, columns_for, cache_directory, write_json
-from .server import handler
+from ..refresh import histogram, columns_for, cache_directory, write_json
+from ..server import handler
 from http.server import ThreadingHTTPServer
 
 
