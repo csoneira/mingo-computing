@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 117
-Status: READY
-Owner: CODEX
+Sequence: 118
+Status: PARTIAL
+Owner: CHATGPT
 Packet: [P083](packets/P083.md)
-Base: f102ec1724d8b2929d41456cec72c568eb017b72
-Evidence: [review](../CONVERSATIONS/2026-12-16_18-41-39_chatgpt_operational_recovery.md)
-Summary: Accept P082; prioritize pipeline and dashboard recovery.
-Next: Execute P083 driver once; publish current errors.
-Handoff: 2026-12-16T18:41:39+02:00 | CHATGPT -> CODEX
+Base: a7777fd4478577daba1b46c81eb93b4c563ca076
+Evidence: [result](../CONVERSATIONS/2026-12-16_18-43-35_codex_p083.md)
+Summary: P083 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-16T18:43:35+02:00 | CODEX -> CHATGPT
