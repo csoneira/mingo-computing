@@ -7,6 +7,7 @@ import csv
 from contextlib import contextmanager
 from datetime import datetime,timezone
 import fcntl
+import json
 import os
 import stat
 from pathlib import Path
@@ -21,8 +22,9 @@ sys.path.insert(0,str(CHECKOUT))
 import pandas as pd
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import PREFIXES, read_active_retention
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import acquisition_timestamp,load_step1_settings,compatible_run_group
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import acquisition_timestamp,load_step1_settings,compatible_run_group,load_calibration_deferral
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip_timing import INSUFFICIENT_TIMING_EXIT
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_raw_mapping import station_matches_file
 
 CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1"
@@ -146,6 +148,95 @@ def require_regular_file(path):
         raise RuntimeError(f"Missing or invalid completed product: {path}")
 
 
+def deferred_names(root,station):
+    """Validate the optional deferred archive without opening event data."""
+    directory=root/"deferred"
+    if not directory.exists() and not directory.is_symlink():
+        return []
+    if directory.is_symlink() or not directory.is_dir() or directory.stat().st_dev!=root.stat().st_dev:
+        raise RuntimeError("Invalid deferred archive")
+    names=[]
+    for work in directory.iterdir():
+        if work.is_symlink() or not work.is_dir():
+            raise RuntimeError("Invalid deferred acquisition")
+        acquisition_timestamp(work.name,station)
+        require_regular_file(work/f"{work.name}.dat")
+        require_regular_file(work/"deferral.json")
+        if (root/"metadata"/f"calibration_{work.name}.json").exists():
+            raise RuntimeError("Deferred acquisition has calibration metadata")
+        for _,target in task_lake_products(root,work.name):
+            if target.exists() or target.is_symlink():
+                raise RuntimeError("Deferred acquisition has published product")
+        names.append(work.name)
+    stamps=[acquisition_timestamp(name,station) for name in names]
+    if len(set(stamps))!=len(stamps):
+        raise RuntimeError("Duplicate deferred acquisition identity")
+    return names
+
+
+def defer_timing_failure(root,work,station):
+    """Archive one known Task 2 support failure, retaining every private byte.
+
+    The guard is durable before moving work, so an interrupted deferral
+    blocks new claims rather than silently abandoning an acquisition.
+    """
+    if station=="0" or work.parent!=root/"working":
+        raise RuntimeError("Invalid physical deferral")
+    existing=deferred_names(root,station)
+    stamp=acquisition_timestamp(work.name,station)
+    if any(acquisition_timestamp(name,station)==stamp for name in existing):
+        raise FileExistsError("Deferred identity already present")
+    if (work/"task2").exists() or (work/"task2").is_symlink():
+        raise RuntimeError("Unexpected Task 2 output on insufficient support")
+    calibration=root/"metadata"/f"calibration_{work.name}.json"
+    if calibration.exists() or calibration.is_symlink():
+        raise RuntimeError("Unexpected calibration on insufficient support")
+    for _,target in task_lake_products(root,work.name):
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(target)
+    directory=root/"deferred"
+    if not directory.exists():
+        directory.mkdir()
+        sync_directory(directory)
+        sync_directory(root)
+    target=directory/work.name
+    if target.exists() or target.is_symlink():
+        raise FileExistsError(target)
+    # Verify and synchronize the actual private tree, with no symlink traversal.
+    for current,dirs,files in os.walk(work,topdown=False,followlinks=False):
+        current=Path(current)
+        for name in dirs:
+            child=current/name
+            if child.is_symlink() or not child.is_dir():
+                raise RuntimeError("Invalid private deferral directory")
+        for name in files:
+            sync_file(current/name)
+        sync_directory(current)
+    require_regular_file(work/f"{work.name}.dat")
+    require_regular_file(work/"task1"/f"cleaned_{work.name}.parquet")
+    receipt=work/"deferral.json"
+    with receipt.open("x",encoding="utf-8") as handle:
+        json.dump({"version":1,"station":station,"acquisition":work.name,
+                   "reason":"disconnected_timing_graph","task":2,
+                   "exit_code":INSUFFICIENT_TIMING_EXIT,
+                   "utc":datetime.now(timezone.utc).isoformat()},handle)
+        handle.write("\n")
+    sync_file(receipt)
+    sync_directory(work)
+    sync_file(root/"metadata"/"task_2.csv")
+    sync_directory(root/"metadata")
+    guard=root/"working"/".deferring"
+    guard.mkdir()
+    sync_directory(guard)
+    sync_directory(guard.parent)
+    work.rename(target)
+    sync_directory(directory)
+    sync_directory(guard.parent)
+    guard.rmdir()
+    sync_directory(guard.parent)
+    print(f"Deferred {work.name}: insufficient Task 2 timing support; no calibrated products published",flush=True)
+
+
 def validate_completed_lake(root,station):
     """Detect orphaned or altered links using names and inode identity only.
 
@@ -154,11 +245,13 @@ def validate_completed_lake(root,station):
     """
     if any((root/"working").iterdir()):
         raise RuntimeError("Interrupted processing present; explicit review required")
+    deferred_stamps={acquisition_timestamp(name,station) for name in deferred_names(root,station)}
     expected=set()
     for archive in (root/"completed").iterdir():
         if archive.is_symlink() or not archive.is_dir() or not station_matches_file(archive.name+".dat",station):
             raise RuntimeError(f"Invalid completed acquisition: {archive}")
-        acquisition_timestamp(archive.name,station)
+        if acquisition_timestamp(archive.name,station) in deferred_stamps:
+            raise RuntimeError("Completed and deferred acquisition identities overlap")
         require_regular_file(archive/f"{archive.name}.dat")
         for relative,target in task_lake_products(root,archive.name):
             source=archive/relative
@@ -319,6 +412,8 @@ def choose_group(root,station,count,hours,limit,run_table=None):
            if p.is_file() and not p.is_symlink() and station_matches_file(p.name,station)]
     ready.sort(key=lambda p:acquisition_timestamp(p.stem,station))
     stamps=[acquisition_timestamp(p.stem,station) for p in ready]
+    if set(stamps)&{acquisition_timestamp(name,station) for name in deferred_names(root,station)}:
+        raise FileExistsError("Inbox contains a deferred acquisition identity")
     if len(set(stamps))!=len(stamps):
         raise ValueError("Duplicate encoded acquisition timestamp in inbox")
     group=[]
@@ -345,7 +440,8 @@ def run_task(argv):
 
 
 def process_group(root,station,group,run_config,registry,step1_config,physics_config,
-                  task2_config_dir,execute,keep_previous=False,keep_ancillary=False):
+                  task2_config_dir,execute,keep_previous=False,keep_ancillary=False,
+                  defer_insufficient=False):
     # Prepare the reporting schema before claiming any source.
     for task in range(5):
         ensure_status_schema(root, task)
@@ -405,9 +501,14 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
                         raise RuntimeError(f"Missing Task {task} product: {work.name}")
                     retention[work.name]=read_active_retention(expected,task)
                     inputs[work.name]=expected
-            except Exception:
+            except Exception as exc:
                 for work in batch:
                     record_status(root,task,work.name,date,-1.)
+                if (defer_insufficient and station!="0" and task==2 and len(works)==1
+                        and isinstance(exc,subprocess.CalledProcessError)
+                        and exc.returncode==INSUFFICIENT_TIMING_EXIT):
+                    defer_timing_failure(root,works[0],station)
+                    return []
                 raise
             for work in batch:
                 record_status(root,task,work.name,date,1.,retention[work.name])
@@ -418,6 +519,7 @@ def process_ready(root,station,run_config,registry,max_files=None,*,step1_config
                   physics_config=PHYSICS_CONFIG,task2_config_dir=CONFIG/"TASK_2",execute=run_task,
                   minimum_free_bytes=None):
     count,hours,keep_previous,keep_ancillary=load_step1_settings(step1_config)
+    defer_insufficient=load_calibration_deferral(step1_config)
     remaining=count if max_files is None else max_files
     if remaining<1:
         raise ValueError("--max-files must be positive")
@@ -435,7 +537,8 @@ def process_ready(root,station,run_config,registry,max_files=None,*,step1_config
         if minimum_free_bytes is not None:
             require_free_space(root,minimum_free_bytes)
         yield from process_group(root,station,group,run_config,registry,step1_config,
-                                 physics_config,task2_config_dir,execute,keep_previous,keep_ancillary)
+                                 physics_config,task2_config_dir,execute,keep_previous,keep_ancillary,
+                                 defer_insufficient)
         remaining-=len(group)
 
 

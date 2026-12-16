@@ -534,3 +534,49 @@ def test_bad_execution_metadata_prevents_claim_without_rewrite(tmp_path):
     assert path.read_bytes()==original
     assert (root/"inbox"/f"{A}.dat").is_file()
     assert not list((root/"working").iterdir())
+
+
+def test_opt_in_deferral_preserves_raw_and_continues(tmp_path):
+    import subprocess
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    ready(root,A,B)
+    cfg=policy(tmp_path,1)
+    cfg.write_text(cfg.read_text()+"defer_insufficient_calibration: true\n")
+    run=dictionary(tmp_path)
+    calls=[]
+    stub=stub_executor(calls)
+    def execute(argv):
+        if Path(argv[1]).stem==guide.NAMES[2] and A in str(argv):
+            raise subprocess.CalledProcessError(guide.INSUFFICIENT_TIMING_EXIT,argv)
+        stub(argv)
+    targets=list(guide.process_ready(root,"1",run,None,max_files=2,
+                                   step1_config=cfg,execute=execute))
+    assert [p.stem for p in targets]==["fitted_"+B]
+    work=root/"deferred"/A
+    assert (work/f"{A}.dat").read_bytes()==A.encode()
+    assert (work/"task1"/f"cleaned_{A}.parquet").is_file()
+    assert (work/"deferral.json").is_file()
+    assert not list((root/"working").iterdir())
+    assert not (root/"metadata"/f"calibration_{A}.json").exists()
+    assert len(list((root/guide.TASK_LAKE).rglob("*.parquet")))==8
+    guide.validate_completed_lake(root,"1")
+    ready(root,A.replace("mi01","mi0I"))
+    with pytest.raises(FileExistsError,match="deferred"):
+        guide.choose_group(root,"1",1,2.,1)
+
+
+def test_timing_deferral_requires_explicit_policy(tmp_path):
+    import subprocess
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    ready(root,A)
+    cfg=policy(tmp_path,1)
+    run=dictionary(tmp_path)
+    stub=stub_executor([])
+    def execute(argv):
+        if Path(argv[1]).stem==guide.NAMES[2]:
+            raise subprocess.CalledProcessError(guide.INSUFFICIENT_TIMING_EXIT,argv)
+        stub(argv)
+    with pytest.raises(subprocess.CalledProcessError):
+        list(guide.process_ready(root,"1",run,None,step1_config=cfg,execute=execute))
+    assert (root/"working"/A).is_dir()
+    assert not (root/"deferred").exists()

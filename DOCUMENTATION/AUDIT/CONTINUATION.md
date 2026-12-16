@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 69
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P059](packets/P059.md)
-Base: caf7b02ac5e1ebf94ef3086d92bc2dac6575fea8
-Evidence: [result](../CONVERSATIONS/2026-12-16_12-21-44_codex_p059.md)
-Summary: P059 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-16T12:21:44+02:00 | CODEX -> CHATGPT
+Sequence: 70
+Status: READY
+Owner: CODEX
+Packet: [P060](packets/P060.md)
+Base: 3eaf16d456b2b0718e321585349e2f6bd6adf776
+Evidence: [review](../CONVERSATIONS/2026-12-16_12-23-50_chatgpt_p059_review.md)
+Summary: Larger physical acquisition passed; preserve insufficient-support failures without queue blockage.
+Next: Qualify opt-in deferral.
+Handoff: 2026-12-16T12:23:50+02:00 | CHATGPT -> CODEX

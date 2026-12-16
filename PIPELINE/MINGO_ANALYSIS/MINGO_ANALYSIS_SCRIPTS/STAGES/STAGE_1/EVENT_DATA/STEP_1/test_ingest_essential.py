@@ -201,3 +201,16 @@ def test_completed_acquisition_identity_cannot_be_requeued(tmp_path):
         deliver(source,root,"1",1)
     assert source.is_file()
     assert not list((root/"inbox").iterdir()) and not list((root/"working").iterdir())
+
+
+def test_deferred_identity_rejected_before_delivery(tmp_path):
+    root,source=fixture(tmp_path)
+    name=A.replace("mi01","mi0I")
+    work=root/"deferred"/name
+    work.mkdir(parents=True)
+    (work/f"{name}.dat").write_bytes(b"deferred acquisition")
+    (work/"deferral.json").write_text("{}")
+    with pytest.raises(FileExistsError,match="identity"):
+        deliver(source,root,"1",1)
+    assert source.is_file()
+    assert not list((root/"inbox").iterdir())

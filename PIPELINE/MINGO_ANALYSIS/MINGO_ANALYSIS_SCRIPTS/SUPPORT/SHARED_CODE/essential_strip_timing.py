@@ -15,6 +15,13 @@ from .task2_slewing import charge_coordinate
 
 LABELS = tuple(f"P{p}s{s}" for p,s in STRIP_KEYS)
 PAIR_COLUMNS = ("label1","label2","Q_sum_1","Q_sum_2","delta_t_corrected")
+# Dedicated subprocess status, not a generic numerical or I/O failure.
+INSUFFICIENT_TIMING_EXIT = 76
+
+
+class DisconnectedTimingGraph(ValueError):
+    """The configured strip-pair constraints cannot identify all offsets."""
+
 # Preserve the reference Tsum estimator's exact directed strip-pair allowlist.
 # Its missing (4,1) pair is not silently restored in this transfer.
 TSUM_STRIP_PAIRS = ((1,1),(2,2),(3,3),(4,4),(1,2),(2,1),(2,3),(3,2),
@@ -123,7 +130,7 @@ def estimate_tsum_offsets(pairs, *, use_high_common_charge_cut, q_cut_quantiles,
                     degrees[a]+=1
                     degrees[b]+=1
         isolated = ",".join(label for label,degree in degrees.items() if not degree)
-        raise ValueError(
+        raise DisconnectedTimingGraph(
             f"Tsum calibration has {components} disconnected strip groups; "
             f"eligible_pair_rows={len(data)}, observed_allowed_pairs={len(pair_counts)}, "
             f"largest_pair_count={max(pair_counts,default=0)}, "

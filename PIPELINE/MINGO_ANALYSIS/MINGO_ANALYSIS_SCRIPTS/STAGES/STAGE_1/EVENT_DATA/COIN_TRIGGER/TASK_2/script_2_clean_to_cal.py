@@ -29,7 +29,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
     endpoints, main_calibration_support, apply_qdif_polynomials,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip_timing import (
-    apply_slewing,
+    apply_slewing, DisconnectedTimingGraph, INSUFFICIENT_TIMING_EXIT,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_calibration_steps import (
     calibrate_pedestals, calibrate_tdif, calibrate_qfb, calibrate_qtdif,
@@ -313,4 +313,8 @@ def main():
 
 
 if __name__=="__main__":
-    main()
+    try:
+        main()
+    except DisconnectedTimingGraph as exc:
+        print(f"Insufficient timing support: {exc}",file=sys.stderr,flush=True)
+        sys.exit(INSUFFICIENT_TIMING_EXIT)

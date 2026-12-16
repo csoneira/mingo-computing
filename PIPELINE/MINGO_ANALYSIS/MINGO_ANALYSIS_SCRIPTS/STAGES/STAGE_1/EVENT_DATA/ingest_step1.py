@@ -52,6 +52,7 @@ def _preflight_name(root,source,station):
     # Compare acquisition timestamps, not only spellings (mi01 vs mi0I).
     # Complete archive/lake inventory already validated under station lock.
     names=[entry.name for entry in (root/"completed").iterdir()]
+    names.extend(guide.deferred_names(root,station))
     names.extend(entry.stem for entry in (root/"inbox").iterdir()
                  if entry.suffix==".dat" and guide.station_matches_file(entry.name,station))
     if any(guide.acquisition_timestamp(name,station)==stamp for name in names):
