@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MINGO Live Dashboard</title>
+<style>
+:root{color-scheme:light dark;font:15px system-ui;--accent:#237e9b}
+body{max-width:1250px;margin:24px auto;padding:0 20px}h1{font-size:26px;margin:0}h2{font-size:19px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+nav,.controls{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+button,select,input{font:inherit;padding:7px 10px;border:1px solid #8888;border-radius:5px;background:transparent;color:inherit}
+button.active{background:var(--accent);color:white}button{cursor:pointer}
+label{display:flex;gap:6px;align-items:center;flex-wrap:wrap}small,.muted{opacity:.72}
+.panel{border:1px solid #8885;border-radius:8px;padding:14px;margin:12px 0}
+.scroll{overflow:auto;max-height:420px}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:7px;border-bottom:1px solid #8883;white-space:nowrap}th{position:sticky;top:0;background:Canvas}
+svg{width:100%;height:auto;min-height:180px;display:block}svg text{fill:currentColor;font:11px system-ui}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px}.legend label{cursor:pointer}
+#errors{white-space:pre-wrap;max-height:180px;overflow:auto;color:#b66b2b}
+</style>
+<body><header><div><h1>MINGO Live Dashboard</h1><small id="fresh">Loading cached snapshot…</small></div>
+<div class="controls"><label>Station <select id="station"></select></label><button id="refresh">Refresh snapshot</button></div></header>
+<nav id="tabs"></nav><main id="main"></main><details><summary>Refresh warnings</summary><pre id="errors"></pre></details>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const tabs=["Overview","Execution","Calibration","Histograms","Digital Twin","Parameter Space"];
+const colors=["#2584b8","#d57a26","#29976e","#aa59ad","#b5a020","#ca5050","#7799ad","#7660c0"];
+let snapshot=null,tab="Overview",generation=0;
+function node(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
+function clear(e){e.replaceChildren()}
+function select(parent,label,values,change){const l=node("label",label),s=node("select");for(const v of values){const o=node("option",String(v));o.value=String(v);s.append(o)}l.append(s);parent.append(l);s.addEventListener("change",change);return s}
+function table(parent,rows,keys){if(!rows.length){parent.append(node("p","No records in this snapshot."));return}const wrap=node("div");wrap.className="scroll";const t=node("table"),h=node("tr");keys.forEach(k=>h.append(node("th",k)));t.append(h);for(const r of rows){const tr=node("tr");keys.forEach(k=>tr.append(node("td",r[k]??"—")));t.append(tr)}wrap.append(t);parent.append(wrap)}
+function chart(parent,series,xlabel,ylabel,{log=false,scatter=false}={}){
+ const valid=p=>Number.isFinite(p[0])&&Number.isFinite(p[1])&&(!log||p[1]>0);
+ const points=series.flatMap(s=>s.points.filter(valid));if(!points.length){parent.append(node("p","No finite observations."));return}
+ const yval=y=>log?Math.log10(y):y;
+ let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
+ for(const p of points){xmin=Math.min(xmin,p[0]);xmax=Math.max(xmax,p[0]);ymin=Math.min(ymin,yval(p[1]));ymax=Math.max(ymax,yval(p[1]))}
+ if(xmin===xmax){xmin-=.5;xmax+=.5}if(ymin===ymax){ymin-=.5;ymax+=.5}
+ const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 960 340");
+ function el(tag,attrs,text){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;svg.append(e);return e}
+ const X=x=>78+852*(x-xmin)/(xmax-xmin),Y=y=>284-260*(yval(y)-ymin)/(ymax-ymin);
+ const fmt=x=>Math.abs(x)>1e8?new Date(x).toISOString().slice(5,16).replace("T"," "):Number(x.toPrecision(4)).toString();
+ for(let i=0;i<=5;i++){const x=xmin+(xmax-xmin)*i/5,y=ymin+(ymax-ymin)*i/5,px=78+852*i/5,py=284-260*i/5;el("line",{x1:px,y1:24,x2:px,y2:284,stroke:"currentColor",opacity:".12"});el("line",{x1:78,y1:py,x2:930,y2:py,stroke:"currentColor",opacity:".12"});el("text",{x:px,y:302,"text-anchor":"middle"},fmt(x));el("text",{x:69,y:py+4,"text-anchor":"end"},fmt(log?10**y:y))}
+ el("text",{x:504,y:329,"text-anchor":"middle"},xlabel);el("text",{x:14,y:154,transform:"rotate(-90 14 154)","text-anchor":"middle"},ylabel);
+ const legend=node("div");legend.className="legend";
+ series.forEach((s,i)=>{const color=colors[i%colors.length],group=document.createElementNS(ns,"g");svg.append(group);
+ if(scatter){for(const p of s.points.filter(valid)){const e=document.createElementNS(ns,"circle");e.setAttribute("cx",X(p[0]));e.setAttribute("cy",Y(p[1]));e.setAttribute("r",2.5);e.setAttribute("fill",color);e.setAttribute("opacity",".65");group.append(e)}}
+ else{let d="",open=false;for(const p of s.points){if(!valid(p)){open=false;continue}d+=(open?"L":"M")+X(p[0])+","+Y(p[1])+" ";open=true}const e=document.createElementNS(ns,"path");e.setAttribute("d",d);e.setAttribute("fill","none");e.setAttribute("stroke",color);e.setAttribute("stroke-width","1.7");group.append(e)}
+ const l=node("label"),c=node("input");c.type="checkbox";c.checked=true;c.onchange=()=>group.style.display=c.checked?"":"none";l.style.color=color;l.append(c,node("span",s.label));legend.append(l)});
+ parent.append(svg,legend)
+}
+function timeSeries(rows,key,group){const groups=new Map();for(const r of rows){const label=String(r[group]);if(!groups.has(label))groups.set(label,[]);groups.get(label).push([Date.parse(r.time),r[key]])}return [...groups].map(([label,points])=>({label,points:points.sort((a,b)=>a[0]-b[0])}))}
+const stationRows=rows=>rows.filter(r=>$("station").value==="all"||String(r.station)===$("station").value);
+async function render(){const token=++generation,main=$("main");clear(main);if(!snapshot)return;
+ const title=node("h2",tab);main.append(title);const controls=node("div");controls.className="controls";main.append(controls);const out=node("div");out.className="panel";main.append(out);
+ if(tab==="Overview"){out.append(node("p","Cached products: "+snapshot.index.length+" · built on last refresh: "+snapshot.built+" · reused: "+snapshot.reused));table(out,stationRows(snapshot.index),["station","task","product","acquisition","execution_time"]);return}
+ if(tab==="Execution"){const rows=stationRows(snapshot.execution),task=select(controls,"Task",["all",0,1,2,3,4],draw),metric=select(controls,"Metric",["retention","completion"],draw);function draw(){clear(out);const r=rows.filter(v=>task.value==="all"||String(v.task)===task.value).map(v=>({...v,series:"MINGO0"+v.station+" / T"+v.task}));chart(out,timeSeries(r,metric.value,"series"),"Execution time (UTC)",metric.value,{scatter:true});table(out,r.slice(-50).reverse(),["station","task","acquisition","time","completion","retention"])}draw();return}
+ if(tab==="Calibration"){const rows=stationRows(snapshot.calibration),families=[...new Set(rows.map(r=>r.family))],family=select(controls,"Family",families,choose),element=select(controls,"Element",[],draw),coefficient=select(controls,"Coefficient",[],draw);function options(s,v){clear(s);v.forEach(x=>{const o=node("option",x);o.value=x;s.append(o)})}function choose(){const r=rows.filter(v=>v.family===family.value);options(element,[...new Set(r.map(v=>v.element))]);options(coefficient,[...new Set(r.map(v=>v.coefficient))]);draw()}function draw(){clear(out);const r=rows.filter(v=>v.family===family.value&&v.element===element.value&&v.coefficient===coefficient.value).map(v=>({...v,series:"MINGO0"+v.station+" / "+v.definition.slice(0,7)}));chart(out,timeSeries(r,"value","series"),"Acquisition time (UTC)",r[0]?.unit??"Value",{scatter:true});table(out,r.slice(-30).reverse(),["station","acquisition","value","unit","status","mode","group"])}choose();return}
+ if(tab==="Histograms"){
+ const entries=stationRows(snapshot.index),product=select(controls,"Product",[...new Set(entries.map(r=>r.product))],load),order=select(controls,"Sort",["acquisition_time","execution_time"],load),amount=select(controls,"Files",[5,1,2,3,4,10,20],load),variable=select(controls,"Observable",[],draw),population=select(controls,"Population",["POS","PRE","REJECTED","accepted","accepted_ndf_positive"],draw),scale=select(controls,"Y scale",["linear","log"],draw);let summaries=[],serial=0;
+ async function load(){const seq=++serial;clear(out);out.append(node("p","Loading summaries…"));const chosen=entries.filter(r=>r.product===product.value&&r[order.value]).sort((a,b)=>b[order.value].localeCompare(a[order.value])).slice(0,Number(amount.value));try{const result=await Promise.all(chosen.map(async r=>{const response=await fetch("/api/summary?key="+encodeURIComponent(r.key));if(!response.ok)throw Error("Summary unavailable");return {...r,data:await response.json()}}));if(seq!==serial||token!==generation)return;summaries=result;const old=variable.value;clear(variable);for(const k of [...new Set(summaries.flatMap(r=>Object.keys(r.data.histograms)))]){const o=node("option",k);variable.append(o)}if([...variable.options].some(o=>o.value===old))variable.value=old;const pops=Object.keys(summaries[0]?.data.histograms[variable.value]?.populations??{});if(!pops.includes(population.value)&&pops.length)population.value=pops[0];draw()}catch(e){if(token===generation&&seq===serial){clear(out);out.append(node("p",e.message))}}}
+ function draw(){clear(out);const series=[],stats=[];let unit="",kind="density";for(const r of summaries){const record=r.data.histograms[variable.value],h=record?.populations[population.value];if(!h)continue;unit=record.unit;kind=h.kind;let points=[];if(kind==="discrete"){points=h.categories.map((x,i)=>[x,h.counts[i]])}else{for(let i=0;i<h.counts.length;i++){const y=h.counts[i]/(h.n_valid*(h.edges[i+1]-h.edges[i]));points.push([h.edges[i],y],[h.edges[i+1],y])}}series.push({label:"MINGO0"+r.station+" "+r.acquisition,points});stats.push({acquisition:r.acquisition,n:h.n_valid,inactive:h.n_inactive,nonfinite:h.n_nonfinite,mean:h.mean,median:h.median,param_hash:r.data.param_hashes.join(", ")})}chart(out,series,variable.value+" ["+unit+"]",kind==="density"?"Probability density":"Counts",{log:scale.value==="log",scatter:kind==="discrete"});table(out,stats,["acquisition","n","inactive","nonfinite","mean","median","param_hash"])}load();return}
+ if(tab==="Digital Twin"){const steps=[...new Set(snapshot.simulation.map(r=>r.step))].sort((a,b)=>a-b),step=select(controls,"Step",["all",...steps],draw);function draw(){clear(out);const rows=snapshot.simulation.filter(r=>step.value==="all"||String(r.step)===step.value);chart(out,timeSeries(rows,"duration","step"),"Execution time (UTC)","Duration (s)",{scatter:true});table(out,rows.slice(-50).reverse(),["step","time","duration"])}draw();return}
+ if(tab==="Parameter Space"){const rows=snapshot.parameters.flatMap(p=>p.rows);const numeric=[...new Set(rows.flatMap(r=>Object.keys(r).filter(k=>typeof r[k]==="number")))];const x=select(controls,"X",numeric,draw),y=select(controls,"Y",numeric,draw),mode=select(controls,"Mode",["Scatter","Histogram"],draw);if(numeric.includes("flux_cm2_min"))x.value="flux_cm2_min";if(numeric.includes("cos_n"))y.value="cos_n";const search=node("input");search.placeholder="Filter by exact hash or text";search.addEventListener("input",draw);controls.append(search);function draw(){clear(out);const r=rows.filter(v=>!search.value||Object.values(v).some(w=>String(w).includes(search.value)));const series=[];for(const source of ["completed","mesh"]){const subset=r.filter(v=>v.source===source);let points;if(mode.value==="Scatter"){points=subset.map(v=>[v[x.value],v[y.value]])}else{const a=subset.map(v=>v[x.value]).filter(Number.isFinite);points=[];if(a.length){let lo=Math.min(...a),hi=Math.max(...a);if(lo===hi){lo-=.5;hi+=.5}const n=40,d=(hi-lo)/n,c=Array(n).fill(0);for(const v of a)c[Math.min(n-1,Math.floor((v-lo)/d))]++;for(let i=0;i<n;i++)points.push([lo+i*d,c[i]],[lo+(i+1)*d,c[i]])}}series.push({label:source,points})}chart(out,series,x.value,mode.value==="Scatter"?y.value:"Counts",{scatter:mode.value==="Scatter"});out.append(node("p",snapshot.parameters.map(p=>p.source+": showing "+p.shown+" of "+p.selected+" selected ("+p.total+" total)").join(" · ")));table(out,r.slice(-100).reverse(),[...new Set(["source","param_hash",x.value,y.value,...numeric])])}draw()}
+}
+for(const name of tabs){const b=node("button",name);b.onclick=()=>{tab=name;for(const child of $("tabs").children)child.classList.toggle("active",child.textContent===name);render()};if(name===tab)b.className="active";$("tabs").append(b)}
+async function refresh(){try{const r=await fetch("/api/index");if(!r.ok)throw Error("Snapshot unavailable");snapshot=await r.json();$("fresh").textContent="Snapshot UTC: "+snapshot.updated+" · refresh builder runs separately";$("errors").textContent=snapshot.errors.join("\n")||"None";const old=$("station").value;clear($("station"));for(const s of ["all",...new Set([...snapshot.index,...snapshot.execution,...snapshot.calibration].map(r=>r.station))]){const o=node("option",s);$("station").append(o)}if([...$("station").options].some(o=>o.value===old))$("station").value=old;render()}catch(e){$("fresh").textContent=e.message}}
+$("refresh").onclick=refresh;$("station").onchange=render;refresh();
+</script></body></html>
