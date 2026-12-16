@@ -10,13 +10,14 @@ import math
 import os
 from pathlib import Path
 import tempfile
+import shutil
 import fcntl
 
 import numpy as np
 import pandas as pd
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.completed import (
-    CompletedAcquisition, IDENTITY, PREFIXES, WIDTHS, acquisition_identity, align, bit_support, masks,
+    IDENTITY, PREFIXES, WIDTHS, acquisition_identity, align, bit_support, masks, require_ids,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_activity import MEASUREMENT_COLUMNS
 from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.STATUS_GUI.step1_status_timeline_gui import station_roots, metadata_directory
@@ -38,6 +39,105 @@ def regular(path):
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"Not a regular source: {path.name}")
     return path
+
+
+def product_directory(root, product):
+    base=root/"lake/PARQUET_LAKE"/f"TASK_{PRODUCTS[product]}"
+    return base/"SCIENCE" if product=="fitted_science" else base
+
+
+def product_paths(root, product, name):
+    filename=f"{product}_{name}.parquet"
+    return (product_directory(root,product)/filename,
+            root/"completed"/name/f"task{PRODUCTS[product]}"/filename)
+
+
+def regular_under(path, root):
+    if any(p.is_symlink() for p in (path,*path.parents) if p==root or root in p.parents):
+        raise ValueError(f"Symlink in product path: {path.name}")
+    return regular(path)
+
+
+class PublishedProduct:
+    """Observational reader for a single already-linked, immutable product.
+
+    The canonical guide fsyncs and archives the files before exposing the
+    lake hard links. Unlike reconstruction consumers, this diagnostic reader
+    needs no group-wide barrier or unrelated task products. Never read working/.
+    Only residuals depend on the primary fitted product.
+    """
+    def __init__(self,root,station,name,product):
+        self.root=Path(root)
+        if acquisition_identity(name)[0]!=str(station):
+            raise ValueError("Product station mismatch")
+        regular_under(self.root/f".essential-step1-v3-station-{station}",self.root)
+        self.paths={}; self.archives={}; self.signatures={}
+        for p in [product]+(["fitted"] if product=="fitted_science" else []):
+            lake,archive=product_paths(self.root,p,name)
+            self.paths[p]=lake; self.archives[p]=archive
+            self.signatures[p]=self._inspect(p)
+
+    def _inspect(self,product):
+        lake=regular_under(self.paths[product],self.root)
+        archive=regular_under(self.archives[product],self.root)
+        a,b=signature(lake),signature(archive)
+        if a!=b:
+            raise ValueError(f"Archive/lake signature mismatch: {lake.name}")
+        return a
+
+    def verify_unchanged(self):
+        for product,expected in self.signatures.items():
+            if self._inspect(product)!=expected:
+                raise RuntimeError(f"Published product changed: {self.paths[product].name}")
+
+    def read(self,product,columns):
+        if product not in self.paths:
+            raise ValueError("Product outside diagnostic scope")
+        self.verify_unchanged()
+        frame=pd.read_parquet(self.paths[product],columns=list(dict.fromkeys(("event_id",*columns))))
+        require_ids(frame)
+        self.verify_unchanged()
+        return frame
+
+
+def inventory_products(root,station):
+    result={}
+    for product in PRODUCTS:
+        directory=product_directory(root,product)
+        if not directory.is_dir() or any(p.is_symlink() for p in (directory,*directory.parents) if p==root or root in p.parents):
+            raise ValueError(f"Missing or invalid lake directory: {directory}")
+        names=set()
+        prefix=product+"_"
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                if not entry.name.startswith(prefix) or not entry.name.endswith(".parquet"):
+                    continue
+                name=entry.name[len(prefix):-len(".parquet")]
+                try:
+                    if acquisition_identity(name)[0]==str(station):
+                        names.add(name)
+                except ValueError:
+                    continue
+        result[product]=names
+    return result
+
+
+def metadata_memo(cache,label,paths,settings,loader):
+    """Reuse parsed metadata when its input stat signatures are unchanged."""
+    def identity():
+        return dict(version=VERSION,settings=settings,files=[
+            [str(p),signature(regular(p)) if p.exists() or p.is_symlink() else None] for p in paths])
+    before=identity()
+    path=cache/("metadata_"+label+".json")
+    if path.exists():
+        old=read_json(path)
+        if old.get("identity")==before:
+            return old["value"]
+    result=loader()
+    if identity()!=before:
+        raise RuntimeError("Metadata source changed while reading")
+    write_json(path,dict(identity=before,value=result))
+    return result
 
 
 def utc(value):
@@ -213,9 +313,14 @@ def execution(root, station):
     return sorted(result,key=lambda r:r["time"])
 
 
-def calibration(root, station, limit=100):
-    paths=sorted(metadata_directory(root).glob("calibration_*.json"),
-                 key=lambda p:acquisition_identity(p.stem.removeprefix("calibration_"))[1])[-limit:]
+def calibration_paths(root,limit):
+    return sorted(metadata_directory(root).glob("calibration_*.json"),
+                  key=lambda p:acquisition_identity(p.stem.removeprefix("calibration_"))[1])[-limit:]
+
+
+def calibration(root, station, limit=100, *, paths=None):
+    if paths is None:
+        paths=calibration_paths(root,limit)
     points=[]
     for path in paths:
         name=path.stem.removeprefix("calibration_")
@@ -266,7 +371,10 @@ def refresh(args):
     with (cache/".refresh.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         backfill=getattr(args,"backfill",False)
+        scope=hashlib.sha256(json.dumps({s:str(p) for s,p in roots.items()},sort_keys=True).encode()).hexdigest()
         previous=read_json(cache/"index.json") if backfill and (cache/"index.json").exists() else {}
+        if previous.get("source_scope")!=scope:
+            previous={}
         index=[]; errors=[]; status=[]; points=[]; built=0; reused=0; deferred=0
         inventory={}; stale=[]
         def prior(field,station):
@@ -275,123 +383,130 @@ def refresh(args):
             station_built=0
             quota=(args.max_new//len(roots)+int(station_index<args.max_new%len(roots))) if backfill else args.max_new
             try:
-                events=execution(root,station)
+                task_paths=[metadata_directory(root)/f"task_{i}.csv" for i in range(5)]
+                events=metadata_memo(cache,f"execution_{station}",task_paths,{},lambda:execution(root,station)) if backfill else execution(root,station)
                 status.extend(events[-5000:])
             except (OSError,ValueError,RuntimeError) as e:
                 errors.append(f"MINGO0{station} execution: {e}"); events=prior("execution",station)
                 status.extend(events)
             try:
-                points.extend(calibration(root,station,args.calibration_limit))
+                paths=calibration_paths(root,args.calibration_limit)
+                points.extend(metadata_memo(cache,f"calibration_{station}",paths,{"limit":args.calibration_limit},
+                    lambda:calibration(root,station,args.calibration_limit,paths=paths)) if backfill else calibration(root,station,args.calibration_limit,paths=paths))
             except (OSError,ValueError,RuntimeError) as e:
                 errors.append(f"MINGO0{station} calibration: {e}")
                 points.extend(prior("calibration",station))
-            lake=root/"lake/PARQUET_LAKE/TASK_4"
-            marker=root/f".essential-step1-v3-station-{station}"
-            if backfill and (not lake.is_dir() or not marker.is_file() or marker.is_symlink() or
-                             (root/"working/.publishing").exists() or (root/"working/.publishing").is_symlink()):
-                errors.append(f"MINGO0{station}: source unavailable or publication active; previous histogram index retained")
+            try:
+                regular_under(root/f".essential-step1-v3-station-{station}",root)
+                published=inventory_products(root,station)
+            except (OSError,ValueError,RuntimeError) as e:
+                errors.append(f"MINGO0{station} inventory: {e}")
                 stale.append(station); index.extend(prior("index",station)); continue
-            names=[]
-            for path in lake.glob("fitted_*.parquet"):
-                name=path.stem.removeprefix("fitted_")
-                try:
-                    if acquisition_identity(name)[0]==str(station):
-                        names.append(name)
-                except ValueError:
-                    continue
-            acquired=sorted(set(names),key=lambda n:acquisition_identity(n)[1],reverse=True)
             requested=getattr(args,"acquisition",None)
             if requested:
                 wanted={n for n in requested if acquisition_identity(n)[0]==str(station)}
-                if not wanted <= set(acquired):
+                if not wanted <= set().union(*published.values()):
                     raise ValueError(f"Requested acquisition missing at MINGO0{station}")
-                acquired=[n for n in acquired if n in wanted]
+                published={p:names&wanted for p,names in published.items()}
             latest={}
-            available=set(acquired)
             for e in events:
-                if e["completion"]==1 and e["acquisition"] in available:
+                if e["completion"]==1:
                     latest[(e["task"],e["acquisition"])]=e["time"]
-            # Union of newest acquisition and newest successful execution, separately for each task.
+            # Rank independently per product, not by existence of fitted files.
+            # A residual sidecar alone is deferred until the primary is present.
             selected={}
-            for product,task in PRODUCTS.items():
-                recent=sorted((n for n in available if (task,n) in latest),
+            for product,names in published.items():
+                task=PRODUCTS[product]
+                acquired=sorted(names,key=lambda n:acquisition_identity(n)[1],reverse=True)
+                recent=sorted((n for n in names if (task,n) in latest),
                               key=lambda n:latest[(task,n)],reverse=True)[:args.limit]
                 selected[product]=set(acquired[:args.limit])|set(recent)
-            visible=set().union(*selected.values())
-            priority=sorted(visible,key=lambda n:acquisition_identity(n)[1],reverse=True)
-            candidates=priority+([n for n in acquired if n not in visible] if backfill else [])
-            inventory[str(station)]={"completed_candidates":len(acquired),"visible_candidates":len(visible)}
-            for name in candidates:
+            visible={(p,n) for p,names in selected.items() for n in names}
+            all_products={(p,n) for p,names in published.items() for n in names}
+            def ranking(item):
+                p,n=item
+                return (acquisition_identity(n)[1],p)
+            candidates=sorted(visible,key=ranking,reverse=True)
+            if backfill:
+                candidates+=sorted(all_products-visible,key=ranking,reverse=True)
+            inventory[str(station)]={"published_acquisitions":len(set().union(*published.values())),
+                "published_products":len(all_products),"visible_candidates":len(visible),
+                "by_product":{p:len(names) for p,names in published.items()}}
+            for product,name in candidates:
+                task=PRODUCTS[product]
+                show=(product,name) in visible
+                if product=="fitted_science" and name not in published["fitted"]:
+                    deferred+=1
+                    continue
+                key=f"{station}_{product}_{name}"
                 try:
-                    view=CompletedAcquisition(root,name)
-                except (OSError,ValueError,RuntimeError) as e:
-                    errors.append(f"{name}: {e}"); continue
-                for product,task in PRODUCTS.items():
-                    show=name in selected[product]
-                    if not show and not backfill:
+                    view=PublishedProduct(root,station,name,product)
+                    identity=dict(version=VERSION,bins=args.bins,signatures=view.signatures)
+                    key=summary_key(station,product,name,identity,immutable=backfill)
+                    path=cache/(key+".json")
+                    if backfill:
+                        cached=path.is_file() and not path.is_symlink()
+                    else:
+                        old=read_json(path) if path.exists() else {}
+                        cached=old.get("identity")==identity
+                    if cached:
+                        reused+=1
+                    elif built<args.max_new and station_built<quota:
+                        if backfill and shutil.disk_usage(cache).free<getattr(args,"minimum_free_bytes",5368709120):
+                            raise RuntimeError("Cache filesystem reserve reached")
+                        summary=summarize(view,product,args.bins)
+                        view.verify_unchanged()
+                        write_json(path,dict(summary,identity=identity))
+                        built+=1; station_built+=1
+                    else:
+                        deferred+=1
+                        if not backfill:
+                            errors.append(f"{key}: deferred by refresh budget")
                         continue
-                    key=f"{station}_{product}_{name}"
-                    try:
-                        deps=[product] + (["fitted"] if product=="fitted_science" else [])
-                        identity=dict(version=VERSION,bins=args.bins,signatures={p:list(view.signatures[view.paths[p]]) for p in deps})
-                        key=summary_key(station,product,name,identity,immutable=backfill)
-                        path=cache/(key+".json")
-                        # Immutable signature-addressed files need no JSON decoding on reuse.
-                        if backfill:
-                            cached=path.is_file() and not path.is_symlink()
-                        else:
-                            old=read_json(path) if path.exists() else {}
-                            cached=old.get("identity")==identity
-                        if cached:
-                            reused+=1
-                        elif built<args.max_new and station_built<quota:
-                            if backfill:
-                                import shutil
-                                if shutil.disk_usage(cache).free<getattr(args,"minimum_free_bytes",5368709120):
-                                    raise RuntimeError("Cache filesystem reserve reached")
-                            summary=summarize(view,product,args.bins)
-                            view.verify_unchanged()
-                            write_json(path,dict(summary,identity=identity))
-                            built+=1; station_built+=1
-                        else:
-                            deferred+=1
-                            if not backfill:
-                                errors.append(f"{key}: deferred by refresh budget")
-                            continue
-                        if show:
-                            view.verify_unchanged()
-                            index.append(dict(key=key,station=station,task=task,product=product,acquisition=name,
-                                acquisition_time=acquisition_identity(name)[1].isoformat()+"Z",
-                                execution_time=latest.get((task,name))))
-                    except (OSError,ValueError,RuntimeError,KeyError) as e:
-                        errors.append(f"{key}: {e}")
+                    if show:
+                        index.append(dict(key=key,station=station,task=task,product=product,acquisition=name,
+                            acquisition_time=acquisition_identity(name)[1].isoformat()+"Z",
+                            execution_time=latest.get((task,name))))
+                except (OSError,ValueError,RuntimeError,KeyError) as e:
+                    errors.append(f"{key}: {e}")
         sim=[]; params=[]
         if args.simulation_times:
             try:
                 path=regular(Path(args.simulation_times))
                 before=signature(path)
-                records=load_sim_exec_records(path,lookback=timedelta(days=args.sim_days))
-                if signature(path)!=before:
-                    raise RuntimeError("Simulation timing source changed")
-                sim=[dict(step=r.step,time=r.timestamp.isoformat()+"Z",duration=r.duration)
-                     for r in records[-10000:] if math.isfinite(r.duration) and r.duration>=0]
+                def load_sim():
+                    records=load_sim_exec_records(path,lookback=timedelta(days=args.sim_days))
+                    if signature(path)!=before:
+                        raise RuntimeError("Simulation timing source changed")
+                    return [dict(step=r.step,time=r.timestamp.isoformat()+"Z",duration=r.duration)
+                            for r in records[-10000:] if math.isfinite(r.duration) and r.duration>=0]
+                sim=metadata_memo(cache,"simulation",[path],{"days":args.sim_days,
+                    "utc_day":datetime.now(timezone.utc).date().isoformat()},load_sim) if backfill else load_sim()
+                cutoff=(datetime.now(timezone.utc)-timedelta(days=args.sim_days)).isoformat()
+                sim=[r for r in sim if utc(r["time"])>=cutoff]
             except (OSError,ValueError,RuntimeError) as e:
                 errors.append(f"Simulation timings: {e}")
                 sim=previous.get("simulation",[])
         for source,path in (("completed",args.registry),("mesh",args.mesh)):
             if path:
                 try:
-                    params.append(dict(source=source,**parameter_rows(Path(path),source,args.parameter_limit)))
+                    loader=lambda:parameter_rows(Path(path),source,args.parameter_limit)
+                    rows=metadata_memo(cache,"parameters_"+source,[Path(path)],{"limit":args.parameter_limit},loader) if backfill else loader()
+                    params.append(dict(source=source,**rows))
                 except (OSError,ValueError,RuntimeError) as e:
                     errors.append(f"{source} parameters: {e}")
                     params.extend(p for p in previous.get("parameters",[]) if p.get("source")==source)
         snapshot=dict(version=VERSION,updated=datetime.now(timezone.utc).isoformat(),index=index,
-            mode="incremental" if backfill else "recent",deferred=deferred,inventory=inventory,stale_stations=stale,
+            mode="incremental" if backfill else "recent",source_scope=scope,deferred=deferred,inventory=inventory,stale_stations=stale,
+            unavailable=getattr(args,"unavailable",[]),
             execution=status,calibration=points,simulation=sim,parameters=params,errors=errors[:50]+([f"{len(errors)-50} additional errors"] if len(errors)>50 else []),
             built=built,reused=reused,limits=dict(acquisitions=args.limit,calibration=args.calibration_limit,
             parameter_rows=args.parameter_limit,simulation_days=args.sim_days))
+        if getattr(args,"require_clean",False) and errors:
+            raise RuntimeError("Initial live refresh refused publication: "+json.dumps(errors[:10]))
         write_json(cache/"index.json",snapshot)
-        print(json.dumps({k:snapshot[k] for k in ("updated","built","reused","deferred","inventory","stale_stations","errors")}))
+        if not getattr(args,"quiet",False) or built or errors or deferred:
+            print(json.dumps({k:snapshot[k] for k in ("updated","built","reused","deferred","inventory","stale_stations","errors","unavailable")}),flush=True)
         return snapshot
 
 
@@ -403,7 +518,7 @@ def main():
     p.add_argument("--bins",type=int,default=100)
     p.add_argument("--limit",type=int,default=5)
     p.add_argument("--max-new",type=int,default=70)
-    p.add_argument("--backfill",action="store_true",help="Summarize all published groups progressively; index recent selections only")
+    p.add_argument("--backfill",action="store_true",help="Summarize individual published products progressively; index recent selections only")
     p.add_argument("--minimum-free-bytes",type=int,default=5368709120)
     p.add_argument("--calibration-limit",type=int,default=100)
     p.add_argument("--parameter-limit",type=int,default=2000)

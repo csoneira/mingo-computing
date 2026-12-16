@@ -10,7 +10,8 @@ import time
 from types import SimpleNamespace
 import unittest
 
-from .refresh import CompletedAcquisition, PRODUCTS, refresh, signature, read_json
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.STAGES.STAGE_1.EVENT_DATA.ANCILLARY.completed import CompletedAcquisition
+from .refresh import PRODUCTS, refresh, signature, read_json
 from .tests import test_dashboard
 
 BASE=Path("/home/mingo/mingo-workspace/archive/historical-results/legacy-audit-archive")

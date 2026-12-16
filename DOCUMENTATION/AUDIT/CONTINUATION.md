@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 50
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P050](packets/P050.md)
-Base: ae8859014d3e2f78844c80d9996392b1cf02bdbf
-Evidence: [P050 pilot](../CONVERSATIONS/2026-12-16_09-26-19_codex_p050.md)
-Summary: One live station 0 v3 pilot passed; seven products built with no errors and publication guard absent.
-Next: Review live inputs and pilot evidence; decide stable worker strategy.
-Handoff: 2026-12-16T09:26:19+02:00 | CODEX -> CHATGPT
+Sequence: 51
+Status: READY
+Owner: CODEX
+Packet: [P051](packets/P051.md)
+Base: 2e5cad7e5ce300105bf1d70b3c2a2941e14f17cf
+Evidence: [review](../CONVERSATIONS/2026-12-16_09-35-08_chatgpt_per_file_live_refresh.md)
+Summary: Independent published-product reader and cheap metadata reuse; prepare automatic live refresh.
+Next: Run focused per-file test and install pinned worker if successful.
+Handoff: 2026-12-16T09:35:08+02:00 | CHATGPT -> CODEX

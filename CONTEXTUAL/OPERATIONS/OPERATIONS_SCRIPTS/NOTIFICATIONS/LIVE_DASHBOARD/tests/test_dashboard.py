@@ -1,5 +1,8 @@
 """Focused numerical and HTTP smoke tests for the cache-first dashboard."""
 import json
+import os
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 import threading
@@ -9,7 +12,7 @@ from urllib.request import urlopen
 import numpy as np
 import pandas as pd
 
-from ..refresh import histogram, columns_for, cache_directory, write_json, summarize, summary_key
+from ..refresh import histogram, columns_for, cache_directory, write_json, summarize, summary_key, refresh, PRODUCTS, product_directory, product_paths
 from ..server import handler
 from http.server import ThreadingHTTPServer
 
@@ -42,6 +45,64 @@ class DashboardTests(unittest.TestCase):
         b["signatures"]["raw"][4]=6
         self.assertNotEqual(k,summary_key(1,"raw","mi0126317171353",b,immutable=True))
         self.assertTrue(k.replace("_","").isalnum())
+
+    def test_independent_publication_and_idle_reuse(self):
+        # The guide may have linked one completed Task0 product while a group
+        # publication guard still exists. Unrelated files are not prerequisites.
+        name="mi0126317171353"
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"station"; root.mkdir()
+            (root/".essential-step1-v3-station-1").touch()
+            (root/"working").mkdir()
+            (root/"working/.publishing").mkdir()
+            (root/"metadata").mkdir()
+            for product in PRODUCTS:
+                product_directory(root,product).mkdir(parents=True,exist_ok=True)
+            frame=pd.DataFrame(dict(event_id=[0,1],datetime=pd.to_datetime(["2026-01-01","2026-01-01"]),
+                acquisition_type=["real","real"],param_hash=["",""],
+                activity_64bit_pre=np.array([1,1],dtype=np.uint64),
+                activity_64bit_filter=np.array([1,1],dtype=np.uint64),
+                activity_64bit_pos=np.array([1,1],dtype=np.uint64),
+                **{c:[1.,2.] for c,_,_ in columns_for("raw")}))
+            def publish(product,frame):
+                lake,archive=product_paths(root,product,name)
+                archive.parent.mkdir(parents=True,exist_ok=True)
+                frame.to_parquet(archive,index=False)
+                os.link(archive,lake)
+            publish("raw",frame)
+            # Residuals have a real dependency on fitted; no attempt to read yet.
+            publish("fitted_science",pd.DataFrame({"event_id":[0,1]}))
+            args=SimpleNamespace(station_root=[f"1={root}"],cache=Path(d)/"cache",
+                bins=10,limit=5,max_new=14,calibration_limit=100,parameter_limit=2000,
+                sim_days=7,simulation_times=None,registry=None,mesh=None,backfill=True,
+                minimum_free_bytes=0,quiet=True)
+            first=refresh(args)
+            self.assertEqual((first["built"],first["reused"],first["deferred"]),(1,0,1))
+            self.assertEqual(first["errors"],[])
+            self.assertEqual([r["product"] for r in first["index"]],["raw"])
+            with patch("pandas.read_parquet",side_effect=AssertionError("Unchanged Parquet reread")):
+                second=refresh(args)
+            self.assertEqual((second["built"],second["reused"],second["deferred"]),(0,1,1))
+            self.assertEqual(second["index"],first["index"])
+            # New independent file, same acquisition: only the new file is read.
+            publish("selftrigger_raw",frame)
+            actual=pd.read_parquet
+            calls=[]
+            def tracked(path,*a,**kw):
+                calls.append(Path(path).name)
+                return actual(path,*a,**kw)
+            with patch("pandas.read_parquet",side_effect=tracked):
+                third=refresh(args)
+            self.assertEqual((third["built"],third["reused"]),(1,1))
+            self.assertEqual(calls,["selftrigger_raw_"+name+".parquet"])
+            self.assertEqual(third["errors"],[])
+            # A lake file without the producer's archive hard link must not be read.
+            lake,_=product_paths(root,"cleaned",name)
+            frame.to_parquet(lake,index=False)
+            with patch("pandas.read_parquet",side_effect=AssertionError("Orphan product read")):
+                fourth=refresh(args)
+            self.assertEqual(fourth["built"],0)
+            self.assertTrue(any("cleaned" in e for e in fourth["errors"]))
 
     def test_mask_order(self):
         raw=columns_for("raw")
