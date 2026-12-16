@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 130
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P089](packets/P089.md)
-Base: f79029d0b80c0169d0deeb56205a96970b975936
-Evidence: [result](../CONVERSATIONS/2026-12-16_19-11-37_codex_p089.md)
-Summary: P089 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-16T19:11:37+02:00 | CODEX -> CHATGPT
+Sequence: 131
+Status: READY
+Owner: CODEX
+Packet: [P090](packets/P090.md)
+Base: 92426aa22530598e19c59c5ce0f48538880e1b17
+Evidence: [review](../CONVERSATIONS/2026-12-16_19-14-00_chatgpt_p089_review.md)
+Summary: P089 real acquisition accepted; restore Station 0 downstream schedule and verify dashboard.
+Next: Execute P090 once; publish schedule and dashboard evidence.
+Handoff: 2026-12-16T19:14:00+02:00 | CHATGPT -> CODEX
