@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 83
-Status: READY
-Owner: CODEX
+Sequence: 84
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P067](packets/P067.md)
-Base: c2bf695e07503e5bd47060b7218ccab1440e6ad5
-Evidence: [review](../CONVERSATIONS/2026-12-16_13-38-56_chatgpt_p066_review.md)
-Summary: Accept station probe; user authorizes qualified dashboard-only deployment for browser feedback.
-Next: Upgrade private dashboard and verify served revision.
-Handoff: 2026-12-16T13:38:56+02:00 | CHATGPT -> CODEX
+Base: b0423ad7dc9aeecaa799addfd9e5ac6e2318828e
+Evidence: [result](../CONVERSATIONS/2026-12-16_13-41-34_codex_p067.md)
+Summary: P067 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-16T13:41:34+02:00 | CODEX -> CHATGPT
