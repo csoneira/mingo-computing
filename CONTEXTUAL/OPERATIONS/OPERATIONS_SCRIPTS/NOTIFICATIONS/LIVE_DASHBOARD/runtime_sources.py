@@ -1,13 +1,8 @@
-"""Explicit read-only dashboard environment selection.
-
-The role selects declared code context, not a writer or a claim that the
-selected observational data were produced by that branch.
-"""
+"""Read-only operational source selection, independent of Git branches."""
 from pathlib import Path
-import json
 import yaml
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import resolve_products_root
 
-ROLES={"develop","test","main"}
 INPUTS=("simulation_times","registry","mesh")
 LEGACY_BASE=Path("/home/data/mingo/ESSENTIAL_STEP1_V3")
 
@@ -20,51 +15,48 @@ def absolute(value, *, optional=False):
     return Path(value)
 
 
-def bounded_label(value):
-    if not isinstance(value,str) or not value.strip() or len(value)>200:
-        raise ValueError("Invalid source label")
-    return value
-
-
 def resolve_dashboard(config):
     if not isinstance(config,dict):
         raise ValueError("Expected configuration mapping")
     if set(config)==set(INPUTS):
-        # Compatibility with existing installations; do not infer producer branch.
+        # Installed legacy JSON is supported until the guarded cutover.
         return LEGACY_BASE,{k:absolute(config[k],optional=True) for k in INPUTS},dict(
-            selected_environment="legacy configuration",label="Existing canonical and simulation inputs",
-            canonical_origin="Producer branch unverified",simulation_origin="Producer branch unverified")
-    if (set(config)!={"version","selected_environment","activation_enabled","environments"}
-            or type(config["version"]) is not int or config["version"]!=1
-            or config["activation_enabled"] is not False):
-        raise ValueError("Require version 1 read-only environment configuration")
-    environments=config["environments"]
-    role=config["selected_environment"]
-    if not isinstance(environments,dict) or set(environments)!=ROLES or role not in ROLES:
-        raise ValueError("Invalid environment selection")
-    for item in environments.values():
-        if not isinstance(item,dict) or set(item)!={"repository_root","python","writer_data_root","dashboard_sources"}:
-            raise ValueError("Invalid environment keys")
-        for key in ("repository_root","python","writer_data_root"):
-            absolute(item[key],optional=True)
-    item=environments[role]
-    repo=absolute(item["repository_root"])
-    interpreter=absolute(item["python"])
-    src=item["dashboard_sources"]
-    if not isinstance(src,dict) or set(src)!={"label","canonical_origin","simulation_origin","station_base",*INPUTS}:
-        raise ValueError("Selected environment has no explicit dashboard source profile")
-    station_base=absolute(src["station_base"])
-    for other in (x["repository_root"] for x in environments.values() if x["repository_root"]):
-        root=Path(other).resolve()
-        target=station_base.resolve()
-        if root==target or root in target.parents or target in root.parents:
-            raise ValueError("Canonical station storage must be external to source checkouts")
-    sources={k:absolute(src[k],optional=True) for k in INPUTS}
-    provenance=dict(selected_environment=role, label=bounded_label(src["label"]),
-        canonical_origin=bounded_label(src["canonical_origin"]),simulation_origin=bounded_label(src["simulation_origin"]),
-        declared_repository=str(repo),declared_interpreter=str(interpreter),
-        writer_activation=False)
-    return station_base,sources,provenance
+            source_layout="legacy installation",label="Existing operational inputs",
+            canonical_origin="Producer revision unverified",simulation_origin="Producer revision unverified",
+            writer_activation=False)
+    required={"home_path","operational_repository","products_root","products_layout","dashboard_sources"}
+    if set(config)!=required:
+        raise ValueError("Require single operational path configuration")
+    root=resolve_products_root(config)
+    layout=config["products_layout"]
+    if layout=="existing":
+        src=config["dashboard_sources"]
+        if not isinstance(src,dict) or set(src)!={"station_base",*INPUTS}:
+            raise ValueError("Require explicit existing source paths")
+        station_base=absolute(src["station_base"])
+        sources={k:absolute(src[k],optional=True) for k in INPUTS}
+        label="Existing operational inputs; products relocation pending"
+    elif layout=="products":
+        if config["dashboard_sources"] is not None:
+            raise ValueError("Products layout derives sources; no overrides allowed")
+        station_base=root/"ESSENTIAL_STEP1_V3"
+        sources={"simulation_times":root/"SIMULATION_TIME"/"simulation_execution_times.csv",
+                 "registry":root/"SIMULATED_DATA"/"step_final_simulation_params.csv",
+                 "mesh":root/"SIMULATION_INTERSTEPS"/"STEP_0_TO_1"/"param_mesh.csv"}
+        label="Configured products storage"
+    else:
+        raise ValueError("Invalid products_layout")
+    repo=absolute(config["operational_repository"])
+    target=station_base.resolve()
+    if repo.resolve()==target or repo.resolve() in target.parents or target in repo.resolve().parents:
+        raise ValueError("Canonical storage must be external to source checkout")
+    if layout=="products":
+        for path in (station_base,*sources.values()):
+            if root not in path.resolve().parents:
+                raise ValueError("Products source escapes configured root")
+    return station_base,sources,dict(source_layout=layout,label=label,
+        canonical_origin="Producer revision unverified",simulation_origin="Producer revision unverified",
+        products_root=str(root),writer_activation=False)
 
 
 def load_config(path):

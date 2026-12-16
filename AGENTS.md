@@ -1,5 +1,7 @@
 # MINGO agent instructions
 
+**User-approved single-main migration in progress:** see [migration](DOCUMENTATION/AUDIT/SINGLE_MAIN_MIGRATION.md). Until the verified authority cutover, remote develop remains sole authority; do not start a parallel main handover. The planned version policy is [VERSIONING.md](VERSIONING.md). No data relocation or job activation is implied.
+
 **Control branch: remote `develop`, always.** Codex may be opened in `~/mingo-computing`; use the independent execution checkout named in the adapter from that same session, never switch or modify production to run a validation. Read [project adapter](DOCUMENTATION/COLLABORATION/PROJECT.md) and the [shared protocol v2](DOCUMENTATION/COLLABORATION/README.md) initially or on version change. Read [current handover](DOCUMENTATION/AUDIT/CONTINUATION.md) from fetched `origin/develop` (including when validating a frozen `test` candidate; its older handover is historical) and [short protocol](DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md). Read [workspace rules](DOCUMENTATION/AUDIT/CLEAN_AUDIT_LIFECYCLE.md) when running tests or changing source. Do not read historical handovers by default.
 
 - ChatGPT owns scientific design, source changes, regression tests and remote review. Local Codex uses the lowest-cost reliable user-selected execution model/effort, executes the one authorized packet, reports, and stops. Never edit concurrently. Use the repository handover, not chat memory, as the authoritative exchange; consult its exact revision and return compact evidence.

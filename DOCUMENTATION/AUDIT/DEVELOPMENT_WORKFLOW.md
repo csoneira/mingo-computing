@@ -1,5 +1,7 @@
 # Development, validation and stable releases
 
+**Transition approved 2026-12-16:** the user selected single permanent main and configurable external products storage. [Single-main migration](SINGLE_MAIN_MIGRATION.md) and [versioning policy](../../VERSIONING.md) govern the transition; current develop authority remains in force only until verified main cutover. Do not promote via test as a new routine step. The three-branch text below documents the retiring workflow and is not the target architecture.
+
 Adopted 2026-12-14 from the user's supplied Alberto Fernández Suárez software-development recommendations. This is the permanent MINGO workflow; it does not change scientific or operational contracts.
 
 | Branch | Responsibility |
