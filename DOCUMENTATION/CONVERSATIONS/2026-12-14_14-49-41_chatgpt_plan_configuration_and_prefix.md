@@ -1,0 +1,3 @@
+# Simulation configuration bridge and first numerical reference
+
+Recorded 2026-12-14T14:49:41+02:00, ChatGPT, fix/step1-operational-validation, base 7a942ddfbff70e8a86c0a31eaa4ae489aa0b39c5. User explicitly requested GitHub code development before host restoration. Verified both CI workflows succeeded on planner commit. Added read-only mesh/YAML bridge and existing-kernel in-memory STEP 1/2 reference execution, with bounded work and tests on real repository configs. No production execution or format changes. New tests prepared, CI pending. P018 remains sole active packet. Next Codex when connectivity returns; ChatGPT may continue remote code development while no agent active.

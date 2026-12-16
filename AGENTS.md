@@ -1,21 +1,14 @@
-# Historical branch redirect — no execution authority
+# MINGO agent instructions
 
-**STOP: this file on main is not a live handover or agent protocol. Remote develop is the sole coordination authority under the shared ChatGPT–Codex protocol v2.0.0.** Main is a stable-release branch, not a task-dispatch or handover-publication branch. Do not execute historical packets, infer ownership from this branch, publish a handover to main, or repeat a completed computation.
+**MINGO control branch: remote main, after verified cutover.** This project-specific policy overrides the three-branch defaults in the shared portable collaboration kit. If reading this file from develop/test after the cutover, those refs are historical: fetch main, verify its adapter and live handover, and do not execute or publish to the old branch. Before main contains this migrated adapter, no new packet is authorized; the frozen develop handover is only transition evidence.
 
-For every `continue`, even in a long-lived session or a checkout on main/test, discard stale coordination context and fetch the actual remote develop ref before deciding ownership. From the existing repository (read-only with respect to the checkout):
+Read [project adapter](DOCUMENTATION/COLLABORATION/PROJECT.md), [live handover](DOCUMENTATION/AUDIT/CONTINUATION.md) and its single linked packet/result from the same verified remote main revision. Read [agent protocol](DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md), [workflow](DOCUMENTATION/AUDIT/DEVELOPMENT_WORKFLOW.md) and [versioning](VERSIONING.md) initially/on change. Shared kit roles and handover schema remain; MINGO's branch authority and local deployment policy take precedence.
 
-```bash
-git fetch --no-tags origin refs/heads/develop:refs/remotes/origin/develop &&
-snapshot=$(git rev-parse --verify refs/remotes/origin/develop) &&
-git show "$snapshot:AGENTS.md" &&
-git show "$snapshot:DOCUMENTATION/COLLABORATION/PROJECT.md" &&
-git show "$snapshot:DOCUMENTATION/AUDIT/CONTINUATION.md"
-```
+- One permanent source/coordination branch main; one continuous operational installation in /home/mingo/mingo-computing. Codex may diagnose actual production logs directly. For tests use the existing independent checkout at /home/mingo/mingo-workspace/development/repository and existing P022 interpreter, exact main revision, isolated outputs. No second operating environment. No automatic live update, data move or activation. Preserve local changes, stashes, historical refs and products; no force/reset/clean.
+- ChatGPT owns design, code/tests and review; Codex executes the one authorized packet and reports. Both accept continue and dispatch only by remote Owner. Wrong-owner is read-only. One writer, one objective, focused tests and a short report. No duplicate or superseded execution. Long scientific jobs separate; never interrupt writers for an agent budget.
+- Source/coordination changes on main are not a deployment. Operational updates require exact qualified revision, checks for active writers and ownership, rollback and explicit authorization. Release/tag separately after qualification; evaluate every change's SemVer impact against last release per VERSIONING.md. Do not tag an unreleased candidate prematurely.
+- Central paths in CONTEXTUAL/CONFIG/config_paths.yaml; products_root /home/data/mingo-computing-products. Existing layout remains authoritative until verified relocation. Preserve DAT 71-column format, physical hash, CSV history, schemas, units, scientific algorithms and calibration provenance. No scientific data mutation for tests.
+- Operational diagnosis: use existing consolidated Error Finder issue_catalog.json and traceback_catalog.json plus cron_issue_typologies.log and cron_tracebacks.log under installed principal CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/SEARCH_FOR_ERRORS/ERROR_SUMMARIES/. Read compact counts and last seen; targeted log tails only to resolve gaps. Never run Error Finder or broad scans by default; no credential/raw private data publication.
+- Publish one compact nine-field CONTINUATION (max 100 words AND 2000 UTF-8 bytes) and one new exchange record, nonforced expected-head commit on main. For Codex use DOCUMENTATION/AUDIT/tools/publish_codex_report.py from independent checkout; verify remote main. Use existing scratch/evidence and workspace_guard for tests. See [lifecycle](DOCUMENTATION/AUDIT/CLEAN_AUDIT_LIFECYCLE.md).
 
-Read the project-specific rules and single active packet identified by those files from the same snapshot. Check the shared protocol initially or on version change. If any fetch/read fails, stop and report remote verification failure; never fall back to main, test, a stale local copy or conversation memory. Follow the live Owner and Sequence fields. Preserve project constraints, local changes and production data; no checkout switch or scientific execution is authorized by this redirect. Publish only to develop under its live protocol. Use the common two-line response footer.
-
-ChatGPT via GitHub: explicitly select the remote develop revision, not the default branch. The current [bootstrap](https://github.com/csoneira/mingo-computing/blob/develop/AGENTS.md), [project adapter](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/COLLABORATION/PROJECT.md), [shared protocol](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/COLLABORATION/README.md) and [sole live handover](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/AUDIT/CONTINUATION.md) are on develop.
-
-This is a compatibility safety redirect, not a second handover or new release. No scientific source, data, tags, validation candidate or active task is changed by this file.
-
-The superseded contents remain preserved at the immutable [previous revision](https://github.com/csoneira/mingo-computing/blob/a8b792a79dfcc56e63bebb4030127a2102d893b7/AGENTS.md) for historical evidence only.
+Every final repository-related response ends with next actor / project / sequence / packet / status / verified remote publication state, then actual completion time with seconds in Europe/Bucharest and UTC offset, per the user's explicit preference. No text after the time. Use an actual clock after verification; never copy a previous timestamp.

@@ -124,3 +124,31 @@ def resolve_master_config_root_from_config(
         if value:
             return Path(str(value)).expanduser()
     return get_master_config_root(config_path)
+
+
+def resolve_products_root(config: Mapping[str, Any], *, checkout: Path | None = None) -> Path:
+    """Validate the configured external products root without creating it.
+
+    This explicit opt-in path does not change legacy RepoPaths or writer routing.
+    """
+    raw = config.get("products_root")
+    if not isinstance(raw, str) or not Path(raw).is_absolute():
+        raise ValueError("products_root must be an explicit absolute path")
+    path = Path(raw)
+    if path.name != "mingo-computing-products" or path.is_symlink():
+        raise ValueError("products_root must be named mingo-computing-products and not be a symlink")
+    resolved = path.resolve()
+    operational = config.get("operational_repository")
+    if not isinstance(operational, str) or not Path(operational).is_absolute():
+        raise ValueError("operational_repository must be an explicit absolute path")
+    for root in (Path(operational).resolve(), (checkout or _discover_repo_root()).resolve()):
+        if root == resolved or root in resolved.parents or resolved in root.parents:
+            raise ValueError("products_root must be separate from source checkouts")
+    if resolved.exists() and not resolved.is_dir():
+        raise ValueError("products_root must be a directory")
+    return resolved
+
+
+def get_products_root(config_path: str | Path | None = None) -> Path:
+    """Return the configured proposed/active products root, never mkdir or activate."""
+    return resolve_products_root(_read_yaml_mapping(_resolve_config_path(config_path)))

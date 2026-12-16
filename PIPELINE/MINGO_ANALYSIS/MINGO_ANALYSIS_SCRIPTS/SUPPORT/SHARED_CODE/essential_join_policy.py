@@ -24,6 +24,17 @@ def load_step1_settings(path):
     return count,float(hours),previous,ancillary
 
 
+def load_calibration_deferral(path):
+    """Opt-in operational disposition, independent of calibration numerics."""
+    config=yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(config,dict):
+        raise ValueError("Require Step 1 YAML mapping")
+    value=config.get("defer_insufficient_calibration",False)
+    if type(value) is not bool:
+        raise ValueError("defer_insufficient_calibration must be Boolean")
+    return value
+
+
 def load_join_policy(path):
     return load_step1_settings(path)[:2]
 

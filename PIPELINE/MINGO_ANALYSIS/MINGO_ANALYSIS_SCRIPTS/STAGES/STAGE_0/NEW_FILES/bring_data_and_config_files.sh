@@ -1,5 +1,5 @@
 #!/bin/bash
-# Purpose: Fetch new HLD data and station configuration files for processing.
+# Purpose: Fetch new DAT data and station configuration files for processing.
 
 # Walk up from this file to find the checkout unless DATAFLOW_ROOT is set.
 if [[ -z "${DATAFLOW_ROOT:-}" ]]; then
@@ -366,8 +366,9 @@ filtered_rsync_file_list=""
 
 cleanup() {
   for tmp in "$before_list" "$after_list" "$new_list" "$rsync_file_list" "$filtered_rsync_file_list"; do
-    [[ -n "$tmp" ]] && rm -f "$tmp"
+    [[ -n "$tmp" ]] && rm -f -- "$tmp"
   done
+  return 0
 }
 
 # finish() {
@@ -378,7 +379,7 @@ cleanup() {
 #   fi
 # }
 
-# trap 'finish $?' EXIT
+trap cleanup EXIT
 
 ensure_log_csv() {
   if [[ ! -f "$log_csv" ]]; then
@@ -416,7 +417,7 @@ register_brought_file() {
   if [[ -n ${logged_files["$filename"]+_} ]]; then
     return
   fi
-  printf '%s,%s\n' "$filename" "$run_timestamp" >> "$log_csv"
+  printf '%s,%s\n' "$filename" "$run_timestamp" >> "$log_csv" || return 1
   logged_files["$filename"]=1
 }
 
@@ -424,98 +425,77 @@ ensure_log_csv
 load_logged_files
 echo "Using reject list at $log_csv"
 
-connection_ok=0
-echo "Checking connectivity to $mingo_direction..."
-if ssh "${SSH_OPTS[@]}" "$mingo_direction" "true" >/dev/null 2>&1; then
-  connection_ok=1
-  echo "Connection to $mingo_direction confirmed."
-else
-  log_error "Unable to establish SSH connection with $mingo_direction. Skipping data fetch for this run."
-fi
-
-if [[ $connection_ok -eq 1 ]]; then
-  # Fetch all data
-  echo "Fetching data from $mingo_direction to $raw_directory..."
-  echo '------------------------------------------------------'
-
-  before_list=$(mktemp)
-  # Strictly match files ending in .dat (not .dat*)
-  find "$raw_directory" -maxdepth 1 -type f \
-    -regextype posix-extended -regex '.*/[^/]+\.dat$' \
-    -printf '%f\n' | sort -u > "$before_list"
-
-  echo "Files currently available on $mingo_direction:"
-  remote_list_cmd=$(printf 'cd %q && find . -maxdepth 1 -type f -regextype posix-extended -regex %s -printf %s | sort' \
-    "$dat_files_directory" "'.*/[^/]+\\.dat$'" "'%P\n'")
-  if ! ssh "${SSH_OPTS[@]}" "$mingo_direction" "$remote_list_cmd" 2>/dev/null; then
-    echo "No .dat files found or listing unavailable."
+# Legacy retrieval only. A successful transfer does not attest producer closure.
+fetch_dat() {
+  local candidate new_count=0 already_logged=0 outside_dates=0 eligible=0 existing_unregistered=0
+  echo "Checking connectivity to $mingo_direction..."
+  if ! ssh "${SSH_OPTS[@]}" "$mingo_direction" "true"; then
+    log_error "Unable to establish SSH connection with $mingo_direction."
+    return 1
   fi
-
-  rsync_file_list=$(mktemp)
-  filtered_rsync_file_list=$(mktemp)
+  echo "Connection to $mingo_direction confirmed."
+  echo "Fetching data from $mingo_direction to $raw_directory..."
+  rsync_file_list=$(mktemp) || return 1
+  filtered_rsync_file_list=$(mktemp) || return 1
+  local remote_find_cmd
   remote_find_cmd=$(printf 'cd %q && find . -maxdepth 1 -type f -regextype posix-extended -regex %s -printf %s' \
     "$dat_files_directory" "'.*/[^/]+\\.dat$'" "'%P\0'")
-  if ssh "${SSH_OPTS[@]}" "$mingo_direction" "$remote_find_cmd" > "$rsync_file_list"; then
-    if [[ -s "$rsync_file_list" ]]; then
-      : > "$filtered_rsync_file_list"
-      while IFS= read -r -d '' candidate; do
-        candidate=${candidate//$'\r'/}
-        candidate=${candidate#./}
-        [[ -z "$candidate" ]] && continue
-        if [[ -n ${logged_files["$candidate"]+_} ]]; then
-          continue
-        fi
-        if ! filename_matches_date_ranges "$candidate"; then
-          continue
-        fi
-        printf '%s\0' "$candidate" >> "$filtered_rsync_file_list"
-      done < "$rsync_file_list"
-
-      if [[ -s "$filtered_rsync_file_list" ]]; then
-        if ! RSYNC_RSH="$RSYNC_RSH_CMD" rsync -avz --ignore-existing \
-          --files-from="$filtered_rsync_file_list" \
-          --from0 \
-          "$mingo_direction:$dat_files_directory/" \
-          "$raw_directory/"; then
-          log_warn "rsync encountered an error while fetching data."
-        fi
-      else
-        if $date_range_filter_enabled; then
-          echo "No .dat files eligible for transfer after excluding logged entries and files outside the configured date ranges."
-        else
-          echo "No .dat files eligible for transfer after excluding logged entries."
-        fi
-      fi
-    else
-      echo "No .dat files found to transfer."
+  if ! ssh "${SSH_OPTS[@]}" "$mingo_direction" "$remote_find_cmd" > "$rsync_file_list"; then
+    log_error "Unable to build .dat file list from remote host $mingo_direction."
+    return 1
+  fi
+  while IFS= read -r -d '' candidate; do
+    candidate=${candidate#./}
+    if [[ ! "$candidate" =~ ^[a-zA-Z0-9_.-]+\.dat$ || "$candidate" == .* ]]; then
+      log_error "Unexpected DAT basename in remote listing; refusing transfer."
+      return 1
     fi
-  else
-    log_warn "unable to build .dat file list from remote host."
+    if [[ -n ${logged_files["$candidate"]+_} ]]; then
+      ((already_logged+=1))
+      continue
+    fi
+    if ! filename_matches_date_ranges "$candidate"; then
+      ((outside_dates+=1))
+      continue
+    fi
+    if [[ -e "$raw_directory/$candidate" || -L "$raw_directory/$candidate" ]]; then
+      ((existing_unregistered+=1))
+      continue
+    fi
+    printf '%s\0' "$candidate" >> "$filtered_rsync_file_list" || return 1
+    ((eligible+=1))
+  done < "$rsync_file_list"
+  log_info "Selection counts: registered=$already_logged outside_dates=$outside_dates existing_unregistered=$existing_unregistered eligible=$eligible."
+  if (( existing_unregistered > 0 )); then
+    log_error "Unregistered local DAT files require explicit reconciliation; refusing transfer."
+    return 1
   fi
-
-  after_list=$(mktemp)
-  # Strictly match files ending in .dat (not .dat*)
-  find "$raw_directory" -maxdepth 1 -type f \
-    -regextype posix-extended -regex '.*/[^/]+\.dat$' \
-    -printf '%f\n' | sort -u > "$after_list"
-
-  new_list=$(mktemp)
-  comm -13 "$before_list" "$after_list" > "$new_list"
-
-  if [[ -s "$new_list" ]]; then
-    while IFS= read -r dat_entry; do
-      dat_entry=${dat_entry//$'\r'/}
-      [[ -z "$dat_entry" ]] && continue
-      register_brought_file "$dat_entry"
-    done < "$new_list"
-    new_count=$(grep -c '' "$new_list")
-    echo "Registered $new_count new file(s) in $log_csv."
-  else
-    echo "No new files transferred."
+  if (( eligible == 0 )); then
+    echo "No .dat files eligible for transfer."
+    return 0
   fi
-else
-  echo "Skipping data fetch because $mingo_direction is unreachable."
-fi
+  if ! RSYNC_RSH="$RSYNC_RSH_CMD" rsync -avz --ignore-existing \
+      --files-from="$filtered_rsync_file_list" --from0 \
+      "$mingo_direction:$dat_files_directory/" "$raw_directory/"; then
+    log_error "rsync failed; no arrivals registered from this batch. Reconcile any remaining local files before retry."
+    return 1
+  fi
+  while IFS= read -r -d '' candidate; do
+    if [[ ! -f "$raw_directory/$candidate" || -L "$raw_directory/$candidate" || ! -s "$raw_directory/$candidate" ]]; then
+      log_error "Selected DAT missing, empty or nonregular after successful rsync; no batch registration."
+      return 1
+    fi
+  done < "$filtered_rsync_file_list"
+  while IFS= read -r -d '' candidate; do
+    register_brought_file "$candidate" || { log_error "Registration write failed; reconcile batch."; return 1; }
+    ((new_count+=1))
+  done < "$filtered_rsync_file_list"
+  echo "Registered $new_count new file(s) in $log_csv."
+  return 0
+}
+
+run_status=0
+fetch_dat || run_status=1
 
 
 echo '------------------------------------------------------'
@@ -541,35 +521,35 @@ echo "Bringing the input files from the logbook..."
 # Read IDs from YAML (requires PyYAML in Python)
 # ---------------------------------------------
 CONFIG_FILE="$NEW_FILES_CONFIG_FILE"
-SHEET_ID=$(yq -r '.logbook.sheet_id' "$CONFIG_FILE")
-GID=$(yq -r ".logbook.gid_by_station.\"$station\"" "$CONFIG_FILE")
+SHEET_ID=$(yq -r '.logbook.sheet_id' "$CONFIG_FILE") || exit 1
+GID=$(yq -r ".logbook.gid_by_station.\"$station\"" "$CONFIG_FILE") || exit 1
 
 # Basic validation
-if [[ -z "$SHEET_ID" || -z "$GID" ]]; then
+if [[ -z "$SHEET_ID" || -z "$GID" || "$SHEET_ID" == null || "$GID" == null ]]; then
   log_error "Could not read SHEET_ID or GID for station $station from $CONFIG_FILE"
   exit 1
 fi
 
-echo $SHEET_ID
-echo $GID
 
 # Define output file path
 OUTPUT_FILE="$config_file_directory/input_file_mingo0${station}.csv"
 
 # Download the file using wget with minimal console output (write to a temp file then move atomically)
 echo "Downloading logbook for Station $station..."
-TMP_DL_FILE="$(mktemp "${OUTPUT_FILE}.tmp.XXXXXXXX")"
+TMP_DL_FILE="$(mktemp "${OUTPUT_FILE}.tmp.XXXXXXXX")" || exit 1
 if wget -q --show-progress \
      "https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&id=${SHEET_ID}&gid=${GID}" \
-     -O "${TMP_DL_FILE}"; then
-    mv "${TMP_DL_FILE}" "${OUTPUT_FILE}"
+     -O "${TMP_DL_FILE}" && [[ -s "$TMP_DL_FILE" ]] && mv -- "${TMP_DL_FILE}" "${OUTPUT_FILE}"; then
     echo "Download completed. Data saved at ${OUTPUT_FILE}."
 else
     rm -f "${TMP_DL_FILE}"
-    log_error "Download failed. Continuing execution."
+    log_error "Logbook download or publication failed; existing configuration retained."
+    run_status=1
 fi
 
 
 echo '------------------------------------------------------'
 echo "bring_data_and_config_files.sh completed on: $(date '+%Y-%m-%d %H:%M:%S')"
 echo '------------------------------------------------------'
+
+exit "$run_status"

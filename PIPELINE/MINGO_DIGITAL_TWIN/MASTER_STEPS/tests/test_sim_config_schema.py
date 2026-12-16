@@ -14,6 +14,18 @@ from STEP_SHARED.sim_utils_config import load_step_configs  # noqa: E402
 @pytest.mark.parametrize(
     ("key", "yaml_value", "step"),
     [
+        ("xlim_mm", "0", 1),
+        ("ylim_mm", "-1", 1),
+        ("c_mm_per_ns", "0", 2),
+        ("z_plane_mm", ".inf", 1),
+        ("townsend_alpha_per_mm", "-1", 3),
+        ("lorentzian_gamma_mm", "0", 4),
+        ("induced_charge_fraction", "1.1", 4),
+        ("qdiff_width", "-0.1", 5),
+        ("tfront_offsets", "[[1, 2]]", 7),
+        ("qback_offsets", "null", 8),
+        ("charge_threshold_fc", "-1", 8),
+        ("charge_conversion_model", "unknown", 8),
         ("flux_cm2_min", "[1, 0]", 0),
         ("cos_n", "-1", 1),
         ("efficiencies", "[0, 0.5, 1, 1.1]", 3),

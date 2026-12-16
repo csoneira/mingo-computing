@@ -172,11 +172,13 @@ def test_execution_uses_latest_timestamp_and_rejects_bad_state(tmp_path):
         f"{NAMES[0]},2026-01-02T00:00:00+00:00,1\n"
         f"{NAMES[0]},2026-01-01T00:00:00+00:00,0\n")
     (root / "metadata/task_1.csv").write_text(
-        "acquisition,execution_date,completion_fraction\n"
-        f"{NAMES[0]},2026-01-02T00:00:00+00:00,0.5\n")
+        "acquisition,execution_date,completion_fraction,active_retention_fraction\n"
+        f"{NAMES[0]},2026-01-02T00:00:00+00:00,0.5,\n"
+        f"{NAMES[1]},2026-01-02T00:00:00+00:00,1.5,\n")
     execution, _ = tables(root, "1")
     assert next(r for r in execution if r["acquisition"] == NAMES[0] and r["task"] == 0)["execution_status"] == "completed"
-    assert next(r for r in execution if r["acquisition"] == NAMES[0] and r["task"] == 1)["execution_status"] == "invalid"
+    assert next(r for r in execution if r["acquisition"] == NAMES[0] and r["task"] == 1)["execution_status"] == "incomplete"
+    assert next(r for r in execution if r["acquisition"] == NAMES[1] and r["task"] == 1)["execution_status"] == "invalid"
 
 
 def test_plot_dispatch_is_explicit_and_does_not_render_in_test(tmp_path, monkeypatch):

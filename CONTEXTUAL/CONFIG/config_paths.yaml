@@ -1,3 +1,14 @@
-# Optional host-home override. The repository checkout is discovered from the
-# location of the path utility, so this setting never selects its basename.
+# Single operational infrastructure. Source checkout discovery is independent.
+# This is the proposed external products location, not permission to move data.
 home_path: "~"
+operational_repository: /home/mingo/mingo-computing
+products_root: /home/data/mingo-computing-products
+# Existing source paths remain authoritative until verified storage cutover.
+products_layout: existing
+dashboard_sources:
+  station_base: /home/data/mingo/ESSENTIAL_STEP1_V3
+  simulation_times: /home/mingo/mingo-computing/PIPELINE/MINGO_DIGITAL_TWIN/PLOTTERS/EXECUTION/SIMULATION_TIME/simulation_execution_times.csv
+  registry: /home/mingo/mingo-computing/PIPELINE/MINGO_DIGITAL_TWIN/SIMULATION_OUTPUTS/SIMULATED_DATA/step_final_simulation_params.csv
+  mesh: /home/data/mingo/SIMULATION_INTERSTEPS/STEP_0_TO_1/param_mesh.csv
+# After qualified cutover: products_layout: products; dashboard_sources: null.
+# Changing this read-only dashboard selection does not activate or redirect writers.

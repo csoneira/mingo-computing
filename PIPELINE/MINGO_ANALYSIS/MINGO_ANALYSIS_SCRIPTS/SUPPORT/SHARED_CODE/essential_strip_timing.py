@@ -15,6 +15,13 @@ from .task2_slewing import charge_coordinate
 
 LABELS = tuple(f"P{p}s{s}" for p,s in STRIP_KEYS)
 PAIR_COLUMNS = ("label1","label2","Q_sum_1","Q_sum_2","delta_t_corrected")
+# Dedicated subprocess status, not a generic numerical or I/O failure.
+INSUFFICIENT_TIMING_EXIT = 76
+
+
+class DisconnectedTimingGraph(ValueError):
+    """The configured strip-pair constraints cannot identify all offsets."""
+
 # Preserve the reference Tsum estimator's exact directed strip-pair allowlist.
 # Its missing (4,1) pair is not silently restored in this transfer.
 TSUM_STRIP_PAIRS = ((1,1),(2,2),(3,3),(4,4),(1,2),(2,1),(2,3),(3,2),
@@ -110,7 +117,27 @@ def estimate_tsum_offsets(pairs, *, use_high_common_charge_cut, q_cut_quantiles,
                                       "fit_n":len(sample),"charge_cut":chosen}
     solved,components=timing_graph_offsets(LABELS,offsets,uncertainties)
     if components!=1:
-        raise ValueError(f"Tsum calibration has {components} disconnected strip groups")
+        # Diagnostic only: do not relax support, fabricate offsets, or alter the fit.
+        pair_counts = []
+        degrees = {label: 0 for label in LABELS}
+        for p,p2 in TSUM_PLANE_PAIRS:
+            for s,s2 in TSUM_STRIP_PAIRS:
+                a,b=f"P{p}s{s}",f"P{p2}s{s2}"
+                n=int(((data["label1"]==a)&(data["label2"]==b)).sum())
+                if n:
+                    pair_counts.append(n)
+                if (a,b) in offsets:
+                    degrees[a]+=1
+                    degrees[b]+=1
+        isolated = ",".join(label for label,degree in degrees.items() if not degree)
+        raise DisconnectedTimingGraph(
+            f"Tsum calibration has {components} disconnected strip groups; "
+            f"eligible_pair_rows={len(data)}, observed_allowed_pairs={len(pair_counts)}, "
+            f"largest_pair_count={max(pair_counts,default=0)}, "
+            f"pairs_above_count_threshold={sum(n>=max(2,min_events_per_pair) for n in pair_counts)}, "
+            f"accepted_edges={len(offsets)//2}, isolated_strips={isolated}, "
+            f"min_events_per_pair={min_events_per_pair}"
+        )
     return validate_tsum_offset_matrix(solved.reshape(4,4)), {
         "gauge":"P1s1=0","pairs":provenance,"connected_components":components,
     }

@@ -63,3 +63,31 @@ def test_plot_failure_does_not_suppress_other_tasks_or_qa(monkeypatch, tmp_path,
     assert [entry[5] for entry in calls[:5]] == [str(i) for i in range(5)]
     assert calls[-1][3] == diag.QA
     assert "plot Task 1 failed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("selection, expected_tasks, qar", [
+    ("plots", list(range(5)), False),
+    ("qar", [], True),
+    *[(f"task-{n}", [n], False) for n in range(5)],
+])
+def test_independent_consumer_selection(monkeypatch, tmp_path, selection, expected_tasks, qar):
+    root = tmp_path / "station"
+    root.mkdir()
+    output = tmp_path / "plots"
+    output.mkdir()
+    calls = []
+    monkeypatch.setattr(diag, "station_arguments", lambda *_: [
+        "--station", "1", "--root", str(root)])
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kwargs: calls.append(argv))
+    assert diag.run(tmp_path / "profile", "1", output, only=selection)
+    assert [int(cmd[5]) for cmd in calls if cmd[3] == diag.PLOT] == expected_tasks
+    assert sum(cmd[3] == diag.QA for cmd in calls) == int(qar)
+    assert len(calls) == len(expected_tasks) + int(qar)
+
+
+def test_invalid_selection_before_any_io(monkeypatch, tmp_path):
+    def unexpected(*args):
+        pytest.fail("Invalid selector must not access the profile")
+    monkeypatch.setattr(diag, "station_arguments", unexpected)
+    with pytest.raises(ValueError, match="Unknown diagnostic selection"):
+        diag.run(tmp_path / "profile", "1", tmp_path, only="task-5")

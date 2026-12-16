@@ -49,8 +49,23 @@ def _symmetric(section,key):
 
 
 def _relation_limits(config):
-    """Match the actual legacy per-relation fallbacks, not the unused generic rows."""
+    """Resolve relation-specific settings; archived configs may use legacy defaults."""
+    strict = config.get("essential_require_explicit_relations", False)
+    if type(strict) is not bool:
+        raise ValueError("essential_require_explicit_relations must be Boolean")
     values={}
+    if strict:
+        keys = ("q_sum_sum_left", "q_sum_sum_right", "q_sum_dif_threshold", "q_dif_sum_threshold", "q_dif_dif_threshold", "t_sum_sum_left", "t_sum_sum_right", "t_sum_dif_threshold", "t_dif_sum_threshold", "t_dif_dif_threshold")
+        for relation, alias in (("same_strip", "strip"), ("same_plane", "plane"), ("any", "detector")):
+            row = {}
+            for key in keys:
+                name = f"strip_combination_{alias}_{key}"
+                if name not in config or config[name] is None or config[name] == "":
+                    raise ValueError(f"Missing explicit relation limit: {name}")
+                row[key] = float(config[name])
+            values[relation] = row
+        _relation_bounds(values)
+        return values
     for relation,alias in (("same_strip","strip"),("same_plane","plane"),("any","detector")):
         self_pair=relation=="same_strip"
         defaults={

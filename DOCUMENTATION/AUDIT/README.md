@@ -6,15 +6,16 @@ This directory is the central entry point for the scientific, numerical, archite
 
 | File | Purpose |
 | --- | --- |
+| [Reusable collaboration protocol](../COLLABORATION/README.md) | Portable role division, one-word continuation, timestamps and templates for other repositories. |
 | [Agent protocol](AGENT_PROTOCOL.md) | Binding common workflow, authorization boundaries and frozen scientific contracts. |
 | [Clean audit lifecycle](CLEAN_AUDIT_LIFECYCLE.md) | Permanent workspace prevention, isolated testing, evidence disposition and guard/runner gates. |
 | [Codex guide](CODEX.md) | Short local execution and reporting instructions. |
 | [ChatGPT starting message](CHATGPT_START.md) | Copy into a fresh ChatGPT conversation to recover the actual project state. |
-| [Active handover](CONTINUATION.md) | The sole current READY/EXECUTED/BLOCKED packet. |
+| [Active handover](CONTINUATION.md) | The sole current packet with explicit status and next actor. |
 | [Evidence and history index](EVIDENCE.md) | Accepted scientific evidence, historical checkpoints, and links to the original reports. |
 | [Release checklist](../REFERENCE/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/PREPRODUCTION_RELEASE_CHECKLIST.md) | Current release gates and branch/worktree disposition. |
 
-Root [AGENTS.md](../../AGENTS.md) is a small bootstrap for agent discovery. The sole handover resides in this directory on the authorized active branch, or on main when there is no active topic. Root CONTINUATION.md is a compatibility pointer only. Do not write a second handover.
+Root [AGENTS.md](../../AGENTS.md) is a small bootstrap for agent discovery. The sole handover resides in this directory on remote main after verified migration. Old develop/test refs are historical. Shared v2: max 100 words/2000 bytes, exact nine fields; active execution instructions are linked from packets/. See the [three-project master prompt](../COLLABORATION/MASTER_PROMPT.md). Root CONTINUATION.md is a compatibility pointer only. Do not write a second handover.
 
 Local workspace consolidation is complete (see [closure](LOCAL_WORKSPACE_CLOSURE.md)); permanent source/CI integration is a separate gate. The final independent development checkout is `/home/mingo/mingo-workspace/development/repository` (L004 verified); the canonical production checkout remains unchanged. See [maintenance utility review](MAINTENANCE_REVIEW.md).
 

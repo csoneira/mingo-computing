@@ -1,5 +1,20 @@
 # Canonical Step 1 source operations boundary
 
+## Current operational priorities (2026-12-14)
+
+Tasks 0–4 are the release endpoint. P017 confirmed a real Station 0 acquisition
+completed all eight lake products and metadata; the production schedule remains
+held. Validate each Stage 0 producer independently, then activate the same
+reconstruction entry point, one station at a time. No Task 5–7 dependency.
+
+The diagnostics dispatcher supports `--only plots`, `--only qar` and
+`--only task-0` through `--only task-4`. Its existing default remains all
+plotters followed by QAR. The inactive cron template now separates the plot
+and QAR jobs. These are independent read-only consumers, not reconstruction
+gates. QAR emits tables by default; optional QAR plots use its own CLI.
+No installed schedule or producer owner has been changed. Physical station
+publication closure and HLD source closure remain host validation prerequisites.
+
 This document describes source behavior in `integration/step1-canonical`. It is
 not a deployment instruction or an installed schedule. The checked-in cron
 template's legacy coincidence, self-trigger and legacy QA entries are
@@ -77,8 +92,8 @@ The existing `cron_run_logged.sh LOG -- COMMAND...` wrapper captures both
 streams, preserves command exit status and writes `CRON_STATUS`. The inactive
 [cron template](CANONICAL_STEP1_CRON.template) retains the original guide
 log filenames and `-s N` calls for stations 0–4. Its source-only diagnostic
-dispatcher runs Tasks 0–4 plots and QA sequentially for each enabled station
-under one station-specific lock. Its resource gate uses the opt-in
+dispatcher can run Tasks 0–4 plots and QA sequentially; the current template
+uses separate plotting and QAR jobs with distinct station-specific locks. Its resource gate uses the opt-in
 `--skip-exit-code 75`; the wrapper therefore records a skip with code 75
 rather than reporting successful reconstruction. Existing resource-gate
 callers retain their original exit-zero skip behavior. These commands are
@@ -219,3 +234,8 @@ The HLD transaction must use the profile's Step 1 YAML run matrix for selection,
 Keep one simple reconstruction path. Direct station DAT, reprocessing HLD through the existing unpacker to DAT, and simulation DAT converge at the common DAT input to Task 0. Producer origin does not select a different reconstruction. Tasks 0, 1, 2, 3, 4 run in order; each retains its own Parquet product(s) in the task-partitioned lake and has its own independently configurable plotting script. The Task 4 fitted and science products remain in the final lake; no automatic deletion, additional reconstruction stages or downstream processing are in scope. Retain the accepted full-group publication barrier; each task generates its own product in sequence, with the completed group exposed to readers after Task 4. Do not add a separate pipeline or change numerical algorithms. QA has exactly two logical input metadata families: task execution observations (currently the existing five task CSVs) and Task 2 calibration records (per-acquisition JSON). QA reads no event payloads, legacy scientific metadata, producer receipts or additional monitoring databases. Its primary outputs are per-file calibration-versus-historical-tendency tables and execution summaries; QA plots are optional and only generated when requested. QA is observational, never a reconstruction gate or automatic reprocessing trigger. Keep existing metadata schemas unless a demonstrated requirement makes a change necessary. Existing upstream deployment prerequisites and working legacy interfaces are separate from this source contract.
 
 Direct DAT delivery is supported through the common explicit sealed-DAT ingress; the actual direct station retrieval schedule has not been connected/qualified for live canonical delivery. The optional HLD source adapter and automatic simulation route have been tested in isolated fixtures; no route has been activated in production. Preserve the existing Stage 0 dataflow and do not require the optional staged HLD decoder for ordinary already-produced DAT. Historical reprocessing may supply a DAT to the same input; do not silently overwrite an acquisition already present in the canonical lake. No new deployment or producer redesign is authorized by this clarification.
+
+
+### Opt-in physical timing-support deferral
+
+`defer_insufficient_calibration: true` in the explicit Step 1 YAML permits a physical single-acquisition run to archive the specific disconnected timing-graph outcome under that station root's `deferred/<acquisition>/`, with original DAT, private Task 0/1 evidence and a deferral receipt. Task 2 retains its last durably recorded completion fraction below 1 (historical runs may contain -1), and no calibrated or fitted lake products are published. The queue budget counts the attempt; other ready acquisitions can proceed. Default false. No automatic retry, historical calibration substitution, grouped or simulation deferral, or suppression of other errors. Deferred identities are protected against redelivery, including alternate station spelling. Any interrupted deferral retains the working guard; operator review is required. This is a source policy, not production activation.

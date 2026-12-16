@@ -106,3 +106,36 @@ def test_empty_and_invalid_input():
         strip_magnitudes(frame,pre.astype(np.uint32))
     with pytest.raises(ValueError,match="Require same_strip"):
         strip_filter_mask(values,pre,gate_limits=None,relation_limits={})
+
+
+def test_independent_plane_charge_policy_preserves_other_constraints():
+    """Unequal valid avalanche amplitudes must not imply incompatible tracks."""
+    values = np.full((5,16,4), np.nan)
+    values[0, [0,4]] = [[5,0,-120,0],[45,0,-120,0]]
+    values[1, [0,1]] = [[5,0,-120,0],[45,0,-120,0]]
+    values[2, [0,4]] = [[5,0,-120,0],[45,0,-100,0]]
+    values[3, [0,4]] = [[0,0,-120,0],[45,0,-120,0]]
+    values[4, [0,4]] = [[5,20,-120,0],[45,0,-120,0]]
+    pre = np.array([17,3,17,17,17], dtype=np.uint16)
+    limits = relation_limits()
+    for r in limits:
+        limits[r]["q_sum_dif_threshold"] = 10.
+    limits["any"]["q_sum_sum_right"] = 20.
+    original = values.copy()
+    legacy = pre & strip_filter_mask(values,pre,gate_limits=None,relation_limits=limits)
+    explicit_legacy = pre & strip_filter_mask(values,pre,gate_limits=None,relation_limits=limits,
+                                               interplane_charge_compatibility=True)
+    candidate = pre & strip_filter_mask(values,pre,gate_limits=None,relation_limits=limits,
+                                         interplane_charge_compatibility=False)
+    np.testing.assert_array_equal(legacy, explicit_legacy)
+    assert int(legacy[0]).bit_count() == 1
+    assert candidate[0] == 17
+    # Same-plane charge incompatibility and interplane timing incompatibility
+    # still reject one strip, even without the interplane charge comparison.
+    assert int(candidate[1]).bit_count() == 1
+    assert int(candidate[2]).bit_count() == 1
+    assert candidate[3] == candidate[4] == 16
+    np.testing.assert_array_equal(values, original)
+    with pytest.raises(ValueError, match="Boolean"):
+        strip_filter_mask(values,pre,gate_limits=None,relation_limits=limits,
+                          interplane_charge_compatibility="false")

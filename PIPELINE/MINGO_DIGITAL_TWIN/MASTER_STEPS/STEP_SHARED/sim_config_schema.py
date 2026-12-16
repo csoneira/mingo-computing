@@ -18,6 +18,8 @@ Efficiency = Annotated[Finite, Field(ge=0, le=1)]
 PositiveInt = Annotated[int, Field(strict=True, gt=0)]
 PlanePositions = tuple[Finite, Finite, Finite, Finite]
 PlaneEfficiencies = tuple[Efficiency, Efficiency, Efficiency, Efficiency]
+OffsetRow = tuple[Finite, Finite, Finite, Finite]
+OffsetMatrix = tuple[OffsetRow, OffsetRow, OffsetRow, OffsetRow]
 
 
 def _normalize_random(value: object) -> object:
@@ -67,6 +69,22 @@ class SimulationConfig(BaseModel):
     efficiencies: Efficiency | list[Efficiency] | list[PlaneEfficiencies] | Random | None = None
     z_positions: PlanePositions | Random | None = None  # legacy key, in mm
     z_positions_override_mm: PlanePositions | Annotated[list[PlanePositions], Field(min_length=1)] | None = None
+    # Validate explicit physical settings before loading any event population.
+    xlim_mm: Positive = 1250.0
+    ylim_mm: Positive = 1250.0
+    z_plane_mm: Finite = 100.0
+    c_mm_per_ns: Positive = 299.792458
+    townsend_alpha_per_mm: NonNegative = 0.1
+    lorentzian_gamma_mm: Positive | None = None
+    avalanche_width_mm: Positive = 40.0
+    induced_charge_fraction: Efficiency = 1.0
+    qdiff_width: NonNegative = 0.0
+    charge_threshold_fc: NonNegative | None = None
+    charge_threshold: NonNegative | None = None
+    tfront_offsets: OffsetMatrix | None = None
+    tback_offsets: OffsetMatrix | None = None
+    qfront_offsets: OffsetMatrix | None = None
+    qback_offsets: OffsetMatrix | None = None
     avalanche_gap_mm: Positive = 1.0
     avalanche_electron_sigma: NonNegative = 0.0  # lognormal spread, dimensionless
     jitter_width_ns: NonNegative = 10.0
@@ -103,6 +121,21 @@ class SimulationConfig(BaseModel):
 
 def validate_simulation_config(config: dict, *, step: int | None = None) -> None:
     SimulationConfig.model_validate(config, context={"step": step})
+    if "charge_threshold_fc" in config and "charge_threshold" in config:
+        raise ValueError("Configure only one of charge_threshold_fc or charge_threshold")
+    for key in ("charge_threshold_fc", "charge_threshold", "tfront_offsets",
+                "tback_offsets", "qfront_offsets", "qback_offsets"):
+        if key in config and config[key] is None:
+            raise ValueError(f"{key} must not be null")
+    if "charge_conversion_model" in config:
+        model = str(config["charge_conversion_model"]).strip().lower()
+        if model not in {"linear_q_to_time_factor", "tot_curve_inverse"}:
+            raise ValueError("Invalid charge_conversion_model")
+        if model == "linear_q_to_time_factor" and "q_to_time_factor" in config:
+            try:
+                TypeAdapter(Positive).validate_python(config["q_to_time_factor"])
+            except ValueError as exc:
+                raise ValueError("q_to_time_factor must be finite and positive") from exc
     if "active_area_bounds_mm" in config or "bounds_mm" in config:
         resolve_active_area_bounds(config, warn_deprecated=False)
     if config.get("readout_geometry_mm") is not None:

@@ -1,0 +1,3 @@
+# STEP 1 bounded generation and STEP 10 headless defects
+
+Recorded 2026-12-14T15:52:45+02:00, ChatGPT, develop, base 122e4586e8fded239f384b5baf9d8fd5c83f6842, P018. User requested further Digital Twin defects and improvements. Prior Simulation and Essential CI passed, including five station examples. Fixed confirmed unbounded pending-batch memory in STEP 1 using cloned time-RNG count lookahead, and unnecessary plotting-only I/O in STEP 10 headless mode. Added targeted exact numerical and CLI regressions. Preserved scientific kernels' distributions, existing final-second exclusion, output contracts, production state and P018. New CI pending; resource gains not measured. No test/main promotion. Next ChatGPT remote development or Codex P018 when host returns.

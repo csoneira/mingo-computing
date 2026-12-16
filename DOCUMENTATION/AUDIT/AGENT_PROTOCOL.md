@@ -1,21 +1,29 @@
-# Historical branch redirect — no execution authority
+# MINGO collaboration protocol
 
-**STOP: this file on main is not a live handover or agent protocol. Remote develop is the sole coordination authority under the shared ChatGPT–Codex protocol v2.0.0.** Main is a stable-release branch, not a task-dispatch or handover-publication branch. Do not execute historical packets, infer ownership from this branch, publish a handover to main, or repeat a completed computation.
+**MINGO control branch: remote main, after verified cutover.** This project-specific policy overrides the three-branch defaults in the shared portable collaboration kit. If reading this file from develop/test after the cutover, those refs are historical: fetch main, verify its adapter and live handover, and do not execute or publish to the old branch. Before main contains this migrated adapter, no new packet is authorized; the frozen develop handover is only transition evidence.
 
-For every `continue`, even in a long-lived session or a checkout on main/test, discard stale coordination context and fetch the actual remote develop ref before deciding ownership. From the existing repository (read-only with respect to the checkout):
+The [portable kit](../COLLABORATION/README.md) supplies roles, compact nine-field schema, ownership, append-only evidence and expected-parent publication. The [MINGO adapter](../COLLABORATION/PROJECT.md) overrides its branch defaults. Read actual remote main head, AGENTS, adapter, handover, linked packet/result. READY → Codex; EXECUTED/PARTIAL/BLOCKED/INTERRUPTED/SUPERSEDED → ChatGPT; RUNNING → Codex status of same job only; IDLE → user. Wrong actor no-op read-only. Preserve sequence and history. No concurrent writers.
 
+## Normal workflow
+
+Diagnose actual operational evidence (existing Error Finder consolidated reports first, targeted log context only); ChatGPT implements focused code/tests and classifies version impact; Codex validates exact main SHA in existing independent checkout with permanent P022 interpreter and isolated scratch; report and review; controlled deployment only if authorized. Small source fixes can go directly on remote main, larger changes may use temporary branches without independent running environments. No automatic sync of operational checkout. One objective, one focused invocation, at most one targeted smoke check; reuse accepted evidence. Agent effort target 3 minutes, review/stop by 5; do not interrupt scientific writers. Preserve local work and existing data. For operational incident inspection use actual installed revision and logs, not validation checkout paths. [Workflow](DEVELOPMENT_WORKFLOW.md) and [versioning](../../VERSIONING.md) govern acceptance.
+
+## Codex execution and report
+
+Use the existing independent checkout /home/mingo/mingo-workspace/development/repository for validation, not a second operational installation. Fetch main nonforced, verify exact packet revision and clean workspace before switching/fast-forwarding only if authorized. Preserve divergent branches, stashes, untracked work; stop on conflicts. Do not run live jobs or modify production files without explicit operational packet. Report tested SHA, command/exit, numerical results, elapsed, blockers, limitations and state changes. No independent redesign or weakened tests; one explicitly allowed mechanical retry only.
+
+After actual execution, use:
 ```bash
-git fetch --no-tags origin refs/heads/develop:refs/remotes/origin/develop &&
-snapshot=$(git rev-parse --verify refs/remotes/origin/develop) &&
-git show "$snapshot:AGENTS.md" &&
-git show "$snapshot:DOCUMENTATION/COLLABORATION/PROJECT.md" &&
-git show "$snapshot:DOCUMENTATION/AUDIT/CONTINUATION.md"
+python -B DOCUMENTATION/AUDIT/tools/publish_codex_report.py --base "$base" --status EXECUTED --report "$run/report.md"
 ```
+Report-only temporary index, expected main parent, exact two paths (live handover and new exchange), validate sequence/links and push once without force. Old develop/test refs remain untouched. Use EXECUTED/PARTIAL/BLOCKED/INTERRUPTED honestly. For long authorized jobs RUNNING identifies same PID/start/log; don't launch another job. On failed publication preserve evidence, report short blocker and verify remote, never rerun just to publish. No stale handovers.
 
-Read the project-specific rules and single active packet identified by those files from the same snapshot. Check the shared protocol initially or on version change. If any fetch/read fails, stop and report remote verification failure; never fall back to main, test, a stale local copy or conversation memory. Follow the live Owner and Sequence fields. Preserve project constraints, local changes and production data; no checkout switch or scientific execution is authorized by this redirect. Publish only to develop under its live protocol. Use the common two-line response footer.
+## Scientific and operational contracts
 
-ChatGPT via GitHub: explicitly select the remote develop revision, not the default branch. The current [bootstrap](https://github.com/csoneira/mingo-computing/blob/develop/AGENTS.md), [project adapter](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/COLLABORATION/PROJECT.md), [shared protocol](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/COLLABORATION/README.md) and [sole live handover](https://github.com/csoneira/mingo-computing/blob/develop/DOCUMENTATION/AUDIT/CONTINUATION.md) are on develop.
+Essential Tasks0–4 universal DAT reconstruction, accepted masks, geometry, calibration provenance, eight products/group barrier. QA observational; Step 2 reads completed products, study gating independent. Preserve units, interfaces, scientific history and raw inputs. No automatic data deletion, legacy restart, QAR, branch retirement, live update or plotting. One operational configuration and products root; migration preserves old paths until verified. No uncontrolled edits during active processing.
 
-This is a compatibility safety redirect, not a second handover or new release. No scientific source, data, tags, validation candidate or active task is changed by this file.
+## Exchange record
 
-The superseded contents remain preserved at the immutable [previous revision](https://github.com/csoneira/mingo-computing/blob/a8b792a79dfcc56e63bebb4030127a2102d893b7/DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md) for historical evidence only.
+One new Markdown exchange in DOCUMENTATION/CONVERSATIONS per substantive handoff, actual Bucharest timestamp, exact tested and published SHAs, user request, decisions, tests, limitations, SemVer impact and next actor. No raw secrets/private inputs. Compact nine ordered fields, 100 words/2000 bytes, sequence increment and expected head; never append historical packets to handover. Report-only commits need no version bump. Historical refs are evidence, not execution authority.
+
+Every final repository-related response ends with next actor / project / sequence / packet / status / verified remote publication state, then actual completion time with seconds in Europe/Bucharest and UTC offset, per the user's explicit preference. No text after the time. Use an actual clock after verification; never copy a previous timestamp.

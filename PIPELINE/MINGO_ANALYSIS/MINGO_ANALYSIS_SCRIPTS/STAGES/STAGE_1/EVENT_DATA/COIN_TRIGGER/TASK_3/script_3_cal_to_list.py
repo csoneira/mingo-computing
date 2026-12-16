@@ -26,6 +26,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task3_config import load_config
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG,load_physics,geometry_from_rows
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,read_coincidence,write_product
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import task_progress
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import capture_event_population,validate_event_population
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import GENERATED, column_roles
@@ -77,7 +78,9 @@ def main():
     parser.add_argument("--config-dir",type=Path,default=DEFAULT_CONFIG)
     parser.add_argument("--physics-config",type=Path,default=PHYSICS_CONFIG)
     parser.add_argument("--keep-previous",action="store_true")
+    parser.add_argument("--progress-file",type=Path,help="Guide-owned execution metadata CSV")
     args=parser.parse_args()
+    progress=task_progress(args.progress_file,args.station,[args.input_file],3)
     source=args.input_file.resolve(strict=True)
     output=external_output(args.output_dir,CHECKOUT)
     config=load_config(args.config_dir,args.station)
@@ -86,14 +89,17 @@ def main():
     data=read_coincidence(source,args.station,2)
     geometry=geometry_from_rows(data,load_physics(args.physics_config))
     population=capture_event_population(data,source=str(source))
+    progress(0.25)
     acquisition=source.stem.removeprefix("calibrated_")
     result=reconstruct_planes(data,config,geometry,acquisition)
+    progress(0.75)
 
     # SAVE AND EXIT: all inherited values and one PRE-supported plane block.
     validate_activity_patterns(result,3,include_occupancy=False,start_task=3)
     validate_event_population(result,population,source=str(source))
     output.mkdir(parents=True,exist_ok=False)
     save_data(result,output,source,keep_previous=args.keep_previous)
+    progress(0.95)
     print(f"Essential Task 3: {len(result)} events saved to {output}")
 
 

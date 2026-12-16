@@ -29,7 +29,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
     endpoints, main_calibration_support, apply_qdif_polynomials,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip_timing import (
-    apply_slewing,
+    apply_slewing, DisconnectedTimingGraph, INSUFFICIENT_TIMING_EXIT,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_calibration_steps import (
     calibrate_pedestals, calibrate_tdif, calibrate_qfb, calibrate_qtdif,
@@ -41,6 +41,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG,Z_COLUMNS,normalized_z
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import load_join_policy,ordered_join_members,configured_run_row,compatible_run_group
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import acquisition_name,external_output,read_coincidence,write_product
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import task_progress, no_progress
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import capture_event_population,validate_event_population
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_columns import GENERATED, column_roles
@@ -92,7 +93,7 @@ def _coefficients(coeff):
     return {f"P{p}s{s}":np.asarray(v,dtype=float).tolist() for (p,s),v in coeff.items()}
 
 
-def reconstruct_strips(raw, endpoints, pre, config, geometry):
+def reconstruct_strips(raw, endpoints, pre, config, geometry, *, progress=no_progress):
     """Task 2 scientific sequence: estimate, apply, filter, accept.
 
     Pedestals use the original PRE for estimation; subsequent fits use private
@@ -114,11 +115,17 @@ def reconstruct_strips(raw, endpoints, pre, config, geometry):
     # Each call uses the original fit support policy, applies on PRE, and returns the
     # updated private support only when the next estimator needs it.
     values,support,qf,qb,pedestal=calibrate_pedestals(raw,endpoints,pre,support,config)
+    progress(0.3)
     values,support,tdif,tdif_provenance=calibrate_tdif(values,endpoints,pre,support,config)
+    progress(0.4)
     values,qfb,qfb_provenance=calibrate_qfb(values,pre,support,config)
+    progress(0.5)
     values,support,qtdif,qtdif_provenance=calibrate_qtdif(values,pre,support,config)
+    progress(0.6)
     values,support,tsum,tsum_provenance=calibrate_tsum(values,pre,support,config,geometry)
+    progress(0.7)
     values,slewing,slewing_provenance=calibrate_slewing(values,pre,support,config,geometry)
+    progress(0.8)
 
     # No later estimator consumes the legacy post-slewing private fit cut.
     # Do not compute it merely for diagnostic statistics.
@@ -216,7 +223,7 @@ def apply_saved_calibration(raw,pre,config,calibration):
 
 
 def run_acquisitions(sources,outputs,station,config,run_config,simulation_registry,
-                     policy_path,calibration_dir=None,*,keep_previous=False):
+                     policy_path,calibration_dir=None,*,keep_previous=False,progress=no_progress):
     """Select by filenames/config only; one numerical fit, separate products."""
     names=[acquisition_name(source,station,1) for source in sources]
     if not sources or len(outputs)!=len(sources) or len(set(outputs))!=len(outputs):
@@ -262,13 +269,16 @@ def run_acquisitions(sources,outputs,station,config,run_config,simulation_regist
         return arrays[0] if len(arrays)==1 else np.concatenate(arrays)
     pooled_pre=pool(pre)
     pooled_raw=pool(raw)
+    progress(0.2)
     if config["calibration_file"] is None:
         ends=pool([endpoints(frame,bits) for frame,bits in zip(data,pre)])
-        values,calibration,conditions,pos=reconstruct_strips(pooled_raw,ends,pooled_pre,config,geometry)
+        values,calibration,conditions,pos=reconstruct_strips(pooled_raw,ends,pooled_pre,config,geometry,progress=progress)
     else:
         calibration=load_calibration(config["calibration_file"],station,geometry,configuration,config)
+        progress(0.4)
         values,conditions,pos=apply_saved_calibration(pooled_raw,pooled_pre,config,calibration)
 
+    progress(0.85)
     record={"station":station,"acquisitions":names,"configuration":configuration,
             "mode":"make" if config["calibration_file"] is None else "file",
             "geometry":geometry,"outside_domain_mode":config["outside_domain_mode"],
@@ -280,10 +290,12 @@ def run_acquisitions(sources,outputs,station,config,run_config,simulation_regist
         products.append(calibrated_product(frame,bits,activity_patterns(bits,2),values[offset:stop],
                         conditions[offset:stop],pos[offset:stop],population,source,geometry))
         offset=stop
+    progress(0.9)
     for product,output,source,path in zip(products,outputs,sources,calibration_paths):
         output.mkdir(parents=True,exist_ok=False)
         save_data(product,output,source,path,record,keep_previous=keep_previous)
         print(f"Essential Task 2: {len(product)} events saved to {output}")
+    progress(0.95)
 
 
 def main():
@@ -298,7 +310,9 @@ def main():
     parser.add_argument("--simulation-registry",type=Path)
     parser.add_argument("--calibration-dir",type=Path)
     parser.add_argument("--keep-previous",action="store_true")
+    parser.add_argument("--progress-file",type=Path,help="Guide-owned execution metadata CSV")
     args=parser.parse_args()
+    progress=task_progress(args.progress_file,args.station,args.input_file,2)
     sources=[path.resolve(strict=True) for path in args.input_file]
     outputs=[external_output(path,CHECKOUT) for path in args.output_dir]
     calibration_dir=args.calibration_dir
@@ -309,8 +323,12 @@ def main():
             parser.error("Calibration output directory must be external")
     config=load_config(args.config_dir,args.station,args.physics_config)
     run_acquisitions(sources,outputs,args.station,config,args.run_config,args.simulation_registry,
-                     args.step1_config,calibration_dir,keep_previous=args.keep_previous)
+                     args.step1_config,calibration_dir,keep_previous=args.keep_previous,progress=progress)
 
 
 if __name__=="__main__":
-    main()
+    try:
+        main()
+    except DisconnectedTimingGraph as exc:
+        print(f"Insufficient timing support: {exc}",file=sys.stderr,flush=True)
+        sys.exit(INSUFFICIENT_TIMING_EXIT)

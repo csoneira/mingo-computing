@@ -9,6 +9,10 @@ Repository for the MINGO detector software, including production processing, sim
 - `OUT_OF_PIPELINE/PHYSICAL_TESTS/` contains standalone studies that do not participate in the production dataflow, including energy-from-timing studies and detector-physics investigations.
 - `DOCUMENTATION/`, `FOR_MINGO_SYSTEMS/`, and `legacy/` contain documentation, station software, and preserved historical material.
 
+## Reusable agent collaboration
+
+See [the portable ChatGPT–Codex collaboration protocol and templates](DOCUMENTATION/COLLABORATION/README.md). Other repositories can copy and adapt this small directory without adopting MINGO-specific scientific or operational rules.
+
 ## Scientific audit and release work
 
 See [DOCUMENTATION/AUDIT](DOCUMENTATION/AUDIT/README.md) for the current audit protocol, Codex guide, reusable ChatGPT starting message, scientific evidence and active handover.

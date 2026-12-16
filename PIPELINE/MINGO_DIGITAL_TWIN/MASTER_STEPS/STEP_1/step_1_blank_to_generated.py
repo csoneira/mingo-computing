@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import json
 import sys
 from pathlib import Path
@@ -120,6 +121,23 @@ def generate_muon_sample(
     return df
 
 
+def _retained_track_count(n_tracks: int, rate_hz: float, rng: np.random.Generator) -> int:
+    """Count events strictly before the last occupied second, without arrays.
+
+    The caller supplies a private copy of the time RNG. The Poisson draws
+    use the same scalar sequence as ThickSecondSequencer, including empty
+    seconds. A completely filled final second is also excluded, matching
+    the existing full-frame convention.
+    """
+    retained = 0
+    while retained < n_tracks:
+        count = int(rng.poisson(rate_hz))
+        if retained + count >= n_tracks:
+            return retained
+        retained += count
+    return retained
+
+
 def generate_muon_batches(
     n_tracks: int,
     xlim: float,
@@ -139,15 +157,16 @@ def generate_muon_batches(
     exponent = 1.0 / (validate_angular_exponent(cos_n) + 1.0)
 
     rate_hz = _validate_thick_rate(thick_rate_hz, drop_last_second)
+    # Determine the cut using only Poisson counts. Replaying a copy of the
+    # time stream avoids buffering a potentially enormous final second.
+    retained = (_retained_track_count(n_tracks, rate_hz, deepcopy(time_rng))
+                if drop_last_second else n_tracks)
     thick_seq = ThickSecondSequencer(rate_hz, time_rng)
-    pending_second = None
-    pending_batches: list[pd.DataFrame] = []
-    emitted_rows = False
 
     filled = 0
-    while filled < n_tracks:
-        n_batch = min(batch_size, n_tracks - filled)
-        print(f"Generating batch: {filled}/{n_tracks} -> {filled + n_batch}/{n_tracks}")
+    while filled < retained or (filled == 0 and retained == 0):
+        n_batch = min(batch_size, retained - filled)
+        print(f"Generating batch: {filled}/{retained} -> {filled + n_batch}/{retained}")
         rand = rng.random((n_batch, 5))
         x_out = (rand[:, 0] * 2 - 1) * xlim
         y_out = (rand[:, 1] * 2 - 1) * ylim
@@ -165,25 +184,11 @@ def generate_muon_batches(
             "T_thick_s": t_thick_s,
         })
         filled += n_batch
-        if not drop_last_second:
-            yield df
-            continue
-        last_second = t_thick_s[-1]
-        if pending_batches and last_second > pending_second:
-            yield from pending_batches
-            pending_batches.clear()
-            emitted_rows = True
-        pending_second = last_second
-        pending_batches.append(df)
-
-    if pending_batches:
-        # Only the first pending batch can contain rows before the final
-        # second. All later pending batches belong entirely to that second.
-        first_pending = pending_batches[0]
-        split = first_pending["T_thick_s"].searchsorted(pending_second)
-        if split or not emitted_rows:
-            # A zero-row batch still gives the streaming writers the schema.
-            yield first_pending.iloc[:split]
+        yield df
+        if n_batch == 0:
+            # Retain the output schema even when the final-second cut
+            # removes the entire sample or n_tracks is zero.
+            break
 
 
 def prune_step1(df: pd.DataFrame) -> pd.DataFrame:
@@ -742,3 +747,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

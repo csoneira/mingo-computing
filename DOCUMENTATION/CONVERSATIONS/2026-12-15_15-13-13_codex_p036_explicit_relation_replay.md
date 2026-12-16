@@ -1,0 +1,3 @@
+# Codex P036 result
+
+2026-12-15T15:13:13+02:00; develop, tested source 79c0a675c9158a57b69829e493433354cfcdde04. Exact-source Essential and Simulation CI passed; no local pytest. The authorized loaded-config replay exited 0 in 3457 ms. Both baselines reproduced; 120 P035 rows matched exactly, plus eight loaded-candidate rows matched overlay counts and per-event support. Recoveries by plane: simulation 412/533/448/249; real 149/181/160/109; zero new losses. Guards and input hashes passed. Historical effective config unknown; diagnostic is not truth/full reconstruction. No source/production edits. Next: ChatGPT review.

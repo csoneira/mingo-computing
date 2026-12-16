@@ -1,0 +1,3 @@
+# ChatGPT — investigate missing real-station coverage
+
+2026-12-16T10:28:20+02:00; parent fdb6a1a3c0b5e2d785c01ecf8c8623067db1a335. User sees only station00. Installed worker loops over MINGO00–04 under /home/data/mingo/ESSENTIAL_STEP1_V3 and requires each marker; browser selector reflects snapshot data only. P050/P051 confirmed only station0; historical production reconstruction was held, but current state of real stations is not verified. P053 targeted read-only inventory distinguishes missing roots, empty lakes, unavailable metadata and legacy product schemas, without activation or migration. No source changes. User feedback authorizes diagnosis only, not restarting reconstruction.

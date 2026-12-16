@@ -1,0 +1,5 @@
+# P068 browser feedback / sparse MINGO00 history
+
+2026-12-16T13:52:29+02:00; ChatGPT; parent 1f5fec1c6d16b78e993395af4152baecb2ec85aa.
+
+User reports no points in execution and other plots, only one central calibration point. P067 served 10 execution rows and seven products; P063 station0 metadata ~47h old. Actual code uses 24h execution lookback from browser current time, so older rows are excluded. Existing calibration draws one selected family/element/coefficient; one source acquisition may produce one point; actual distinct acquisition/group counts not yet observed. Canonical and historical simulation routes are independent; do not silently merge incompatible history or alter acquisition processing. P068 reads exact installed snapshot and bounded canonical/legacy metadata and producer state, tests all-history display change and count labels; no activation/deployment. Source defaults to all available execution history, pads time windows, identifies insufficient calibration history and per-task counts. No additional producer columns or scientific changes. User feedback authorizes resuming from IDLE, not new reconstruction activation.

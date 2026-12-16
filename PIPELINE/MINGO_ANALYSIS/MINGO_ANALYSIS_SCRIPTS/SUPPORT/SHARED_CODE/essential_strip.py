@@ -124,14 +124,21 @@ def _interval_excess(values, bounds):
     return np.maximum.reduce((np.zeros_like(values), low-values, values-high)), max(high-low, 1e-9)
 
 
-def strip_filter_mask(values, pre, *, gate_limits, relation_limits):
+def strip_filter_mask(values, pre, *, gate_limits, relation_limits,
+                      interplane_charge_compatibility=True):
     """One local uint16 condition mask: numerical validity, bounds, relations.
 
     gate_limits: resolved {component: [min,max]} or explicit None to skip
     configurable absolute bounds. Positive finite Qsum and finite remaining
     components are always required. The temporary relation support is not
     a published validity mask. Unobserved bits retain condition=1.
+    Explicitly setting interplane_charge_compatibility=False removes charge
+    comparisons between distinct RPC planes only. The default retains the
+    historical policy. Individual strip and within-plane charge constraints,
+    all timing constraints and the cover decision remain in force.
     """
+    if type(interplane_charge_compatibility) is not bool:
+        raise ValueError("interplane_charge_compatibility must be Boolean")
     active = _validate_values(values, pre)
     relation_bounds = _relation_bounds(relation_limits)
     eligible = active & np.isfinite(values).all(axis=2) & (values[:, :, 0] > 0)
@@ -158,6 +165,12 @@ def strip_filter_mask(values, pre, *, gate_limits, relation_limits):
             dif_terms = np.column_stack((difs[:, 0], means[:, 1], difs[:, 1],
                                          difs[:, 2], means[:, 3], difs[:, 3]))
             excess = np.maximum(np.abs(dif_terms)-limits, 0)
+            if relation == "any" and not interplane_charge_compatibility:
+                # Independent avalanches do not imply equal strip charges.
+                # Remove both the charge interval and three charge terms
+                # from failure and severity, not just the Boolean decision.
+                qex.fill(0.)
+                excess[:, :3] = 0.
             failed = (qex > 0) | (tex > 0) | (excess > 0).any(axis=1)
             norm = excess/np.maximum(limits, 1e-9)
             # Same addition order as the reference weighted cover.

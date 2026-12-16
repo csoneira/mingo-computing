@@ -29,6 +29,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstr
     capture_event_population,validate_event_population,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import acquisition_name,external_output,write_product
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import task_progress
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_raw_parser import build_step1_raw_input_dataframe
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import configured_run_row
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
@@ -113,7 +114,9 @@ def main():
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--run-config", type=Path)
     parser.add_argument("--simulation-registry", type=Path)
+    parser.add_argument("--progress-file",type=Path,help="Guide-owned execution metadata CSV")
     args = parser.parse_args()
+    progress=task_progress(args.progress_file,args.station,[args.input_file],0)
     source = args.input_file.resolve(strict=True)
     output=external_output(args.output_dir,CHECKOUT)
     if not source.is_file():
@@ -126,9 +129,11 @@ def main():
         source, output, config, args.station, args.run_config, args.simulation_registry,
     )
     population = capture_event_population(data, source=str(source))
+    progress(0.25)
 
     # INFER: initial measurement presence, in physical bit order.
     pre = measurement_activity(data)
+    progress(0.5)
 
     # BASELINE: both raw hierarchies, before any configured filter.
     for name, pattern in activity_patterns(pre, 0,include_occupancy=False).items():
@@ -142,12 +147,14 @@ def main():
     data["pre_column_activity"] = pre
     data["passes_task_0"] = conditions
     data["pos_column_activity"] = pos
+    progress(0.75)
 
     # SAVE AND EXIT: no plots, studies, file moves or later tasks.
     validate_task0(data, config["measurement_bounds"])
     validate_activity_patterns(data, 0,include_occupancy=False)
     validate_event_population(data, population, source=str(source))
     save_data(data,output,source)
+    progress(0.95)
     print(f"Essential Task 0: {len(data)} events saved to {output}")
 
 

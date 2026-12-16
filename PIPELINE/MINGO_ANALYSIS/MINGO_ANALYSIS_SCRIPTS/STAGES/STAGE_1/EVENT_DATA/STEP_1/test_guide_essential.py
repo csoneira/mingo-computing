@@ -5,6 +5,7 @@ import importlib.util
 from pathlib import Path
 import sys
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -43,10 +44,21 @@ def stub_executor(calls,fail_task=None):
         names=[source.stem if task==0 else source.stem.removeprefix(guide.PREFIXES[task-1]+"_") for source in sources]
         calls.append((task,names))
         if task==fail_task:
+            guide.append_observation(Path(argv[argv.index("--progress-file")+1]),names,0.4)
             raise RuntimeError("Injected task failure")
         for name,output in zip(names,outputs):
             output.mkdir()
-            (output/f"{guide.PREFIXES[task]}_{name}.parquet").write_bytes(f"{task}:{name}".encode())
+            width=(64,32,16,4,1)[task]
+            dtype=(np.uint64,np.uint32,np.uint16,np.uint8,np.uint8)[task]
+            # Deliberately unequal occupancy and different joined-file ratios.
+            pre=np.array(([1,1,0] if width==1 else [3,1,0]) if name==A else [1,0,0],dtype=dtype)
+            pos=np.array(([1,0,0] if width==1 else [1,1,0]) if name==A else [1,0,0],dtype=dtype)
+            condition=~(pre & ~pos)
+            if width<8:
+                condition &= dtype((1<<width)-1)
+            prefix=f"activity_{width}bit"
+            pd.DataFrame({prefix+"_pre":pre,prefix+"_filter":condition,prefix+"_pos":pos}).to_parquet(
+                output/f"{guide.PREFIXES[task]}_{name}.parquet",index=False)
             if task==0:
                 for prefix in ("selftrigger_raw","auxiliary"):
                     (output/f"{prefix}_{name}.parquet").write_bytes(b"partition")
@@ -100,6 +112,13 @@ def test_joined_guide_and_independent_remainder(tmp_path,monkeypatch):
         expected=([(A,"0.0"),(B,"0.0"),(A,"1.0"),(B,"1.0")] if task==2 else
                   [(A,"0.0"),(A,"1.0"),(B,"0.0"),(B,"1.0")])
         assert [(row["acquisition"],row["completion_fraction"]) for row in rows]==expected
+        assert tuple(rows[0])==guide.STATUS_FIELDS
+        for row in rows:
+            if row["completion_fraction"]=="1.0":
+                expected_retention=(0.5 if task==4 else 2/3) if row["acquisition"]==A else 1.0
+                assert float(row["active_retention_fraction"])==pytest.approx(expected_retention)
+            else:
+                assert row["active_retention_fraction"]==""
     calls.clear()
     result=list(guide.process_ready(root,"1",run,None,step1_config=cfg,execute=stub_executor(calls)))
     assert len(result)==1 and result[0].stem=="fitted_"+C
@@ -128,7 +147,9 @@ def test_interrupted_group_is_not_resumed_from_metadata(tmp_path):
     assert (root/"inbox"/f"{C}.dat").is_file()
     assert not list((root/guide.TASK_LAKE).rglob("*.parquet"))
     with (root/"metadata/task_2.csv").open() as stream:
-        assert [row["completion_fraction"] for row in csv.DictReader(stream)]==["0.0","0.0","-1.0","-1.0"]
+        rows=list(csv.DictReader(stream))
+        assert [row["completion_fraction"] for row in rows]==["0.0","0.0","0.4","0.4"]
+        assert [row["active_retention_fraction"] for row in rows]==[""]*4
     with pytest.raises(RuntimeError,match="Interrupted processing"):
         list(guide.process_ready(root,"1",run,None,step1_config=cfg,execute=stub_executor([])))
 
@@ -458,3 +479,105 @@ def test_initialization_reserve_checked_before_root_creation(tmp_path,monkeypatc
     with pytest.raises(OSError,match="Insufficient free space"):
         guide.main()
     assert not root.exists()
+
+
+def test_active_retention_undefined_and_mask_validation():
+    from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import active_retention_fraction
+    for task,(width,dtype) in enumerate(zip((64,32,16,4,1),
+                                           (np.uint64,np.uint32,np.uint16,np.uint8,np.uint8))):
+        prefix=f"activity_{width}bit"
+        def frame(pre,condition,pos):
+            return pd.DataFrame({prefix+"_pre":np.array(pre,dtype=dtype),
+                                 prefix+"_filter":np.array(condition,dtype=dtype),
+                                 prefix+"_pos":np.array(pos,dtype=dtype)})
+        assert np.isnan(active_retention_fraction(frame([],[],[]),task))
+        assert np.isnan(active_retention_fraction(frame([0],[0],[0]),task))
+        high=1<<(width-1)
+        assert active_retention_fraction(frame([high],[high],[high]),task)==1.
+        assert active_retention_fraction(frame([high],[0],[0]),task)==0.
+        with pytest.raises(ValueError,match="transition"):
+            active_retention_fraction(frame([0],[high],[high]),task)
+        if width<8:
+            with pytest.raises(ValueError,match="reserved"):
+                active_retention_fraction(frame([1<<width],[0],[0]),task)
+
+
+def test_execution_metadata_upgrade_preserves_history(tmp_path):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    path=root/"metadata/task_2.csv"
+    old=[["acquisition","execution_date","completion_fraction"],
+         ["historical","2026-01-01T00:00:00+00:00","0.0"],
+         ["historical","2026-01-01T00:00:00+00:00","1.0"]]
+    with path.open("w",newline="") as stream:
+        csv.writer(stream).writerows(old)
+    ready(root,A)
+    assert len(list(guide.process_ready(root,"1",dictionary(tmp_path),None,
+                                      execute=stub_executor([]))))==1
+    with path.open(newline="") as stream:
+        rows=list(csv.reader(stream))
+    assert tuple(rows[0])==guide.STATUS_FIELDS
+    assert rows[1:3]==[row+[""] for row in old[1:]]
+    assert rows[3][-1]==""
+    assert float(rows[4][-1])==pytest.approx(2/3)
+    before=path.read_bytes(),path.stat().st_ino
+    guide.ensure_status_schema(root,2)
+    assert (path.read_bytes(),path.stat().st_ino)==before
+
+
+def test_bad_execution_metadata_prevents_claim_without_rewrite(tmp_path):
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    path=root/"metadata/task_2.csv"
+    original=b"acquisition,execution_date,completion_fraction\\nmalformed,row\\n".replace(b"\\n",b"\n")
+    path.write_bytes(original)
+    ready(root,A)
+    with pytest.raises(ValueError,match="Malformed historical"):
+        list(guide.process_ready(root,"1",dictionary(tmp_path),None,execute=stub_executor([])))
+    assert path.read_bytes()==original
+    assert (root/"inbox"/f"{A}.dat").is_file()
+    assert not list((root/"working").iterdir())
+
+
+def test_opt_in_deferral_preserves_raw_and_continues(tmp_path):
+    import subprocess
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    ready(root,A,B)
+    cfg=policy(tmp_path,1)
+    cfg.write_text(cfg.read_text()+"defer_insufficient_calibration: true\n")
+    run=dictionary(tmp_path)
+    calls=[]
+    stub=stub_executor(calls)
+    def execute(argv):
+        if Path(argv[1]).stem==guide.NAMES[2] and A in str(argv):
+            raise subprocess.CalledProcessError(guide.INSUFFICIENT_TIMING_EXIT,argv)
+        stub(argv)
+    targets=list(guide.process_ready(root,"1",run,None,max_files=2,
+                                   step1_config=cfg,execute=execute))
+    assert [p.stem for p in targets]==["fitted_"+B]
+    work=root/"deferred"/A
+    assert (work/f"{A}.dat").read_bytes()==A.encode()
+    assert (work/"task1"/f"cleaned_{A}.parquet").is_file()
+    assert (work/"deferral.json").is_file()
+    assert not list((root/"working").iterdir())
+    assert not (root/"metadata"/f"calibration_{A}.json").exists()
+    assert len(list((root/guide.TASK_LAKE).rglob("*.parquet")))==8
+    guide.validate_completed_lake(root,"1")
+    ready(root,A.replace("mi01","mi0I"))
+    with pytest.raises(FileExistsError,match="deferred"):
+        guide.choose_group(root,"1",1,2.,1)
+
+
+def test_timing_deferral_requires_explicit_policy(tmp_path):
+    import subprocess
+    root=guide.prepare_root(tmp_path/"station","1",True)
+    ready(root,A)
+    cfg=policy(tmp_path,1)
+    run=dictionary(tmp_path)
+    stub=stub_executor([])
+    def execute(argv):
+        if Path(argv[1]).stem==guide.NAMES[2]:
+            raise subprocess.CalledProcessError(guide.INSUFFICIENT_TIMING_EXIT,argv)
+        stub(argv)
+    with pytest.raises(subprocess.CalledProcessError):
+        list(guide.process_ready(root,"1",run,None,step1_config=cfg,execute=execute))
+    assert (root/"working"/A).is_dir()
+    assert not (root/"deferred").exists()

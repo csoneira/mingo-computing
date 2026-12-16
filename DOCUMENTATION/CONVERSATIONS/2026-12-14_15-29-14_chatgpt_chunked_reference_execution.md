@@ -1,0 +1,3 @@
+# Disk-backed explicit simulation execution
+
+Recorded 2026-12-14T15:29:14+02:00, ChatGPT, fix/step1-operational-validation, base 3f6d0cb12e912f15e71f5a0c8f5c6fa543b75891. User requested continued development while PC unavailable. Verified both preceding CI workflows passed. Refactored shared numerical stage-call functions and implemented chunked immutable scratch products and disk-backed executor, explicit work bound, full-reference comparison and corruption/interruption tests. No production scheduler, DAT/hash/CSV or history changes. New CI pending; actual memory, throughput, storage reserve and STEP_FINAL integration unverified. P018 remains sole active packet.

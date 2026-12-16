@@ -2,7 +2,7 @@
 
 ## Permanent workspace
 
-Use the single independent development repository at /home/mingo/mingo-workspace/development/repository and shared development/environment. Production /home/mingo/mingo-computing is separate and not a worktree parent. No new clones, worktrees, per-run environments or experiment directories without explicit approval. Use external development/scratch/<packet>/<run> and evidence/<packet>/<run>; archives are inert, maintenance records restricted. Preserve existing stashes, historical outputs and unique work. No automatic deletion.
+One operational installation /home/mingo/mingo-computing. Diagnosis of its actual logs is normal, but tests and experimental writes remain isolated. Use existing independent checkout /home/mingo/mingo-workspace/development/repository for exact main validation, no separate running environment. Reuse existing P022 CPython 3.12.3 interpreter /home/mingo/mingo-workspace/development/environment/venv/bin/python and locked dependencies; no new clone/worktree/env. Preserve local work, stashes and historical refs. Fetch main nonforced, verify clean state and ancestry before an authorized local switch/fast-forward; no reset, force or clean. Use external development/scratch/<packet>/<run> and evidence/<packet>/<run>. Production updates require a specific authorized safe operational packet, independent of source integration. No automatic deletion.
 
 ## Test execution
 
