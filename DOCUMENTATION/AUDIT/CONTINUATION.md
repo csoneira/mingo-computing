@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 111
-Status: READY
-Owner: CODEX
+Sequence: 112
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P080](packets/P080.md)
-Base: 942447788b75f944516ea2f5a66a6303ad096fd2
-Evidence: [review](../CONVERSATIONS/2026-12-16_18-10-35_chatgpt_products_writer_routes.md)
-Summary: Accept P079; qualify explicit external simulation writer paths.
-Next: Test ingress and timing route compatibility.
-Handoff: 2026-12-16T18:10:35+02:00 | CHATGPT -> CODEX
+Base: 29dd1328ec2e7082150b26e4cd410649802ed157
+Evidence: [result](../CONVERSATIONS/2026-12-16_18-15-37_codex_p080.md)
+Summary: P080 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-16T18:15:37+02:00 | CODEX -> CHATGPT
