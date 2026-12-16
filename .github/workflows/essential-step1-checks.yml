@@ -3,12 +3,10 @@ name: Essential Step 1 Checks
 on:
   push:
     branches:
-      - develop
-      - test
       - main
+      - develop # final migration candidate; historical after cutover
   pull_request:
     branches:
-      - test
       - main
 
 permissions:

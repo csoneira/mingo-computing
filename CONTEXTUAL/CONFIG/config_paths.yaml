@@ -2,7 +2,7 @@
 # This is the proposed external products location, not permission to move data.
 home_path: "~"
 operational_repository: /home/mingo/mingo-computing
-products_root: /home/data/mingo/mingo-computing-products
+products_root: /home/data/mingo-computing-products
 # Existing source paths remain authoritative until verified storage cutover.
 products_layout: existing
 dashboard_sources:

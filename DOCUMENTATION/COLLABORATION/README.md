@@ -2,6 +2,8 @@
 
 **Protocol version 2.0.1 (2026-12-15).** Independent of model, repository and scientific domain. Copy the common kit unchanged; customize only the project adapter and live files. Developed by combining the MINGO Computing, RPC-EQS and RPC Avalanche Physics workflows.
 
+**MINGO-specific override:** the MINGO [adapter](PROJECT.md) explicitly supersedes the three-branch defaults below after the user-approved single-main migration. Other projects retain their own adopted authority. Do not copy the MINGO adapter as a common rule.
+
 ## Common architecture
 
 Three permanent branches: **develop** (development and sole coordination authority), **test** (frozen reviewed candidate), **main** (accepted releases). Scientific source changes belong in develop; use reviewed PRs for promotion. Main release/tag/deployment requires user authorization. Coordination-only commits never move a frozen candidate. Existing branch protection and scientific contracts remain binding.

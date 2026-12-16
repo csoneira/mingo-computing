@@ -27,3 +27,7 @@ Current user cron has literal principal paths, no matching generation/ingress/re
 ## Superseded by user decision 2026-12-16
 
 P072 passed (17 tests, UI model, guards, CI), but its branch-specific environment selection was not installed. User selected single permanent main. [Single-main migration](SINGLE_MAIN_MIGRATION.md) replaces the proposed per-branch runtime architecture. P073 qualifies the single central config_paths.yaml and proposed external mingo-computing-products root, retaining existing read-only paths until a separately qualified storage cutover. No writer route change.
+
+## Definitive products root and single-main authority
+
+User corrected products_root to /home/data/mingo-computing-products. P073 qualified single root resolver and UI, prior nested path only; verify the new parent locally. No branch-dependent dashboard layout. [Migration](SINGLE_MAIN_MIGRATION.md) is authoritative.

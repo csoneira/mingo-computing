@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[3]
 HANDOVER = "DOCUMENTATION/AUDIT/CONTINUATION.md"
 CHECKER = "DOCUMENTATION/COLLABORATION/check_handoff.py"
-REFS = ("refs/heads/develop", "refs/heads/main", "refs/heads/test")
+REFS = ("refs/heads/main", "refs/heads/develop", "refs/heads/test")
 
 
 def git(*args, env=None, data=None):
@@ -35,7 +35,7 @@ def main():
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.base):
-        raise ValueError("Require exact fetched develop SHA")
+        raise ValueError("Require exact fetched main SHA")
     if ROOT != Path("/home/mingo/mingo-workspace/development/repository"):
         raise ValueError("Require permanent independent checkout")
     if any(key in os.environ for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES")):
@@ -49,7 +49,7 @@ def main():
         raise ValueError("Empty report")
     before = remote()
     if before[REFS[0]] != args.base:
-        raise RuntimeError("Remote develop changed")
+        raise RuntimeError("Remote main changed")
     old_text = git("show", args.base + ":" + HANDOVER)
     # Use the exact reviewed validator from the authoritative parent, not a stale worktree.
     checker_source = git("show", args.base + ":" + CHECKER)
@@ -101,7 +101,7 @@ def main():
         (report.parent / "report_commit.txt").write_text(commit + "\n")
         if remote() != before:
             raise RuntimeError("Remote refs changed before publication")
-        git("push", "origin", commit + ":refs/heads/develop")
+        git("push", "origin", commit + ":refs/heads/main")
         after = remote()
         if after[REFS[0]] != commit or any(after[r] != before[r] for r in REFS[1:]):
             raise RuntimeError("Publication or branch verification mismatch")
