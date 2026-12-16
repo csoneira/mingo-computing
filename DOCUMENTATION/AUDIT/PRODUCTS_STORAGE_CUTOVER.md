@@ -25,3 +25,7 @@ The first three sources and destination parent are on device 2049; other paths a
 ## Scope of current packet
 
 Read-only preflight; no automatic execution of any subsequent phase. P075 branch retirement complete. No new release or version bump for this coordination/preflight change.
+
+## P076 accepted: actionable storage facts
+
+Destination /home/data/mingo-computing-products absent; parent writable device 2049, free 210887798784 B, 60910779 free inodes. Legacy checkout alias resolves to /home/data/mingo/MINGO_ANALYSIS_STATIONS; intersteps alias to /home/data/mingo/SIMULATION_INTERSTEPS. Cross-device simulated_data 8250380288 allocated B, 8244039310 apparent B, timing CSV 14237719 B. Canonical inbox/working empty, completed one, owner marker absent. Production gate and simulation lock files present, no proof of lock state. Literal user cron physical ingress 2 and dashboard 1; generator/ingress/reconstruction zero. Do not equate this with writer quiescence. Preserve current aliases and producer/registry bytes. Capacity adequate at inspection for staged copy plus reserve, subject to recheck. Next implement reversible migration with fixture tests and explicit writer boundary; no production moves yet.
