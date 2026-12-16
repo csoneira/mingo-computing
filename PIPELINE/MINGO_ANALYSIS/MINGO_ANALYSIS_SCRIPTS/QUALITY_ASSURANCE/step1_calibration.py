@@ -355,7 +355,8 @@ def _execution(root, station):
         signatures[path] = _signature(path)
         with path.open(newline="", encoding="utf-8") as stream:
             reader = csv.DictReader(stream)
-            if reader.fieldnames != ["acquisition", "execution_date", "completion_fraction"]:
+            if reader.fieldnames not in (["acquisition", "execution_date", "completion_fraction"],
+                                         ["acquisition", "execution_date", "completion_fraction", "active_retention_fraction"]):
                 raise ValueError(f"Invalid execution metadata columns: {path}")
             for row in reader:
                 if None in row or any(value is None for value in row.values()):
@@ -392,7 +393,8 @@ def _observation(latest, name, task):
         numeric = float(fraction)
     except (TypeError, ValueError):
         numeric = float("nan")
-    status = {0.0: "started", 1.0: "completed", -1.0: "failed"}.get(numeric, "invalid")
+    status = {0.0: "started", 1.0: "completed", -1.0: "failed"}.get(
+        numeric, "incomplete" if 0 < numeric < 1 else "invalid")
     return (status if when is not None else "invalid"), fraction, date
 
 

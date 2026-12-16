@@ -15,3 +15,7 @@ P062 passed the two physical replays and dashboard snapshot regression. The smal
 ## P063 operational findings and branch reconciliation
 
 P063 observed a fresh cache from an older installed worker and HTML, with only station0 sources, whose execution metadata was ~47 h old. Physical canonical roots absent; no matching reconstruction line in the inspected user's crontab. The installed production checkout is behind remote main. Separate checkouts confirmed, but actual runtime routes and storage isolation not established. Remote main-only operational file blobs already match develop; test-only freeze commit adds no unique tree content. The develop-only reconciliation records both exact heads as ancestors without changing main/test. P064 qualifies explicit station coverage and source-age reporting using P062 evidence; then review coherent test promotion and a separate authorized deployment plan. MINGO03 connectivity and actual station-local routing remain open.
+
+## P064 acceptance and scientific dashboard program
+
+P064 ten dashboard tests passed, first refresh 1.311 s and unchanged refresh 0.013 s, retained 0.6 and four unavailable roots; both CI workflows passed. Browser and installation unqualified. User requested the full hierarchical scientific interface; [scientific dashboard program](SCIENTIFIC_DASHBOARD_PROGRAM.md) defines required views, existing scientific references and delivery sequence. P065 starts with hierarchy, five-row execution view and QA reader compatibility; actual physical route closure remains a separate priority.
