@@ -126,6 +126,24 @@ def _recover_mesh_row_from_lineage(
     return candidates.iloc[0] if len(candidates) == 1 else None
 
 
+def _pending_trigger_prefixes(mesh: pd.DataFrame) -> set[str] | None:
+    """Return exact STEP 8 prefixes wanted by unfinished STEP 9 mesh rows.
+
+    None means this is not a full scheduler mesh (standalone configuration).
+    A full mesh with no pending rows returns an empty set, never a fallback.
+    """
+    columns = [f"step_{index}_id" for index in range(1, 10)]
+    if not set(columns).issubset(mesh.columns):
+        return None
+    if "done" in mesh.columns:
+        mesh = mesh.loc[pd.to_numeric(mesh["done"], errors="raise").fillna(0) != 1]
+    result = set()
+    for values in mesh[columns].itertuples(index=False, name=None):
+        if all(pd.notna(value) and str(value).strip() for value in values):
+            result.add(build_sim_run_name(list(values[:8])))
+    return result
+
+
 def _resolve_trigger_row(
     upstream_meta: dict,
     mesh_dir: Path,
@@ -534,10 +552,33 @@ def main() -> None:
     if not mesh_dir.is_absolute():
         mesh_dir = Path(__file__).resolve().parent / mesh_dir
 
+    pending_prefixes = None
+    if input_sim_run_mode in ("latest", "random"):
+        try:
+            selection_mesh, _ = resolve_param_mesh(
+                mesh_dir, cfg.get("param_mesh_sim_run", "none"), cfg.get("seed")
+            )
+        except FileNotFoundError:
+            pass  # Preserve standalone configured-trigger mode.
+        else:
+            pending_prefixes = _pending_trigger_prefixes(selection_mesh)
+
     for candidate in candidates:
+        # Cached outputs of retired mesh rows remain on disk. They must not
+        # reach strict row resolution in automatic scheduling mode.
+        if pending_prefixes is not None:
+            run_dir = find_sim_run_dir(candidate)
+            if run_dir is not None and run_dir.name not in pending_prefixes:
+                print(f"Skipping historical STEP 8 input outside pending mesh: {run_dir.name}")
+                continue
         candidate_iter, candidate_meta, _ = iter_input_frames(candidate, chunk_rows)
         candidate_chain = extract_step_id_chain(candidate_meta)
         if not candidate_chain:
+            continue
+        if pending_prefixes is not None and build_sim_run_name(candidate_chain) not in pending_prefixes:
+            if run_dir is not None and run_dir.name in pending_prefixes:
+                raise ValueError(f"STEP 9 input {candidate}: metadata lineage disagrees with pending run directory")
+            print("Skipping STEP 8 metadata lineage outside pending mesh.")
             continue
         try:
             candidate_triggers, candidate_trigger_source, mesh_step_id = _resolve_trigger_configuration(
