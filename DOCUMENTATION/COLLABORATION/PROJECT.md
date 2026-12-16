@@ -1,7 +1,7 @@
 # MINGO Computing project adapter
 
 - Project 1: csoneira/mingo-computing.
-- Shared protocol 2.0.1, with explicit MINGO single-main override approved 2026-12-16. Source, validation coordination, handover and reports use remote main. No permanent test/develop operating environments. Historical refs preserved, no execution from them. Until this adapter is present on remote main, transition is frozen; no new execution.
+- Shared protocol 2.0.1, with explicit MINGO single-main override approved 2026-12-16. Source, validation coordination, handover and reports use remote main. No permanent test/develop operating environments. Historical commits preserved in main; develop/test references retired with user approval. Always read live instructions from origin/main regardless of installed revision.
 - Root bootstrap AGENTS.md; root CONTINUATION.md pointer; single live DOCUMENTATION/AUDIT/CONTINUATION.md. Packets DOCUMENTATION/AUDIT/packets/; exchanges DOCUMENTATION/CONVERSATIONS/.
 - Operational checkout /home/mingo/mingo-computing; one continuous infrastructure, read-only diagnosis permitted for authorized packets. Do not alter running installation without authorized safe update.
 - Independent manual validation checkout /home/mingo/mingo-workspace/development/repository; existing interpreter /home/mingo/mingo-workspace/development/environment/venv/bin/python; exact main revision and scratch/evidence under development/. No new clone/operational schedules. Existing refs/local work preserved.

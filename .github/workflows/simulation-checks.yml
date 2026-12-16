@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - develop # final migration candidate; historical after cutover
   pull_request:
     branches:
       - main

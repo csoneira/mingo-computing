@@ -1,6 +1,6 @@
 # MINGO agent instructions
 
-**MINGO control branch: remote main, after verified cutover.** This project-specific policy overrides the three-branch defaults in the shared portable collaboration kit. If reading this file from develop/test after the cutover, those refs are historical: fetch main, verify its adapter and live handover, and do not execute or publish to the old branch. Before main contains this migrated adapter, no new packet is authorized; the frozen develop handover is only transition evidence.
+**MINGO control branch: remote `main`, exclusively.** Always obtain current instructions and handover from `origin/main`, never from an installed or stale checkout. On the central host fetch `refs/heads/main:refs/remotes/origin/main` nonforced using the existing independent checkout and read pinned files with `git show origin/main:AGENTS.md` and the linked paths. This overrides the shared kit's three-branch defaults. `develop` and `test` are retired; do not recreate or fetch them for routine work.
 
 Read [project adapter](DOCUMENTATION/COLLABORATION/PROJECT.md), [live handover](DOCUMENTATION/AUDIT/CONTINUATION.md) and its single linked packet/result from the same verified remote main revision. Read [agent protocol](DOCUMENTATION/AUDIT/AGENT_PROTOCOL.md), [workflow](DOCUMENTATION/AUDIT/DEVELOPMENT_WORKFLOW.md) and [versioning](VERSIONING.md) initially/on change. Shared kit roles and handover schema remain; MINGO's branch authority and local deployment policy take precedence.
 

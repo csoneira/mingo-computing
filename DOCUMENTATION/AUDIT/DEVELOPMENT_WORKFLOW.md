@@ -1,6 +1,6 @@
 # Single-main development and release workflow
 
-User approved 2026-12-16. One permanent source and coordination branch main; one continuously operating MINGO installation. Old develop/test refs preserved as historical records, not active pipelines. Temporary feature branches optional for unusually risky changes. Branches are software versions, not scientific storage locations.
+User approved 2026-12-16. One permanent source and coordination branch main; one continuously operating MINGO installation. Old develop/test histories are consolidated in main; branch references are retired by user authorization after ancestry verification. Temporary feature branches optional for unusually risky changes. Branches are software versions, not scientific storage locations.
 
 Remote main may contain integrated unreleased changes while the installed principal checkout remains at a previously accepted revision. No automatic production update or deployment; check actual installed revision and active writers. Diagnose operational logs in the actual installation. Reproduce relevant failures with exact input and isolated outputs in the existing manual validation workspace. Prefer focused fixes and reusable regressions to repeated audits.
 

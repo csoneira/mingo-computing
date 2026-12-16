@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[3]
 HANDOVER = "DOCUMENTATION/AUDIT/CONTINUATION.md"
 CHECKER = "DOCUMENTATION/COLLABORATION/check_handoff.py"
-REFS = ("refs/heads/main", "refs/heads/develop", "refs/heads/test")
+REFS = ("refs/heads/main",)
 
 
 def git(*args, env=None, data=None):

@@ -1,6 +1,6 @@
 # MINGO collaboration protocol
 
-**MINGO control branch: remote main, after verified cutover.** This project-specific policy overrides the three-branch defaults in the shared portable collaboration kit. If reading this file from develop/test after the cutover, those refs are historical: fetch main, verify its adapter and live handover, and do not execute or publish to the old branch. Before main contains this migrated adapter, no new packet is authorized; the frozen develop handover is only transition evidence.
+**MINGO control branch: remote `main`, exclusively.** Always obtain current instructions and handover from `origin/main`, never from an installed or stale checkout. On the central host fetch `refs/heads/main:refs/remotes/origin/main` nonforced using the existing independent checkout and read pinned files with `git show origin/main:AGENTS.md` and the linked paths. This overrides the shared kit's three-branch defaults. `develop` and `test` are retired; do not recreate or fetch them for routine work.
 
 The [portable kit](../COLLABORATION/README.md) supplies roles, compact nine-field schema, ownership, append-only evidence and expected-parent publication. The [MINGO adapter](../COLLABORATION/PROJECT.md) overrides its branch defaults. Read actual remote main head, AGENTS, adapter, handover, linked packet/result. READY → Codex; EXECUTED/PARTIAL/BLOCKED/INTERRUPTED/SUPERSEDED → ChatGPT; RUNNING → Codex status of same job only; IDLE → user. Wrong actor no-op read-only. Preserve sequence and history. No concurrent writers.
 
@@ -16,7 +16,7 @@ After actual execution, use:
 ```bash
 python -B DOCUMENTATION/AUDIT/tools/publish_codex_report.py --base "$base" --status EXECUTED --report "$run/report.md"
 ```
-Report-only temporary index, expected main parent, exact two paths (live handover and new exchange), validate sequence/links and push once without force. Old develop/test refs remain untouched. Use EXECUTED/PARTIAL/BLOCKED/INTERRUPTED honestly. For long authorized jobs RUNNING identifies same PID/start/log; don't launch another job. On failed publication preserve evidence, report short blocker and verify remote, never rerun just to publish. No stale handovers.
+Report-only temporary index, expected main parent, exact two paths (live handover and new exchange), validate sequence/links and push once without force. No dependency on develop/test; their integrated histories remain reachable from main. Use EXECUTED/PARTIAL/BLOCKED/INTERRUPTED honestly. For long authorized jobs RUNNING identifies same PID/start/log; don't launch another job. On failed publication preserve evidence, report short blocker and verify remote, never rerun just to publish. No stale handovers.
 
 ## Scientific and operational contracts
 
