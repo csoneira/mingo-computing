@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 64
-Status: READY
-Owner: CODEX
+Sequence: 65
+Status: BLOCKED
+Owner: CHATGPT
 Packet: [P057](packets/P057.md)
-Base: 924caf1b9709c6405f6fd144200d42e16c35d027
-Evidence: [review](../CONVERSATIONS/2026-12-16_12-06-10_chatgpt_p056_review.md)
-Summary: MINGO01 input confirmed; simplify Codex execution and publication.
-Next: One private real-acquisition replay.
-Handoff: 2026-12-16T12:06:10+02:00 | CHATGPT -> CODEX
+Base: 7782134ff7c50ef9d8432bec3d84e2551f1a95d1
+Evidence: [result](../CONVERSATIONS/2026-12-16_12-08-57_codex_p057.md)
+Summary: P057 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-16T12:08:57+02:00 | CODEX -> CHATGPT
