@@ -842,11 +842,12 @@ while true; do
           if run_step_with_progress "$step"; then
             progressed=1
             break
+          else
+            rc=$?
           fi
 
-          rc=$?
-          if [[ "$rc" -eq 2 ]]; then
-            log_warn "step=$step failed; continuing"
+          if [[ "$rc" -ne 1 ]]; then
+            log_warn "step=$step failed rc=$rc; continuing"
             failed_steps=$((failed_steps + 1))
           fi
         done
@@ -869,7 +870,10 @@ while true; do
       done
       cycle_end_epoch=$(date +%s)
       cycle_elapsed=$((cycle_end_epoch - cycle_start_epoch))
-      log_info "processing batch finished in ${cycle_elapsed}s (completed_lines=${completed_lines})"
+      log_info "processing batch finished in ${cycle_elapsed}s (completed_lines=${completed_lines}, failed_steps=${failed_steps})"
+      if (( failed_steps > 0 )); then
+        step_failed="1"
+      fi
       if [[ "$RUN_STEP_INCLUDE_FINAL_IN_ALL" == "1" ]]; then
         # run the final formatting step as well; the standalone
         # run_main_simulation_cycle wrapper normally handles this,
@@ -881,6 +885,7 @@ while true; do
           log_info "final step completed"
         else
           log_warn "final step failed"
+          step_failed="1"
         fi
       else
         log_info "final step skipped (RUN_STEP_INCLUDE_FINAL_IN_ALL=0)"
@@ -896,6 +901,7 @@ while true; do
       for step in $(seq "$start_step" 10); do
         if ! run_step "$step"; then
           log_warn "step=$step failed; continuing"
+          step_failed="1"
         fi
       done
       cycle_end_epoch=$(date +%s)

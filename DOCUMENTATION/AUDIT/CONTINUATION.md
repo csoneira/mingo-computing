@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 124
-Status: PARTIAL
-Owner: CHATGPT
-Packet: [P086](packets/P086.md)
-Base: 530df4eba381314870b3f0f179299222df47435f
-Evidence: [result](../CONVERSATIONS/2026-12-16_18-56-23_codex_p086.md)
-Summary: P086 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-16T18:56:23+02:00 | CODEX -> CHATGPT
+Sequence: 125
+Status: READY
+Owner: CODEX
+Packet: [P087](packets/P087.md)
+Base: d0793dbf932b9d1c25ca976b9fef54dee7121485
+Evidence: [review](../CONVERSATIONS/2026-12-16_18-57-58_chatgpt_p086_review.md)
+Summary: P086 partial; correct simulation runner failure propagation.
+Next: Execute P087 tests and recover existing child failure evidence.
+Handoff: 2026-12-16T18:57:58+02:00 | CHATGPT -> CODEX
