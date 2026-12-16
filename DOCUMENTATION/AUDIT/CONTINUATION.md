@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 45
-Status: IDLE
-Owner: USER
-Packet: NONE
-Base: 551b43659161b9c7e2d779173c3aa676f1e375e2
-Evidence: [review](../CONVERSATIONS/2026-12-16_08-56-54_chatgpt_p048_review_preview.md)
-Summary: Dashboard archive qualification and CI passed; reuse existing cache for foreground browser preview.
-Next: User opens preview using guide and reports interface feedback; no live deployment.
-Handoff: 2026-12-16T08:56:54+02:00 | CHATGPT -> USER
+Sequence: 46
+Status: READY
+Owner: CODEX
+Packet: [P049](packets/P049.md)
+Base: b4d2426fa8200144a3eacdb1de18c06a180ad5ab
+Evidence: [review](../CONVERSATIONS/2026-12-16_09-06-16_chatgpt_dashboard_watchdog.md)
+Summary: User approved archive preview; prepare cron watchdog and SSH login notice.
+Next: Install once on central MINGO user account and verify configuration.
+Handoff: 2026-12-16T09:06:16+02:00 | CHATGPT -> CODEX

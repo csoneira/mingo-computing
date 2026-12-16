@@ -40,3 +40,14 @@ CACHE=/home/mingo/mingo-workspace/development/scratch/P048/run_001/histogram-cac
 ```
 
 Use the qualified development checkout, not the production checkout. If the port is occupied, do not stop an unrelated process; choose another port and forward that same port. From a separate terminal on the browser computer, if remote, run `ssh -N -L 8765:127.0.0.1:8765 mingo@YOUR_HOST`, then open http://localhost:8765. If browsing directly on the MINGO computer, no SSH tunnel is necessary. Ctrl+C stops the foreground server; there is no daemon, scheduler or production deployment. Report interface defects and missing data before live-source selection. Task2 investigation remains paused.
+
+## User-authorized automatic archive-preview server (P049)
+
+The central MINGO user's cron runs the watchdog every minute. It starts the loopback-only server if absent, never stops an existing process, and uses an inherited exclusive lock to prevent duplicate managed instances. A running foreground preview is left alone; after Ctrl+C the watchdog can take over. The installed application and copy of the qualified P048 cache are under `/home/mingo/.local/share/mingo-dashboard`; existing scratch evidence is preserved. No production data or live refresh is configured. The interactive SSH login notice is appended once to .bashrc, and the crontab is preserved with one additional tagged line. Installer refuses conflicting existing managed configuration, backs up originals privately, and verifies the result. Run as mingo with the permanent development interpreter from the independent checkout, only when authorized:
+
+```bash
+cd /home/mingo/mingo-workspace/development/repository
+/home/mingo/mingo-workspace/development/environment/venv/bin/python -B -m CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD.install_watchdog
+```
+
+On Manzanita, keep `LocalForward 8765 127.0.0.1:8765` in the existing Host mingo configuration. Open `ssh mingo` and browse http://localhost:8765. The SSH session must remain connected. If the foreground preview is still running, stop it normally with Ctrl+C; run the installed watchdog with --verbose or allow the next cron tick. Logs are server.log and watchdog.log in the private install directory. No automatic log rotation yet; inspect size periodically. To disable automatic restarts, remove only the tagged mingo-dashboard-watchdog line via `crontab -e`; to remove the notice, remove the marked login block from .bashrc. Stop a confirmed managed process separately if desired; do not kill unrelated listeners. A listening but unresponsive managed process is not automatically killed. No sudo, firewall change, public listener or unrelated cron edits. Live-data refresh is a separate, not-yet-configured feature.
