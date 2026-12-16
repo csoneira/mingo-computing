@@ -152,3 +152,43 @@ def resolve_products_root(config: Mapping[str, Any], *, checkout: Path | None = 
 def get_products_root(config_path: str | Path | None = None) -> Path:
     """Return the configured proposed/active products root, never mkdir or activate."""
     return resolve_products_root(_read_yaml_mapping(_resolve_config_path(config_path)))
+
+
+def simulation_products_paths(repo_root: Path) -> tuple[Path, Path]:
+    """Resolve STEP_FINAL FILES and timing CSV from the explicit checkout config.
+
+    Missing layout (historical checkouts) and existing layout retain the
+    checkout-relative paths. Products layout selects the configured external
+    physical paths, never creates them and never enables a writer.
+    This intentionally does not follow a DATAFLOW_PATHS_CONFIG override
+    belonging to another checkout.
+    """
+    repo_root = Path(repo_root).resolve(strict=True)
+    config_path = repo_root / _DEFAULT_CONFIG_REL_PATH
+    if config_path.is_symlink():
+        raise ValueError("Simulation products configuration must not be a symlink")
+    config = _read_yaml_mapping(config_path)
+    layout = config.get("products_layout", "existing")
+    if layout == "existing":
+        dt = repo_root / "PIPELINE/MINGO_DIGITAL_TWIN"
+        return (dt / "SIMULATION_OUTPUTS/SIMULATED_DATA/FILES",
+                dt / "PLOTTERS/EXECUTION/SIMULATION_TIME/simulation_execution_times.csv")
+    if layout != "products":
+        raise ValueError("Unknown products_layout")
+    root = resolve_products_root(config, checkout=repo_root)
+    files = root / "SIMULATED_DATA/FILES"
+    timing = root / "SIMULATION_TIME/simulation_execution_times.csv"
+    for path in (files, timing):
+        if path.resolve() != path or path.is_symlink():
+            raise ValueError("Products writer path must not traverse symlinks")
+    return files, timing
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Resolve explicit simulation products paths.")
+    parser.add_argument("product", choices=("simulation-files", "simulation-timing"))
+    parser.add_argument("repo_root", type=Path)
+    args = parser.parse_args()
+    files, timing = simulation_products_paths(args.repo_root)
+    print(files if args.product == "simulation-files" else timing)

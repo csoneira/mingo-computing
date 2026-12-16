@@ -18,11 +18,11 @@ import sys
 _REPO_IMPORT_ROOT = Path(__file__).resolve().parents[6]
 if str(_REPO_IMPORT_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_IMPORT_ROOT))
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import get_repo_root, simulation_products_paths
 REPO_ROOT = get_repo_root()
 sys.path.insert(0, str(REPO_ROOT))
 
-DEFAULT_SIM_SOURCE_DIR = get_repo_root() / "PIPELINE/MINGO_DIGITAL_TWIN/SIMULATION_OUTPUTS/SIMULATED_DATA/FILES"
+DEFAULT_SIM_SOURCE_DIR, _ = simulation_products_paths(REPO_ROOT)
 REGISTRY_FIELDS = ["basename", "execution_timestamp"]
 LIVE_REGISTRY_FILENAME = "imported_basenames.csv"
 HISTORY_REGISTRY_FILENAME = "imported_basenames_history.csv"
@@ -459,7 +459,8 @@ def main() -> None:
         if not source_dir.is_absolute() or source_dir.is_symlink() or not source_dir.is_dir():
             parser.error("Canonical source directory must already exist and be absolute")
         source_dir = source_dir.resolve(strict=True)
-        if source_dir != canonical_repo / "PIPELINE/MINGO_DIGITAL_TWIN/SIMULATION_OUTPUTS/SIMULATED_DATA/FILES":
+        expected_source, _ = simulation_products_paths(canonical_repo)
+        if source_dir != expected_source:
             parser.error("Canonical source must be STEP_FINAL FILES")
         if args.canonical_dat and (not args.canonical_dat.is_absolute() or args.canonical_dat.parent != source_dir):
             parser.error("Canonical route requires one explicit FILES DAT")

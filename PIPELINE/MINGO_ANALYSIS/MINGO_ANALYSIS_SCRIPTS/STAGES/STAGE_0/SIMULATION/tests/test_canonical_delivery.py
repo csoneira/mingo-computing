@@ -385,3 +385,29 @@ def test_selected_dat_replacement_between_locks_is_refused(setup, monkeypatch):
         invoke_next(setup, monkeypatch)
     assert dat.is_file() and not list((v3 / "inbox").iterdir())
     assert not list((state / "canonical_delivery").iterdir())
+
+
+def test_configured_external_products_delivery(setup, monkeypatch, tmp_path):
+    repo, source, dat, registry, station, state, v3, profile, data = setup
+    root = tmp_path / "mingo-computing-products"
+    root.mkdir()
+    new_parent = root / "SIMULATED_DATA"
+    source.parent.rename(new_parent)
+    source.parent.symlink_to(new_parent, target_is_directory=True)
+    config = repo / "CONTEXTUAL/CONFIG/config_paths.yaml"
+    config.parent.mkdir(parents=True)
+    config.write_text(yaml.safe_dump({"home_path": "~",
+        "operational_repository": str(repo), "products_root": str(root),
+        "products_layout": "products", "dashboard_sources": None}))
+    new_source = new_parent / "FILES"
+    new_dat = new_source / dat.name
+    new_registry = new_parent / registry.name
+    data["stations"]["0"]["simulation_registry"] = str(new_registry)
+    profile.write_text(yaml.safe_dump(data))
+    invoke((repo, new_source, new_dat, new_registry, station, state, v3, profile, data), monkeypatch)
+    assert (v3 / "inbox" / dat.name).is_file()
+    assert not new_dat.exists()
+    assert source.parent.is_symlink()
+    owner = json.loads((state / ingester.CANONICAL_OWNER_FILENAME).read_text())
+    assert owner["source_dir"] == str(new_source)
+    assert owner["registry"] == str(new_registry)

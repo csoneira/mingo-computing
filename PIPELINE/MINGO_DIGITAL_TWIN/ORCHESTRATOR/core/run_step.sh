@@ -80,7 +80,8 @@ log_error() {
 }
 
 simulation_time_csv_path() {
-  printf '%s/PLOTTERS/EXECUTION/SIMULATION_TIME/simulation_execution_times.csv' "$DT"
+  local resolver="$DATAFLOW_ROOT/PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/SHARED_CODE/path_config.py"
+  python3 "$resolver" simulation-timing "$DATAFLOW_ROOT"
 }
 
 ensure_simulation_time_csv() {
@@ -90,11 +91,15 @@ ensure_simulation_time_csv() {
   local first_line
   local tmp_path
   local backup
-  csv_path="$(simulation_time_csv_path)"
+  csv_path="$1"
+  if [[ -z "$csv_path" || -L "$csv_path" ]]; then
+    log_error "Unsafe simulation timing CSV path; refusing write"
+    return 1
+  fi
   header='exec_time_s,step,timestamp_utc'
-  mkdir -p "$(dirname "$csv_path")"
+  mkdir -p "$(dirname "$csv_path")" || return 1
   if [[ ! -f "$csv_path" ]]; then
-    printf '%s\n' "$header" > "$csv_path"
+    printf '%s\n' "$header" > "$csv_path" || return 1
     return 0
   fi
   current_header="$(head -n 1 "$csv_path" 2>/dev/null || true)"
@@ -105,8 +110,8 @@ ensure_simulation_time_csv() {
       {
         printf '%s\n' "$header"
         cat "$csv_path"
-      } > "$tmp_path"
-      mv "$tmp_path" "$csv_path"
+      } > "$tmp_path" || return 1
+      mv "$tmp_path" "$csv_path" || return 1
       log_info "simulation timing CSV upgraded from legacy headerless format: $csv_path"
     else
       # unknown mismatch detected; keep existing file intact to preserve history
@@ -119,8 +124,8 @@ append_simulation_time_row() {
   local elapsed="$1"
   local step="$2"
   local csv_path
-  csv_path="$(simulation_time_csv_path)"
-  ensure_simulation_time_csv
+  csv_path="$(simulation_time_csv_path)" || return 1
+  ensure_simulation_time_csv "$csv_path" || return 1
   printf '%s,%s,%s\n' \
     "$elapsed" \
     "$step" \

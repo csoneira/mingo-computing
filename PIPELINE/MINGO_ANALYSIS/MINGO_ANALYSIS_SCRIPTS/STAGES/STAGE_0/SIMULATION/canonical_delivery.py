@@ -14,6 +14,7 @@ from pathlib import Path
 import stat
 import tempfile
 
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.path_config import simulation_products_paths
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_operations import station_arguments
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import acquisition_timestamp
@@ -103,7 +104,7 @@ def deliver(repo_root: Path, source_dir: Path, source: Path, profile: Path, *,
     if source_dir.is_symlink() or source.is_symlink():
         raise ValueError("Symlink producer path")
     source_dir = source_dir.resolve(strict=True)
-    expected = repo_root / "PIPELINE/MINGO_DIGITAL_TWIN/SIMULATION_OUTPUTS/SIMULATED_DATA/FILES"
+    expected, _ = simulation_products_paths(repo_root)
     if source_dir != expected or source.parent != source_dir or source.suffix != ".dat":
         raise ValueError("Require one explicit STEP_FINAL FILES DAT")
     acquisition_timestamp(source.stem, "0")
