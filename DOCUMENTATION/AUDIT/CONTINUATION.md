@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 170
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P109](packets/P109.md)
-Base: 5c8f3eeaf5fab7c1e0072e712e06fcdda00b50d9
-Evidence: [result](../CONVERSATIONS/2026-12-17_14-30-30_codex_p109.md)
-Summary: P109 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-17T14:30:30+02:00 | CODEX -> CHATGPT
+Sequence: 171
+Status: READY
+Owner: CODEX
+Packet: [P110](packets/P110.md)
+Base: fdcb1dda9ef0bef06e7d327378d1f70d6cf14bd1
+Evidence: [review](../CONVERSATIONS/2026-12-17_14-37-12_chatgpt_p109_review.md)
+Summary: Stagger qualified recurring producers to reduce same-minute lock contention.
+Next: Execute P110; verify schedule only; observe scientific outputs subsequently.
+Handoff: 2026-12-17T14:37:12+02:00 | CHATGPT -> CODEX
