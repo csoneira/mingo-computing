@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 180
-Status: READY
-Owner: CODEX
+Sequence: 181
+Status: PARTIAL
+Owner: CHATGPT
 Packet: [P115](packets/P115.md)
-Base: 48b49afd299901ed98e4e99d5fd63bbac6a164a8
-Evidence: [review](../CONVERSATIONS/2026-12-17_17-12-29_chatgpt_p114_review.md)
-Summary: P114 synthetic browser accepted; archive browser via user SSH tunnel prepared.
-Next: Execute P115 only with user browser and tunnel ready.
-Handoff: 2026-12-17T17:12:29+02:00 | CHATGPT -> CODEX
+Base: d714a12728d16e1b0fc58ef654608b6ed05dc1b8
+Evidence: [result](../CONVERSATIONS/2026-12-17_19-00-39_codex_p115.md)
+Summary: P115 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-17T19:00:39+02:00 | CODEX -> CHATGPT
