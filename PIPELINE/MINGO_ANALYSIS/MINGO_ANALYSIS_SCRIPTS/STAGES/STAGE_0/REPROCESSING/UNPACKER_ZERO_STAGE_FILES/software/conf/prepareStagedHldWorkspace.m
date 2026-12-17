@@ -39,8 +39,15 @@ function [sysPath, inputHld] = prepareStagedHldWorkspace(softwareHome, selectedH
     inputHld = [inputDir '/' selectedHld];
     checkRegular(inputHld);
     lookupNames = setdiff(readdir(lookupDir), {'.', '..'});
-    required = {'lookUpTables_RPC.m'; 'timeCalibrationParametersC001.mat'; ...
-                ['mingo0' selectedHld(4) 'export2asic.m']};
+    stationExporter = ['mingo0' selectedHld(4) 'export2asic.m'];
+    exportPolicy = getenv('MINGO_HLD_EXPORT_POLICY');
+    if ~isempty(exportPolicy) && ~strcmp(exportPolicy, 'legacy-common-if-missing')
+        error('Invalid explicit HLD export policy');
+    end
+    if ~ismember(stationExporter, lookupNames) && strcmp(exportPolicy, 'legacy-common-if-missing')
+        stationExporter = 'mingo01export2asic.m';
+    end
+    required = {'lookUpTables_RPC.m'; 'timeCalibrationParametersC001.mat'; stationExporter};
     if ~all(ismember(required, lookupNames))
         error('HLD staged workspace lacks exact station lookup/calibration files');
     end

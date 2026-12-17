@@ -40,7 +40,7 @@ end
 
 exportScript = [lookUpTables systemName 'export2asic.m'];
 if exist(exportScript,'file') ~= 2
-    if stagedExport
+    if stagedExport && ~strcmp(getenv('MINGO_HLD_EXPORT_POLICY'), 'legacy-common-if-missing')
         error(['HLD staged export requires the exact station script: ' exportScript]);
     end
     fallbackScript = [lookUpTables 'mingo01export2asic.m'];

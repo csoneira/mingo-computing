@@ -1,0 +1,14 @@
+# Stage 0 database delivery only. Does not override global selection or live DAQ.
+# A rolling UTC window of the last 30 days; one real qualification per station.
+stations: [1, 2, 3, 4]
+lookback_days: 30
+minimum_backup_age_hours: 24
+max_candidates_per_station: 20
+max_source_bytes: 134217728
+max_expanded_hld_bytes: 536870912
+# This is the existing legacy ASIC serialization fallback, now explicit in
+# isolated mode. Exact station exporter takes precedence. No LUT fabrication.
+export_policy: legacy-common-if-missing
+# Canonical reprocessing of legacy historical acquisitions is permitted.
+# Never overwrite canonical products or remove an original backup/legacy file.
+allow_legacy_replay: true
