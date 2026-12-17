@@ -2,7 +2,8 @@
 """Retrieve one verified historical remote DAT archive into a physical Step1 inbox.
 
 Archive integrity is not an attestation of original DAQ closure. Never read a
-live raw DAT remotely, delete a producer file, or adopt an existing legacy queue.
+live raw DAT remotely or delete a producer file. An unclaimed legacy raw
+copy matching a verified historical archive may be replayed without removal.
 """
 import argparse
 from contextlib import ExitStack
@@ -39,7 +40,7 @@ root=Path(roots[0])
 pattern=re.compile(r"mi0"+station+r"[0-9]{11}\.dat")
 def sig(s): return [s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns]
 if mode=="list":
-    archives=[]; newest=""; count=0
+    archives=[]; raw_names=set(); newest=""; count=0
     for entry in os.scandir(root):
         count+=1
         assert count<=30000,"Remote directory inventory exceeds bound"
@@ -48,11 +49,12 @@ if mode=="list":
         dat=name.removesuffix(".tar.gz")
         if not pattern.fullmatch(dat):continue
         newest=max(newest,dat)
-        if name==dat:continue
+        if name==dat:
+            raw_names.add(dat);continue
         s=entry.stat(follow_symlinks=False)
         if 0<s.st_size<=128*1024**2 and time.time()-s.st_mtime>=7200:
             archives.append({"name":name,"signature":sig(s)})
-    print(json.dumps({"archives":archives,"newest":newest,"entries":count}))
+    print(json.dumps({"archives":[a for a in archives if a["name"][:-7] not in raw_names],"newest":newest,"entries":count}))
 else:
     name=args[0]
     assert name.endswith(".tar.gz") and pattern.fullmatch(name[:-7])
@@ -140,6 +142,62 @@ def normalize(name,station,parse):
     try:return parse(name,station)
     except ValueError:return None
 
+def legacy_schedule(cron,repo):
+    """Recognize stock raw-only retrieval commands, never legacy reconstruction."""
+    expected=repo/"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_0/NEW_FILES/bring_data_and_config_files.sh"
+    suffix="/STAGE_0/NEW_FILES/bring_data_and_config_files.sh"
+    variables={}
+    active=[]
+    for raw in cron.decode("utf-8").splitlines():
+        line=raw.strip()
+        if not line or line.startswith("#"):continue
+        match=re.fullmatch(r"(DATAFLOW_ROOT|DATAFLOW_RUNTIME_ROOT|MASTER_STAGE_ROOT)\s*=\s*(.*)",line)
+        if match:
+            values=shlex.split(match[2],comments=True)
+            require(len(values)==1,"Ambiguous cron path assignment")
+            variables[match[1]]=values[0]
+            continue
+        active.append(line)
+    found=[]
+    def expand(token):
+        for key in ("MASTER_STAGE_ROOT","DATAFLOW_RUNTIME_ROOT","DATAFLOW_ROOT"):
+            if key in variables:
+                for form in ("+key+","$"+key):
+                    if token.startswith(form+"/"):
+                        token=variables[key]+token[len(form):]
+        return token
+    if "DATAFLOW_RUNTIME_ROOT" in variables:
+        require(Path(expand(variables["DATAFLOW_RUNTIME_ROOT"])).resolve()==
+                (repo/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME").resolve(),"Cron runtime lock directory differs")
+    if "DATAFLOW_ROOT" in variables:
+        require(Path(variables["DATAFLOW_ROOT"]).resolve()==repo.resolve(),"Cron checkout differs")
+    for line in active:
+        require(not any(v in line for v in ("/legacy/COIN_TRIGGER/","guide_raw_to_corrected_v2.sh",
+                   "script_0_acq_to_raw.py","guide_raw_to_corrected.sh")),
+                "Direct or legacy reconstruction schedule active")
+        if "bring_data_and_config_files.sh" not in line:continue
+        fields=line.split(None,5)
+        require(len(fields)==6,"Unrecognized retrieval schedule")
+        argv=shlex.split(fields[5],comments=True)
+        require(len(argv)==7 and argv[0]=="/bin/bash"
+                and argv[1].endswith("/CRON_RUN_LOGGED/cron_run_logged.sh")
+                and argv[2].endswith("/NEW_FILES/bring_data_and_config_files_"+argv[-1]+".log")
+                and argv[3:5]==["--","/bin/bash"] and argv[-1] in ("1","2","3","4"),
+                "Unrecognized legacy retrieval command")
+        script=expand(argv[5])
+        require(script.endswith(suffix),"Unrecognized legacy retrieval script")
+        path=Path(script)
+        require(path.is_absolute(),"Unresolved legacy retrieval path")
+        require(path.resolve()==expected.resolve() or not path.exists(),
+                "Legacy retrieval executable differs from pinned raw-only producer")
+        found.append({"station":argv[-1],"route":"pinned raw-only" if path.resolve()==expected.resolve() else "missing legacy path"})
+    return found
+
+def queue_identity(path):
+    s=path.lstat()
+    require(stat.S_ISREG(s.st_mode) and not path.is_symlink() and s.st_size>0,"Invalid queued raw DAT")
+    return (s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+
 def excluded_and_cutoff(repo,root,station,g):
     legacy=repo/"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS"/f"MINGO0{station}"
     task=legacy/"STAGE_1/EVENT_DATA/STEP_1/TASK_0/INPUT_FILES"
@@ -160,11 +218,45 @@ def excluded_and_cutoff(repo,root,station,g):
         require(reader.fieldnames and "filename" in reader.fieldnames,"Invalid retrieval history")
         brought={stamp for row in reader if (stamp:=normalize(row["filename"],station,g.acquisition_timestamp)) is not None}
     excluded=completed|brought|stamps(legacy/"STAGE_0_TO_1")
-    for directory in ("UNPROCESSED_DIRECTORY","PROCESSING_DIRECTORY","COMPLETED_DIRECTORY"):
-        excluded|=stamps(task/directory)
+    attempted=set(completed)
+    for directory in ("UNPROCESSED_DIRECTORY","PROCESSING_DIRECTORY","COMPLETED_DIRECTORY","OUT_OF_DATE_DIRECTORY","ERROR_DIRECTORY"):
+        attempted|=stamps(task/directory)
+    for directory in ("EMPTY_FILES","REJECTED_FILES"):
+        attempted|=stamps(task.parent/"ANCILLARY"/directory)
+    metadata=task.parent/"METADATA"
+    evidence_available=True
+    for filename in ("task_0_metadata_execution.csv","task_0_metadata_status.csv"):
+        path=metadata/filename
+        if not path.is_file() or path.is_symlink() or path.stat().st_size>64*1024**2:
+            evidence_available=False
+            continue
+        with path.open(newline="") as f:
+            reader=csv.DictReader(f)
+            keys=[key for key in ("filename_base","original_input_filename") if key in (reader.fieldnames or [])]
+            if not keys:
+                evidence_available=False
+                continue
+            for row in reader:
+                for key in keys:
+                    stamp=normalize(row.get(key) or "",station,g.acquisition_timestamp)
+                    if stamp is not None:attempted.add(stamp)
+    excluded|=attempted
+    canonical=set()
     for directory in ("completed","working","inbox"):
-        excluded|=stamps(root/directory)
-    return excluded,max(completed)
+        canonical|=stamps(root/directory)
+    excluded|=canonical
+    queue={}
+    raw=legacy/"STAGE_0_TO_1"
+    if evidence_available and raw.is_dir():
+        seen=set()
+        for path in raw.iterdir():
+            if path.suffix!=".dat" or path.is_symlink() or not path.is_file():continue
+            stamp=normalize(path.name,station,g.acquisition_timestamp)
+            if stamp is None or stamp in attempted or stamp in canonical or stamp not in brought:continue
+            if stamp in seen:queue.pop(stamp,None);continue
+            seen.add(stamp)
+            queue[stamp]=path
+    return excluded,max(completed),queue
 
 def select(inventory,station,excluded,cutoff,parse,compatible):
     newest=normalize(inventory["newest"],station,parse)
@@ -216,15 +308,16 @@ def cycle(repo,profile,state,station):
         lock(stack,locks/f"guide_raw_to_corrected_s{station}.lock")
         lock(stack,state/"archive-delivery.lock")
         cron=subprocess.check_output(["crontab","-l"])
-        active=[line for line in cron.splitlines() if line.strip() and not line.lstrip().startswith(b"#")]
-        require(not any(b"bring_data_and_config_files.sh" in line or b"/legacy/COIN_TRIGGER/" in line for line in active),
-                "Legacy physical producer or reconstruction schedule active")
+        print("Recognized legacy raw retrieval: "+json.dumps(legacy_schedule(cron,repo)),flush=True)
+        processes=subprocess.check_output(["ps","-eo","args="],text=True)
+        require(not any("/legacy/COIN_TRIGGER/" in line or "guide_raw_to_corrected_v2.sh" in line
+                        for line in processes.splitlines()),"Legacy reconstruction worker active")
         require(not any((root/"working").iterdir()),"Interrupted station processing; review")
         if any((root/"inbox").iterdir()):raise Deferred("Canonical inbox awaiting reconstruction")
         for attempt in state.glob("mi0*.dat.tar.gz"):
             require(attempt.is_dir() and not attempt.is_symlink() and (attempt/"receipt.json").is_file(),
                     "Unresolved archive attempt; preserve evidence")
-        excluded,cutoff=excluded_and_cutoff(repo,root,station,g)
+        excluded,cutoff,queued=excluded_and_cutoff(repo,root,station,g)
         config_hash=sha(config)
         table=pd.read_csv(config,skiprows=1)
         def compatible(name):
@@ -233,8 +326,16 @@ def cycle(repo,profile,state,station):
         inventory=json.loads(ssh(station,"list"))
         require(len(inventory["archives"])<=30000,"Remote inventory exceeds bound")
         item=select(inventory,station,excluded,cutoff,g.acquisition_timestamp,compatible)
-        print(f"MINGO0{station} archived candidates={len(inventory['archives'])}; eligible={bool(item)}",flush=True)
+        replay=False
+        if item is None and queued:
+            item=select(inventory,station,excluded-set(queued),cutoff,g.acquisition_timestamp,compatible)
+            replay=item is not None
+        print(f"MINGO0{station} archived candidates={len(inventory['archives'])}; legacy exclusions={len(excluded)}; unclaimed raw copies={len(queued)}; eligible={bool(item)}; queue_replay={replay}",flush=True)
         if item is None:return
+        local=None
+        if replay:
+            local=queued[g.acquisition_timestamp(item["name"][:-11],station)]
+            local_signature=queue_identity(local)
         g.require_free_space(state,reserve,MAX_ARCHIVE+4*MAX_DAT)
         name=item["name"]
         sig=json.dumps(item["signature"],separators=(",",":"))
@@ -244,6 +345,7 @@ def cycle(repo,profile,state,station):
         attempt.mkdir(mode=0o700)
         write_json(attempt/"intent.json",{"archive":name,"remote_signature":item["signature"],
             "archive_sha256":remote_sha,"run_config_sha256":config_hash,
+            "legacy_queue_copy":str(local) if local is not None else None,
             "provenance":"historical compressed archive; original DAQ closure not independently attested"})
         archive=attempt/name
         with archive.open("xb") as f:
@@ -255,15 +357,22 @@ def cycle(repo,profile,state,station):
         dat=attempt/name[:-7]
         dat_hash=extract(archive,dat)
         require(sha(config)==config_hash,"Run dictionary changed")
-        excluded2,cutoff2=excluded_and_cutoff(repo,root,station,g)
+        excluded2,cutoff2,queued2=excluded_and_cutoff(repo,root,station,g)
         stamp=g.acquisition_timestamp(dat.stem,station)
-        require(stamp not in excluded2 and stamp>cutoff2,"Acquisition appeared in legacy/canonical history")
+        require(stamp>cutoff2,"Acquisition appeared in completed legacy history")
+        if replay:
+            require(queued2.get(stamp)==local and queue_identity(local)==local_signature
+                    and sha(local)==dat_hash and queue_identity(local)==local_signature,
+                    "Legacy raw copy differs or was claimed; retain all evidence")
+        else:
+            require(stamp not in excluded2,"Acquisition appeared in legacy/canonical history")
         require(not any((root/"inbox").iterdir()) and not any((root/"working").iterdir()),"Station work changed")
         # Transfer only the private verified replay copy; leave remote bytes intact.
         destination=ingest_step1.deliver_sealed_dat(dat,root,station,reserve,run_config=config)
         require(destination==root/"inbox"/dat.name and sha(destination)==dat_hash,"Delivery bytes differ")
         write_json(attempt/"receipt.json",{"acquisition":dat.stem,"archive_sha256":remote_sha,
-            "dat_sha256":dat_hash,"run_config_sha256":config_hash,"delivered_at_unix":time.time()})
+            "dat_sha256":dat_hash,"run_config_sha256":config_hash,"legacy_queue_copy":str(local) if local is not None else None,
+            "delivered_at_unix":time.time()})
         print("DELIVERED "+destination.name,flush=True)
 
 def main():

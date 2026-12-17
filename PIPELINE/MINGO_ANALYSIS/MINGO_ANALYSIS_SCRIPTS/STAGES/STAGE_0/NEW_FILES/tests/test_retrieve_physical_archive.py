@@ -45,4 +45,18 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(m.select(inventory,"1",{4},2,parse,lambda name:True),items[2])
         self.assertIsNone(m.select(inventory,"1",{3,4},2,parse,lambda name:True))
 
+    def test_scoped_raw_retrieval(self):
+        repo=self.root
+        stage=repo/"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES"
+        script=stage/"STAGE_0/NEW_FILES/bring_data_and_config_files.sh"
+        script.parent.mkdir(parents=True)
+        script.touch()
+        raw=(f"DATAFLOW_ROOT={repo}\nMASTER_STAGE_ROOT={stage}\n"
+             "*/15 * * * * /bin/bash $DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh "
+             "$DATAFLOW_ROOT/CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/MAIN_ANALYSIS/STAGE_0/NEW_FILES/bring_data_and_config_files_1.log -- /bin/bash $MASTER_STAGE_ROOT/STAGE_0/NEW_FILES/bring_data_and_config_files.sh 1\n").encode()
+        self.assertEqual(m.legacy_schedule(raw,repo),[{"station":"1","route":"pinned raw-only"}])
+        self.assertEqual(m.legacy_schedule(raw.replace(b"_1.log",b"_3.log").replace(b".sh 1",b".sh 3"),repo)[0]["station"],"3")
+        with self.assertRaises(RuntimeError):m.legacy_schedule(raw.replace(b".sh 1",b".sh 1; other"),repo)
+        with self.assertRaises(RuntimeError):m.legacy_schedule(raw+b"* * * * * /bin/bash /x/guide_raw_to_corrected.sh 1\n",repo)
+
 if __name__=="__main__":unittest.main()
