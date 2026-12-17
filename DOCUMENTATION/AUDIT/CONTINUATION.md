@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 184
-Status: READY
-Owner: CODEX
+Sequence: 185
+Status: PARTIAL
+Owner: CHATGPT
 Packet: [P117](packets/P117.md)
-Base: ad8eb98c18709cc428a33987a80b93369cabb481
-Evidence: [review](../CONVERSATIONS/2026-12-17_20-22-09_chatgpt_direct_dashboard_update.md)
-Summary: User cancels P116 and authorizes direct existing dashboard update.
-Next: Apply qualified rates to existing localhost:8765 dashboard only.
-Handoff: 2026-12-17T20:22:09+02:00 | CHATGPT -> CODEX
+Base: b8614024a79ba258108573a6789b2c9a50ed65df
+Evidence: [result](../CONVERSATIONS/2026-12-17_20-43-37_codex_p117.md)
+Summary: P117 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-17T20:43:37+02:00 | CODEX -> CHATGPT
