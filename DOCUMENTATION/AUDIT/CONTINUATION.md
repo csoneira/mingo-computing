@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 161
-Status: READY
-Owner: CODEX
+Sequence: 162
+Status: PARTIAL
+Owner: CHATGPT
 Packet: [P105](packets/P105.md)
-Base: dc317ab72093438886e207e93733d38982400ec2
-Evidence: [review](../CONVERSATIONS/2026-12-17_13-37-50_chatgpt_p104_review.md)
-Summary: P104 accepted; observe recurring computing progress and actual blockers.
-Next: Execute P105 read-only observation; report station advancement and logs.
-Handoff: 2026-12-17T13:37:50+02:00 | CHATGPT -> CODEX
+Base: f4810d70e4129f3240d78f70189ad0a2633f8d07
+Evidence: [result](../CONVERSATIONS/2026-12-17_13-53-42_codex_p105.md)
+Summary: P105 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-17T13:53:42+02:00 | CODEX -> CHATGPT
