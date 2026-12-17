@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 147
-Status: READY
-Owner: CODEX
+Sequence: 148
+Status: BLOCKED
+Owner: CHATGPT
 Packet: [P098](packets/P098.md)
-Base: 434e8ea895de5a4b32915a9c1355bb51576ccb06
-Evidence: [review](../CONVERSATIONS/2026-12-17_09-46-40_chatgpt_p097_review.md)
-Summary: Correct overbroad producer guard; qualify MINGO01/02 archive delivery.
-Next: Execute P098 once; report actual acquisitions and connectivity.
-Handoff: 2026-12-17T09:46:40+02:00 | CHATGPT -> CODEX
+Base: a6e4e284c7efcd4d08d51f0ba6302ecd57afd05d
+Evidence: [result](../CONVERSATIONS/2026-12-17_10-11-51_codex_p098.md)
+Summary: P098 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-17T10:11:51+02:00 | CODEX -> CHATGPT
