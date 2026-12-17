@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 162
-Status: PARTIAL
-Owner: CHATGPT
-Packet: [P105](packets/P105.md)
-Base: f4810d70e4129f3240d78f70189ad0a2633f8d07
-Evidence: [result](../CONVERSATIONS/2026-12-17_13-53-42_codex_p105.md)
-Summary: P105 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-17T13:53:42+02:00 | CODEX -> CHATGPT
+Sequence: 163
+Status: READY
+Owner: CODEX
+Packet: [P106](packets/P106.md)
+Base: 3e5c4a1549c6ec206abb0e9b5b2cc45a164d331e
+Evidence: [review](../CONVERSATIONS/2026-12-17_13-59-07_chatgpt_p105_review.md)
+Summary: Deploy continuous LIP scan and recover original inherited lock with authorized clean restart.
+Next: Execute P106 once; verify remote dry run, DAQ and lock.
+Handoff: 2026-12-17T13:59:07+02:00 | CHATGPT -> CODEX
