@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 149
-Status: READY
-Owner: CODEX
+Sequence: 150
+Status: PARTIAL
+Owner: CHATGPT
 Packet: [P099](packets/P099.md)
-Base: ac56c570f1569003481e14deea490774c0c123cf
-Evidence: [review](../CONVERSATIONS/2026-12-17_10-20-29_chatgpt_p098_review.md)
-Summary: Correct rendered cron wrapper recognition; recover MINGO01/02 archive delivery.
-Next: Execute P099 once; report independent connectivity and acquisition results.
-Handoff: 2026-12-17T10:20:29+02:00 | CHATGPT -> CODEX
+Base: 40d9c5929173a0606a79c84a31dce6b42bf6db4b
+Evidence: [result](../CONVERSATIONS/2026-12-17_10-33-20_codex_p099.md)
+Summary: P099 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-17T10:33:20+02:00 | CODEX -> CHATGPT
