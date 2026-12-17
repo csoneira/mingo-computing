@@ -1,16 +1,18 @@
 """P113: actual Chromium DOM qualification, stdlib-only launcher."""
 import argparse
 import hashlib
+from http.cookies import SimpleCookie, CookieError
 import json
 import os
 from pathlib import Path
 import shutil
+import secrets
 import signal
 import subprocess
 import threading
 import time
 from http.server import ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 
 from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD.server import handler
 
@@ -46,7 +48,13 @@ def main():
     p.add_argument('--source',type=Path,default=WORK/'P111/run_001')
     p.add_argument('--synthetic',action='store_true')
     p.add_argument('--browser',type=Path,help='Explicit existing browser executable; sandbox remains enabled')
+    p.add_argument('--external-browser',action='store_true',help='Use a user-operated browser over an existing SSH tunnel; do not launch a local browser')
+    p.add_argument('--port',type=int,default=8876,help='Loopback port for external-browser mode')
     args=p.parse_args()
+    if args.external_browser and args.browser is not None:
+        p.error('--external-browser and --browser are mutually exclusive')
+    if not 1024<=args.port<=65535:
+        p.error('Invalid external-browser port')
     os.umask(0o077)
     run=args.run.resolve();run.mkdir(parents=True,exist_ok=False)
     started=time.monotonic()
@@ -54,15 +62,19 @@ def main():
         def log(s): print(s,file=out,flush=True)
         status=1; http=None; worker=None; browser=None
         try:
-            if args.browser is not None:
+            exe=None
+            if args.external_browser:
+                log('Browser mode: user-operated through loopback/SSH; no local browser launched')
+            elif args.browser is not None:
                 if not args.browser.is_absolute() or not args.browser.is_file() or not os.access(args.browser,os.X_OK):
                     raise RuntimeError('Explicit browser must be an existing executable at an absolute path')
                 exe=str(args.browser)
             else:
                 exe=next((x for x in (shutil.which('google-chrome-stable'),shutil.which('google-chrome'),shutil.which('chromium'),shutil.which('chromium-browser')) if x),None)
-            log('Executable: '+str(exe))
-            if not exe: raise RuntimeError('No existing Chromium/Chrome executable; no installation authorized')
-            log('Browser: '+subprocess.check_output([exe,'--version'],text=True,timeout=10).strip())
+            if not args.external_browser:
+                log('Executable: '+str(exe))
+                if not exe: raise RuntimeError('No existing Chromium/Chrome executable; no installation authorized')
+                log('Browser: '+subprocess.check_output([exe,'--version'],text=True,timeout=10).strip())
             log('Mode: '+('synthetic-only, no archive qualification' if args.synthetic else 'P111 archived summary replay'))
             index=[]; cache=run/'cache';cache.mkdir();hashes={}
             def add(st,product,name,summary):
@@ -87,38 +99,89 @@ def main():
             log('Dashboard SHA256: '+hashlib.sha256(DASHBOARD.read_bytes()).hexdigest())
             html=html.replace('</body>','<script src="/probe.js"></script></body>')
             probe=PROBE.read_bytes(); done=threading.Event(); results=[]
+            token=secrets.token_urlsafe(32) if args.external_browser else None
+            expected_checks=18
+            post_lock=threading.Lock()
+            def unchanged():
+                return all(hashlib.sha256(path.read_bytes()).hexdigest()==h for path,h in hashes.items())
             class Handler(handler(cache)):
                 def log_message(self,fmt,*a):
                     with (run/'http.log').open('a',encoding='utf-8') as stream:
-                        print(fmt%a,file=stream)
+                        message=fmt%a
+                        print(message.replace(token,'[redacted]') if token else message,file=stream)
+                def authorized(self):
+                    if token is None: return True
+                    if self.headers.get('Host')!=f'127.0.0.1:{self.server.server_port}': return False
+                    try:
+                        cookie=SimpleCookie(self.headers.get('Cookie',''))
+                        value=cookie.get('mingo_browser_probe')
+                        return value is not None and secrets.compare_digest(value.value.encode(),token.encode())
+                    except (CookieError,UnicodeError,ValueError):
+                        return False
+                def login(self,u):
+                    if token is None or u.path!='/' or self.headers.get('Host')!=f'127.0.0.1:{self.server.server_port}': return False
+                    supplied=parse_qs(u.query).get('token',[])
+                    if len(supplied)!=1 or not secrets.compare_digest(supplied[0].encode(),token.encode()): return False
+                    self.send_response(303)
+                    self.send_header('Location','/')
+                    self.send_header('Set-Cookie',f'mingo_browser_probe={token}; HttpOnly; SameSite=Strict; Path=/')
+                    self.send_header('Cache-Control','no-store')
+                    self.send_header('Referrer-Policy','no-referrer')
+                    self.send_header('Content-Length','0')
+                    self.end_headers()
+                    return True
                 def send_probe(self,data,mime):
                     self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(data)))
                     self.send_header('Cache-Control','no-store');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
                     self.end_headers();self.wfile.write(data)
                 def do_GET(self):
                     u=urlsplit(self.path)
+                    if token is not None:
+                        if self.login(u): return
+                        if not self.authorized(): self.send_error(403);return
                     if u.path=='/': self.send_probe(html.encode(),'text/html; charset=utf-8');return
                     if u.path=='/probe.js': self.send_probe(probe,'application/javascript');return
                     super().do_GET()
                 def do_POST(self):
-                    if self.path!='/result' or self.headers.get('Origin')!=f'http://127.0.0.1:{self.server.server_port}': self.send_error(403);return
-                    n=int(self.headers.get('Content-Length','0'))
-                    if not 0<n<=100000 or done.is_set(): self.send_error(400);return
-                    results.append(json.loads(self.rfile.read(n)))
-                    self.send_probe(b'ok','text/plain');done.set()
-            http=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+                    if not self.authorized() or self.path!='/result' or self.headers.get('Origin')!=f'http://127.0.0.1:{self.server.server_port}': self.send_error(403);return
+                    try:
+                        n=int(self.headers.get('Content-Length','0'))
+                        if not 0<n<=100000: raise ValueError('Invalid body length')
+                        self.connection.settimeout(5)
+                        result=json.loads(self.rfile.read(n))
+                        if not isinstance(result,dict) or not isinstance(result.get('ok'),bool) or not isinstance(result.get('checks'),list):
+                            raise ValueError('Invalid result schema')
+                        if not all(isinstance(s,str) and len(s)<=1000 for s in result['checks']):
+                            raise ValueError('Invalid check evidence')
+                        if result['ok'] and len(result['checks'])!=expected_checks:
+                            raise ValueError('Incomplete success evidence')
+                    except (OSError,ValueError,TypeError):
+                        self.send_error(400);return
+                    with post_lock:
+                        if done.is_set(): self.send_error(409);return
+                        results.append(result)
+                        done.set()
+                        self.send_probe(b'ok','text/plain')
+            http=ThreadingHTTPServer(('127.0.0.1',args.port if args.external_browser else 0),Handler)
             worker=threading.Thread(target=http.serve_forever,daemon=True);worker.start()
-            with (run/'chromium.log').open('xb') as err:
-                cmd=[exe,'--headless','--disable-gpu','--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run','--no-default-browser-check','--no-proxy-server',f'--user-data-dir={run / "browser-profile"}',f'http://127.0.0.1:{http.server_port}/']
-                browser=subprocess.Popen(cmd,stdout=err,stderr=err,start_new_session=True)
-                until=time.monotonic()+60
-                while not done.wait(.2):
-                    if browser.poll() is not None: raise RuntimeError(f'Chromium exited {browser.returncode}; see private chromium.log')
-                    if time.monotonic()>until: raise RuntimeError('Browser result timeout; see private chromium.log and http.log')
+            if args.external_browser:
+                url=f'http://127.0.0.1:{http.server_port}/?token={token}'
+                (run/'browser_url.txt').write_text(url+'\n',encoding='utf-8')
+                print('Open the private URL in the user browser through the established SSH tunnel:',flush=True)
+                print(url,flush=True)
+                if not done.wait(150): raise RuntimeError('No external browser result within 150 seconds')
+            else:
+                with (run/'chromium.log').open('xb') as err:
+                    cmd=[exe,'--headless','--disable-gpu','--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run','--no-default-browser-check','--no-proxy-server',f'--user-data-dir={run / "browser-profile"}',f'http://127.0.0.1:{http.server_port}/']
+                    browser=subprocess.Popen(cmd,stdout=err,stderr=err,start_new_session=True)
+                    until=time.monotonic()+60
+                    while not done.wait(.2):
+                        if browser.poll() is not None: raise RuntimeError(f'Chromium exited {browser.returncode}; see private chromium.log')
+                        if time.monotonic()>until: raise RuntimeError('Browser result timeout; see private chromium.log and http.log')
             result=results[0];(run/'result.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
             for line in result['checks']: log(line)
             if not result['ok']: raise RuntimeError(result['error'])
-            if any(hashlib.sha256(path.read_bytes()).hexdigest()!=h for path,h in hashes.items()): raise RuntimeError('P111 evidence changed')
+            if not unchanged(): raise RuntimeError('P111 evidence changed')
             log('Browser checks passed; '+('synthetic evidence only.' if args.synthetic else '14 archive views and P111 evidence unchanged.'))
             status=0
         except Exception as exc: log('Stop: '+type(exc).__name__+': '+str(exc)[:700])
@@ -128,6 +191,8 @@ def main():
                 try: browser.wait(timeout=5)
                 except subprocess.TimeoutExpired: os.killpg(browser.pid,signal.SIGKILL);browser.wait(timeout=5)
             if http: http.shutdown();http.server_close()
+            if args.external_browser:
+                (run/'browser_url.txt').unlink(missing_ok=True)
             if worker: worker.join(timeout=3)
             log(f'Elapsed {time.monotonic()-started:.3f}s. No package install, installed dashboard/cache update, live refresh, cron edit or scientific rerun.')
         return status
