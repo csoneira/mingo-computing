@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 150
-Status: PARTIAL
-Owner: CHATGPT
-Packet: [P099](packets/P099.md)
-Base: 40d9c5929173a0606a79c84a31dce6b42bf6db4b
-Evidence: [result](../CONVERSATIONS/2026-12-17_10-33-20_codex_p099.md)
-Summary: P099 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-17T10:33:20+02:00 | CODEX -> CHATGPT
+Sequence: 151
+Status: READY
+Owner: CODEX
+Packet: [P100](packets/P100.md)
+Base: 20226cecb30cccfcac318399bae55c120be5c71f
+Evidence: [review](../CONVERSATIONS/2026-12-17_10-36-22_chatgpt_p099_review.md)
+Summary: Diagnose actual Station1 reconstruction failure; preserve known support failures and continue.
+Next: Execute P100 once; report traceback, new acquisitions and schedule.
+Handoff: 2026-12-17T10:36:22+02:00 | CHATGPT -> CODEX

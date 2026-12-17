@@ -255,7 +255,7 @@ def excluded_and_cutoff(repo,root,station,g):
                     if stamp is not None:attempted.add(stamp)
     excluded|=attempted
     canonical=set()
-    for directory in ("completed","working","inbox"):
+    for directory in ("completed","working","inbox","deferred"):
         canonical|=stamps(root/directory)
     excluded|=canonical
     queue={}
@@ -327,10 +327,21 @@ def cycle(repo,profile,state,station):
                         for line in processes.splitlines()),"Legacy reconstruction worker active")
         require(not any((root/"working").iterdir()),"Interrupted station processing; review")
         if any((root/"inbox").iterdir()):raise Deferred("Canonical inbox awaiting reconstruction")
+        delivered=set()
         for attempt in state.glob("mi0*.dat.tar.gz"):
-            require(attempt.is_dir() and not attempt.is_symlink() and (attempt/"receipt.json").is_file(),
+            receipt=attempt/"receipt.json"
+            require(attempt.is_dir() and not attempt.is_symlink() and receipt.is_file() and not receipt.is_symlink(),
                     "Unresolved archive attempt; preserve evidence")
+            item=json.loads(receipt.read_text())
+            name=item["acquisition"]
+            require(attempt.name==name+".dat.tar.gz","Archive receipt identity mismatch")
+            stamp=g.acquisition_timestamp(name,station)
+            require(stamp not in delivered,"Duplicate delivery receipt identity")
+            require((root/"completed"/name).is_dir() or (root/"deferred"/name).is_dir(),
+                    "Delivered acquisition has no terminal disposition")
+            delivered.add(stamp)
         excluded,cutoff,queued=excluded_and_cutoff(repo,root,station,g)
+        excluded|=delivered
         config_hash=sha(config)
         table=pd.read_csv(config,skiprows=1)
         def compatible(name):
