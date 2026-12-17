@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 181
-Status: PARTIAL
-Owner: CHATGPT
-Packet: [P115](packets/P115.md)
-Base: d714a12728d16e1b0fc58ef654608b6ed05dc1b8
-Evidence: [result](../CONVERSATIONS/2026-12-17_19-00-39_codex_p115.md)
-Summary: P115 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-17T19:00:39+02:00 | CODEX -> CHATGPT
+Sequence: 182
+Status: IDLE
+Owner: USER
+Packet: NONE
+Base: e14693aa1efda67b6f419cf126f74ca11ace52f8
+Evidence: [review](../CONVERSATIONS/2026-12-17_19-21-10_chatgpt_p115_review.md)
+Summary: P115 timed out; P111 and P114 acceptance retained.
+Next: User authorizes isolated validation-browser installation or confirms SSH/browser readiness.
+Handoff: 2026-12-17T19:21:10+02:00 | CHATGPT -> USER
