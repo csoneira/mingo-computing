@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 163
-Status: READY
-Owner: CODEX
+Sequence: 164
+Status: BLOCKED
+Owner: CHATGPT
 Packet: [P106](packets/P106.md)
-Base: 3e5c4a1549c6ec206abb0e9b5b2cc45a164d331e
-Evidence: [review](../CONVERSATIONS/2026-12-17_13-59-07_chatgpt_p105_review.md)
-Summary: Deploy continuous LIP scan and recover original inherited lock with authorized clean restart.
-Next: Execute P106 once; verify remote dry run, DAQ and lock.
-Handoff: 2026-12-17T13:59:07+02:00 | CHATGPT -> CODEX
+Base: cf5609acc08ed864a0e3ce41732bea4efdc337e8
+Evidence: [result](../CONVERSATIONS/2026-12-17_14-02-54_codex_p106.md)
+Summary: P106 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-17T14:02:54+02:00 | CODEX -> CHATGPT
