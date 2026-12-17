@@ -149,7 +149,7 @@ def refresh(settings,station,remote,base,*,force=False,listing=remote_listing,cl
     finally:
         os.close(fd)
 
-def select(snapshot,settings,station,parse,compatible,excluded,*,now=None,rng=None):
+def select(snapshot,settings,station,parse,compatible,excluded,*,now=None,rng=None,limit=None):
     """Select unique acquisition stems, not archive variants, from full inventory."""
     require(snapshot["complete"] is True and snapshot["station"]==station,"Wrong inventory")
     now=now or datetime.now(timezone.utc).replace(tzinfo=None)
@@ -170,15 +170,18 @@ def select(snapshot,settings,station,parse,compatible,excluded,*,now=None,rng=No
         except ValueError:continue
         if stamp>now or stamp in excluded or (start is not None and not start<=stamp<=end):continue
         groups.setdefault(name,[]).append((SUFFIXES.index(suffix),row))
+    require(limit is None or type(limit) is int and limit>0,"Invalid selection limit")
+    ordered=sorted(groups,reverse=True)
+    if mode=="random":(rng or random.SystemRandom()).shuffle(ordered)
     candidates=[]
-    for name,variants in groups.items():
+    for name in ordered:
+        variants=groups[name]
         try:
             if not compatible(name):continue
         except (ValueError,TypeError,KeyError):continue
         _,row=min(variants,key=lambda v:(v[0],v[1]["path"]))
         candidates.append({"acquisition":name,**row})
-    candidates.sort(key=lambda x:x["acquisition"],reverse=True)
-    if mode=="random":(rng or random.SystemRandom()).shuffle(candidates)
+        if limit is not None and len(candidates)>=limit:break
     return candidates
 
 def main():

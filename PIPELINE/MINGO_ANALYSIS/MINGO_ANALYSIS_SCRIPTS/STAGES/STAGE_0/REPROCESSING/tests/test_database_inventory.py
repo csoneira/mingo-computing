@@ -52,4 +52,15 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(select("newest")[0]["acquisition"],names[1])
         self.assertEqual(select("random",{stamps[names[1]]})[0]["path"],names[0]+".hld.tar.gz")
         self.assertEqual(len(snapshot["files"]),5)
+    def test_limit_checks_only_needed_compatible_acquisitions(self):
+        names=["mi0226001000000","mi0226350000000"]
+        stamps={names[0]:datetime(2026,1,1),names[1]:datetime(2026,12,16)}
+        snapshot={"complete":True,"station":"2","files":[{"path":n+".hld","size":100,"mtime":0} for n in names]}
+        calls=[]
+        result=m.select(snapshot,self.settings,"2",lambda n,s:stamps[n],
+            lambda n:(calls.append(n) or True),set(),now=self.now,rng=random.Random(3),limit=1)
+        self.assertEqual(len(result),1)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(len(snapshot["files"]),2)
+
 if __name__=="__main__":unittest.main()
