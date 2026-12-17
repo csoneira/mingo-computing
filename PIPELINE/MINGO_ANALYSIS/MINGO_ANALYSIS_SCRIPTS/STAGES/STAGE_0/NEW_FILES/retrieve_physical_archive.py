@@ -46,7 +46,7 @@ if mode=="list":
         assert count<=30000,"Remote directory inventory exceeds bound"
         if not entry.is_file(follow_symlinks=False):continue
         name=entry.name
-        dat=name.removesuffix(".tar.gz")
+        dat=name[:-7] if name.endswith(".tar.gz") else name
         if not pattern.fullmatch(dat):continue
         newest=max(newest,dat)
         if name==dat:
@@ -143,12 +143,24 @@ def normalize(name,station,parse):
     except ValueError:return None
 
 def legacy_schedule(cron,repo):
-    """Recognize stock raw-only retrieval commands, never legacy reconstruction."""
-    expected=repo/"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES/STAGE_0/NEW_FILES/bring_data_and_config_files.sh"
-    suffix="/STAGE_0/NEW_FILES/bring_data_and_config_files.sh"
-    variables={}
+    """Recognize the installed setup renderer and underlying raw-only route."""
+    stage=repo/"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES"
+    expected=stage/"STAGE_0/NEW_FILES/bring_data_and_config_files.sh"
+    gate=repo/"CONTEXTUAL/CONFIG/SETUP/run-job.sh"
+    wrapper=repo/"CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh"
+    runtime=repo/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME"
+    variables={"DATAFLOW_ROOT":str(repo),"MASTER_STAGE_ROOT":str(stage),"DATAFLOW_RUNTIME_ROOT":str(runtime)}
     active=[]
-    for raw in cron.decode("utf-8").splitlines():
+    def expand(token):
+        for _ in range(3):
+            previous=token
+            for key in ("MASTER_STAGE_ROOT","DATAFLOW_RUNTIME_ROOT","DATAFLOW_ROOT"):
+                for form in ("$"+chr(123)+key+chr(125),"$"+key):
+                    if token==form or token.startswith(form+"/"):
+                        token=variables[key]+token[len(form):]
+            if token==previous:break
+        return token
+    for number,raw in enumerate(cron.decode("utf-8").splitlines(),1):
         line=raw.strip()
         if not line or line.startswith("#"):continue
         match=re.fullmatch(r"(DATAFLOW_ROOT|DATAFLOW_RUNTIME_ROOT|MASTER_STAGE_ROOT)\s*=\s*(.*)",line)
@@ -157,40 +169,41 @@ def legacy_schedule(cron,repo):
             require(len(values)==1,"Ambiguous cron path assignment")
             variables[match[1]]=values[0]
             continue
-        active.append(line)
+        active.append((number,line))
+    require(Path(expand(variables["DATAFLOW_RUNTIME_ROOT"])).resolve()==runtime.resolve(),
+            "Cron runtime lock directory differs")
+    require(Path(expand(variables["DATAFLOW_ROOT"])).resolve()==repo.resolve(),"Cron checkout differs")
     found=[]
-    def expand(token):
-        for key in ("MASTER_STAGE_ROOT","DATAFLOW_RUNTIME_ROOT","DATAFLOW_ROOT"):
-            if key in variables:
-                for form in ("+key+","$"+key):
-                    if token.startswith(form+"/"):
-                        token=variables[key]+token[len(form):]
-        return token
-    if "DATAFLOW_RUNTIME_ROOT" in variables:
-        require(Path(expand(variables["DATAFLOW_RUNTIME_ROOT"])).resolve()==
-                (repo/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME").resolve(),"Cron runtime lock directory differs")
-    if "DATAFLOW_ROOT" in variables:
-        require(Path(variables["DATAFLOW_ROOT"]).resolve()==repo.resolve(),"Cron checkout differs")
-    for line in active:
+    for number,line in active:
         require(not any(v in line for v in ("/legacy/COIN_TRIGGER/","guide_raw_to_corrected_v2.sh",
                    "script_0_acq_to_raw.py","guide_raw_to_corrected.sh")),
                 "Direct or legacy reconstruction schedule active")
         if "bring_data_and_config_files.sh" not in line:continue
-        fields=line.split(None,5)
-        require(len(fields)==6,"Unrecognized retrieval schedule")
-        argv=shlex.split(fields[5],comments=True)
-        require(len(argv)==7 and argv[0]=="/bin/bash"
-                and argv[1].endswith("/CRON_RUN_LOGGED/cron_run_logged.sh")
-                and argv[2].endswith("/NEW_FILES/bring_data_and_config_files_"+argv[-1]+".log")
-                and argv[3:5]==["--","/bin/bash"] and argv[-1] in ("1","2","3","4"),
-                "Unrecognized legacy retrieval command")
-        script=expand(argv[5])
-        require(script.endswith(suffix),"Unrecognized legacy retrieval script")
-        path=Path(script)
-        require(path.is_absolute(),"Unresolved legacy retrieval path")
+        fields=line.split(None,1 if line.startswith("@") else 5)
+        require(len(fields)==(2 if line.startswith("@") else 6),"Unrecognized retrieval schedule")
+        argv=[expand(v) for v in shlex.split(fields[-1],comments=True)]
+        # The renderer prefixes /bin/bash run-job.sh -- . The stock wrapper
+        # can also precede run-job.sh in older rendered entries.
+        wrappers=[]
+        logfile=None
+        while len(argv)>=3 and argv[0] in ("/bin/bash","bash"):
+            if Path(argv[1]).resolve()==gate.resolve() and argv[2]=="--" and "setup" not in wrappers:
+                wrappers.append("setup");argv=argv[3:];continue
+            if (len(argv)>=4 and Path(argv[1]).resolve()==wrapper.resolve()
+                    and argv[3]=="--" and "logging" not in wrappers):
+                logfile=argv[2];wrappers.append("logging");argv=argv[4:];continue
+            break
+        require(len(argv)==3 and argv[0] in ("/bin/bash","bash") and argv[2] in ("1","2","3","4")
+                and Path(argv[1]).is_absolute() and argv[1].endswith("/STAGE_0/NEW_FILES/bring_data_and_config_files.sh"),
+                f"Unrecognized retrieval command at cron line {number}; recognized wrappers={wrappers}; remaining argv count={len(argv)}")
+        station=argv[2]
+        if logfile is not None:
+            require(logfile.endswith("/NEW_FILES/bring_data_and_config_files_"+station+".log"),
+                    f"Retrieval log/station mismatch at cron line {number}")
+        path=Path(argv[1])
         require(path.resolve()==expected.resolve() or not path.exists(),
-                "Legacy retrieval executable differs from pinned raw-only producer")
-        found.append({"station":argv[-1],"route":"pinned raw-only" if path.resolve()==expected.resolve() else "missing legacy path"})
+                f"Legacy retrieval executable differs from pinned raw-only producer at line {number}")
+        found.append({"station":station,"route":"pinned raw-only" if path.resolve()==expected.resolve() else "missing legacy path"})
     return found
 
 def queue_identity(path):

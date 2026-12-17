@@ -59,4 +59,25 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):m.legacy_schedule(raw.replace(b".sh 1",b".sh 1; other"),repo)
         with self.assertRaises(RuntimeError):m.legacy_schedule(raw+b"* * * * * /bin/bash /x/guide_raw_to_corrected.sh 1\n",repo)
 
+    def test_rendered_setup_wrappers(self):
+        repo=self.root
+        stage=repo/"PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/STAGES"
+        script=stage/"STAGE_0/NEW_FILES/bring_data_and_config_files.sh"
+        script.parent.mkdir(parents=True)
+        script.touch()
+        gate=str(repo/"CONTEXTUAL/CONFIG/SETUP/run-job.sh")
+        wrapper=str(repo/"CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/ORCHESTRATION/CRON_RUN_LOGGED/cron_run_logged.sh")
+        log=str(repo/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS/MAIN_ANALYSIS/STAGE_0/NEW_FILES/bring_data_and_config_files_1.log")
+        command="/bin/bash "+str(script)+" 1"
+        logger="/bin/bash "+wrapper+" "+log+" -- "
+        setup="/bin/bash "+gate+" -- "
+        for prefix in (setup+logger,logger+setup,setup,logger):
+            raw=("*/15 * * * * "+prefix+command+"\n").encode()
+            self.assertEqual(m.legacy_schedule(raw,repo),[{"station":"1","route":"pinned raw-only"}])
+        braces="$"+chr(123)+"MASTER_STAGE_ROOT"+chr(125)
+        raw=("*/15 * * * * "+setup+logger+command.replace(str(stage),braces)+"\n").encode()
+        self.assertEqual(m.legacy_schedule(raw,repo)[0]["station"],"1")
+        with self.assertRaises(RuntimeError):
+            m.legacy_schedule(("*/15 * * * * "+setup+logger+command+" ; echo unsafe\n").encode(),repo)
+
 if __name__=="__main__":unittest.main()
