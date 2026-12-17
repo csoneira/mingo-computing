@@ -45,6 +45,7 @@ def main():
     p.add_argument('--run',type=Path,default=WORK/'P113/run_001')
     p.add_argument('--source',type=Path,default=WORK/'P111/run_001')
     p.add_argument('--synthetic',action='store_true')
+    p.add_argument('--browser',type=Path,help='Explicit existing browser executable; sandbox remains enabled')
     args=p.parse_args()
     os.umask(0o077)
     run=args.run.resolve();run.mkdir(parents=True,exist_ok=False)
@@ -53,7 +54,13 @@ def main():
         def log(s): print(s,file=out,flush=True)
         status=1; http=None; worker=None; browser=None
         try:
-            exe=next((x for x in (shutil.which('chromium'),shutil.which('chromium-browser'),shutil.which('google-chrome'),shutil.which('google-chrome-stable')) if x),None)
+            if args.browser is not None:
+                if not args.browser.is_absolute() or not args.browser.is_file() or not os.access(args.browser,os.X_OK):
+                    raise RuntimeError('Explicit browser must be an existing executable at an absolute path')
+                exe=str(args.browser)
+            else:
+                exe=next((x for x in (shutil.which('google-chrome-stable'),shutil.which('google-chrome'),shutil.which('chromium'),shutil.which('chromium-browser')) if x),None)
+            log('Executable: '+str(exe))
             if not exe: raise RuntimeError('No existing Chromium/Chrome executable; no installation authorized')
             log('Browser: '+subprocess.check_output([exe,'--version'],text=True,timeout=10).strip())
             log('Mode: '+('synthetic-only, no archive qualification' if args.synthetic else 'P111 archived summary replay'))

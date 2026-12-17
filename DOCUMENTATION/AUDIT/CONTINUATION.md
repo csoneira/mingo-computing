@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 178
-Status: PARTIAL
+Sequence: 179
+Status: SUPERSEDED
 Owner: CHATGPT
-Packet: [P113](packets/P113.md)
-Base: 5920659a103cb2a3af05bf47fd752c0605a0415d
-Evidence: [result](../CONVERSATIONS/2026-12-17_15-50-19_codex_p113.md)
-Summary: P113 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-17T15:50:19+02:00 | CODEX -> CHATGPT
+Packet: [P114](packets/P114.md)
+Base: cdff6e3c0b9b549e85791efd9a51de839804ab04
+Evidence: [review](../CONVERSATIONS/2026-12-17_15-52-20_chatgpt_p113_review.md)
+Summary: P113 browser prerequisites blocked; hosted Chrome CI corrected.
+Next: Review exact P114 hosted CI results; no central retry.
+Handoff: 2026-12-17T15:52:20+02:00 | CHATGPT -> CHATGPT

@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +28,16 @@ jobs:
       - name: Synthetic browser qualification
         run: |
           export PYTHONPATH="$PWD"
-          python3 -B DOCUMENTATION/AUDIT/tools/p113_browser_probe.py --synthetic --run "$RUNNER_TEMP/mingo-browser-check"
+          test -x /opt/google/chrome/google-chrome
+          /opt/google/chrome/google-chrome --version
+          python3 -B DOCUMENTATION/AUDIT/tools/p113_browser_probe.py --browser /opt/google/chrome/google-chrome --synthetic --run "$RUNNER_TEMP/mingo-browser-check"
+      - name: Print synthetic diagnostic report
+        if: always()
+        run: |
+          report="$RUNNER_TEMP/mingo-browser-check/report.md"
+          if test -f "$report"; then cat "$report"; fi
+          browser_log="$RUNNER_TEMP/mingo-browser-check/chromium.log"
+          if test -f "$browser_log"; then tail -n 40 "$browser_log"; fi
       - name: Retain synthetic evidence
         if: always()
         uses: actions/upload-artifact@v4
