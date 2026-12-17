@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 182
-Status: IDLE
-Owner: USER
-Packet: NONE
-Base: e14693aa1efda67b6f419cf126f74ca11ace52f8
-Evidence: [review](../CONVERSATIONS/2026-12-17_19-21-10_chatgpt_p115_review.md)
-Summary: P115 timed out; P111 and P114 acceptance retained.
-Next: User authorizes isolated validation-browser installation or confirms SSH/browser readiness.
-Handoff: 2026-12-17T19:21:10+02:00 | CHATGPT -> USER
+Sequence: 183
+Status: READY
+Owner: CODEX
+Packet: [P116](packets/P116.md)
+Base: 6a4f9bafe8202eef9789af0c36c15ad0b482ab38
+Evidence: [review](../CONVERSATIONS/2026-12-17_20-14-17_chatgpt_dashboard_access.md)
+Summary: User confirms existing SSH dashboard access; replace repeated browser attempts with read-only audit.
+Next: Inspect existing localhost:8765 service; no deployment.
+Handoff: 2026-12-17T20:14:17+02:00 | CHATGPT -> CODEX
