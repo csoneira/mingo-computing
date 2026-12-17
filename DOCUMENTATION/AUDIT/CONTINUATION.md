@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 177
-Status: READY
-Owner: CODEX
+Sequence: 178
+Status: PARTIAL
+Owner: CHATGPT
 Packet: [P113](packets/P113.md)
-Base: fc45144a4051427667bc0d9c0e6233df103fb192
-Evidence: [review](../CONVERSATIONS/2026-12-17_15-47-02_chatgpt_p112_review.md)
-Summary: P112 blocked by missing Playwright; dependency-free Chromium harness prepared.
-Next: Execute P113 archive browser qualification if existing browser available.
-Handoff: 2026-12-17T15:47:02+02:00 | CHATGPT -> CODEX
+Base: 5920659a103cb2a3af05bf47fd752c0605a0415d
+Evidence: [result](../CONVERSATIONS/2026-12-17_15-50-19_codex_p113.md)
+Summary: P113 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-17T15:50:19+02:00 | CODEX -> CHATGPT
