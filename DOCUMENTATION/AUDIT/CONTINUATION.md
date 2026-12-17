@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 172
-Status: EXECUTED
-Owner: CHATGPT
-Packet: [P110](packets/P110.md)
-Base: fa2c68ee83934a358d3a99afe7e1bb62212b2716
-Evidence: [result](../CONVERSATIONS/2026-12-17_14-47-37_codex_p110.md)
-Summary: P110 results recorded.
-Next: ChatGPT review.
-Handoff: 2026-12-17T14:47:37+02:00 | CODEX -> CHATGPT
+Sequence: 173
+Status: READY
+Owner: CODEX
+Packet: [P111](packets/P111.md)
+Base: 01f871fb72688703456b623cc8723ac1a73b56ab
+Evidence: [review](../CONVERSATIONS/2026-12-17_14-55-03_chatgpt_p110_review.md)
+Summary: P110 accepted; qualify exposure-normalized dashboard histogram candidate.
+Next: Execute P111; verify real and simulated spectra, report scheduled progress.
+Handoff: 2026-12-17T14:55:03+02:00 | CHATGPT -> CODEX

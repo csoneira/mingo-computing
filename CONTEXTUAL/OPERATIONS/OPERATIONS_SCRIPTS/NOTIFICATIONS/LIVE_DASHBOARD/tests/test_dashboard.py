@@ -13,7 +13,9 @@ import numpy as np
 import pandas as pd
 
 from ..refresh import histogram, columns_for, cache_directory, write_json, summarize, summary_key, refresh, PRODUCTS, product_directory, product_paths
-from ..refresh import latest_execution, execution, station_coverage
+from ..refresh import latest_execution, execution, station_coverage, PublishedProduct
+from ..recorded_exposure import parse_recorded_exposure, verified_population_exposure
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.histogram_rates import normalize_histogram
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import append_observation, task_progress
 from ..server import handler
 from http.server import ThreadingHTTPServer
@@ -92,8 +94,59 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(h["edges"],[0,1.75,3.5,20,100])
         self.assertEqual(h["counts"],[2,2,2,2])
         self.assertEqual((h["n_valid"],h["n_nonfinite"],h["n_inactive"]),(8,2,1))
-        density=np.array(h["counts"])/(h["n_valid"]*np.diff(h["edges"]))
-        self.assertAlmostEqual(float(np.dot(density,np.diff(h["edges"]))),1.)
+        normalized=normalize_histogram(h,20,"ns")
+        self.assertAlmostEqual(float(np.dot(normalized["rate_density"],normalized["bin_widths"])),8/20)
+        self.assertEqual(normalized["selected_rate_hz"],0.4)
+
+    def test_physical_rate_normalization(self):
+        h={"kind":"density","edges":[0,1,3],"counts":[100,100],"n_valid":200}
+        a=normalize_histogram(h,100,"fC")
+        self.assertEqual(a["rate_density"],[1,.5])
+        self.assertEqual(a["selected_rate_hz"],2)
+        self.assertEqual(a["ordinate_unit"],"Hz/fC")
+        self.assertEqual(normalize_histogram(h,200,"fC")["rate_density"],[.5,.25])
+        double=dict(h,counts=[200,200],n_valid=400)
+        self.assertEqual(normalize_histogram(double,200,"fC")["rate_density"],a["rate_density"])
+        self.assertEqual(normalize_histogram(double,100,"fC")["rate_density"],[2,1])
+        self.assertIsNone(normalize_histogram(h,None,"fC")["rate_density"])
+        self.assertEqual(normalize_histogram(histogram([1,1,2],[True]*3,discrete=True),2,"unit")["category_rate_hz"],[1,.5])
+        self.assertEqual(normalize_histogram(histogram([0],[False]),10,"ns")["selected_rate_hz"],0)
+        for exposure in (0,-1,float("nan"),float("inf"),True):
+            with self.assertRaises(ValueError):
+                normalize_histogram(h,exposure,"fC")
+        with self.assertRaises(ValueError):
+            normalize_histogram(dict(h,edges=[0,1,1]),100,"fC")
+
+    def test_original_dat_exposure_and_population(self):
+        name="mi0126317171353"
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"station";root.mkdir()
+            (root/".essential-step1-v3-station-1").touch()
+            lake,archive=product_paths(root,"raw",name)
+            archive.parent.mkdir(parents=True)
+            lake.parent.mkdir(parents=True)
+            dat=root/"completed"/name/(name+".dat")
+            rows=[]
+            for sec,trigger in ((0,3),(2,1),(3,2),(7,1),(9,3)):
+                rows.append("2026 1 1 0 0 "+str(sec)+" "+str(trigger)+" "+" ".join(["1"]*64))
+            dat.write_text("# fixture\n"+"\n".join(rows)+"\n")
+            frame=pd.DataFrame({"event_id":[3,5],"datetime":pd.to_datetime(["2026-01-01T00:00:02","2026-01-01T00:00:07"]),"acquisition_type":[1,1]})
+            frame.to_parquet(archive,index=False)
+            os.link(archive,lake)
+            view=PublishedProduct(root,1,name,"raw")
+            actual=view.read("raw",["datetime","acquisition_type"])
+            exp=view.exposure(actual,"raw")
+            self.assertEqual(exp["exposure_seconds"],10)
+            self.assertFalse(exp["exposure_is_measured_live_time"])
+            self.assertEqual(exp["trigger_population"],"coincidence")
+            self.assertIsNone(view.exposure(actual.iloc[:1],"raw")["exposure_seconds"])
+            parsed=parse_recorded_exposure(dat,1)
+            st=pd.DataFrame({"event_id":[4],"datetime":pd.to_datetime(["2026-01-01T00:00:03"]),"acquisition_type":[2]})
+            self.assertEqual(verified_population_exposure(parsed,st,"selftrigger_raw")["exposure_seconds"],10)
+            self.assertIsNone(verified_population_exposure(parsed,st,"raw")["exposure_seconds"])
+            dat.write_text(dat.read_text()+"# changed\n")
+            with self.assertRaisesRegex(RuntimeError,"Archived DAT"):
+                view.verify_unchanged()
 
     def test_constant_empty_discrete_and_rejection(self):
         h=histogram([0,0,0],[True,True,False])
@@ -201,6 +254,8 @@ class DashboardTests(unittest.TestCase):
                 return frame.loc[:,list(dict.fromkeys(("event_id",*columns)))].copy()
             def verify_unchanged(self):
                 pass
+            def exposure(self,frame,product):
+                return {"exposure_seconds":10}
         summary=summarize(View(),"fitted_science",100)
         self.assertEqual(summary["param_hashes"],["reference"])
         self.assertEqual(summary["n_rows"],2)

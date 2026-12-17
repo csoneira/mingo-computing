@@ -24,7 +24,10 @@ from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.STATUS_GUI.step1_sta
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.QUALITY_ASSURANCE.step1_calibration import read_record, _parameters, _value
 from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.STATUS_GUI.simulation_status_timeline_gui import load_sim_exec_records
 
-VERSION = 1
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.histogram_rates import NORMALIZATION, normalize_histogram
+from .recorded_exposure import parse_recorded_exposure, verified_population_exposure, unavailable
+
+VERSION = 2
 REPO = Path(__file__).resolve().parents[5]
 PRODUCTS = {p: i for i, p in enumerate(PREFIXES)}
 PRODUCTS.update(selftrigger_raw=0, fitted_science=4)
@@ -66,11 +69,15 @@ class PublishedProduct:
     needs no group-wide barrier or unrelated task products. Never read working/.
     Only residuals depend on the primary fitted product.
     """
-    def __init__(self,root,station,name,product):
+    def __init__(self,root,station,name,product,exposure_cache=None):
         self.root=Path(root)
         if acquisition_identity(name)[0]!=str(station):
             raise ValueError("Product station mismatch")
         regular_under(self.root/f".essential-step1-v3-station-{station}",self.root)
+        self.station=station
+        self.dat=self.root/"completed"/name/(name+".dat")
+        self.dat_signature=self._inspect_dat()
+        self.exposure_cache={} if exposure_cache is None else exposure_cache
         self.paths={}; self.archives={}; self.signatures={}
         for p in [product]+(["fitted"] if product=="fitted_science" else []):
             lake,archive=product_paths(self.root,p,name)
@@ -85,7 +92,37 @@ class PublishedProduct:
             raise ValueError(f"Archive/lake signature mismatch: {lake.name}")
         return a
 
+    def _inspect_dat(self):
+        try:
+            return signature(regular_under(self.dat,self.root))
+        except (OSError,ValueError):
+            return None
+
+    def exposure(self,frame,product):
+        self.verify_unchanged()
+        if self.dat_signature is None:
+            return unavailable("Matching archived DAT missing or invalid")
+        key=(str(self.dat),tuple(self.dat_signature))
+        if key not in self.exposure_cache:
+            # One acquisition per refresh memo bounds memory and avoids reparsing
+            # consecutive products from the same original acquisition.
+            self.exposure_cache.clear()
+            try:
+                parsed=parse_recorded_exposure(self.dat,self.station)
+            except (OSError,ValueError,TypeError,OverflowError) as exc:
+                self.verify_unchanged()
+                self.exposure_cache[key]=unavailable(str(exc)[:180])
+            else:
+                self.verify_unchanged()
+                self.exposure_cache[key]=parsed
+        parsed=self.exposure_cache[key]
+        result=parsed if isinstance(parsed,dict) else verified_population_exposure(parsed,frame,product)
+        self.verify_unchanged()
+        return dict(result)
+
     def verify_unchanged(self):
+        if self._inspect_dat()!=self.dat_signature:
+            raise RuntimeError("Archived DAT exposure source changed")
         for product,expected in self.signatures.items():
             if self._inspect(product)!=expected:
                 raise RuntimeError(f"Published product changed: {self.paths[product].name}")
@@ -224,14 +261,14 @@ def histogram(values, support, bins=100, *, discrete=False):
 
 def columns_for(product):
     if product in ("raw", "selftrigger_raw", "cleaned"):
-        return [(c, i if product != "cleaned" else i//2, "ns" if c.endswith("_t") else "native charge")
+        return [(c, i if product != "cleaned" else i//2, "ns" if c.endswith("_t") else "native ToT (ns)")
                 for i, c in enumerate(MEASUREMENT_COLUMNS)]
     if product == "calibrated":
-        return [(f"p{p}_s{s}_{v}_cal", (p-1)*4+s-1, "ns" if v.startswith("t") else "calibrated charge")
+        return [(f"p{p}_s{s}_{v}_cal", (p-1)*4+s-1, "ns" if v.startswith("t") else "calibrated ToT (ns)")
                 for p in range(1,5) for s in range(1,5) for v in ("qsum","qdif","tsum","tdif")]
     if product == "listed":
         return [(f"p{p}_{v}", p-1, unit) for p in range(1,5)
-                for v,unit in (("xpos","mm"),("ypos","mm"),("tsum","ns"),("qsum","calibrated charge"))]
+                for v,unit in (("xpos","mm"),("ypos","mm"),("tsum","ns"),("qsum","calibrated ToT (ns)"))]
     if product == "fitted":
         return [(c, 0, u) for c,u in (("x0","mm"),("y0","mm"),("t0","ns"),("s","ns/mm"),
                 ("xp","1"),("yp","1"),("track_chi2","1"),("track_ndf","1"))]
@@ -261,10 +298,15 @@ def summarize(view, product, bins):
         accepted = fitted.track_fit_accepted.to_numpy()
         if accepted.dtype != bool or np.any(accepted & ~b[:,0]):
             raise ValueError("Track acceptance outside local POS")
+    exposure=view.exposure(fitted,product)
+    seconds=exposure["exposure_seconds"]
     result = {}
+    def normalized(values,support,unit,discrete=False):
+        width_unit="ns" if unit in ("native ToT (ns)","calibrated ToT (ns)") else ("unit" if unit=="1" else unit)
+        return normalize_histogram(histogram(values,support,bins,discrete=discrete),seconds,width_unit)
     def add(name, values, unit, supports, discrete=False):
         result[name] = dict(unit=unit,populations={
-            k: histogram(values, s, bins, discrete=discrete) for k,s in supports.items()})
+            k: normalized(values,s,unit,discrete) for k,s in supports.items()})
     for name,bit,unit in specs:
         supports = ({"accepted":accepted} if task==4 else
                     {"PRE":a[:,bit],"POS":b[:,bit],"REJECTED":a[:,bit]&~b[:,bit]})
@@ -280,10 +322,11 @@ def summarize(view, product, bins):
     if product != "fitted_science":
         allrows = np.ones(len(data),dtype=bool)
         add("active_multiplicity",a.sum(axis=1),"elements",{"PRE":allrows},True)
-        result["active_multiplicity"]["populations"]["POS"] = histogram(b.sum(axis=1),allrows,bins,discrete=True)
+        result["active_multiplicity"]["populations"]["POS"] = normalized(b.sum(axis=1),allrows,"elements",discrete=True)
     hashes = sorted({str(v) for v in fitted.param_hash.dropna() if str(v)})
     view.verify_unchanged()
-    return dict(n_rows=len(data), param_hashes=hashes, histograms=result)
+    return dict(version=VERSION,normalization=NORMALIZATION,exposure=exposure,
+                n_rows=len(data), param_hashes=hashes, histograms=result)
 
 
 def execution(root, station):
@@ -415,10 +458,10 @@ def refresh(args):
             scope_payload={"roots":scope_payload,"configuration":args.runtime_scope}
         scope=hashlib.sha256(json.dumps(scope_payload,sort_keys=True).encode()).hexdigest()
         previous=read_json(cache/"index.json") if backfill and (cache/"index.json").exists() else {}
-        if previous.get("source_scope")!=scope:
+        if previous.get("source_scope")!=scope or previous.get("version")!=VERSION:
             previous={}
         index=[]; errors=[]; status=[]; points=[]; built=0; reused=0; deferred=0
-        inventory={}; stale=[]; execution_sources=[]
+        inventory={}; stale=[]; execution_sources=[]; exposure_cache={}
         def prior(field,station):
             return [r for r in previous.get(field,[]) if r.get("station")==station]
         for station_index,(station,root) in enumerate(roots.items()):
@@ -487,9 +530,10 @@ def refresh(args):
                     continue
                 key=f"{station}_{product}_{name}"
                 try:
-                    view=PublishedProduct(root,station,name,product)
-                    identity=dict(version=VERSION,bins=args.bins,signatures=view.signatures)
-                    key=summary_key(station,product,name,identity,immutable=backfill)
+                    view=PublishedProduct(root,station,name,product,exposure_cache=exposure_cache)
+                    identity=dict(version=VERSION,bins=args.bins,signatures=view.signatures,
+                                  source_dat=view.dat_signature,normalization=NORMALIZATION)
+                    key=summary_key(station,product,name,identity,immutable=True)
                     path=cache/(key+".json")
                     if backfill:
                         cached=path.is_file() and not path.is_symlink()
