@@ -1,10 +1,10 @@
 # Current handover
-Sequence: 169
-Status: READY
-Owner: CODEX
+Sequence: 170
+Status: EXECUTED
+Owner: CHATGPT
 Packet: [P109](packets/P109.md)
-Base: cea84782ed6587f6b49509e99be8c9e62d36dbcc
-Evidence: [review](../CONVERSATIONS/2026-12-17_14-23-16_chatgpt_p108_review.md)
-Summary: P108 accepted; resume central computing lock ownership diagnosis.
-Next: Execute P109; report exact holders and current station progress.
-Handoff: 2026-12-17T14:23:16+02:00 | CHATGPT -> CODEX
+Base: 5c8f3eeaf5fab7c1e0072e712e06fcdda00b50d9
+Evidence: [result](../CONVERSATIONS/2026-12-17_14-30-30_codex_p109.md)
+Summary: P109 results recorded.
+Next: ChatGPT review.
+Handoff: 2026-12-17T14:30:30+02:00 | CODEX -> CHATGPT
