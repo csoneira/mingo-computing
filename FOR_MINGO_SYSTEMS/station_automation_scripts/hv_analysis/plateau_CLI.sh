@@ -232,7 +232,8 @@ start_daq() {
     : >"${DAQ_START_LOG}"
     (
         cd "${DAQ_DIR}"
-        nohup /bin/bash "${DAQ_START_SCRIPT}" >>"${DAQ_START_LOG}" 2>&1 </dev/null &
+        # The scan owns fd 9; a persistent DAQ must never inherit its lock.
+        nohup /bin/bash "${DAQ_START_SCRIPT}" >>"${DAQ_START_LOG}" 2>&1 </dev/null 9>&- &
     )
     deadline=$((SECONDS + DAQ_START_TIMEOUT_SECONDS))
     while (( SECONDS < deadline )); do
