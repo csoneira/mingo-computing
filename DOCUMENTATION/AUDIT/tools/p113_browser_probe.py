@@ -1,0 +1,128 @@
+"""P113: actual Chromium DOM qualification, stdlib-only launcher."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import threading
+import time
+from http.server import ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD.server import handler
+
+ROOT=Path(__file__).resolve().parents[3]
+DASHBOARD=ROOT/'CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/NOTIFICATIONS/LIVE_DASHBOARD/index.html'
+PROBE=Path(__file__).with_name('p113_browser_probe.js')
+WORK=Path('/home/mingo/mingo-workspace/development/scratch')
+PRODUCTS=('raw','cleaned','calibrated','listed','fitted','selftrigger_raw','fitted_science')
+NAMES={0:'mi0015274000000',1:'mi0126350235321'}
+STAMP='2026-12-17T13:08:25Z'
+
+def fixture(kind='density',station=1,product='fixture'):
+    h=dict(kind='density',edges=[0,1,3],counts=[20,10],n_valid=30,n_inactive=0,n_nonfinite=0,
+           mean=1,median=1,normalization='rate_density_v1',bin_widths=[1,2],rate_density=[2,.5],selected_rate_hz=3,ordinate_unit='Hz/ns')
+    p='accepted' if product in ('fitted','fitted_science') else 'POS'
+    s=dict(normalization='rate_density_v1',param_hashes=[],exposure=dict(exposure_seconds=10,
+           exposure_basis='simulated_recorded_timestamp_span' if station==0 else 'task0_parsed_acquisition_span',
+           exposure_is_measured_live_time=False,unavailable_reason=None),histograms={'fixture_tot':dict(unit='ns',populations={p:h})})
+    if kind=='missing':
+        s['exposure'].update(exposure_seconds=None,unavailable_reason='Fixture missing exposure')
+        h.update(rate_density=None,selected_rate_hz=None)
+    if kind=='legacy': s['normalization']='legacy'
+    if kind=='discrete':
+        h.update(kind='discrete',categories=[1,3],category_rate_hz=[2,1],ordinate_unit='Hz')
+        s['histograms']['fixture_tot']['unit']='unit'
+    if station==0 and product=='selftrigger_raw':
+        h.update(edges=[],counts=[],n_valid=0,bin_widths=[],rate_density=[],selected_rate_hz=0,mean=None,median=None)
+    return s
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--run',type=Path,default=WORK/'P113/run_001')
+    p.add_argument('--source',type=Path,default=WORK/'P111/run_001')
+    p.add_argument('--synthetic',action='store_true')
+    args=p.parse_args()
+    os.umask(0o077)
+    run=args.run.resolve();run.mkdir(parents=True,exist_ok=False)
+    started=time.monotonic()
+    with (run/'report.md').open('x',encoding='utf-8') as out:
+        def log(s): print(s,file=out,flush=True)
+        status=1; http=None; worker=None; browser=None
+        try:
+            exe=next((x for x in (shutil.which('chromium'),shutil.which('chromium-browser'),shutil.which('google-chrome'),shutil.which('google-chrome-stable')) if x),None)
+            if not exe: raise RuntimeError('No existing Chromium/Chrome executable; no installation authorized')
+            log('Browser: '+subprocess.check_output([exe,'--version'],text=True,timeout=10).strip())
+            log('Mode: '+('synthetic-only, no archive qualification' if args.synthetic else 'P111 archived summary replay'))
+            index=[]; cache=run/'cache';cache.mkdir();hashes={}
+            def add(st,product,name,summary):
+                key=f'{st}_{product}'
+                (cache/(key+'.json')).write_text(json.dumps(summary,allow_nan=False),encoding='utf-8')
+                index.append(dict(key=key,station=st,product=product,acquisition=name,acquisition_time=STAMP,execution_time=STAMP))
+            for st in (0,1):
+                for product in PRODUCTS:
+                    if args.synthetic:
+                        summary=fixture(station=st,product=product)
+                    else:
+                        path=args.source/f'{st}_{product}.json';raw=path.read_bytes()
+                        hashes[path]=hashlib.sha256(raw).hexdigest();summary=json.loads(raw)
+                        if summary['normalization']!='rate_density_v1': raise RuntimeError('Unexpected P111 normalization')
+                    add(st,product,NAMES[st] if not args.synthetic else f'synthetic_{st}',summary)
+            for st,kind in enumerate(('density','missing','legacy','discrete'),90):
+                add(st,'fixture',kind,fixture(kind))
+            snapshot=dict(index=index,updated=STAMP,errors=[],execution=[],calibration=[],simulation=[],parameters=[],built=len(index),reused=0)
+            (cache/'index.json').write_text(json.dumps(snapshot,allow_nan=False),encoding='utf-8')
+            html=DASHBOARD.read_text(encoding='utf-8')
+            if html.count('</body>')!=1: raise RuntimeError('Unexpected dashboard document structure')
+            log('Dashboard SHA256: '+hashlib.sha256(DASHBOARD.read_bytes()).hexdigest())
+            html=html.replace('</body>','<script src="/probe.js"></script></body>')
+            probe=PROBE.read_bytes(); done=threading.Event(); results=[]
+            class Handler(handler(cache)):
+                def log_message(self,fmt,*a):
+                    with (run/'http.log').open('a',encoding='utf-8') as stream:
+                        print(fmt%a,file=stream)
+                def send_probe(self,data,mime):
+                    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(data)))
+                    self.send_header('Cache-Control','no-store');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
+                    self.end_headers();self.wfile.write(data)
+                def do_GET(self):
+                    u=urlsplit(self.path)
+                    if u.path=='/': self.send_probe(html.encode(),'text/html; charset=utf-8');return
+                    if u.path=='/probe.js': self.send_probe(probe,'application/javascript');return
+                    super().do_GET()
+                def do_POST(self):
+                    if self.path!='/result' or self.headers.get('Origin')!=f'http://127.0.0.1:{self.server.server_port}': self.send_error(403);return
+                    n=int(self.headers.get('Content-Length','0'))
+                    if not 0<n<=100000 or done.is_set(): self.send_error(400);return
+                    results.append(json.loads(self.rfile.read(n)))
+                    self.send_probe(b'ok','text/plain');done.set()
+            http=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+            worker=threading.Thread(target=http.serve_forever,daemon=True);worker.start()
+            with (run/'chromium.log').open('xb') as err:
+                cmd=[exe,'--headless','--disable-gpu','--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run','--no-default-browser-check','--no-proxy-server',f'--user-data-dir={run / "browser-profile"}',f'http://127.0.0.1:{http.server_port}/']
+                browser=subprocess.Popen(cmd,stdout=err,stderr=err,start_new_session=True)
+                until=time.monotonic()+60
+                while not done.wait(.2):
+                    if browser.poll() is not None: raise RuntimeError(f'Chromium exited {browser.returncode}; see private chromium.log')
+                    if time.monotonic()>until: raise RuntimeError('Browser result timeout; see private chromium.log and http.log')
+            result=results[0];(run/'result.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+            for line in result['checks']: log(line)
+            if not result['ok']: raise RuntimeError(result['error'])
+            if any(hashlib.sha256(path.read_bytes()).hexdigest()!=h for path,h in hashes.items()): raise RuntimeError('P111 evidence changed')
+            log('Browser checks passed; '+('synthetic evidence only.' if args.synthetic else '14 archive views and P111 evidence unchanged.'))
+            status=0
+        except Exception as exc: log('Stop: '+type(exc).__name__+': '+str(exc)[:700])
+        finally:
+            if browser is not None and browser.poll() is None:
+                os.killpg(browser.pid,signal.SIGTERM)
+                try: browser.wait(timeout=5)
+                except subprocess.TimeoutExpired: os.killpg(browser.pid,signal.SIGKILL);browser.wait(timeout=5)
+            if http: http.shutdown();http.server_close()
+            if worker: worker.join(timeout=3)
+            log(f'Elapsed {time.monotonic()-started:.3f}s. No package install, installed dashboard/cache update, live refresh, cron edit or scientific rerun.')
+        return status
+
+if __name__=='__main__': raise SystemExit(main())

@@ -1,0 +1,55 @@
+/* P113: browser-side independent assertions. Never served by production. */
+(async()=>{
+ const checks=[],errors=[];
+ window.addEventListener('error',e=>errors.push(String(e.message)));
+ window.addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
+ const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
+ const wait=async(f,msg)=>{const end=performance.now()+5000;while(!f()){if(performance.now()>end)throw Error(msg);await new Promise(r=>setTimeout(r,25))}};
+ const panel=()=>document.querySelector('#main .panel');
+ const control=i=>document.querySelectorAll('#main .controls select')[i];
+ const choose=(el,v)=>{el.value=String(v);assert(el.value===String(v),'Missing option '+v);el.dispatchEvent(new Event('change',{bubbles:true}))};
+ const ready=()=>wait(()=>panel()?.textContent.includes('Rates use original recorded exposure'),'Histogram view timeout');
+ const station=async s=>{choose(document.querySelector('#station'),s);await ready()};
+ const cells=()=>[...panel().querySelectorAll('table tr:nth-child(2) td')].map(e=>e.textContent);
+ const labels=()=>[...panel().querySelectorAll('svg text')].map(e=>e.textContent);
+ const close=(a,b)=>Math.abs(a-b)<=1e-10*Math.max(1,Math.abs(b));
+ let result;
+ try{
+  const snap=await (await fetch('/api/index')).json();
+  await wait(()=>document.querySelector('#station').options.length>1,'Snapshot timeout');
+  [...document.querySelectorAll('#subtabs button')].find(x=>x.textContent==='Histograms').click();await ready();
+  for(const s of [0,1]){
+   await station(s);
+   for(const entry of snap.index.filter(x=>x.station===s)){
+    const summary=await (await fetch('/api/summary?key='+encodeURIComponent(entry.key))).json();
+    const options=Object.entries(summary.histograms).flatMap(([v,r])=>Object.entries(r.populations).map(([p,h])=>[v,p,h]));
+    const [v,p,h]=options.find(x=>x[2].n_valid>0)??options[0];
+    choose(control(0),entry.product);await ready();
+    choose(control(3),v);choose(control(4),p);
+    const row=cells(),exp=summary.exposure;
+    assert(Number(row[0])===s&&Number(row[2])===h.n_valid,'Rendered population mismatch');
+    assert(Number(row[5])===exp.exposure_seconds&&row[6]===exp.exposure_basis&&row[7]==='false','Rendered exposure mismatch');
+    assert(close(Number(row[8]),h.selected_rate_hz)&&row[9]==='available','Rendered selected rate mismatch');
+    if(h.n_valid)assert(labels().includes((h.kind==='discrete'?'Rate':'Rate density')+' ['+h.ordinate_unit+']'),'Rendered unit mismatch');
+    checks.push('Station '+s+' '+entry.product+': '+v+'/'+p+', n='+row[2]+', exposure='+row[5]+', rate='+row[8]);
+   }
+  }
+  await station(90);
+  assert(labels().includes('Rate density [Hz/ns]')&&cells()[8]==='3'&&cells()[9]==='available','Density fixture');
+  const path=panel().querySelector('svg g path').getAttribute('d');
+  const xy=path.match(/[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi).map(Number),expected=[78,24,362,24,362,284,930,284];
+  assert(xy.length===expected.length&&xy.every((x,i)=>close(x,expected[i])),'Incorrect unequal-width SVG geometry');
+  choose(control(5),'log');assert(panel().querySelectorAll('svg g path').length===1,'Log scale');
+  panel().querySelector('.legend input').click();assert(getComputedStyle(panel().querySelector('svg g')).display==='none','Legend toggle');
+  checks.push('Density, unequal-width SVG coordinates, logarithmic rendering and legend passed');
+  for(const [s,reason] of [[91,'Fixture missing exposure'],[92,'Old summary; rate cache rebuild required']]){
+   await station(s);assert(!panel().querySelector('svg')&&cells()[8]==='—'&&cells()[9]===reason,'Unavailable or legacy rate rendered');checks.push(reason+' correctly rejected');
+  }
+  await station(93);assert(labels().includes('Rate [Hz]')&&panel().querySelectorAll('svg g circle').length===2,'Discrete fixture');
+  checks.push('Discrete rate and category points passed');
+  assert(errors.length===0,'Page errors: '+errors.join('; '));
+  assert(performance.getEntriesByType('resource').every(e=>new URL(e.name).origin===location.origin),'External page resources');
+  result={ok:true,checks};
+ }catch(e){result={ok:false,checks,error:String(e.stack??e)}}
+ await fetch('/result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(result)});
+})();

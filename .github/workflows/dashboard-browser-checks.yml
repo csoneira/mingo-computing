@@ -1,0 +1,43 @@
+name: Dashboard Browser Checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dashboard-browser-checks.yml'
+      - 'CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/NOTIFICATIONS/LIVE_DASHBOARD/**'
+      - 'DOCUMENTATION/AUDIT/tools/p113_browser_*'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/dashboard-browser-checks.yml'
+      - 'CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/NOTIFICATIONS/LIVE_DASHBOARD/**'
+      - 'DOCUMENTATION/AUDIT/tools/p113_browser_*'
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Synthetic browser qualification
+        run: |
+          export PYTHONPATH="$PWD"
+          python3 -B DOCUMENTATION/AUDIT/tools/p113_browser_probe.py --synthetic --run "$RUNNER_TEMP/mingo-browser-check"
+      - name: Retain synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-check-evidence
+          path: |
+            ${{ runner.temp }}/mingo-browser-check/report.md
+            ${{ runner.temp }}/mingo-browser-check/result.json
+            ${{ runner.temp }}/mingo-browser-check/http.log
+            ${{ runner.temp }}/mingo-browser-check/chromium.log
+          if-no-files-found: warn
+          retention-days: 7
