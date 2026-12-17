@@ -44,6 +44,7 @@ ISSUE_REPORT_FILE = OUTPUT_DIR / "cron_issue_typologies.log"
 ENTRY_DIVIDER = "# --------------------"
 MARKER_PREFIX = "### REVISED BY ERROR_FINDER AT "
 TRACEBACK_TRIGGER = "Traceback (most recent call last):"
+CRON_OUTPUT_PREFIX = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z \[CRON_OUTPUT\] ?")
 TIMESTAMP_PATTERNS = [
     re.compile(r"^\[?\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}"),
     re.compile(r"^[A-Z][a-z]{2} [A-Z][a-z]{2}\s+\d{1,2} \d{2}:\d{2}:\d{2}"),
@@ -213,12 +214,14 @@ def extract_traceback_ranges(lines: Sequence[str]) -> List[Tuple[int, int]]:
                     break
                 if TRACEBACK_TRIGGER in current:
                     break
-                if is_timestamp_line(current):
+                cron_output = CRON_OUTPUT_PREFIX.match(current)
+                if is_timestamp_line(current) and not cron_output:
                     break
-                if not current.strip():
+                payload = current[cron_output.end():] if cron_output else current
+                if not payload.strip():
                     j += 1
                     break
-                is_indented = current.startswith((" ", "\t"))
+                is_indented = payload.startswith((" ", "\t"))
                 if not is_indented and seen_exception_line:
                     break
                 if not is_indented:

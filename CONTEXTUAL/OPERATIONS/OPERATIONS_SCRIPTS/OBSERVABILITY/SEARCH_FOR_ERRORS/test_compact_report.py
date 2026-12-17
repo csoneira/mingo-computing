@@ -15,6 +15,19 @@ def item(signature, last=NOW, count=2, severity="ERROR"):
             "occurrences":count,"source_counts":{"jobs/a.log":count}}
 
 class CompactReportTests(unittest.TestCase):
+    def test_cron_prefixed_traceback_keeps_exception(self):
+        lines = [
+            "2026-12-17T14:41:05Z [CRON_OUTPUT] Traceback (most recent call last):",
+            "2026-12-17T14:41:05Z [CRON_OUTPUT]   File \"task.py\", line 3, in main",
+            "2026-12-17T14:41:05Z [CRON_OUTPUT]     calibrate()",
+            "2026-12-17T14:41:05Z [CRON_OUTPUT] ValueError: disconnected strip groups",
+            "2026-12-17T14:41:06Z [CRON_RUN] status=ok exit_code=0",
+        ]
+        traces = mod.extract_tracebacks(lines)
+        self.assertEqual(len(traces), 1)
+        self.assertIn("ValueError: disconnected strip groups", traces[0])
+        self.assertNotIn("[CRON_RUN]", traces[0])
+
     def test_group_variants_and_retain_catalog(self):
         issues={"a":item("Warning: acquisition mi0126350001757 failed"),
                 "b":item("Warning: acquisition mi0126350001758 failed", count=3)}
