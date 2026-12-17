@@ -108,7 +108,7 @@ def rebuild_big_csv(output_dir: Path, destination: Path) -> None:
     combined.to_csv(destination, index=False, float_format="%.5g")
 
 
-def _netcdf_ready(path: Path, label: str) -> bool:
+def _netcdf_ready(path: Path, label: str, day_value: date, variables: Sequence[str]) -> bool:
     if not path.exists():
         print(f"  Warning: {label} NetCDF missing at {path}")
         return False
@@ -118,6 +118,19 @@ def _netcdf_ready(path: Path, label: str) -> bool:
             path.unlink()
         except OSError as exc:
             print(f"  Warning: unable to remove empty {label} NetCDF: {exc}")
+        return False
+    try:
+        with xr.open_dataset(path, engine="netcdf4") as dataset:
+            actual_hours = pd.DatetimeIndex(pd.to_datetime(dataset["valid_time"].values))
+            expected_hours = pd.date_range(day_value, periods=24, freq="h")
+            if not actual_hours.equals(expected_hours):
+                print(f"  Warning: {label} NetCDF has incomplete hourly coverage at {path}")
+                return False
+            if any(variable not in dataset for variable in variables):
+                print(f"  Warning: {label} NetCDF is missing required variables at {path}")
+                return False
+    except Exception as exc:
+        print(f"  Warning: unable to validate {label} NetCDF at {path}: {exc}")
         return False
     return True
 
@@ -441,8 +454,8 @@ def main() -> int:
             else:
                 print("  Pressure level NetCDF already present.")
 
-        if not _netcdf_ready(ground_file, "ground level") or not _netcdf_ready(
-            pressure_file, "pressure level"
+        if not _netcdf_ready(ground_file, "ground level", day_value, ("t2m",)) or not _netcdf_ready(
+            pressure_file, "pressure level", day_value, ("t", "z")
         ):
             continue
 
