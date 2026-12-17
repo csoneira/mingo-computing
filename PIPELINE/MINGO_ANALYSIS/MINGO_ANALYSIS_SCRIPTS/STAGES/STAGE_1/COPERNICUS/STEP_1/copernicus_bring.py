@@ -475,8 +475,8 @@ def main() -> int:
         ds_100.close()
 
     if not frames_ground:
-        print("No data retrieved from Copernicus.")
-        return 0
+        print("Error: no data retrieved from Copernicus for the requested missing days.")
+        return 1
 
     df_ground_all = pd.concat(frames_ground, ignore_index=True)
     df_temp100_all = pd.concat(frames_temp100, ignore_index=True)
