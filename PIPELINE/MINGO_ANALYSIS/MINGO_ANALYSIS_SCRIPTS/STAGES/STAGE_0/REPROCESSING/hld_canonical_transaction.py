@@ -213,9 +213,7 @@ def transact(*, station: str, source: Path, closure: Path, state: Path,
         if _read_json(state / ".canonical-hld-owner.json") != owner or _read_json(Path(closure)) != manifest:
             raise RuntimeError("HLD owner or closure changed during decode")
         var_root = workspace / "system/devices/TRB3" / f"mingo0{station}" / "data/daqData"
-        mats = list((var_root / "varData" / f"tmp_{name}").glob("*.mat"))
-        if len(mats) != 1 or mats[0].name != f"{name}.mat":
-            raise RuntimeError("Exact private MAT missing after checked Octave")
+        hld_export_publish.verify_retained_mat(var_root, name)
         output = var_root / "asci"
         stage, final = output / f".{name}.dat.hld-stage", output / f"{name}.dat"
         hld_export_publish.publish(stage, final, source.name, f"{name}.mat")

@@ -64,7 +64,7 @@ def packet(tmp_path, monkeypatch):
 def _stub_octave(workspace, selected, log):
     name = selected[:-4]
     base = workspace / "system/devices/TRB3/mingo01/data/daqData"
-    var = base / "varData" / f"tmp_{name}"
+    var = base / "varData"
     var.mkdir(parents=True)
     (var / f"{name}.mat").write_bytes(b"synthetic MAT")
     out = base / "asci"
@@ -195,3 +195,19 @@ def test_excluded_run_matrix_checked_before_unpack(packet, monkeypatch):
         tx.transact(**packet)
     assert calls == [(packet["profile"], "1")]
     assert not packet["workspace"].exists()
+
+def test_retained_mat_requires_final_exact_identity(tmp_path):
+    directory = tmp_path / "varData"
+    temporary = directory / ("tmp_" + NAME)
+    temporary.mkdir(parents=True)
+    (temporary / (NAME + ".mat")).write_bytes(b"MAT")
+    with pytest.raises(RuntimeError, match="identity mismatch"):
+        tx.hld_export_publish.verify_retained_mat(tmp_path, NAME)
+    final = directory / (NAME + ".mat")
+    (temporary / final.name).rename(final)
+    temporary.rmdir()
+    assert tx.hld_export_publish.verify_retained_mat(tmp_path, NAME) == final
+    wrong = directory / "mi0126317171354.mat"
+    wrong.write_bytes(b"foreign")
+    with pytest.raises(RuntimeError, match="identity mismatch"):
+        tx.hld_export_publish.verify_retained_mat(tmp_path, NAME)

@@ -40,6 +40,27 @@ def _write_receipt(path: Path, payload: dict) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def verify_retained_mat(var_root: Path, name: str) -> Path:
+    """Verify the exact MAT retained after successful native export.
+
+    unpackingContinuous.m checks the temporary MAT before export, then
+    moves it into varData and removes the temporary directory.
+    """
+    if not re.fullmatch(r"mi0[1-4]\d{11}", name):
+        raise ValueError("Invalid acquisition identity")
+    directory = Path(var_root) / "varData"
+    expected = directory / f"{name}.mat"
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError("Missing or aliased retained MAT directory")
+    mats = list(directory.glob("*.mat"))
+    if mats != [expected] or expected.is_symlink():
+        raise RuntimeError("Native retained MAT identity mismatch")
+    info = expected.stat()
+    if not stat.S_ISREG(info.st_mode) or info.st_size <= 0 or info.st_nlink != 1:
+        raise RuntimeError("Native retained MAT is not an exclusive nonempty regular file")
+    return expected
+
+
 def publish(stage: Path, final: Path, selected_hld: str, source_mat: str) -> Path:
     """Publish exact staged bytes without overwrite; retain evidence on failure."""
     stage, final = Path(stage), Path(final)
