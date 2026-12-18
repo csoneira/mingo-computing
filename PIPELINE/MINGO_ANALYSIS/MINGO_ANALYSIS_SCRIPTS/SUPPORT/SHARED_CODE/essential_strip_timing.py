@@ -2,9 +2,16 @@
 
 No plots, CRT studies, residual statistics or mutation of event activity.
 """
+import hashlib
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
+from ...ANCILLARY.CALIBRATIONS_AND_LUTS.TIME_CALIBRATION_ITINERARIES.itineraries_finder import (
+    canonical_edge, itinerary_edges, load_itineraries_from_file,
+    structural_edge_set, validate_itineraries,
+)
 from .essential_strip import STRIP_KEYS, _validate_values
 from .essential_strip_calibration import topology_rows
 from .input_file_config import validate_detector_z
@@ -15,6 +22,9 @@ from .task2_slewing import charge_coordinate
 
 LABELS = tuple(f"P{p}s{s}" for p,s in STRIP_KEYS)
 PAIR_COLUMNS = ("label1","label2","Q_sum_1","Q_sum_2","delta_t_corrected")
+ITINERARIES_FILE = (Path(__file__).resolve().parents[2] / "ANCILLARY" /
+                    "CALIBRATIONS_AND_LUTS" / "TIME_CALIBRATION_ITINERARIES" /
+                    "itineraries.csv")
 # Dedicated subprocess status, not a generic numerical or I/O failure.
 INSUFFICIENT_TIMING_EXIT = 76
 
@@ -77,10 +87,36 @@ def _fit_pair_data(pairs):
     return data.loc[keep]
 
 
+def _tsum_itineraries(path):
+    """Require a complete, valid route set for the configured T-sum geometry."""
+    itineraries=load_itineraries_from_file(path)
+    allowed=structural_edge_set()
+    validate_itineraries(itineraries,allowed)
+    covered={edge for route in itineraries for edge in itinerary_edges(route)}
+    if covered!=allowed:
+        raise ValueError(f"Tsum itineraries do not cover all configured pair edges: "
+                         f"{len(covered)}/{len(allowed)}")
+    return itineraries
+
+
+def _itinerary_base(complete, offsets):
+    """Average each complete route's gauge-fixed cumulative pair offsets."""
+    candidates={label:[] for label in LABELS}
+    for route in complete:
+        values={route[0]:0.0}
+        for a,b in zip(route,route[1:]):
+            values[b]=values[a]-offsets[a,b]
+        gauge=values[LABELS[0]]
+        for label in LABELS:
+            candidates[label].append(values[label]-gauge)
+    return {label:float(np.mean(values)) for label,values in candidates.items()}
+
+
 def estimate_tsum_offsets(pairs, *, use_high_common_charge_cut, q_cut_quantiles,
                           min_events_per_pair, min_events_per_q_cut,
-                          gaussian_tail_probability):
-    """Retain reference centroid/weighting/gauge; omit resolution studies."""
+                          gaussian_tail_probability, itineraries_file=ITINERARIES_FILE):
+    """Build a complete-route base, then refine it with every fitted pair."""
+    itineraries=_tsum_itineraries(itineraries_file)
     data=_fit_pair_data(pairs)
     if min(min_events_per_pair,min_events_per_q_cut)<1 or not 0<=gaussian_tail_probability<.5:
         raise ValueError("Invalid timing fit support or tail probability")
@@ -115,8 +151,12 @@ def estimate_tsum_offsets(pairs, *, use_high_common_charge_cut, q_cut_quantiles,
             uncertainties[a,b]=uncertainties[b,a]=sigma
             provenance[f"{a}:{b}"]={"offset_ns":mean,"weight_scale_ns":float(sigma),
                                       "fit_n":len(sample),"charge_cut":chosen}
-    solved,components=timing_graph_offsets(LABELS,offsets,uncertainties)
-    if components!=1:
+    measured_edges={canonical_edge(a,b) for a,b in offsets}
+    complete=[route for route in itineraries
+              if all(edge in measured_edges for edge in itinerary_edges(route))]
+    route_edges={edge for route in complete for edge in itinerary_edges(route)}
+    if not complete:
+        _,components=timing_graph_offsets(LABELS,offsets,uncertainties)
         # Diagnostic only: do not relax support, fabricate offsets, or alter the fit.
         pair_counts = []
         degrees = {label: 0 for label in LABELS}
@@ -130,16 +170,32 @@ def estimate_tsum_offsets(pairs, *, use_high_common_charge_cut, q_cut_quantiles,
                     degrees[a]+=1
                     degrees[b]+=1
         isolated = ",".join(label for label,degree in degrees.items() if not degree)
+        reason=(f"Tsum calibration has {components} disconnected strip groups"
+                if components!=1 else "Tsum calibration has no complete measured itinerary")
         raise DisconnectedTimingGraph(
-            f"Tsum calibration has {components} disconnected strip groups; "
+            f"{reason}; measured_graph_components={components}, "
             f"eligible_pair_rows={len(data)}, observed_allowed_pairs={len(pair_counts)}, "
             f"largest_pair_count={max(pair_counts,default=0)}, "
             f"pairs_above_count_threshold={sum(n>=max(2,min_events_per_pair) for n in pair_counts)}, "
-            f"accepted_edges={len(offsets)//2}, isolated_strips={isolated}, "
+            f"accepted_edges={len(offsets)//2}, complete_itineraries={len(complete)}, "
+            f"itinerary_edges={len(route_edges)}, isolated_strips={isolated}, "
             f"min_events_per_pair={min_events_per_pair}"
         )
+    base=_itinerary_base(complete,offsets)
+    # Every measured pair refines the route base once. Discarding edges outside
+    # complete routes worsens fit quality in sparse but otherwise valid groups.
+    residual={(a,b):value-(base[a]-base[b]) for (a,b),value in offsets.items()}
+    correction,components=timing_graph_offsets(LABELS,residual,uncertainties)
+    if components!=1:
+        raise DisconnectedTimingGraph(f"Tsum itinerary refinement has {components} disconnected strip groups")
+    solved=np.array([base[label] for label in LABELS])+correction
     return validate_tsum_offset_matrix(solved.reshape(4,4)), {
         "gauge":"P1s1=0","pairs":provenance,"connected_components":components,
+        "itineraries":{"sha256":hashlib.sha256(Path(itineraries_file).read_bytes()).hexdigest(),
+                       "available":len(itineraries),"complete":len(complete),
+                       "route_edges":len(route_edges),
+                       "refinement_edges":len(measured_edges),
+                       "base_offset_ns":[base[label] for label in LABELS]},
     }
 
 

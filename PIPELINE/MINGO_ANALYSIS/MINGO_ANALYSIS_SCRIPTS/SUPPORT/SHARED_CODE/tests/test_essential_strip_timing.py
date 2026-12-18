@@ -3,8 +3,10 @@ import numpy as np
 import pandas as pd
 import pytest
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_strip_timing import (
-    LABELS,PAIR_COLUMNS,timing_pairs,estimate_tsum_offsets,estimate_slewing,apply_slewing,
+    LABELS,PAIR_COLUMNS,ITINERARIES_FILE,DisconnectedTimingGraph,timing_pairs,estimate_tsum_offsets,estimate_slewing,apply_slewing,
 )
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.ANCILLARY.CALIBRATIONS_AND_LUTS.TIME_CALIBRATION_ITINERARIES.itineraries_finder import structural_edge_set
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_numerics import timing_graph_offsets
 
 
 def test_pair_geometry_keeps_valid_zero_tdif():
@@ -29,8 +31,49 @@ def test_tsum_connected_solution_and_disconnected_rejection():
     offsets,prov=estimate_tsum_offsets(pairs,**cfg)
     np.testing.assert_allclose(offsets.ravel(),expected,atol=1e-12)
     assert prov["connected_components"]==1 and prov["gauge"]=="P1s1=0"
+    assert prov["itineraries"]["complete"]>0
+    assert prov["itineraries"]["route_edges"]==90
+    assert prov["itineraries"]["refinement_edges"]==90
+    np.testing.assert_allclose(prov["itineraries"]["base_offset_ns"],expected,atol=1e-12)
     with pytest.raises(ValueError,match="disconnected"):
         estimate_tsum_offsets(pairs.iloc[:4],**cfg)
+
+    perturbed=pairs.copy()
+    edge=(perturbed["label1"]=="P1s1")&(perturbed["label2"]=="P3s1")
+    perturbed.loc[edge,"delta_t_corrected"]+=0.6
+    refined,detail=estimate_tsum_offsets(perturbed,**cfg)
+    base=np.array(detail["itineraries"]["base_offset_ns"])
+    assert np.max(np.abs(refined.ravel()-base))>0.01
+    measured,uncertainties={},{}
+    for pair,fit in detail["pairs"].items():
+        a,b=pair.split(":")
+        measured[a,b]=fit["offset_ns"]
+        measured[b,a]=-fit["offset_ns"]
+        uncertainties[a,b]=uncertainties[b,a]=fit["weight_scale_ns"]
+    direct,components=timing_graph_offsets(LABELS,measured,uncertainties)
+    assert components==1
+    np.testing.assert_allclose(refined.ravel(),direct,atol=1e-12)
+
+
+def test_tsum_requires_complete_measured_itinerary_and_csv_coverage(tmp_path):
+    allowed=structural_edge_set()
+    visited={LABELS[0]}
+    tree=[]
+    while len(visited)<len(LABELS):
+        edge=next((a,b) for a,b in sorted(allowed)
+                  if (a in visited) != (b in visited))
+        tree.append(edge)
+        visited.update(edge)
+    pairs=pd.DataFrame([(a,b,20.,30.,0.) for a,b in tree for _ in range(4)],
+                       columns=PAIR_COLUMNS)
+    cfg=dict(use_high_common_charge_cut=False,q_cut_quantiles=[0.],
+             min_events_per_pair=2,min_events_per_q_cut=2,gaussian_tail_probability=0.)
+    with pytest.raises(DisconnectedTimingGraph,match="complete_itineraries=0"):
+        estimate_tsum_offsets(pairs,**cfg)
+    incomplete=tmp_path/"itineraries.csv"
+    incomplete.write_text(ITINERARIES_FILE.read_text().splitlines()[0]+"\n")
+    with pytest.raises(ValueError,match="cover"):
+        estimate_tsum_offsets(pairs,**cfg,itineraries_file=incomplete)
 
 
 def test_centered_slewing_fit_and_strip_local_application():
