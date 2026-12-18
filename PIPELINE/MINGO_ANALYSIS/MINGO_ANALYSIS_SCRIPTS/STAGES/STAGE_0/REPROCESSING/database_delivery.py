@@ -198,13 +198,21 @@ def verify(root,station,name):
         require(bool(rows) and float(rows[-1]["completion_fraction"])==1,f"Task {task} completion not recorded")
     require(not any((root/"working").iterdir()) and not any((root/"inbox").iterdir()),"Incomplete station transaction")
 
-def support_reason(lines):
+def support_reason(lines,returncode=None):
     reasons=set()
     for line in lines:
         if re.fullmatch(r"ValueError: Tsum calibration has (?:[2-9]|[1-9][0-9]+) disconnected strip groups",line.strip()):
             reasons.add("disconnected_timing_graph")
+        if (returncode==76 and re.match(
+                r"^Insufficient timing support: Tsum calibration (?:has [0-9]+ disconnected strip groups|has no complete measured itinerary); ",
+                line.strip())):
+            reasons.add("disconnected_timing_graph")
         if line.strip()=="ValueError: Empty coincidence acquisition has no reconstructible calibration population":
             reasons.add("empty_coincidence")
+        if re.fullmatch(
+                r"RuntimeError: No successful three-strip crosstalk centers or configured historical median for \([1-4], [1-4], '[FB]'\); cannot calibrate the charge pedestal coherently\.",
+                line.strip()):
+            reasons.add("insufficient_pedestal_support")
     return next(iter(reasons)) if len(reasons)==1 else None
 
 def defer(root,station,name,digest,reason):
@@ -245,7 +253,7 @@ def process(station,root,config,step1,reserve,name,dat,attempt,record):
     rc,lines=run("reconstruct",["/bin/bash",str(GUIDE),"--station",station,"--root",str(root),
         "--run-config",str(config),"--step1-config",str(step1),"--minimum-free-bytes",str(reserve),"--max-files","1"],record)
     if rc:
-        reason=support_reason(lines)
+        reason=support_reason(lines,rc)
         require(reason is not None and any("script_2_clean_to_cal.py" in line for line in lines),
                 "Unrecognized reconstruction failure; preserve work")
         defer(root,station,name,digest,reason)
