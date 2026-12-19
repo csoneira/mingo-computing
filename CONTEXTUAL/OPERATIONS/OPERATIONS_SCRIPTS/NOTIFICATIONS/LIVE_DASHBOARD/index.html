@@ -105,7 +105,8 @@ function executionSeries(rows,task,metric,range,stations){
  return stations.map(station=>({label:"MINGO0"+station,color:stationColors[station],
   points:rows.filter(r=>r.task===task&&r.station===station).flatMap(r=>{
    const t=Date.parse(r.time),v=r[metric],legacy=metric==="completion"&&v===-1;
-   if(!Number.isFinite(t)||t<range[0]||t>range[1]||typeof v!=="number"||(!legacy&&!(v>=0&&v<=1)))return [];
+   const valid=metric==="duration_s"?Number.isFinite(v)&&v>0:typeof v==="number"&&(legacy||v>=0&&v<=1);
+   if(!Number.isFinite(t)||t<range[0]||t>range[1]||!valid)return [];
    return [[t,legacy?0:v,{legacy,label:r.acquisition+" | "+r.time+" | "+(legacy?"historical failure (-1)":metric+" "+v)}]];
   }).sort((a,b)=>a[0]-b[0])}));
 }
@@ -181,20 +182,20 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
  if(tab==="Execution"){
  const rows=stationRows(snapshot.execution),stations=$("station").value==="all"?[0,1,2,3,4]:[Number($("station").value)];
  const hours=select(controls,"Lookback (hours)",["1","6","24","72","168","all"],draw);
- const metric=select(controls,"Metric",["completion","retention"],draw);hours.value=executionHours;metric.value=executionMetric;
+ const metric=select(controls,"Metric",["completion","retention","duration_s"],draw);hours.value=executionHours;metric.value=executionMetric;
  function draw(){
   executionHours=hours.value;executionMetric=metric.value;clear(out);
   const range=executionWindow(rows,executionHours,Date.now());
-  out.append(node("p","Five tasks share the UTC time window and [0,1] progress scale. Each point is a recorded observation; no lines join unrelated acquisitions. Hollow squares at zero represent historical -1 failures. Duration (s) is the recorded span from that attempt's start to its terminal observation; it includes output validation and is unavailable for incomplete or unpaired historical records."));
+  out.append(node("p","Five tasks share the UTC time window. Completion and retention use a [0,1] scale; duration uses seconds. Each point is a recorded observation; no lines join unrelated acquisitions. Hollow squares at zero represent historical -1 failures. Duration is the recorded span from that attempt's start to its terminal observation; it includes output validation and is unavailable for incomplete or unpaired historical records."));
   for(let task=0;task<5;task++){
    const panel=node("section");panel.className="panel";panel.dataset.task=String(task);out.append(panel);
    panel.append(node("h3","Task "+task+" · "+taskLabels[task]));
    const series=executionSeries(rows,task,executionMetric,range,stations);
-   const total=rows.filter(r=>r.task===task),count=series.reduce((n,s)=>n+s.points.length,0);
+   const total=rows.filter(r=>r.task===task),visible=total.filter(r=>{const t=Date.parse(r.time);return Number.isFinite(t)&&t>=range[0]&&t<=range[1]}),count=series.reduce((n,s)=>n+s.points.length,0);
    const times=total.map(r=>r.time).sort();
-   const durations=total.filter(r=>r.completion===1&&Number.isFinite(r.duration_s)).map(r=>r.duration_s).sort((a,b)=>a-b),quantile=q=>durations[Math.min(durations.length-1,Math.floor(q*(durations.length-1)))];
-   panel.append(node("p",count+" plotted observations · "+total.length+" cached rows · "+new Set(total.map(r=>r.acquisition)).size+" distinct acquisitions"+(times.length?" · latest UTC "+times[times.length-1]:"")+(durations.length?" · completed duration median "+quantile(.5).toFixed(1)+" s · p95 "+quantile(.95).toFixed(1)+" s ("+durations.length+" paired)":" · no paired terminal durations")));
-   chart(panel,series,"Execution time (UTC)",executionMetric==="completion"?"Completion fraction":"Active retention fraction",{scatter:true,xRange:range,yRange:[0,1]});
+   const durations=visible.filter(r=>r.completion===1&&Number.isFinite(r.duration_s)&&r.duration_s>0).map(r=>r.duration_s).sort((a,b)=>a-b),quantile=q=>durations[Math.min(durations.length-1,Math.floor(q*(durations.length-1)))];
+   panel.append(node("p",count+" plotted observations · "+visible.length+" rows in window · "+new Set(visible.map(r=>r.acquisition)).size+" distinct acquisitions"+(times.length?" · latest UTC "+times[times.length-1]:"")+(durations.length?" · completed duration median "+quantile(.5).toFixed(1)+" s · p95 "+quantile(.95).toFixed(1)+" s ("+durations.length+" paired in window)":" · no paired terminal durations in window")));
+   chart(panel,series,"Execution time (UTC)",executionMetric==="completion"?"Completion fraction":executionMetric==="retention"?"Active retention fraction":"Duration (s)",{scatter:true,xRange:range,yRange:executionMetric==="duration_s"?null:[0,1]});
    if(!count)panel.append(node("p",total.length?"No finite observations for this metric/window. Try all available history; check source age.":"No execution metadata for this task and station selection."));
   }
   const recent=rows.filter(r=>Date.parse(r.time)>=range[0]&&Date.parse(r.time)<=range[1]).sort((a,b)=>b.time.localeCompare(a.time)).slice(0,50);

@@ -10,18 +10,19 @@ vm.runInContext(source.slice(0,boundary),context);
 const result=vm.runInContext(`(()=>{
  const t="2026-12-16T10:00:00+00:00",now=Date.parse(t)+3600000;
  const rows=[
-  {station:1,task:2,time:t,completion:.6,retention:null,acquisition:"small"},
-  {station:1,task:2,time:t,completion:1,retention:.94,acquisition:"large"},
+  {station:1,task:2,time:t,completion:.6,retention:null,duration_s:null,acquisition:"small"},
+  {station:1,task:2,time:t,completion:1,retention:.94,duration_s:4.7,acquisition:"large"},
   {station:3,task:2,time:t,completion:-1,retention:null,acquisition:"legacy"},
   {station:0,task:0,time:t,completion:1,retention:1,acquisition:"sim"},
-  {station:2,task:2,time:"2026-12-14T00:00:00+00:00",completion:1,retention:1,acquisition:"older"}
+  {station:2,task:2,time:"2026-12-14T00:00:00+00:00",completion:1,retention:1,duration_s:9.2,acquisition:"older"}
  ];
  const range=executionWindow(rows,"24",now);
  return {domains:Object.keys(domains),simulation:domains.Simulation.map(x=>x[0]),reconstruction:domains.Reconstruction.map(x=>x[0]),tasks:taskLabels.length,
  range,defaultHours:executionHours,allRange:executionWindow(rows,"all",now),
  allSeries:executionSeries(rows,2,"completion",executionWindow(rows,"all",now),[0,1,2,3,4]),
  completion:executionSeries(rows,2,"completion",range,[0,1,2,3,4]),
- retention:executionSeries(rows,2,"retention",range,[0,1,2,3,4])};
+ retention:executionSeries(rows,2,"retention",range,[0,1,2,3,4]),
+ duration:executionSeries(rows,2,"duration_s",range,[0,1,2,3,4])};
 })()`,context);
 const out=JSON.parse(JSON.stringify(result));
 assert.deepEqual(out.domains,["Simulation","Reconstruction"]);
@@ -43,4 +44,7 @@ assert.equal(out.completion[2].points.length,0);
 assert.equal(out.retention[1].points.length,1);
 assert.equal(out.retention[1].points[0][1],.94);
 assert.equal(out.retention[3].points.length,0);
+assert.deepEqual(out.duration[1].points.map(p=>p[1]),[4.7]);
+assert.equal(out.duration[2].points.length,0);
+assert.equal(out.duration[3].points.length,0);
 console.log("Scientific navigation and execution series model PASS; browser rendering not tested");
