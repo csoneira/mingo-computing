@@ -14,6 +14,8 @@ Nine tabs: Overview, Execution, Calibration, Histograms, Metadata Plots, Operati
 
 Operations also exposes Task 1–4 declared filter CSV values by station, with the station override, default and linked source task shown separately. These are configuration declarations, not automatically verified effective cuts. Historical histogram thresholds require a checked observable/unit/population mapping and the acquisition's configuration snapshot before overlaying a line.
 
+Operations reports conservative one-click queue blockers from route/profile/schedule configuration and the canonical inbox/working directories. This is a read-only preflight, not a transfer button or a complete eligibility check; the later intake must also validate the snapshot, source bytes, storage and locks immediately before admission.
+
 Histograms includes a Time evolution layout for the selected observable and population: per-file means, medians, verified selected rates and a distribution of file means. These plots use the same bounded cached summaries as the existing 4×4 grid and retain acquisition-time and station provenance. Metadata Plots fetches the catalog for only the selected station and task, then reads at most 32 MiB and 200,000 source rows per selected CSV, returning at most 3,000 recent finite values. All file selection is constrained to known Stage 1 metadata directories; no PDF file is executed or parsed.
 
 ```bash

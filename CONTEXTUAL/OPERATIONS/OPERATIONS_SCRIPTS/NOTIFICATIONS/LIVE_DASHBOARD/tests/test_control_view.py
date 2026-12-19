@@ -51,13 +51,19 @@ class ControlViewTests(unittest.TestCase):
                 "stations: [2]\nselection_mode: random\ndate_range: {start: null, end: null}\n")
             (data / "station2-operations.yaml").write_text(
                 "activation_enabled: true\nstations: {'2': {enabled: true}}\n")
+            (data / "MINGO02/working").mkdir(parents=True)
+            (data / "MINGO02/inbox").mkdir()
+            (data / "MINGO02/working/interrupted").mkdir()
             result = operations(principal=principal, data=data,
-                crontab=b"* * * * * /bin/true # mingo-database-delivery-2\n")
+                crontab=(b"* * * * * /bin/true # mingo-database-delivery-2\n"
+                         b"* * * * * /bin/true # mingo-physical-step1-2\n"))
             row = result["rows"][2]
             self.assertTrue(row["in_database_inventory"])
             self.assertTrue(row["database_route_enabled"])
             self.assertTrue(row["database_job_scheduled"])
             self.assertTrue(row["step1_profile_enabled"])
+            self.assertTrue(row["automatic_step1_scheduled"])
+            self.assertIn("interrupted processing present", row["one_click_blockers"])
             self.assertEqual(row["legacy_event_tasks"], [])
             self.assertEqual(row["task2_modes"]["time_calibration"], "file")
             self.assertEqual(row["task2_modes"]["charge_side"], "make")

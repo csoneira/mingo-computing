@@ -74,12 +74,33 @@ def operations(*, principal: Path = PRINCIPAL, data: Path = DATA, crontab: bytes
         event_tasks = event.get("stations", {}).get(str(station), event.get("default_tasks", []))
         selftrigger_tasks = selftrigger.get("stations", {}).get(str(station), selftrigger.get("default_tasks", []))
         scheduled = any(line.endswith(b"# mingo-database-delivery-" + str(station).encode()) for line in active)
+        step1_scheduled = any(line.endswith(b"# mingo-physical-step1-" + str(station).encode()) for line in active)
+        station_root = data / f"MINGO0{station}"
+        blockers = []
+        if station == 0:
+            blockers.append("simulation source")
+        if station not in inv.get("stations", []):
+            blockers.append("not in backup inventory selection")
+        if not db.get("activation_enabled") or not route.get("enabled"):
+            blockers.append("database route disabled")
+        if not profile or not profile.get("activation_enabled") or not profile_route.get("enabled"):
+            blockers.append("automatic Step 1 profile disabled")
+        if not step1_scheduled:
+            blockers.append("automatic Step 1 job not scheduled")
+        for folder, label in (("working", "interrupted processing present"), ("inbox", "canonical inbox occupied")):
+            path = station_root / folder
+            if path.is_symlink() or not path.is_dir():
+                blockers.append(f"{folder} directory unavailable")
+            elif any(path.iterdir()):
+                blockers.append(label)
         modes = {key: mode(task2.get(key, "make"), station) for key in CALIBRATION_MODES}
         rows.append({"station": station, "kind": "simulation" if station == 0 else "physical",
                      "in_database_inventory": station in inv.get("stations", []),
                      "database_route_enabled": bool(db.get("activation_enabled") and route.get("enabled")),
                      "database_job_scheduled": scheduled,
+                     "automatic_step1_scheduled": step1_scheduled,
                      "step1_profile_enabled": bool(profile and profile.get("activation_enabled") and profile_route.get("enabled")),
+                     "one_click_blockers": blockers,
                      "step1_profile_source": profile_src,
                      "legacy_event_tasks": event_tasks if event.get("enabled") else [],
                      "legacy_event_matrix_enabled": bool(event.get("enabled")),
