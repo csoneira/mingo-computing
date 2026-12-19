@@ -74,9 +74,11 @@ function miniChart(parent,series,{log=false,xRange=null,yRange=null,scatter=fals
  const points=series.flatMap(s=>s.points.filter(valid));if(!points.length){parent.append(node("p","No measured values"));return}
  const ys=points.map(p=>log?Math.log10(p[1]):p[1]);let xmin=xRange?.[0]??Math.min(...points.map(p=>p[0]));let xmax=xRange?.[1]??Math.max(...points.map(p=>p[0]));let ymin=yRange?.[0]??Math.min(...ys);let ymax=yRange?.[1]??Math.max(...ys);
  if(xmin===xmax){xmin-=1;xmax+=1}if(ymin===ymax){ymin-=.5;ymax+=.5}
- const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 250 130");
+ const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 250 138");
  const X=x=>24+218*(x-xmin)/(xmax-xmin),Y=y=>108-94*((log?Math.log10(y):y)-ymin)/(ymax-ymin);
  for(const y of [14,61,108]){const e=document.createElementNS(ns,"line");for(const [k,v] of Object.entries({x1:24,y1:y,x2:242,y2:y,stroke:"currentColor",opacity:".13"}))e.setAttribute(k,v);svg.append(e)}
+ const fmt=v=>Math.abs(v)>1e11?new Date(v).toISOString().slice(5,16).replace("T"," "):Number(v.toPrecision(3)).toString();
+ for(const [x,y,value,anchor] of [[24,131,fmt(xmin),"start"],[242,131,fmt(xmax),"end"],[25,23,fmt(log?10**ymax:ymax),"start"],[25,105,fmt(log?10**ymin:ymin),"start"]]){const e=document.createElementNS(ns,"text");e.setAttribute("x",x);e.setAttribute("y",y);e.setAttribute("text-anchor",anchor);e.setAttribute("opacity",".7");e.setAttribute("font-size","10");e.textContent=value;svg.append(e)}
  series.forEach((s,i)=>{const color=s.color??colors[i%colors.length];if(scatter){for(const p of s.points.filter(valid)){const e=document.createElementNS(ns,"circle");e.setAttribute("cx",X(p[0]));e.setAttribute("cy",Y(p[1]));e.setAttribute("r","2.2");e.setAttribute("fill",color);const t=document.createElementNS(ns,"title");t.textContent=p[2]?.label??s.label;e.append(t);svg.append(e)}}else{let path="";for(const p of s.points.filter(valid))path+=(path?"L":"M")+X(p[0])+","+Y(p[1])+" ";const e=document.createElementNS(ns,"path");e.setAttribute("d",path);e.setAttribute("fill","none");e.setAttribute("stroke",color);e.setAttribute("stroke-width","1.5");svg.append(e)}});
  parent.append(svg)
 }
