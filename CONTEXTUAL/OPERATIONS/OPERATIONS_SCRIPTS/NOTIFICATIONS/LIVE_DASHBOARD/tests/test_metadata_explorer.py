@@ -18,6 +18,8 @@ class MetadataExplorerTest(unittest.TestCase):
                             "c,2026-12-01_12.00.00,second,3.4\n")
             files = catalog(root)
             self.assertEqual(len(files), 1)
+            self.assertEqual(catalog(root, station=1, task=2), files)
+            self.assertEqual(catalog(root, station=2, task=2), [])
             self.assertEqual(files[0]["columns"], ["removed_pct"])
             values = plot(1, 2, "filter", "removed_pct", root)
             self.assertEqual((values["rows"], values["numeric_rows"], values["shown"]), (3, 2, 2))

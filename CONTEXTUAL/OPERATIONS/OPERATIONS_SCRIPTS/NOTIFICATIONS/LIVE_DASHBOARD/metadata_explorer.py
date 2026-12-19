@@ -43,14 +43,19 @@ def checked(path: Path, root: Path = STATIONS) -> int:
     return size
 
 
-def catalog(root: Path = STATIONS) -> list[dict]:
+def catalog(root: Path = STATIONS, *, station: int | None = None, task: int | None = None) -> list[dict]:
+    if station is not None and station not in range(5):
+        raise ValueError("Invalid station")
+    if task is not None and task not in range(6):
+        raise ValueError("Invalid task")
     result = []
-    for station in range(5):
-        base = directory(station, root)
-        pattern = "TASK_*/METADATA/*.csv" if station == 0 else "TASK_*/*.csv"
+    for selected_station in (range(5) if station is None else (station,)):
+        base = directory(selected_station, root)
+        subdir = f"TASK_{task}" if task is not None else "TASK_*"
+        pattern = f"{subdir}/METADATA/*.csv" if selected_station == 0 else f"{subdir}/*.csv"
         for path in sorted(base.glob(pattern)):
             match = FILENAME.fullmatch(path.name)
-            if not match or path != metadata_path(station, int(match[1]), match[2], root):
+            if not match or path != metadata_path(selected_station, int(match[1]), match[2], root):
                 continue
             try:
                 size = checked(path, root)
@@ -58,7 +63,7 @@ def catalog(root: Path = STATIONS) -> list[dict]:
                     columns = next(csv.reader(stream), [])
                 if not columns or len(columns) > MAX_COLUMNS or len(columns) != len(set(columns)):
                     continue
-                result.append({"station": station, "task": int(match[1]), "kind": match[2],
+                result.append({"station": selected_station, "task": int(match[1]), "kind": match[2],
                                "columns": [x for x in columns if x not in ("filename_base", "execution_timestamp", "param_hash")],
                                "updated_unix": path.stat().st_mtime, "bytes": size})
             except (OSError, UnicodeError, csv.Error, ValueError):

@@ -116,7 +116,12 @@ def handler(cache):
                     data=json.dumps(diagnostic_tail(key),separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path=="/api/metadata-catalog":
-                    data=json.dumps({"files":metadata_catalog()},separators=(",",":")).encode()
+                    query=parse_qs(url.query)
+                    station=query.get("station",[""])[0]
+                    task=query.get("task",[""])[0]
+                    if station not in {str(i) for i in range(5)} or task not in {str(i) for i in range(6)}:
+                        self.send_error(400); return
+                    data=json.dumps({"files":metadata_catalog(station=int(station),task=int(task))},separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path=="/api/metadata-plot":
                     query=parse_qs(url.query)

@@ -38,7 +38,7 @@ let histogramProduct="calibrated",histogramOrder="acquisition_time",histogramAmo
 let simulationStep="all",simulationWindow="all",parameterX="",parameterY="",parameterMode="Scatter",parameterSearch="";
 let parameterMatrixAxes=["cos_n","flux_cm2_min","eff_p1","eff_p4"];
 let diagnosticsOpen=false,diagnosticLogKey="database_2";
-let metadataStation="1",metadataTask="1",metadataKind="filter",metadataColumn="",metadataSearch="",metadataCatalog=null,metadataCatalogAt=0;
+let metadataStation="1",metadataTask="1",metadataKind="filter",metadataColumn="",metadataSearch="",metadataCatalog=null,metadataCatalogScope="",metadataCatalogAt=0;
 const loadedViews=new Set();
 const selectedViews={Simulation:"Digital Twin",Reconstruction:"Overview"};
 function node(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
@@ -207,7 +207,7 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
  draw();return
  }
  if(tab==="Metadata Plots"){
-  const station=select(controls,"Station",[0,1,2,3,4].map(String),()=>{metadataStation=station.value;load()}),task=select(controls,"Task",[0,1,2,3,4,5].map(String),()=>{metadataTask=task.value;load()}),kind=select(controls,"Metadata family",[],()=>{metadataKind=kind.value;load()}),column=select(controls,"Measure",[],()=>{metadataColumn=column.value;load()});
+  const station=select(controls,"Station",[0,1,2,3,4].map(String),()=>{metadataStation=station.value;loadCatalog()}),task=select(controls,"Task",[0,1,2,3,4,5].map(String),()=>{metadataTask=task.value;loadCatalog()}),kind=select(controls,"Metadata family",[],()=>{metadataKind=kind.value;load()}),column=select(controls,"Measure",[],()=>{metadataColumn=column.value;load()});
   const search=node("input");search.placeholder="Filter measure names";search.value=metadataSearch;controls.append(search);
   const window=select(controls,"Interval",["all","24 hours","7 days","30 days"],show);window.value="all";
   station.value=metadataStation;task.value=metadataTask;
@@ -242,10 +242,12 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
    catch(e){if(token===generation&&serial===request){clear(out);out.append(node("p",e.message))}}
   }
   search.addEventListener("input",()=>{sync();load()});
-  if(metadataCatalog&&Date.now()-metadataCatalogAt<300000){load();return}
-  out.append(node("p","Loading metadata file catalog…"));
-  try{const response=await fetch("/api/metadata-catalog");if(!response.ok)throw Error("Metadata catalog unavailable");const data=await response.json();if(token!==generation)return;metadataCatalog=data.files;metadataCatalogAt=Date.now();load()}
-  catch(e){if(token===generation){clear(out);out.append(node("p",e.message))}}return
+  async function loadCatalog(){const scope=station.value+":"+task.value;if(metadataCatalog&&metadataCatalogScope===scope&&Date.now()-metadataCatalogAt<300000){load();return}
+   const serial=++request;clear(out);out.append(node("p","Loading selected metadata file catalog…"));
+   try{const query=new URLSearchParams({station:station.value,task:task.value}),response=await fetch("/api/metadata-catalog?"+query);if(!response.ok)throw Error("Metadata catalog unavailable");const data=await response.json();if(token!==generation||serial!==request)return;metadataCatalog=data.files;metadataCatalogScope=scope;metadataCatalogAt=Date.now();load()}
+   catch(e){if(token===generation&&serial===request){clear(out);out.append(node("p",e.message))}}
+  }
+  loadCatalog();return
  }
  if(tab==="Calibration"){
   const all=snapshot.calibration,catalog=snapshot.calibrationCatalog??[],stations=[0,1,2,3,4],station=select(controls,"Station",stations.map(s=>"MINGO0"+s),changeStation),family=select(controls,"Parameter",[],changeFamily),coefficient=select(controls,"Coefficient",[],changeCoefficient),window=select(controls,"Window",["all","7 days","30 days","90 days","365 days"],draw);
