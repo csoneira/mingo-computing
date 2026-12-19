@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from ..refresh import histogram, columns_for, cache_directory, write_json, summarize, summary_key, refresh, PRODUCTS, product_directory, product_paths
-from ..refresh import latest_execution, execution, station_coverage, PublishedProduct
+from ..refresh import latest_execution, execution, station_coverage, station_queue_state, PublishedProduct
 from ..recorded_exposure import parse_recorded_exposure, verified_population_exposure
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.histogram_rates import normalize_histogram
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import append_observation, task_progress
@@ -23,6 +23,15 @@ from http.server import ThreadingHTTPServer
 
 
 class DashboardTests(unittest.TestCase):
+    def test_station_queue_state_preserves_missing_vs_empty(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"station";root.mkdir()
+            (root/"working").mkdir();(root/"working"/"acquisition").mkdir()
+            (root/"inbox").mkdir()
+            rows=station_queue_state({0,1},{1:root})
+            self.assertEqual(rows,[{"station":0,"inbox":None,"working":None,"deferred":None},
+                                   {"station":1,"inbox":0,"working":1,"deferred":None}])
+
     def test_connectivity_cache_uses_fixed_stations_and_five_minute_ttl(self):
         with tempfile.TemporaryDirectory() as d:
             cache=Path(d);calls=[];clock=[1000]

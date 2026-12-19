@@ -17,7 +17,7 @@ def handler(cache):
     snapshot_value=None
     overview_keys=("version","updated","index","mode","source_scope","deferred",
                    "inventory","stale_stations","unavailable","execution_latest",
-                   "execution_sources","station_coverage","errors","built","reused",
+                   "execution_sources","station_coverage","station_queue_state","errors","built","reused",
                    "limits","runtime_provenance")
     view_keys={"execution":"execution","calibration":"calibration",
                "simulation":"simulation","parameters":"parameters"}

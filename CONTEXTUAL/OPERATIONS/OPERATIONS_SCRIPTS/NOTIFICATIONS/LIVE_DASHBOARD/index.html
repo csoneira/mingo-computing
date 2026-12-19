@@ -127,6 +127,10 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
   table(out,coverage,["station","coverage_state","latest_execution","execution_age","latest_task4_completion","task4_age"]);
   out.append(node("p","Observed execution times refer to bounded metadata, not cache generation time or detector connectivity. Unavailable roots do not establish that a detector is offline. Task 4 completion is not acquisition publication."));
  }
+ out.append(node("h3","Station queues and deferred acquisitions"));
+ if(Array.isArray(snapshot.station_queue_state))table(out,stationRows(snapshot.station_queue_state),["station","inbox","working","deferred"]);
+ else out.append(node("p","Queue observations unavailable in this snapshot."));
+ out.append(node("p","Counts are directory observations at snapshot time. Working means an unfinished transaction; it does not prove a task is running. Missing directories are shown as unknown."));
  out.append(node("p","Cached products: "+products.length+" · built on last refresh (all stations): "+snapshot.built+" · reused: "+snapshot.reused));
  if(!Array.isArray(snapshot.execution_latest)||!Array.isArray(snapshot.execution_sources)){
   out.append(node("p","Execution health unavailable: snapshot predates the health schema."));

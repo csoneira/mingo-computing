@@ -443,6 +443,23 @@ def station_coverage(expected, roots, status, sources, stale):
     return result
 
 
+def station_queue_state(expected, roots):
+    """Count visible station directories without opening scientific inputs."""
+    result=[]
+    for station in sorted(expected):
+        root=roots.get(station)
+        row={"station":station,"inbox":None,"working":None,"deferred":None}
+        if root is not None:
+            for name in ("inbox","working","deferred"):
+                path=root/name
+                if path.is_dir() and not path.is_symlink():
+                    with os.scandir(path) as entries:
+                        row[name]=sum(entry.is_dir(follow_symlinks=False) or entry.is_file(follow_symlinks=False)
+                                      for entry in entries if not entry.name.startswith("."))
+        result.append(row)
+    return result
+
+
 def refresh(args):
     roots=station_roots(args.station_root)
     expected=set(getattr(args,"expected_stations",roots))
@@ -592,6 +609,7 @@ def refresh(args):
             unavailable=getattr(args,"unavailable",[]),
             execution=status,execution_latest=latest_execution(status),execution_sources=execution_sources,
             station_coverage=station_coverage(expected,roots,status,execution_sources,stale),
+            station_queue_state=station_queue_state(expected,roots),
             calibration=points,simulation=sim,parameters=params,errors=errors[:50]+([f"{len(errors)-50} additional errors"] if len(errors)>50 else []),
             built=built,reused=reused,limits=dict(acquisitions=args.limit,calibration=args.calibration_limit,
             parameter_rows=args.parameter_limit,simulation_days=args.sim_days))
