@@ -371,6 +371,25 @@ class DashboardTests(unittest.TestCase):
                 finally:
                     http.shutdown();t.join(timeout=3)
 
+    def test_snapshot_reader_during_atomic_replacements(self):
+        with tempfile.TemporaryDirectory() as d:
+            cache=Path(d)
+            write_json(cache/"index.json",{"updated":"0","index":[],"errors":[]})
+            with ThreadingHTTPServer(("127.0.0.1",0),handler(cache)) as http:
+                thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
+                try:
+                    def replace():
+                        for i in range(1,80):
+                            write_json(cache/"index.json",{"updated":str(i),"index":[],"errors":[]})
+                    writer=threading.Thread(target=replace);writer.start()
+                    for _ in range(80):
+                        with urlopen(f"http://127.0.0.1:{http.server_port}/api/index") as response:
+                            self.assertIn("updated",json.load(response))
+                    writer.join(timeout=5)
+                    self.assertFalse(writer.is_alive())
+                finally:
+                    http.shutdown();thread.join(timeout=3)
+
 
 if __name__=="__main__":
     unittest.main()

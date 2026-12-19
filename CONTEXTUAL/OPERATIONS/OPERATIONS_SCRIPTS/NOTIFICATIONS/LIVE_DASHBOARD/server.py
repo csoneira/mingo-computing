@@ -3,6 +3,7 @@ import argparse
 import csv
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -75,15 +76,13 @@ def handler(cache):
         nonlocal snapshot_identity,snapshot_value
         path=cache/"index.json"
         with snapshot_lock:
-            stat=path.stat()
-            identity=(stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns)
+            fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+            with os.fdopen(fd,"rb") as stream:
+                stat=os.fstat(stream.fileno())
+                identity=(stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns)
+                raw=stream.read() if identity!=snapshot_identity else None
             if identity!=snapshot_identity:
-                if path.is_symlink():
-                    raise OSError("Invalid snapshot")
-                value=json.loads(path.read_bytes())
-                if path.stat().st_mtime_ns!=stat.st_mtime_ns:
-                    raise OSError("Snapshot changed while reading")
-                snapshot_value=value
+                snapshot_value=json.loads(raw)
                 snapshot_identity=identity
             return snapshot_value
 
