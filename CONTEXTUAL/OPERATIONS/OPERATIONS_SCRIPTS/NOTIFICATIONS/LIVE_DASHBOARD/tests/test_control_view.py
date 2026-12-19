@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from ..control_view import acquisition_time, inventory, operations
+from ..control_view import acquisition_time, inventory, operations, filter_settings
 
 
 class ControlViewTests(unittest.TestCase):
@@ -61,6 +61,27 @@ class ControlViewTests(unittest.TestCase):
             self.assertEqual(row["legacy_event_tasks"], [])
             self.assertEqual(row["task2_modes"]["time_calibration"], "file")
             self.assertEqual(row["task2_modes"]["charge_side"], "make")
+
+    def test_filter_table_labels_overrides_and_linked_rows(self):
+        with tempfile.TemporaryDirectory() as temp:
+            principal = Path(temp)
+            file = (principal / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/"
+                    "STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_filter_parameters_task_2.csv")
+            file.parent.mkdir(parents=True)
+            file.write_text("parameter,default,station_2,source_task\n"
+                            "Q_sum_left_cal,-20,-25,\n"
+                            "T_side_left_pre_cal_default,,,,task_1_filter\n")
+            # A malformed row is rejected instead of shown as an effective value.
+            with self.assertRaises((ValueError, KeyError)):
+                filter_settings(2, 2, principal=principal)
+            file.write_text("parameter,default,station_2,source_task\n"
+                            "Q_sum_left_cal,-20,-25,\n"
+                            "T_side_left_pre_cal_default,,,task_1_filter\n")
+            values = filter_settings(2, 2, principal=principal)["rows"]
+            self.assertEqual(values[0]["declared_value"], "-25")
+            self.assertEqual(values[0]["declared_source"], "station_2")
+            self.assertIsNone(values[1]["declared_value"])
+            self.assertEqual(values[1]["source_task"], "task_1_filter")
 
 
 if __name__ == "__main__":

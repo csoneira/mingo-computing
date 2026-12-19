@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import csv
 import hashlib
+import io
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -89,6 +91,35 @@ def operations(*, principal: Path = PRINCIPAL, data: Path = DATA, crontab: bytes
             "database_date_range": inv.get("date_range"),
             "sources": {"database_operations": db_src, "inventory_settings": inv_src,
                         "step1_settings": step_src, "task2_settings": task2_src}}
+
+
+def filter_settings(station: int, task: int, *, principal: Path = PRINCIPAL) -> dict:
+    if station not in range(5) or task not in range(1, 5):
+        raise ValueError("Invalid filter selection")
+    path = (principal / STEP1.relative_to(PRINCIPAL) / f"TASK_{task}" /
+            f"config_filter_parameters_task_{task}.csv")
+    raw, source = read_regular(path, 1024 * 1024)
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""))
+    required = {"parameter", "default", f"station_{station}", "source_task"}
+    if not required <= set(reader.fieldnames or []):
+        raise ValueError("Invalid filter parameter schema")
+    rows = []
+    for row in reader:
+        if None in row or any(value is None for value in row.values()):
+            raise ValueError("Malformed filter parameter row")
+        name = row["parameter"]
+        if not name or len(name) > 160:
+            raise ValueError("Invalid filter parameter name")
+        station_value = row[f"station_{station}"].strip()
+        default = row["default"].strip()
+        link = row["source_task"].strip()
+        rows.append({"parameter": name, "declared_value": station_value or default or None,
+                     "declared_source": f"station_{station}" if station_value else "default" if default else "linked or unset",
+                     "source_task": link or None, "default": default or None,
+                     "station_override": station_value or None})
+    if len(rows) > 1000 or len({row["parameter"] for row in rows}) != len(rows):
+        raise ValueError("Invalid filter parameter inventory")
+    return {"station": station, "task": task, "source": source, "rows": rows}
 
 
 def acquisition_time(name: str, station: int) -> str | None:

@@ -14,7 +14,7 @@ STATIC=Path(__file__).resolve().parent
 if str(STATIC) not in sys.path:
     sys.path.insert(0,str(STATIC))
 from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot
-from control_view import operations as control_operations, inventory as stage0_inventory
+from control_view import operations as control_operations, inventory as stage0_inventory, filter_settings
 PRINCIPAL=Path("/home/mingo/mingo-computing")
 SUMMARY=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/SEARCH_FOR_ERRORS/ERROR_SUMMARIES/operational_summary.txt"
 LOG_ROOT=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS"
@@ -126,6 +126,14 @@ def handler(cache):
                     mime="application/json"
                 elif url.path=="/api/operations":
                     data=json.dumps(control_operations(),separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/filter-config":
+                    query=parse_qs(url.query)
+                    station=query.get("station",[""])[0]
+                    task=query.get("task",[""])[0]
+                    if station not in {str(i) for i in range(5)} or task not in {str(i) for i in range(1,5)}:
+                        self.send_error(400); return
+                    data=json.dumps(filter_settings(int(station),int(task)),separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path=="/api/stage0-inventory":
                     query=parse_qs(url.query,keep_blank_values=True)
