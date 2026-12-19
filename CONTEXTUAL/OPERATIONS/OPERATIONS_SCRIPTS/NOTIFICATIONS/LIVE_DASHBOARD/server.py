@@ -3,10 +3,54 @@ import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 from threading import Lock
 from urllib.parse import urlsplit, parse_qs
 
 STATIC=Path(__file__).resolve().parent
+PRINCIPAL=Path("/home/mingo/mingo-computing")
+SUMMARY=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/SEARCH_FOR_ERRORS/ERROR_SUMMARIES/operational_summary.txt"
+LOG_ROOT=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS"
+LOGS={
+    "database_2":"MAIN_ANALYSIS/STAGE_0/REPROCESSING/database_delivery_2.log",
+    "database_4":"MAIN_ANALYSIS/STAGE_0/REPROCESSING/database_delivery_4.log",
+    "reconstruction_0":"MAIN_ANALYSIS/STAGE_1/EVENT_DATA/guide_raw_to_corrected_0.log",
+    "reconstruction_1":"MAIN_ANALYSIS/STAGE_1/EVENT_DATA/guide_raw_to_corrected_1.log",
+    "reconstruction_2":"MAIN_ANALYSIS/STAGE_1/EVENT_DATA/guide_raw_to_corrected_2.log",
+    "reconstruction_3":"MAIN_ANALYSIS/STAGE_1/EVENT_DATA/guide_raw_to_corrected_3.log",
+}
+DIAGNOSTIC=re.compile(r"\b(?:error|warn(?:ing)?|failed|exception|traceback|fatal)\b",re.I)
+SENSITIVE=re.compile(r"password|passwd|secret|credential|bearer|authorization|api[_ -]?key|token|private.key|cookie|https?://|@",re.I)
+
+
+def diagnostic_summary():
+    if SUMMARY.is_symlink() or not SUMMARY.is_file() or SUMMARY.stat().st_size>32768:
+        raise OSError("Compact Error Finder summary unavailable")
+    lines=SUMMARY.read_text(errors="replace").splitlines()
+    safe="\n".join("[sensitive line omitted]" if SENSITIVE.search(line) else line for line in lines)+"\n"
+    return {"updated_unix":SUMMARY.stat().st_mtime,"summary":safe,
+            "logs":list(LOGS)}
+
+
+def diagnostic_tail(key):
+    if key not in LOGS:
+        raise KeyError(key)
+    path=LOG_ROOT/LOGS[key]
+    if path.is_symlink() or not path.is_file():
+        raise OSError("Selected cron log unavailable")
+    with path.open("rb") as stream:
+        stream.seek(max(0,path.stat().st_size-65536))
+        lines=stream.read(65536).decode(errors="replace").splitlines()
+    result=[]
+    for line in lines:
+        if not DIAGNOSTIC.search(line):
+            continue
+        if SENSITIVE.search(line):
+            result.append("[sensitive line omitted]")
+            continue
+        line=re.sub(r"/[^\s'\"<>]+","<PATH>",line)
+        result.append(" ".join(line.split())[:300])
+    return {"key":key,"updated_unix":path.stat().st_mtime,"lines":result[-60:]}
 
 
 def handler(cache):
@@ -57,6 +101,15 @@ def handler(cache):
                     if path.is_symlink():
                         self.send_error(404); return
                     data=path.read_bytes() if path.is_file() else b'{"observed_at_unix":null,"stations":[]}'
+                    mime="application/json"
+                elif url.path=="/api/diagnostics":
+                    data=json.dumps(diagnostic_summary(),separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/log-tail":
+                    key=parse_qs(url.query).get("key",[""])[0]
+                    if key not in LOGS:
+                        self.send_error(404); return
+                    data=json.dumps(diagnostic_tail(key),separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path.startswith("/api/view/") and url.path.count("/")==3:
                     name=url.path.rsplit("/",1)[-1]

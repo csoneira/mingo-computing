@@ -18,11 +18,24 @@ from ..recorded_exposure import parse_recorded_exposure, verified_population_exp
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.histogram_rates import normalize_histogram
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import append_observation, task_progress
 from ..server import handler
+from .. import server as dashboard_server
 from ..live_worker import update_connectivity
 from http.server import ThreadingHTTPServer
 
 
 class DashboardTests(unittest.TestCase):
+    def test_bounded_diagnostics_only_expose_allowlisted_sanitized_lines(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);summary=root/"operational_summary.txt";summary.write_text("Recent issues\n")
+            log=root/dashboard_server.LOGS["database_2"];log.parent.mkdir(parents=True)
+            log.write_text("INFO routine\nERROR failed at /private/input.dat\nWARN password=example\n")
+            with patch.object(dashboard_server,"SUMMARY",summary),patch.object(dashboard_server,"LOG_ROOT",root):
+                self.assertEqual(dashboard_server.diagnostic_summary()["summary"],"Recent issues\n")
+                lines=dashboard_server.diagnostic_tail("database_2")["lines"]
+                self.assertEqual(lines,["ERROR failed at <PATH>","[sensitive line omitted]"])
+                with self.assertRaises(KeyError):
+                    dashboard_server.diagnostic_tail("../database_2")
+
     def test_station_queue_state_preserves_missing_vs_empty(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)/"station";root.mkdir()
@@ -330,6 +343,9 @@ class DashboardTests(unittest.TestCase):
                     from urllib.error import HTTPError
                     with self.assertRaises(HTTPError) as exc:
                         urlopen(url+"/api/summary?key=../index",timeout=3)
+                    self.assertEqual(exc.exception.code,404)
+                    with self.assertRaises(HTTPError) as exc:
+                        urlopen(url+"/api/log-tail?key=../database_2",timeout=3)
                     self.assertEqual(exc.exception.code,404)
                 finally:
                     http.shutdown();t.join(timeout=3)

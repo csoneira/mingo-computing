@@ -36,6 +36,8 @@ let snapshot=null,domain="Reconstruction",tab="Overview",generation=0,retentionF
 let calibrationStation="1",calibrationFamily="qf_pedestal",calibrationCoefficient="",calibrationWindow="all",histogramLayout="4×4 grid",histogramFamily="qsum";
 let histogramProduct="calibrated",histogramOrder="acquisition_time",histogramAmount="1",histogramVariable="",histogramPopulation="PRE",histogramScale="linear";
 let simulationStep="all",simulationWindow="all",parameterX="",parameterY="",parameterMode="Scatter",parameterSearch="";
+let parameterMatrixAxes=["cos_n","flux_cm2_min","eff_p1","eff_p4"];
+let diagnosticsOpen=false,diagnosticLogKey="database_2";
 const loadedViews=new Set();
 const selectedViews={Simulation:"Digital Twin",Reconstruction:"Overview"};
 function node(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
@@ -131,6 +133,17 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
  if(Array.isArray(snapshot.station_queue_state))table(out,stationRows(snapshot.station_queue_state),["station","inbox","working","deferred"]);
  else out.append(node("p","Queue observations unavailable in this snapshot."));
  out.append(node("p","Counts are directory observations at snapshot time. Working means an unfinished transaction; it does not prove a task is running. Missing directories are shown as unknown."));
+ const diagnostics=node("details"),diagnosticsTitle=node("summary","Cron diagnostics · Error Finder and selected log lines"),diagnosticsBody=node("div");
+ diagnostics.append(diagnosticsTitle,diagnosticsBody);diagnostics.open=diagnosticsOpen;out.append(diagnostics);
+ diagnostics.addEventListener("toggle",()=>{diagnosticsOpen=diagnostics.open;if(!diagnostics.open)return;clear(diagnosticsBody);diagnosticsBody.append(node("p","Loading compact Error Finder report…"));
+  fetch("/api/diagnostics").then(r=>{if(!r.ok)throw Error("Error Finder summary unavailable");return r.json()}).then(data=>{if(token!==generation||!diagnostics.open)return;clear(diagnosticsBody);
+   diagnosticsBody.append(node("p","Error Finder report age "+Math.max(0,Math.floor(Date.now()/1000-data.updated_unix))+" s. Counts are historical; last seen is scanner observation, not proof of an ongoing failure."));
+   const report=node("pre",data.summary);report.className="scroll";report.style.whiteSpace="pre-wrap";diagnosticsBody.append(report);
+   const log=select(diagnosticsBody,"Selected job",data.logs,loadLog);if(data.logs.includes(diagnosticLogKey))log.value=diagnosticLogKey;
+   const output=node("pre");output.className="scroll";output.style.whiteSpace="pre-wrap";diagnosticsBody.append(output);
+   function loadLog(){diagnosticLogKey=log.value;output.textContent="Loading bounded diagnostic lines…";fetch("/api/log-tail?key="+encodeURIComponent(log.value)).then(r=>{if(!r.ok)throw Error("Selected log unavailable");return r.json()}).then(item=>{if(token!==generation||!diagnostics.open||item.key!==log.value)return;output.textContent=item.lines.join("\n")||"No recent diagnostic lines in the bounded tail."}).catch(e=>{if(token===generation)output.textContent=e.message})}loadLog();
+  }).catch(e=>{if(token===generation){clear(diagnosticsBody);diagnosticsBody.append(node("p",e.message))}})
+ });
  out.append(node("p","Cached products: "+products.length+" · built on last refresh (all stations): "+snapshot.built+" · reused: "+snapshot.reused));
  if(!Array.isArray(snapshot.execution_latest)||!Array.isArray(snapshot.execution_sources)){
   out.append(node("p","Execution health unavailable: snapshot predates the health schema."));
@@ -260,7 +273,28 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
    table(out,rows.slice(-50).reverse(),["step","time","duration"])
   }draw();return
  }
- if(tab==="Parameter Space"){const rows=snapshot.parameters.flatMap(p=>p.rows);const numeric=[...new Set(rows.flatMap(r=>Object.keys(r).filter(k=>typeof r[k]==="number")))];const x=select(controls,"X",numeric,draw),y=select(controls,"Y",numeric,draw),mode=select(controls,"Mode",["Scatter","Histogram"],draw);x.value=numeric.includes(parameterX)?parameterX:numeric.includes("flux_cm2_min")?"flux_cm2_min":numeric[0];y.value=numeric.includes(parameterY)?parameterY:numeric.includes("cos_n")?"cos_n":numeric[0];mode.value=parameterMode;const search=node("input");search.placeholder="Filter by exact hash or text";search.value=parameterSearch;search.addEventListener("input",draw);controls.append(search);function draw(){parameterX=x.value;parameterY=y.value;parameterMode=mode.value;parameterSearch=search.value;clear(out);const r=rows.filter(v=>!search.value||Object.values(v).some(w=>String(w).includes(search.value)));const series=[];for(const source of ["completed","mesh"]){const subset=r.filter(v=>v.source===source);let points;if(mode.value==="Scatter"){points=subset.map(v=>[v[x.value],v[y.value]])}else{const a=subset.map(v=>v[x.value]).filter(Number.isFinite);points=[];if(a.length){let lo=Math.min(...a),hi=Math.max(...a);if(lo===hi){lo-=.5;hi+=.5}const n=40,d=(hi-lo)/n,c=Array(n).fill(0);for(const v of a)c[Math.min(n-1,Math.floor((v-lo)/d))]++;for(let i=0;i<n;i++)points.push([lo+i*d,c[i]],[lo+(i+1)*d,c[i]])}}series.push({label:source,points})}chart(out,series,x.value,mode.value==="Scatter"?y.value:"Counts",{scatter:mode.value==="Scatter"});out.append(node("p",snapshot.parameters.map(p=>p.source+": showing "+p.shown+" of "+p.selected+" selected ("+p.total+" total)").join(" · ")));table(out,r.slice(-100).reverse(),[...new Set(["source","param_hash",x.value,y.value,...numeric])])}draw()}
+ if(tab==="Parameter Space"){
+  const rows=snapshot.parameters.flatMap(p=>p.rows),numeric=[...new Set(rows.flatMap(r=>Object.keys(r).filter(k=>typeof r[k]==="number")))];
+  const x=select(controls,"X",numeric,draw),y=select(controls,"Y",numeric,draw),mode=select(controls,"Mode",["Scatter","Histogram","Pairwise matrix"],draw);
+  x.value=numeric.includes(parameterX)?parameterX:numeric.includes("flux_cm2_min")?"flux_cm2_min":numeric[0];y.value=numeric.includes(parameterY)?parameterY:numeric.includes("cos_n")?"cos_n":numeric[0];mode.value=parameterMode;
+  const matrixAxes=[0,1,2,3].map(i=>select(controls,"Matrix "+(i+1),numeric,draw));matrixAxes.forEach((s,i)=>s.value=numeric.includes(parameterMatrixAxes[i])?parameterMatrixAxes[i]:numeric[i]??"");
+  const search=node("input");search.placeholder="Filter by exact hash or text";search.value=parameterSearch;search.addEventListener("input",draw);controls.append(search);
+  function bins(values,n=30){const a=values.filter(Number.isFinite);if(!a.length)return [];let lo=Math.min(...a),hi=Math.max(...a);if(lo===hi){lo-=.5;hi+=.5}const d=(hi-lo)/n,c=Array(n).fill(0),points=[];for(const v of a)c[Math.min(n-1,Math.floor((v-lo)/d))]++;for(let i=0;i<n;i++)points.push([lo+i*d,c[i]],[lo+(i+1)*d,c[i]]);return points}
+  function draw(){parameterX=x.value;parameterY=y.value;parameterMode=mode.value;parameterSearch=search.value;parameterMatrixAxes=matrixAxes.map(s=>s.value);clear(out);
+   const selected=rows.filter(v=>!search.value||Object.values(v).some(w=>String(w).includes(search.value))),matrix=mode.value==="Pairwise matrix";
+   matrixAxes.forEach(s=>s.parentElement.style.display=matrix?"":"none");
+   out.append(node("p",snapshot.parameters.map(p=>p.source+": showing "+p.shown+" of "+p.selected+" selected ("+p.total+" total)").join(" · ")));
+   if(matrix){const axes=matrixAxes.map(s=>s.value),grid=node("div");grid.className="matrix";out.append(node("p","Diagonal: marginal counts. Other cells: pairwise values. At most 600 evenly spaced rows per source are plotted; the table below retains the selected rows."),grid);
+    const sample={};for(const source of ["completed","mesh"]){const a=selected.filter(v=>v.source===source),stride=Math.max(1,Math.ceil(a.length/600));sample[source]=a.filter((_,i)=>i%stride===0).slice(0,600)}
+    for(let i=0;i<4;i++)for(let j=0;j<4;j++){const cell=node("section");cell.className="matrix-cell";cell.append(node("h3",i===j?axes[i]:axes[j]+" × "+axes[i]));grid.append(cell);
+     const series=["completed","mesh"].map((source,k)=>({label:source,color:colors[k],points:i===j?bins(sample[source].map(r=>r[axes[i]])):sample[source].filter(r=>Number.isFinite(r[axes[j]])&&Number.isFinite(r[axes[i]])).map(r=>[r[axes[j]],r[axes[i]],{label:source+" · "+(r.param_hash??"")}])}));
+     miniChart(cell,series,{scatter:i!==j});cell.append(node("p",series.map(s=>s.label+": "+(i===j?s.points.length/2:s.points.length)+(i===j?" bins":" plotted rows")).join(" · ")))
+    }
+   }else{const series=[];for(const source of ["completed","mesh"]){const subset=selected.filter(v=>v.source===source),points=mode.value==="Scatter"?subset.filter(v=>Number.isFinite(v[x.value])&&Number.isFinite(v[y.value])).map(v=>[v[x.value],v[y.value]]):bins(subset.map(v=>v[x.value]),40);series.push({label:source,points})}
+    chart(out,series,x.value,mode.value==="Scatter"?y.value:"Counts",{scatter:mode.value==="Scatter"})}
+   table(out,selected.slice(-100).reverse(),[...new Set(["source","param_hash",x.value,y.value,...numeric])])
+  }draw();return
+ }
 }
 function navigation(){
  clear($("tabs"));clear($("subtabs"));

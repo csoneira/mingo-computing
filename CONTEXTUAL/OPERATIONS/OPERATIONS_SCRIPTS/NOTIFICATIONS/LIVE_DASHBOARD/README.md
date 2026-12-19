@@ -4,6 +4,10 @@ The installed dashboard refreshes its published metadata and histogram cache onc
 
 The read-only DAQ probe caches stations 1–4 at most once per five minutes in `connectivity.json`. The browser never initiates SSH. A failed probe, missing file, or stale observation remains distinct from reconstruction and delivery status. The overview also reports inbox, working and deferred directory counts from each configured station root; a working directory is not proof of a running process. Existing GUI controls and launchers remain available while equivalence is reviewed; no DAQ start or restart control is included.
 
+The overview's Cron diagnostics section is loaded only when opened. It displays the existing compact Error Finder report and lets the operator select a fixed set of reconstruction/database job logs. The endpoint returns at most 60 diagnostic lines from each log's last 64 KiB, omits sensitive lines and replaces absolute paths. It does not expose arbitrary log paths or run Error Finder on demand. A last-seen timestamp is a scanner observation, not proof that the failure continues.
+
+Parameter Space also offers a four-variable pairwise matrix: marginal histograms on the diagonal and scatter plots elsewhere. Each source contributes at most 600 evenly spaced plotted rows, while the table reports the selected rows. Registry and pending mesh remain separate populations.
+
 Six tabs: Overview, Execution, Calibration, Histograms, Digital Twin, Parameter Space. Independent cache builder and localhost-only HTTP reader. No scientific task, cron, DAQ, simulation or publication changes. No third-party browser requests. Use the existing environment; launch from repository root with explicit sources.
 
 ```bash
