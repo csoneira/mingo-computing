@@ -332,6 +332,7 @@ def summarize(view, product, bins):
 def execution(root, station):
     result=[]
     for task in range(5):
+        starts={}
         path=metadata_directory(root)/f"task_{task}.csv"
         if not path.exists():
             continue
@@ -350,8 +351,25 @@ def execution(root, station):
                 if (completion is None or not (completion==-1 or 0<=completion<=1)
                         or retention is not None and (completion!=1 or not 0<=retention<=1)):
                     raise ValueError("Invalid completion or retention")
+                stamp=utc(row["execution_date"])
+                observed_at=datetime.fromisoformat(stamp)
+                duration=None
+                if completion==0:
+                    # A new zero begins a new attempt, including a retry of the
+                    # same acquisition. Never pair a terminal row across retries.
+                    starts[name]=observed_at
+                elif completion in (-1,1):
+                    started=starts.pop(name,None)
+                    if started is not None:
+                        elapsed=(observed_at-started).total_seconds()
+                        # Historical imported rows can repeat the identical
+                        # timestamp for start and finish. That is not a
+                        # measured zero-second task.
+                        if elapsed>0:
+                            duration=round(elapsed,3)
                 result.append(dict(station=station,task=task,acquisition=name,
-                    time=utc(row["execution_date"]),completion=completion,retention=retention))
+                    time=stamp,completion=completion,retention=retention,
+                    duration_s=duration))
         if signature(path)!=before:
             raise RuntimeError("Execution metadata changed while reading")
     return sorted(result,key=lambda r:r["time"])
@@ -486,7 +504,8 @@ def refresh(args):
             quota=(args.max_new//len(roots)+int(station_index<args.max_new%len(roots))) if backfill else args.max_new
             try:
                 task_paths=[metadata_directory(root)/f"task_{i}.csv" for i in range(5)]
-                events=metadata_memo(cache,f"execution_{station}",task_paths,{},lambda:execution(root,station)) if backfill else execution(root,station)
+                events=metadata_memo(cache,f"execution_{station}",task_paths,
+                    {"duration":"start_to_terminal_v1"},lambda:execution(root,station)) if backfill else execution(root,station)
                 status.extend(events[-5000:])
                 observed={r["task"] for r in events}
                 execution_sources.extend(dict(station=station,task=i,

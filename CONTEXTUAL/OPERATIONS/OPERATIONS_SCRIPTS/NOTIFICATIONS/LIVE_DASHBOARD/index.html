@@ -43,7 +43,7 @@ const selectedViews={Simulation:"Digital Twin",Reconstruction:"Overview"};
 function node(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
 function clear(e){e.replaceChildren()}
 function select(parent,label,values,change){const l=node("label",label),s=node("select");for(const v of values){const o=node("option",String(v));o.value=String(v);s.append(o)}l.append(s);parent.append(l);s.addEventListener("change",change);return s}
-function table(parent,rows,keys){if(!rows.length){parent.append(node("p","No records in this snapshot."));return}const wrap=node("div");wrap.className="scroll";const t=node("table"),h=node("tr");keys.forEach(k=>h.append(node("th",k)));t.append(h);for(const r of rows){const tr=node("tr");keys.forEach(k=>{const cell=node("td");if(k==="completion"&&typeof r[k]==="number"&&r[k]>=0&&r[k]<=1){const bar=node("progress");bar.max=1;bar.value=r[k];bar.style.width="6em";cell.append(bar,node("span"," "+Math.round(100*r[k])+"%"))}else cell.textContent=r[k]??"—";tr.append(cell)});t.append(tr)}wrap.append(t);parent.append(wrap)}
+function table(parent,rows,keys){if(!rows.length){parent.append(node("p","No records in this snapshot."));return}const wrap=node("div");wrap.className="scroll";const t=node("table"),h=node("tr");keys.forEach(k=>h.append(node("th",k==="duration_s"?"Duration (s)":k)));t.append(h);for(const r of rows){const tr=node("tr");keys.forEach(k=>{const cell=node("td");if(k==="completion"&&typeof r[k]==="number"&&r[k]>=0&&r[k]<=1){const bar=node("progress");bar.max=1;bar.value=r[k];bar.style.width="6em";cell.append(bar,node("span"," "+Math.round(100*r[k])+"%"))}else cell.textContent=r[k]??"—";tr.append(cell)});t.append(tr)}wrap.append(t);parent.append(wrap)}
 function chart(parent,series,xlabel,ylabel,{log=false,scatter=false,xRange=null,yRange=null}={}){
  const valid=p=>Number.isFinite(p[0])&&Number.isFinite(p[1])&&(!log||p[1]>0);
  const points=series.flatMap(s=>s.points.filter(valid));if(!points.length&&!(xRange&&yRange)){parent.append(node("p","No finite observations."));return}
@@ -170,8 +170,8 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
    const gaps=sources.filter(r=>r.state!=="ok");
    if(gaps.length){health.append(node("h3","Missing, empty or stale execution sources"));table(health,gaps,["station","task","state"])}
    const flagged=[...failed.map(r=>({...r,warning:"historical failure (-1)"})),...open.map(r=>({...r,warning:warning(r)})),...low.map(r=>({...r,warning:"low active retention"}))].sort((a,b)=>b.time.localeCompare(a.time));
-   health.append(node("h3","Recent progress (latest 20)"));table(health,rows.slice().sort((a,b)=>b.time.localeCompare(a.time)).slice(0,20).map(r=>({...r,age_seconds:age(r)})),["station","task","acquisition","age_seconds","completion","retention"]);
-   health.append(node("h3","Flagged observations (latest 50)"));table(health,flagged.slice(0,50).map(r=>({...r,age_seconds:age(r)})),["station","task","acquisition","time","age_seconds","completion","retention","warning"]);
+   health.append(node("h3","Recent progress (latest 20)"));table(health,rows.slice().sort((a,b)=>b.time.localeCompare(a.time)).slice(0,20).map(r=>({...r,age_seconds:age(r)})),["station","task","acquisition","age_seconds","completion","retention","duration_s"]);
+   health.append(node("h3","Flagged observations (latest 50)"));table(health,flagged.slice(0,50).map(r=>({...r,age_seconds:age(r)})),["station","task","acquisition","time","age_seconds","completion","retention","duration_s","warning"]);
   }
   floor.onchange=()=>{if(floor.value!==""&&floor.validity.valid){retentionFloor=Number(floor.value);drawHealth()}};
   drawHealth();
@@ -185,19 +185,20 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
  function draw(){
   executionHours=hours.value;executionMetric=metric.value;clear(out);
   const range=executionWindow(rows,executionHours,Date.now());
-  out.append(node("p","Five tasks share the UTC time window and [0,1] scale. Each point is a recorded observation; no lines join unrelated acquisitions. Hollow squares at zero represent historical -1 failures, not measured zero progress. Missing points are not successes."));
+  out.append(node("p","Five tasks share the UTC time window and [0,1] progress scale. Each point is a recorded observation; no lines join unrelated acquisitions. Hollow squares at zero represent historical -1 failures. Duration (s) is the recorded span from that attempt's start to its terminal observation; it includes output validation and is unavailable for incomplete or unpaired historical records."));
   for(let task=0;task<5;task++){
    const panel=node("section");panel.className="panel";panel.dataset.task=String(task);out.append(panel);
    panel.append(node("h3","Task "+task+" · "+taskLabels[task]));
    const series=executionSeries(rows,task,executionMetric,range,stations);
    const total=rows.filter(r=>r.task===task),count=series.reduce((n,s)=>n+s.points.length,0);
    const times=total.map(r=>r.time).sort();
-   panel.append(node("p",count+" plotted observations · "+total.length+" cached rows · "+new Set(total.map(r=>r.acquisition)).size+" distinct acquisitions"+(times.length?" · latest UTC "+times[times.length-1]:"")));
+   const durations=total.filter(r=>r.completion===1&&Number.isFinite(r.duration_s)).map(r=>r.duration_s).sort((a,b)=>a-b),quantile=q=>durations[Math.min(durations.length-1,Math.floor(q*(durations.length-1)))];
+   panel.append(node("p",count+" plotted observations · "+total.length+" cached rows · "+new Set(total.map(r=>r.acquisition)).size+" distinct acquisitions"+(times.length?" · latest UTC "+times[times.length-1]:"")+(durations.length?" · completed duration median "+quantile(.5).toFixed(1)+" s · p95 "+quantile(.95).toFixed(1)+" s ("+durations.length+" paired)":" · no paired terminal durations")));
    chart(panel,series,"Execution time (UTC)",executionMetric==="completion"?"Completion fraction":"Active retention fraction",{scatter:true,xRange:range,yRange:[0,1]});
    if(!count)panel.append(node("p",total.length?"No finite observations for this metric/window. Try all available history; check source age.":"No execution metadata for this task and station selection."));
   }
   const recent=rows.filter(r=>Date.parse(r.time)>=range[0]&&Date.parse(r.time)<=range[1]).sort((a,b)=>b.time.localeCompare(a.time)).slice(0,50);
-  table(out,recent,["station","task","acquisition","time","completion","retention"]);
+  table(out,recent,["station","task","acquisition","time","completion","retention","duration_s"]);
  }
  draw();return
  }

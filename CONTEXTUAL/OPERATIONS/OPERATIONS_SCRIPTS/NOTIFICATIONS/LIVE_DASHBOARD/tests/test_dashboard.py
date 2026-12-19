@@ -24,6 +24,27 @@ from http.server import ThreadingHTTPServer
 
 
 class DashboardTests(unittest.TestCase):
+    def test_execution_duration_pairs_each_attempt_without_inference(self):
+        import csv
+        name="mi0126317171353"
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/"metadata").mkdir()
+            with (root/"metadata/task_2.csv").open("w",newline="") as stream:
+                writer=csv.writer(stream)
+                writer.writerow(("acquisition","execution_date","completion_fraction","active_retention_fraction"))
+                writer.writerows([
+                    (name,"2026-01-01T00:00:00+00:00",0,""),
+                    (name,"2026-01-01T00:00:04+00:00",.4,""),
+                    (name,"2026-01-01T00:00:10.500000+00:00",1,.8),
+                    (name,"2026-01-01T00:00:30+00:00",0,""),
+                    (name,"2026-01-01T00:00:36+00:00",-1,""),
+                    ("mi0126317171354","2026-01-01T00:00:40+00:00",1,.9),
+                    ("mi0126317171355","2026-01-01T00:00:50+00:00",0,""),
+                    ("mi0126317171355","2026-01-01T00:00:50+00:00",1,.9),
+                ])
+            rows=execution(root,1)
+            self.assertEqual([r["duration_s"] for r in rows],[None,None,10.5,None,6.0,None,None,None])
+
     def test_bounded_diagnostics_only_expose_allowlisted_sanitized_lines(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);summary=root/"operational_summary.txt";summary.write_text("Recent issues\n")
