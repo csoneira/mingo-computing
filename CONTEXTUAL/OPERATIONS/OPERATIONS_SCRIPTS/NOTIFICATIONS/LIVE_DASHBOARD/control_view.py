@@ -1,0 +1,164 @@
+"""Read-only operational settings and bounded Stage 0 backup inventory."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+
+import yaml
+
+PRINCIPAL = Path("/home/mingo/mingo-computing")
+DATA = Path("/home/data/mingo/ESSENTIAL_STEP1_V3")
+DB_OPERATIONS = PRINCIPAL / "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/SETUP/database-delivery/operations.yaml"
+INVENTORY_SETTINGS = DATA / ".database-inventory/config_database_delivery.yaml"
+STEP1 = PRINCIPAL / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1"
+STEP1_SETTINGS = STEP1 / "config_step_1.yaml"
+TASK2_SETTINGS = STEP1 / "TASK_2/config_task_2.yaml"
+CALIBRATION_MODES = ("charge_side", "charge_front_back", "q_dif_t_dif_correction", "time_calibration", "time_dif_calibration")
+SUFFIXES = (".hld.tar.gz", ".hld-tar-gz", ".hld", ".tar.gz", ".dat")
+ACQUISITION = re.compile(r"mi0([0-4I])(\d{2})(\d{3})(\d{2})(\d{2})(\d{2})\Z", re.I)
+
+
+def read_regular(path: Path, limit: int) -> tuple[bytes, dict]:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as stream:
+        stat = os.fstat(stream.fileno())
+        if stat.st_size > limit:
+            raise ValueError("Source exceeds read limit")
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("Source exceeds read limit")
+    return raw, {"label": path.name, "sha256": hashlib.sha256(raw).hexdigest(),
+                 "updated_unix": stat.st_mtime}
+
+
+def read_yaml(path: Path) -> tuple[dict, dict]:
+    raw, source = read_regular(path, 1024 * 1024)
+    value = yaml.safe_load(raw)
+    if not isinstance(value, dict):
+        raise ValueError("Invalid operational configuration")
+    return value, source
+
+
+def mode(raw, station: int):
+    value = raw[station] if isinstance(raw, list) and station < len(raw) else "make" if isinstance(raw, list) else raw
+    if value not in (None, "make", "file"):
+        raise ValueError("Invalid calibration mode")
+    return value
+
+
+def operations(*, principal: Path = PRINCIPAL, data: Path = DATA, crontab: bytes | None = None) -> dict:
+    db, db_src = read_yaml(principal / DB_OPERATIONS.relative_to(PRINCIPAL))
+    inv, inv_src = read_yaml(data / INVENTORY_SETTINGS.relative_to(DATA))
+    step1, step_src = read_yaml(principal / STEP1_SETTINGS.relative_to(PRINCIPAL))
+    task2, task2_src = read_yaml(principal / TASK2_SETTINGS.relative_to(PRINCIPAL))
+    if crontab is None:
+        crontab = subprocess.check_output(["/usr/bin/crontab", "-l"], timeout=5)
+    active = [line for line in crontab.splitlines() if line.strip() and not line.lstrip().startswith(b"#")]
+    rows = []
+    for station in range(5):
+        profile_path = data / f"station{station}-operations.yaml"
+        profile = profile_src = None
+        if profile_path.exists() and not profile_path.is_symlink():
+            profile, profile_src = read_yaml(profile_path)
+        route = db.get("stations", {}).get(str(station), {})
+        profile_route = (profile or {}).get("stations", {}).get(str(station), {})
+        event = step1.get("event_data_step1_run_matrix", {})
+        selftrigger = step1.get("self_trigger_step1_run_matrix", {})
+        event_tasks = event.get("stations", {}).get(str(station), event.get("default_tasks", []))
+        selftrigger_tasks = selftrigger.get("stations", {}).get(str(station), selftrigger.get("default_tasks", []))
+        scheduled = any(line.endswith(b"# mingo-database-delivery-" + str(station).encode()) for line in active)
+        modes = {key: mode(task2.get(key, "make"), station) for key in CALIBRATION_MODES}
+        rows.append({"station": station, "kind": "simulation" if station == 0 else "physical",
+                     "in_database_inventory": station in inv.get("stations", []),
+                     "database_route_enabled": bool(db.get("activation_enabled") and route.get("enabled")),
+                     "database_job_scheduled": scheduled,
+                     "step1_profile_enabled": bool(profile and profile.get("activation_enabled") and profile_route.get("enabled")),
+                     "step1_profile_source": profile_src,
+                     "legacy_event_tasks": event_tasks if event.get("enabled") else [],
+                     "legacy_event_matrix_enabled": bool(event.get("enabled")),
+                     "legacy_selftrigger_tasks": selftrigger_tasks if selftrigger.get("enabled") else [],
+                     "legacy_selftrigger_matrix_enabled": bool(selftrigger.get("enabled")),
+                     "task2_modes": modes, "slewing_correction": task2.get("slewing_correction"),
+                     "task2_filter_overlay": task2.get("use_filter_parameter_config")})
+    return {"rows": rows, "database_selection_mode": inv.get("selection_mode"),
+            "database_date_range": inv.get("date_range"),
+            "sources": {"database_operations": db_src, "inventory_settings": inv_src,
+                        "step1_settings": step_src, "task2_settings": task2_src}}
+
+
+def acquisition_time(name: str, station: int) -> str | None:
+    match = ACQUISITION.fullmatch(name)
+    if not match or ("1" if match[1].upper() == "I" else match[1]) != str(station):
+        return None
+    yy, day, hour, minute, second = map(int, match.groups()[1:])
+    year = 2000 + yy
+    try:
+        stamp = datetime(year, 1, 1, hour, minute, second, tzinfo=timezone.utc) + timedelta(days=day - 1)
+    except ValueError:
+        return None
+    return stamp.isoformat().replace("+00:00", "Z") if day >= 1 and stamp.year == year else None
+
+
+def inventory(station: int, *, page: int = 1, limit: int = 50, start: str = "", end: str = "",
+              search: str = "", data: Path = DATA) -> dict:
+    if station not in range(1, 5) or not 1 <= page <= 100000 or not 1 <= limit <= 100 or len(search) > 80:
+        raise ValueError("Invalid inventory query")
+    for date in (start, end):
+        if date:
+            datetime.strptime(date, "%Y-%m-%d")
+    if start and end and start > end:
+        raise ValueError("Invalid date range")
+    path = data / f".database-inventory/MINGO0{station}.json"
+    raw, source = read_regular(path, 128 * 1024 * 1024)
+    snapshot = json.loads(raw)
+    if snapshot.get("version") != 1 or snapshot.get("complete") is not True or snapshot.get("station") != str(station):
+        raise ValueError("Invalid inventory snapshot")
+    files = snapshot.get("files")
+    if not isinstance(files, list) or len(files) != snapshot.get("file_count"):
+        raise ValueError("Incomplete inventory snapshot")
+    groups = {}
+    for row in files:
+        path_text = row.get("path", "")
+        relative = PurePosixPath(path_text)
+        if not path_text or relative.is_absolute() or ".." in relative.parts:
+            raise ValueError("Invalid backup path")
+        basename = relative.name
+        suffix = next((suffix for suffix in SUFFIXES if basename.endswith(suffix)), None)
+        if suffix is None:
+            continue
+        name = basename[:-len(suffix)]
+        stamp = acquisition_time(name, station)
+        if stamp is None or start and stamp[:10] < start or end and stamp[:10] > end:
+            continue
+        if search and search.lower() not in name.lower() and search.lower() not in path_text.lower():
+            continue
+        candidate = {"acquisition": name, "acquisition_time": stamp, "backup_path": path_text,
+                     "variant": suffix, "bytes": row.get("size"), "backup_mtime_unix": row.get("mtime")}
+        previous = groups.get(name)
+        if previous is None or SUFFIXES.index(suffix) < SUFFIXES.index(previous["variant"]):
+            groups[name] = candidate
+    values = sorted(groups.values(), key=lambda row: (row["acquisition_time"], row["acquisition"]), reverse=True)
+    offset = (page - 1) * limit
+    selected = values[offset:offset + limit]
+    root = data / f"MINGO0{station}"
+    for row in selected:
+        name = row["acquisition"]
+        row["local_state"] = "unseen in canonical root"
+        for state in ("completed", "working", "deferred", "inbox"):
+            candidates = (root / state / name, root / state / f"{name}.dat")
+            if any(path.is_symlink() for path in candidates):
+                row["local_state"] = "aliased path; review"
+                break
+            if any(path.exists() for path in candidates):
+                row["local_state"] = state
+                break
+    return {"station": station, "snapshot_observed_at": snapshot.get("observed_at_utc"),
+            "snapshot_observed_at_unix": snapshot.get("observed_at_unix"),
+            "snapshot_file_count": len(files), "snapshot_source": source,
+            "matching_acquisitions": len(values), "page": page, "limit": limit,
+            "rows": selected}

@@ -28,7 +28,7 @@ svg{width:100%;height:auto;min-height:180px;display:block}svg text{fill:currentC
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const domains={"Simulation":[["Digital Twin","Digital Twin processing times"],["Parameter Space","Parameter space"]],"Reconstruction":[["Overview","Station connectivity"],["Execution","Execution metadata"],["Calibration","Calibration metadata"],["Histograms","Histograms"],["Metadata Plots","Stage 1 metadata plots"]]};
+const domains={"Simulation":[["Digital Twin","Digital Twin processing times"],["Parameter Space","Parameter space"]],"Reconstruction":[["Overview","Station connectivity"],["Execution","Execution metadata"],["Calibration","Calibration metadata"],["Histograms","Histograms"],["Metadata Plots","Stage 1 metadata plots"],["Operations","Station and task controls"],["Stage 0","Backup inventory"]]};
 const stationColors=["#1f77b4","#ff7f0e","#2ca02c","#9467bd","#8c564b"];
 const taskLabels=["Acquisition → Raw","Raw → Clean","Clean → Calibrated","Calibrated → Listed","Listed → Fitted"];
 const colors=["#2584b8","#d57a26","#29976e","#aa59ad","#b5a020","#ca5050","#7799ad","#7660c0"];
@@ -39,6 +39,7 @@ let simulationStep="all",simulationWindow="all",parameterX="",parameterY="",para
 let parameterMatrixAxes=["cos_n","flux_cm2_min","eff_p1","eff_p4"];
 let diagnosticsOpen=false,diagnosticLogKey="database_2";
 let metadataStation="1",metadataTask="1",metadataKind="filter",metadataColumn="",metadataSearch="",metadataCatalog=null,metadataCatalogScope="",metadataCatalogAt=0;
+let stage0Station="2",stage0Start="",stage0End="",stage0Search="",stage0Page=1;
 const loadedViews=new Set();
 const selectedViews={Simulation:"Digital Twin",Reconstruction:"Overview"};
 function node(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
@@ -116,6 +117,34 @@ function distribution(values,n=40){const data=values.filter(Number.isFinite);if(
 async function render(){const token=++generation,main=$("main");clear(main);if(!snapshot)return;
  const title=node("h2",domains[domain].find(([key])=>key===tab)?.[1]??tab);main.append(title);const controls=node("div");controls.className="controls";main.append(controls);const out=node("div");out.className="panel";main.append(out);
  if(!await ensureView(dataView(),token,out))return;
+ if(tab==="Operations"){
+  out.append(node("p","Loading operational configuration…"));
+  try{const response=await fetch("/api/operations");if(!response.ok)throw Error("Operational configuration unavailable");const data=await response.json();if(token!==generation)return;clear(out);
+   out.append(node("p","This view separates configured routes from scheduled jobs and legacy run matrices. MINGO00 is a simulation source. Values below are read from the active configuration files; editing is being added in a later milestone."));
+   out.append(node("h3","Station routes"));table(out,data.rows.map(r=>({station:"MINGO0"+r.station,kind:r.kind,backup_inventory:r.in_database_inventory?"included":"excluded",database_route:r.database_route_enabled?"enabled":"disabled",database_cron:r.database_job_scheduled?"scheduled":"not scheduled",step1_profile:r.step1_profile_enabled?"enabled":"disabled",legacy_event_tasks:r.legacy_event_matrix_enabled?r.legacy_event_tasks.join(", "):"matrix disabled",legacy_selftrigger_tasks:r.legacy_selftrigger_matrix_enabled?r.legacy_selftrigger_tasks.join(", "):"matrix disabled"})),["station","kind","backup_inventory","database_route","database_cron","step1_profile","legacy_event_tasks","legacy_selftrigger_tasks"]);
+   out.append(node("h3","Task 2 calibration modes"));table(out,data.rows.map(r=>({station:"MINGO0"+r.station,...r.task2_modes,slewing_correction:r.slewing_correction,filter_overlay:r.task2_filter_overlay})),["station","charge_side","charge_front_back","q_dif_t_dif_correction","time_calibration","time_dif_calibration","slewing_correction","filter_overlay"]);
+   out.append(node("p","Stage 0 backup selection: "+data.database_selection_mode+" · configured date range "+(data.database_date_range?.start??"—")+" to "+(data.database_date_range?.end??"—")+". Dates apply only in date_range mode."));
+   out.append(node("h3","Configuration sources"));table(out,Object.entries(data.sources).map(([name,value])=>({name,file:value.label,updated:new Date(value.updated_unix*1000).toISOString(),sha256:value.sha256.slice(0,16)})),["name","file","updated","sha256"]);
+  }catch(e){if(token===generation){clear(out);out.append(node("p",e.message))}}return
+ }
+ if(tab==="Stage 0"){
+  const station=select(controls,"Physical station",[1,2,3,4].map(String),load),limit=select(controls,"Rows per page",[25,50,100],load);station.value=stage0Station;limit.value="50";
+  const start=node("input"),end=node("input"),search=node("input");start.type=end.type="date";start.value=stage0Start;end.value=stage0End;search.value=stage0Search;search.placeholder="Acquisition or backup path";
+  for(const [label,input] of [["Acquisition date from",start],["Through",end],["Search",search]]){const wrap=node("label",label);wrap.append(input);controls.append(wrap)}
+  const apply=node("button","Apply filters"),previous=node("button","Previous page"),next=node("button","Next page");controls.append(apply,previous,next);
+  let serial=0,total=0;station.onchange=()=>{stage0Station=station.value;stage0Page=1;load()};limit.onchange=()=>{stage0Page=1;load()};
+  apply.onclick=()=>{stage0Start=start.value;stage0End=end.value;stage0Search=search.value;stage0Page=1;load()};
+  previous.onclick=()=>{if(stage0Page>1){stage0Page--;load()}};next.onclick=()=>{if(stage0Page*Number(limit.value)<total){stage0Page++;load()}};
+  async function load(){stage0Station=station.value;const seq=++serial;clear(out);out.append(node("p","Loading bounded backup inventory…"));
+   const query=new URLSearchParams({station:station.value,page:String(stage0Page),limit:limit.value,start:stage0Start,end:stage0End,search:stage0Search});
+   try{const response=await fetch("/api/stage0-inventory?"+query);if(!response.ok)throw Error("Inventory unavailable or filters invalid");const data=await response.json();if(token!==generation||seq!==serial)return;total=data.matching_acquisitions;clear(out);
+    const snapshotAge=Number.isFinite(data.snapshot_observed_at_unix)?Math.max(0,Math.floor(Date.now()/1000-data.snapshot_observed_at_unix)):null;
+    out.append(node("p","Complete remote backup snapshot observed "+data.snapshot_observed_at+(snapshotAge===null?" · age unavailable":" · "+Math.floor(snapshotAge/3600)+" h old"+(snapshotAge>26*3600?" · STALE":""))+" · "+data.snapshot_file_count+" backup files · "+total+" matching acquisitions · page "+stage0Page+" of "+Math.max(1,Math.ceil(total/Number(limit.value)))+". These are cached remote listings, not a fresh remote probe. Acquisition time comes from the filename; backup mtime is a separate filesystem timestamp."));
+    out.append(node("p","One-file random retrieval is being qualified against the existing Stage 0 locks and guards; this page currently only inspects the backup inventory."));
+    table(out,data.rows.map(r=>({...r,backup_mtime:new Date(r.backup_mtime_unix*1000).toISOString()})),["acquisition","acquisition_time","backup_path","variant","bytes","backup_mtime","local_state"]);
+   }catch(e){if(token===generation&&seq===serial){clear(out);out.append(node("p",e.message))}}
+  }load();return
+ }
  if(tab==="Overview"){
  const products=stationRows(snapshot.index);
  const network=node("section");network.append(node("h3","Detector network and DAQ"),node("p","Loading cached station probes…"));out.append(network);

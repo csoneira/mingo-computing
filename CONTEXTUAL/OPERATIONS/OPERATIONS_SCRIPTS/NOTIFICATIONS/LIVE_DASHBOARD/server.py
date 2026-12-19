@@ -14,6 +14,7 @@ STATIC=Path(__file__).resolve().parent
 if str(STATIC) not in sys.path:
     sys.path.insert(0,str(STATIC))
 from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot
+from control_view import operations as control_operations, inventory as stage0_inventory
 PRINCIPAL=Path("/home/mingo/mingo-computing")
 SUMMARY=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/SEARCH_FOR_ERRORS/ERROR_SUMMARIES/operational_summary.txt"
 LOG_ROOT=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS"
@@ -122,6 +123,21 @@ def handler(cache):
                     if station not in {str(i) for i in range(5)} or task not in {str(i) for i in range(6)}:
                         self.send_error(400); return
                     data=json.dumps({"files":metadata_catalog(station=int(station),task=int(task))},separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/operations":
+                    data=json.dumps(control_operations(),separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/stage0-inventory":
+                    query=parse_qs(url.query,keep_blank_values=True)
+                    station=query.get("station",[""])[0]
+                    page=query.get("page",["1"])[0]
+                    limit=query.get("limit",["50"])[0]
+                    if station not in {str(i) for i in range(1,5)} or not page.isdecimal() or not limit.isdecimal():
+                        self.send_error(400); return
+                    value=stage0_inventory(int(station),page=int(page),limit=int(limit),
+                                           start=query.get("start",[""])[0],end=query.get("end",[""])[0],
+                                           search=query.get("search",[""])[0])
+                    data=json.dumps(value,separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path=="/api/metadata-plot":
                     query=parse_qs(url.query)

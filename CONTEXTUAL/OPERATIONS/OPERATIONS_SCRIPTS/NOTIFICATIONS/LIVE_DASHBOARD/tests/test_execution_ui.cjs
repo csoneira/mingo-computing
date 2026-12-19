@@ -27,7 +27,7 @@ const result=vm.runInContext(`(()=>{
 const out=JSON.parse(JSON.stringify(result));
 assert.deepEqual(out.domains,["Simulation","Reconstruction"]);
 assert.deepEqual(out.simulation,["Digital Twin","Parameter Space"]);
-assert.deepEqual(out.reconstruction,["Overview","Execution","Calibration","Histograms","Metadata Plots"]);
+assert.deepEqual(out.reconstruction,["Overview","Execution","Calibration","Histograms","Metadata Plots","Operations","Stage 0"]);
 assert.equal(out.tasks,5);
 assert.equal(out.range[1]-out.range[0],86400000);
 assert.equal(out.defaultHours,"all");

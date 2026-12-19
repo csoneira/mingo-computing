@@ -1,0 +1,67 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from ..control_view import acquisition_time, inventory, operations
+
+
+class ControlViewTests(unittest.TestCase):
+    def test_inventory_deduplicates_variants_and_pages_acquisition_dates(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data = Path(temp)
+            folder = data / ".database-inventory"
+            folder.mkdir()
+            rows = [
+                {"path": "mi0226306011704.dat", "size": 20, "mtime": 10},
+                {"path": "mi0226306011704.hld.tar.gz", "size": 30, "mtime": 11},
+                {"path": "archive/mi0226307011704.hld", "size": 40, "mtime": 12},
+            ]
+            (folder / "MINGO02.json").write_text(json.dumps({"version": 1, "complete": True,
+                "station": "2", "file_count": len(rows), "observed_at_utc": "2026-12-19T00:00:00Z", "files": rows}))
+            first = inventory(2, page=1, limit=1, data=data)
+            second = inventory(2, page=2, limit=1, data=data)
+            self.assertEqual(first["matching_acquisitions"], 2)
+            self.assertEqual(first["rows"][0]["acquisition"], "mi0226307011704")
+            self.assertEqual(second["rows"][0]["variant"], ".hld.tar.gz")
+            self.assertEqual(inventory(2, start="2026-11-03", data=data)["matching_acquisitions"], 1)
+            with self.assertRaises(ValueError):
+                inventory(2, start="2026-11-05", end="2026-11-01", data=data)
+            self.assertIsNone(acquisition_time("mi0226367011704", 2))
+
+    def test_operations_separates_routes_schedules_and_calibration_modes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            principal = root / "principal"
+            data = root / "data"
+            paths = {
+                "CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/SETUP/database-delivery/operations.yaml":
+                    "activation_enabled: true\nstations: {'2': {enabled: true}}\n",
+                "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/config_step_1.yaml":
+                    "event_data_step1_run_matrix: {enabled: false, stations: {'2': [0, 1, 2]}}\n",
+                "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_task_2.yaml":
+                    "charge_side: [file]\ntime_calibration: [make, null, file]\nslewing_correction: true\n",
+            }
+            for name, content in paths.items():
+                path = principal / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
+            (data / ".database-inventory").mkdir(parents=True)
+            (data / ".database-inventory/config_database_delivery.yaml").write_text(
+                "stations: [2]\nselection_mode: random\ndate_range: {start: null, end: null}\n")
+            (data / "station2-operations.yaml").write_text(
+                "activation_enabled: true\nstations: {'2': {enabled: true}}\n")
+            result = operations(principal=principal, data=data,
+                crontab=b"* * * * * /bin/true # mingo-database-delivery-2\n")
+            row = result["rows"][2]
+            self.assertTrue(row["in_database_inventory"])
+            self.assertTrue(row["database_route_enabled"])
+            self.assertTrue(row["database_job_scheduled"])
+            self.assertTrue(row["step1_profile_enabled"])
+            self.assertEqual(row["legacy_event_tasks"], [])
+            self.assertEqual(row["task2_modes"]["time_calibration"], "file")
+            self.assertEqual(row["task2_modes"]["charge_side"], "make")
+
+
+if __name__ == "__main__":
+    unittest.main()
