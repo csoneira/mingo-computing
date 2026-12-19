@@ -1,5 +1,9 @@
 # MINGO Live Dashboard — development prototype
 
+The installed dashboard refreshes its published metadata and histogram cache once per minute. The browser polls the cached snapshot every 30 seconds while visible. Its overview response excludes the large execution, calibration, simulation and parameter tables; each page requests its data only when opened. Calibration requests select one station, parameter family and coefficient and display all 16 strips as a 4×4 plane-by-strip matrix. Task 2 calibrated histograms can use the same matrix; other products retain the observable comparison view. Histograms remain exposure-normalized and keep each acquisition's adaptive bins separate.
+
+The read-only DAQ probe caches stations 1–4 at most once per five minutes in `connectivity.json`. The browser never initiates SSH. A failed probe, missing file, or stale observation remains distinct from reconstruction and delivery status. Existing GUI controls and launchers remain available while equivalence is reviewed; no DAQ start or restart control is included.
+
 Six tabs: Overview, Execution, Calibration, Histograms, Digital Twin, Parameter Space. Independent cache builder and localhost-only HTTP reader. No scientific task, cron, DAQ, simulation or publication changes. No third-party browser requests. Use the existing environment; launch from repository root with explicit sources.
 
 ```bash

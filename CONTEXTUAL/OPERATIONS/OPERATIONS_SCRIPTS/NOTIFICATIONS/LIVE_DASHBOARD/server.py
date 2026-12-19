@@ -3,12 +3,41 @@ import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+from threading import Lock
 from urllib.parse import urlsplit, parse_qs
 
 STATIC=Path(__file__).resolve().parent
 
 
 def handler(cache):
+    # The producer keeps one atomic snapshot. Parse it once per replacement;
+    # browsers fetch only the section they open.
+    snapshot_lock=Lock()
+    snapshot_identity=None
+    snapshot_value=None
+    overview_keys=("version","updated","index","mode","source_scope","deferred",
+                   "inventory","stale_stations","unavailable","execution_latest",
+                   "execution_sources","station_coverage","errors","built","reused",
+                   "limits","runtime_provenance")
+    view_keys={"execution":"execution","calibration":"calibration",
+               "simulation":"simulation","parameters":"parameters"}
+
+    def snapshot():
+        nonlocal snapshot_identity,snapshot_value
+        path=cache/"index.json"
+        with snapshot_lock:
+            stat=path.stat()
+            identity=(stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns)
+            if identity!=snapshot_identity:
+                if path.is_symlink():
+                    raise OSError("Invalid snapshot")
+                value=json.loads(path.read_bytes())
+                if path.stat().st_mtime_ns!=stat.st_mtime_ns:
+                    raise OSError("Snapshot changed while reading")
+                snapshot_value=value
+                snapshot_identity=identity
+            return snapshot_value
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             try:
@@ -19,11 +48,48 @@ def handler(cache):
                     data=(STATIC/"index.html").read_bytes()
                     mime="text/html; charset=utf-8"
                 elif url.path=="/api/index":
-                    data=(cache/"index.json").read_bytes()
+                    current=snapshot()
+                    data=json.dumps({key:current[key] for key in overview_keys if key in current},
+                                    separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/connectivity":
+                    path=cache/"connectivity.json"
+                    if path.is_symlink():
+                        self.send_error(404); return
+                    data=path.read_bytes() if path.is_file() else b'{"observed_at_unix":null,"stations":[]}'
+                    mime="application/json"
+                elif url.path.startswith("/api/view/") and url.path.count("/")==3:
+                    name=url.path.rsplit("/",1)[-1]
+                    if name not in view_keys:
+                        self.send_error(404); return
+                    current=snapshot()
+                    if name=="calibration":
+                        rows=current.get("calibration",[])
+                        catalog=sorted({(str(r["station"]),r["family"],r["coefficient"]) for r in rows})
+                        query=parse_qs(url.query,keep_blank_values=True)
+                        station=query.get("station",["1"])[0]
+                        if station not in {str(i) for i in range(5)}:
+                            self.send_error(400); return
+                        families=sorted({family for s,family,_ in catalog if s==station})
+                        family=query.get("family",[""])[0]
+                        if family not in families:
+                            family=families[0] if families else ""
+                        coefficients=sorted({c for s,f,c in catalog if s==station and f==family})
+                        coefficient=query.get("coefficient",[""])[0]
+                        if coefficient not in coefficients:
+                            coefficient=coefficients[0] if coefficients else ""
+                        selected=[r for r in rows if str(r["station"])==station and
+                                  r["family"]==family and r["coefficient"]==coefficient]
+                        value={"updated":current["updated"],"calibration":selected,
+                               "catalog":catalog,"selection":{"station":station,"family":family,
+                                                         "coefficient":coefficient}}
+                    else:
+                        value={"updated":current["updated"],name:current.get(view_keys[name],[])}
+                    data=json.dumps(value,separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path=="/api/summary":
                     key=parse_qs(url.query).get("key",[""])[0]
-                    index=json.loads((cache/"index.json").read_bytes())
+                    index=snapshot()
                     if key not in {r["key"] for r in index["index"]} or not key.replace("_","").isalnum():
                         self.send_error(404); return
                     path=cache/(key+".json")

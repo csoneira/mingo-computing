@@ -18,10 +18,26 @@ from ..recorded_exposure import parse_recorded_exposure, verified_population_exp
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.histogram_rates import normalize_histogram
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import append_observation, task_progress
 from ..server import handler
+from ..live_worker import update_connectivity
 from http.server import ThreadingHTTPServer
 
 
 class DashboardTests(unittest.TestCase):
+    def test_connectivity_cache_uses_fixed_stations_and_five_minute_ttl(self):
+        with tempfile.TemporaryDirectory() as d:
+            cache=Path(d);calls=[];clock=[1000]
+            def observe(station):
+                calls.append(station)
+                return {"station":station,"ssh":"unknown"}
+            update_connectivity(cache,now=lambda:clock[0],observe=observe)
+            self.assertEqual(calls,[1,2,3,4])
+            clock[0]=1100
+            update_connectivity(cache,now=lambda:clock[0],observe=observe)
+            self.assertEqual(len(calls),4)
+            clock[0]=1301
+            update_connectivity(cache,now=lambda:clock[0],observe=observe)
+            self.assertEqual(len(calls),8)
+
     def test_station_coverage_distinguishes_unavailable_stale_and_observed(self):
         time="2026-12-14T08:00:00+00:00"
         rows=[dict(station=1,task=4,time=time,completion=1),
@@ -273,7 +289,12 @@ class DashboardTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cache_directory(root/"cache",[root])
             cache=cache_directory(Path(d)/"cache",[root])
-            write_json(cache/"index.json",{"index":[{"key":"0_raw_mi0000001000000"}]})
+            write_json(cache/"index.json",{"updated":"2026-12-19T00:00:00Z",
+                "index":[{"key":"0_raw_mi0000001000000"}],
+                "execution":[{"task":2}],"simulation":[{"step":0}],
+                "calibration":[
+                    {"station":1,"family":"qf_pedestal","coefficient":"","element":"P1s1","value":90},
+                    {"station":2,"family":"tsum_offset_ns","coefficient":"","element":"P2s4","value":.2}]})
             write_json(cache/"0_raw_mi0000001000000.json",{"histograms":{}})
             with ThreadingHTTPServer(("127.0.0.1",0),handler(cache)) as http:
                 t=threading.Thread(target=http.serve_forever,daemon=True);t.start()
@@ -282,7 +303,19 @@ class DashboardTests(unittest.TestCase):
                     with urlopen(url+"/",timeout=3) as r:
                         self.assertIn(b"MINGO Live Dashboard",r.read())
                     with urlopen(url+"/api/index",timeout=3) as r:
-                        self.assertEqual(len(json.load(r)["index"]),1)
+                        core=json.load(r)
+                        self.assertEqual(len(core["index"]),1)
+                        self.assertNotIn("calibration",core)
+                        self.assertNotIn("simulation",core)
+                    with urlopen(url+"/api/view/calibration?station=2&family=tsum_offset_ns&coefficient=",timeout=3) as r:
+                        view=json.load(r)
+                        self.assertEqual(view["selection"]["station"],"2")
+                        self.assertEqual(len(view["calibration"]),1)
+                        self.assertEqual(view["calibration"][0]["element"],"P2s4")
+                    with urlopen(url+"/api/view/simulation",timeout=3) as r:
+                        self.assertEqual(len(json.load(r)["simulation"]),1)
+                    with urlopen(url+"/api/connectivity",timeout=3) as r:
+                        self.assertEqual(json.load(r)["stations"],[])
                     with urlopen(url+"/api/summary?key=0_raw_mi0000001000000",timeout=3) as r:
                         self.assertEqual(json.load(r),{"histograms":{}})
                     from urllib.error import HTTPError

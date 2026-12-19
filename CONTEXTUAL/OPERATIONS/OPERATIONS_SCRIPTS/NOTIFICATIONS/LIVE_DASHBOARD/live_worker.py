@@ -1,15 +1,36 @@
 """Installed, low-priority live dashboard refresh entry point."""
 from __future__ import annotations
 import argparse
+import fcntl
 import json
 from pathlib import Path
 from types import SimpleNamespace
 import time
 
-from .refresh import refresh
+from .refresh import refresh, write_json
 from .runtime_sources import load_config, configured_roots, scope_identity
+from .station_probe import STATIONS, probe
 
 APP=Path("/home/mingo/.local/share/mingo-dashboard")
+
+
+def update_connectivity(cache, *, now=time.time, observe=probe):
+    """One cached read-only DAQ observation per five minutes, never per browser."""
+    path=cache/"connectivity.json"
+    with (cache/".connectivity.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        try:
+            cached=json.loads(path.read_text()) if path.is_file() and not path.is_symlink() else {}
+        except (OSError,ValueError):
+            cached={}
+        stamp=cached.get("observed_at_unix")
+        if isinstance(stamp,(int,float)) and 0<=now()-stamp<300 and len(cached.get("stations",[]))==4:
+            return
+        rows=[observe(station) for station in STATIONS]
+        write_json(path,{"observed_at_unix":now(),"stations":rows})
 
 
 def main():
@@ -40,6 +61,7 @@ def main():
         if args.initial:
             raise
         return 0
+    update_connectivity(APP/"cache")
     if args.initial or snapshot["built"] or snapshot["errors"]:
         print(json.dumps(dict(elapsed_seconds=time.monotonic()-start,built=snapshot["built"],
             reused=snapshot["reused"],deferred=snapshot["deferred"],inventory=snapshot["inventory"],

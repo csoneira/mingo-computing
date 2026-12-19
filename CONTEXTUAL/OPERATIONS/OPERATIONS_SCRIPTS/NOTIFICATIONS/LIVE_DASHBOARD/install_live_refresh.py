@@ -16,7 +16,7 @@ MOD="CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD"
 D=MOD.replace(".","/")+"/"
 A="PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/"
 FILES=(
-    D+"__init__.py", D+"refresh.py", D+"live_worker.py", D+"runtime_sources.py",
+    D+"__init__.py", D+"refresh.py", D+"live_worker.py", D+"runtime_sources.py", D+"station_probe.py",
     A+"STAGES/STAGE_1/EVENT_DATA/ANCILLARY/completed.py",
     A+"STAGES/STAGE_1/EVENT_DATA/ANCILLARY/__init__.py",
     A+"SUPPORT/SHARED_CODE/reconstruction_activity.py",
