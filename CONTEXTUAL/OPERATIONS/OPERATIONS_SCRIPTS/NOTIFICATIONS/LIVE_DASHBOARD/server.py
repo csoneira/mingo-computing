@@ -1,13 +1,18 @@
 """Local-only HTTP server: serves precomputed summaries, never source Parquet."""
 import argparse
+import csv
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
+import sys
 from threading import Lock
 from urllib.parse import urlsplit, parse_qs
 
 STATIC=Path(__file__).resolve().parent
+if str(STATIC) not in sys.path:
+    sys.path.insert(0,str(STATIC))
+from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot
 PRINCIPAL=Path("/home/mingo/mingo-computing")
 SUMMARY=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/SEARCH_FOR_ERRORS/ERROR_SUMMARIES/operational_summary.txt"
 LOG_ROOT=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS"
@@ -111,6 +116,19 @@ def handler(cache):
                         self.send_error(404); return
                     data=json.dumps(diagnostic_tail(key),separators=(",",":")).encode()
                     mime="application/json"
+                elif url.path=="/api/metadata-catalog":
+                    data=json.dumps({"files":metadata_catalog()},separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/metadata-plot":
+                    query=parse_qs(url.query)
+                    station=query.get("station",[""])[0]
+                    task=query.get("task",[""])[0]
+                    kind=query.get("kind",[""])[0]
+                    column=query.get("column",[""])[0]
+                    if station not in {str(i) for i in range(5)} or task not in {str(i) for i in range(6)} or len(column)>160:
+                        self.send_error(400); return
+                    data=json.dumps(metadata_plot(int(station),int(task),kind,column),separators=(",",":")).encode()
+                    mime="application/json"
                 elif url.path.startswith("/api/view/") and url.path.count("/")==3:
                     name=url.path.rsplit("/",1)[-1]
                     if name not in view_keys:
@@ -160,7 +178,7 @@ def handler(cache):
                 self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
                 self.end_headers()
                 self.wfile.write(data)
-            except (OSError,ValueError,KeyError):
+            except (OSError,ValueError,KeyError,UnicodeError,csv.Error):
                 self.send_error(503,"Snapshot unavailable; run refresh")
     return Handler
 

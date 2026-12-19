@@ -1,0 +1,44 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD.metadata_explorer import catalog, plot
+
+
+class MetadataExplorerTest(unittest.TestCase):
+    def test_allowed_file_and_numeric_history(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / "MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/METADATA/TASK_2"
+            folder.mkdir(parents=True)
+            file = folder / "task_2_metadata_filter.csv"
+            file.write_text("filename_base,execution_timestamp,param_hash,removed_pct\n"
+                            "a,2026-12-01_10.00.00,first,1.2\n"
+                            "b,2026-12-01_11.00.00,second,nan\n"
+                            "c,2026-12-01_12.00.00,second,3.4\n")
+            files = catalog(root)
+            self.assertEqual(len(files), 1)
+            self.assertEqual(files[0]["columns"], ["removed_pct"])
+            values = plot(1, 2, "filter", "removed_pct", root)
+            self.assertEqual((values["rows"], values["numeric_rows"], values["shown"]), (3, 2, 2))
+            self.assertEqual([r["value"] for r in values["points"]], [1.2, 3.4])
+            with self.assertRaises(ValueError):
+                plot(1, 2, "../filter", "removed_pct", root)
+            with self.assertRaises(ValueError):
+                plot(1, 2, "filter", "filename_base", root)
+            file.unlink()
+            file.symlink_to(root / "outside.csv")
+            self.assertEqual(catalog(root), [])
+            file.unlink()
+            with tempfile.TemporaryDirectory() as external:
+                outside = Path(external)
+                (outside / file.name).write_text("execution_timestamp,removed_pct\n2026-12-01_10.00.00,9\n")
+                folder.rmdir()
+                folder.symlink_to(outside, target_is_directory=True)
+                self.assertEqual(catalog(root), [])
+                with self.assertRaises(FileNotFoundError):
+                    plot(1, 2, "filter", "removed_pct", root)
+
+
+if __name__ == "__main__":
+    unittest.main()

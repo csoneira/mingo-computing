@@ -10,7 +10,9 @@ Execution metadata shows `duration_s` for each paired start-to-terminal task att
 
 Parameter Space also offers a four-variable pairwise matrix: marginal histograms on the diagonal and scatter plots elsewhere. Each source contributes at most 600 evenly spaced plotted rows, while the table reports the selected rows. Registry and pending mesh remain separate populations.
 
-Six tabs: Overview, Execution, Calibration, Histograms, Digital Twin, Parameter Space. Independent cache builder and localhost-only HTTP reader. No scientific task, cron, DAQ, simulation or publication changes. No third-party browser requests. Use the existing environment; launch from repository root with explicit sources.
+Seven tabs: Overview, Execution, Calibration, Histograms, Metadata Plots, Digital Twin, Parameter Space. Metadata Plots reads the Stage 1 metadata CSV families used by the legacy PDF plotters only when opened; it shows bounded numeric time series and distributions, source file age, and source timestamps without assigning an unrecorded timezone. It does not reinterpret these legacy records as current canonical reconstruction output. Independent cache builder and localhost-only HTTP reader. No scientific task, cron, DAQ, simulation or publication changes. No third-party browser requests. Use the existing environment; launch from repository root with explicit sources.
+
+Histograms includes a Time evolution layout for the selected observable and population: per-file means, medians, verified selected rates and a distribution of file means. These plots use the same bounded cached summaries as the existing 4×4 grid and retain acquisition-time and station provenance. Metadata Plots reads at most 32 MiB and 200,000 source rows per selected CSV, returning at most 3,000 recent finite values. All file selection is constrained to known Stage 1 metadata directories; no PDF file is executed or parsed.
 
 ```bash
 PY=/home/mingo/mingo-workspace/development/environment/venv/bin/python

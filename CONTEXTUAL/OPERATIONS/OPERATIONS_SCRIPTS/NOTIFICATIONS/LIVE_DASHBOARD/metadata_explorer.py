@@ -1,0 +1,105 @@
+"""Bounded, read-only access to the Stage 1 metadata used by PDF plotters."""
+from __future__ import annotations
+
+import csv
+from collections import deque
+from datetime import datetime
+import math
+from pathlib import Path
+import re
+
+PRINCIPAL = Path("/home/mingo/mingo-computing")
+STATIONS = PRINCIPAL / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS"
+FILENAME = re.compile(r"task_([0-5])_metadata_([a-z][a-z0-9_]*)\.csv\Z")
+MAX_BYTES = 32 * 1024 * 1024
+MAX_COLUMNS = 2500
+MAX_ROWS = 3000
+
+
+def directory(station: int, root: Path = STATIONS) -> Path:
+    if station not in range(5):
+        raise ValueError("Invalid station")
+    base = root / f"MINGO{station:02d}"
+    if station == 0:
+        return base / "STAGE_1/EVENT_DATA/STEP_1"
+    return base / "STAGE_1_PRODUCTS/EVENT_DATA/METADATA"
+
+
+def metadata_path(station: int, task: int, kind: str, root: Path = STATIONS) -> Path:
+    if task not in range(6) or not re.fullmatch(r"[a-z][a-z0-9_]*", kind):
+        raise ValueError("Invalid metadata selection")
+    base = directory(station, root)
+    if station == 0:
+        return base / f"TASK_{task}/METADATA/task_{task}_metadata_{kind}.csv"
+    return base / f"TASK_{task}/task_{task}_metadata_{kind}.csv"
+
+
+def checked(path: Path, root: Path = STATIONS) -> int:
+    if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
+        raise FileNotFoundError("Metadata CSV unavailable")
+    size = path.stat().st_size
+    if size > MAX_BYTES:
+        raise ValueError("Metadata CSV exceeds read limit")
+    return size
+
+
+def catalog(root: Path = STATIONS) -> list[dict]:
+    result = []
+    for station in range(5):
+        base = directory(station, root)
+        pattern = "TASK_*/METADATA/*.csv" if station == 0 else "TASK_*/*.csv"
+        for path in sorted(base.glob(pattern)):
+            match = FILENAME.fullmatch(path.name)
+            if not match or path != metadata_path(station, int(match[1]), match[2], root):
+                continue
+            try:
+                size = checked(path, root)
+                with path.open(newline="", encoding="utf-8-sig") as stream:
+                    columns = next(csv.reader(stream), [])
+                if not columns or len(columns) > MAX_COLUMNS or len(columns) != len(set(columns)):
+                    continue
+                result.append({"station": station, "task": int(match[1]), "kind": match[2],
+                               "columns": [x for x in columns if x not in ("filename_base", "execution_timestamp", "param_hash")],
+                               "updated_unix": path.stat().st_mtime, "bytes": size})
+            except (OSError, UnicodeError, csv.Error, ValueError):
+                continue
+    return result
+
+
+def plot(station: int, task: int, kind: str, column: str, root: Path = STATIONS) -> dict:
+    path = metadata_path(station, task, kind, root)
+    size = checked(path, root)
+    if not column or len(column) > 160:
+        raise ValueError("Invalid metadata column")
+    points = deque(maxlen=MAX_ROWS)
+    total = valid = 0
+    with path.open(newline="", encoding="utf-8-sig") as stream:
+        reader = csv.DictReader(stream)
+        fields = reader.fieldnames or []
+        if len(fields) > MAX_COLUMNS or len(fields) != len(set(fields)) or column not in fields:
+            raise ValueError("Metadata column unavailable")
+        if column in ("filename_base", "execution_timestamp", "param_hash"):
+            raise ValueError("Select a measured column")
+        for row in reader:
+            total += 1
+            if total > 200000:
+                raise ValueError("Metadata row limit exceeded")
+            try:
+                value = float(row[column])
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(value):
+                continue
+            stamp = row.get("execution_timestamp") or ""
+            try:
+                datetime.strptime(stamp, "%Y-%m-%d_%H.%M.%S")
+            except (TypeError, ValueError):
+                continue
+            valid += 1
+            points.append({"time": stamp, "value": value,
+                           "acquisition": (row.get("filename_base") or "")[:80],
+                           "param_hash": (row.get("param_hash") or "")[:80]})
+    return {"station": station, "task": task, "kind": kind, "column": column,
+            "source": f"MINGO{station:02d}/STAGE_1{'/EVENT_DATA/STEP_1' if station == 0 else '_PRODUCTS/EVENT_DATA/METADATA'}/TASK_{task}/{path.name}",
+            "updated_unix": path.stat().st_mtime, "bytes": size, "rows": total,
+            "numeric_rows": valid, "shown": len(points), "points": list(points)}
