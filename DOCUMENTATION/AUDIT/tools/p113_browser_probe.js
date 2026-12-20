@@ -6,10 +6,10 @@
  const assert=(ok,msg)=>{if(!ok)throw Error(msg)};
  const wait=async(f,msg)=>{const end=performance.now()+5000;while(!f()){if(performance.now()>end)throw Error(msg);await new Promise(r=>setTimeout(r,25))}};
  const panel=()=>document.querySelector('#main .panel');
- const control=i=>document.querySelectorAll('#main .controls select')[i];
+ const control=name=>[...document.querySelectorAll('#main .controls label')].find(label=>label.firstChild?.nodeType===Node.TEXT_NODE&&label.firstChild.textContent.trim()===name)?.querySelector('select');
  const choose=(el,v)=>{el.value=String(v);assert(el.value===String(v),'Missing option '+v);el.dispatchEvent(new Event('change',{bubbles:true}))};
  const ready=()=>wait(()=>panel()?.querySelector('table tr:nth-child(2)')&&!panel()?.textContent.includes('Loading selected summaries'),'Histogram view timeout');
- const compare=async()=>{await wait(()=>control(3)?.options.length>1,'Histogram controls timeout');choose(control(3),'Compare observable');await ready()};
+ const compare=async()=>{await wait(()=>control('Layout')?.options.length>1,'Histogram controls timeout');choose(control('Layout'),'Compare observable');await ready()};
  const station=async s=>{const select=document.querySelector('#station');if(![...select.options].some(o=>o.value===String(s))){const option=document.createElement('option');option.value=String(s);option.textContent=String(s);select.append(option)}choose(select,s);await compare()};
  const cells=()=>[...panel().querySelectorAll('table tr:nth-child(2) td')].map(e=>e.textContent);
  const labels=()=>[...panel().querySelectorAll('svg text')].map(e=>e.textContent);
@@ -25,8 +25,8 @@
     const summary=await (await fetch('/api/summary?key='+encodeURIComponent(entry.key))).json();
     const options=Object.entries(summary.histograms).flatMap(([v,r])=>Object.entries(r.populations).map(([p,h])=>[v,p,h]));
     const [v,p,h]=options.find(x=>x[2].n_valid>0)??options[0];
-    choose(control(0),entry.product);await compare();
-    choose(control(5),v);choose(control(6),p);
+    choose(control('Product'),entry.product);await compare();
+    choose(control('Observable'),v);choose(control('Population'),p);
     const row=cells(),exp=summary.exposure;
     assert(Number(row[0])===s&&Number(row[2])===h.n_valid,'Rendered population mismatch');
     assert(Number(row[5])===exp.exposure_seconds&&row[6]===exp.exposure_basis&&row[7]==='false','Rendered exposure mismatch');
@@ -40,7 +40,7 @@
   const path=panel().querySelector('svg g path').getAttribute('d');
   const xy=path.match(/[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi).map(Number),expected=[78,24,362,24,362,284,930,284];
   assert(xy.length===expected.length&&xy.every((x,i)=>close(x,expected[i])),'Incorrect unequal-width SVG geometry');
-  choose(control(7),'log');assert(panel().querySelectorAll('svg g path').length===1,'Log scale');
+  choose(control('Y scale'),'log');assert(panel().querySelectorAll('svg g path').length===1,'Log scale');
   panel().querySelector('.legend input').click();assert(getComputedStyle(panel().querySelector('svg g')).display==='none','Legend toggle');
   checks.push('Density, unequal-width SVG coordinates, logarithmic rendering and legend passed');
   for(const [s,reason] of [[91,'Fixture missing exposure'],[92,'Old summary; rate cache rebuild required']]){
