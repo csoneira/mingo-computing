@@ -48,6 +48,13 @@
   }
   await station(93);assert(labels().includes('Rate [Hz]')&&panel().querySelectorAll('svg g circle').length===2,'Discrete fixture');
   checks.push('Discrete rate and category points passed');
+  choose(document.querySelector('#station'),'all');
+  [...document.querySelectorAll('#subtabs button')].find(x=>x.textContent==='Metadata quality and coverage').click();
+  await wait(()=>panel()?.querySelectorAll('table tr').length===31,'Metadata QA all-station timeout');
+  checks.push('Metadata QA all-station task coverage rendered');
+  [...document.querySelectorAll('#station-tabs button')].find(x=>x.textContent==='MINGO02').click();
+  await wait(()=>panel()?.querySelectorAll('table tr').length===7,'Metadata QA station timeout');
+  checks.push('Metadata QA station subtab rendered');
   assert(errors.length===0,'Page errors: '+errors.join('; '));
   assert(performance.getEntriesByType('resource').every(e=>new URL(e.name).origin===location.origin),'External page resources');
   result={ok:true,checks};

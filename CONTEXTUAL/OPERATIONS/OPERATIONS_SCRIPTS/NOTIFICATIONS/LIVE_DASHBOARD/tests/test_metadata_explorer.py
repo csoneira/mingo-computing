@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD.metadata_explorer import catalog, plot
+from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD.metadata_explorer import catalog, plot, quality
 
 
 class MetadataExplorerTest(unittest.TestCase):
@@ -21,6 +21,10 @@ class MetadataExplorerTest(unittest.TestCase):
             self.assertEqual(catalog(root, station=1, task=2), files)
             self.assertEqual(catalog(root, station=2, task=2), [])
             self.assertEqual(files[0]["columns"], ["removed_pct"])
+            qa = quality(1, root)
+            self.assertEqual(qa["tasks"][2]["files"], 1)
+            self.assertEqual(qa["tasks"][2]["unreadable_or_invalid"], 0)
+            self.assertEqual(qa["files"][0]["columns"], 1)
             values = plot(1, 2, "filter", "removed_pct", root)
             self.assertEqual((values["rows"], values["numeric_rows"], values["shown"]), (3, 2, 2))
             self.assertEqual([r["value"] for r in values["points"]], [1.2, 3.4])
@@ -31,6 +35,8 @@ class MetadataExplorerTest(unittest.TestCase):
             file.unlink()
             file.symlink_to(root / "outside.csv")
             self.assertEqual(catalog(root), [])
+            self.assertEqual(quality(1, root)["tasks"][2]["unreadable_or_invalid"], 1)
+            self.assertEqual(quality(1, root)["unadmitted_files"], [{"task": 2, "file": file.name}])
             file.unlink()
             with tempfile.TemporaryDirectory() as external:
                 outside = Path(external)

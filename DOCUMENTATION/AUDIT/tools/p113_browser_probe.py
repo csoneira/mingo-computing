@@ -100,7 +100,7 @@ def main():
             html=html.replace('</body>','<script src="/probe.js"></script></body>')
             probe=PROBE.read_bytes(); done=threading.Event(); results=[]
             token=secrets.token_urlsafe(32) if args.external_browser else None
-            expected_checks=18
+            expected_checks=20
             post_lock=threading.Lock()
             def unchanged():
                 return all(hashlib.sha256(path.read_bytes()).hexdigest()==h for path,h in hashes.items())

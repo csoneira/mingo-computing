@@ -71,6 +71,33 @@ def catalog(root: Path = STATIONS, *, station: int | None = None, task: int | No
     return result
 
 
+def quality(station: int, root: Path = STATIONS) -> dict:
+    """Summarize bounded legacy metadata headers without reading their rows."""
+    if station not in range(5):
+        raise ValueError("Invalid station")
+    files = catalog(root, station=station)
+    rows = [{"task": item["task"], "kind": item["kind"], "columns": len(item["columns"]),
+             "updated_unix": item["updated_unix"], "bytes": item["bytes"]} for item in files]
+    admitted = {(item["task"], item["kind"]) for item in rows}
+    base = directory(station, root)
+    tasks, invalid_files = [], []
+    for task in range(6):
+        pattern = (f"TASK_{task}/METADATA/task_{task}_metadata_*.csv" if station == 0 else
+                   f"TASK_{task}/task_{task}_metadata_*.csv")
+        candidates = [path for path in base.glob(pattern)
+                      if FILENAME.fullmatch(path.name) and path == metadata_path(station, task, FILENAME.fullmatch(path.name)[2], root)]
+        accepted = [item for item in rows if item["task"] == task]
+        invalid_files.extend({"task": task, "file": path.name} for path in candidates
+                             if (task, FILENAME.fullmatch(path.name)[2]) not in admitted)
+        tasks.append({"task": task, "files": len(accepted),
+                      "unreadable_or_invalid": max(0, len(candidates) - len(accepted)),
+                      "latest_file_unix": max((item["updated_unix"] for item in accepted), default=None),
+                      "bytes": sum(item["bytes"] for item in accepted)})
+    return {"station": station, "files": rows, "tasks": tasks, "unadmitted_files": invalid_files[:100],
+            "unadmitted_truncated": len(invalid_files) > 100,
+            "scope": "legacy metadata CSV headers; canonical execution status is separate"}
+
+
 def plot(station: int, task: int, kind: str, column: str, root: Path = STATIONS) -> dict:
     path = metadata_path(station, task, kind, root)
     size = checked(path, root)

@@ -13,7 +13,7 @@ from urllib.parse import urlsplit, parse_qs
 STATIC=Path(__file__).resolve().parent
 if str(STATIC) not in sys.path:
     sys.path.insert(0,str(STATIC))
-from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot
+from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot, quality as metadata_quality
 from control_view import operations as control_operations, inventory as stage0_inventory, filter_settings, read_regular
 from queue_intake import authorized as queue_authorized, status as queue_status, submit as queue_submit
 from config_editor import load as config_load, update as config_update, history as config_history
@@ -134,6 +134,12 @@ def handler(cache):
                     if station not in {str(i) for i in range(5)} or task not in {str(i) for i in range(6)}:
                         self.send_error(400); return
                     data=json.dumps({"files":metadata_catalog(station=int(station),task=int(task))},separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/metadata-qa":
+                    station=parse_qs(url.query).get("station",[""])[0]
+                    if station not in {str(i) for i in range(5)}:
+                        self.send_error(400); return
+                    data=json.dumps(metadata_quality(int(station)),separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path=="/api/operations":
                     data=json.dumps(control_operations(),separators=(",",":")).encode()
