@@ -11,7 +11,7 @@
  const ready=()=>wait(()=>panel()?.querySelector('table tr:nth-child(2)')&&!panel()?.textContent.includes('Loading selected summaries'),'Histogram view timeout');
  const compare=async()=>{await wait(()=>control('Layout')?.options.length>1,'Histogram controls timeout');choose(control('Layout'),'Compare observable');await ready()};
  const station=async s=>{const select=document.querySelector('#station');if(![...select.options].some(o=>o.value===String(s))){const option=document.createElement('option');option.value=String(s);option.textContent=String(s);select.append(option)}choose(select,s);await compare()};
- const cells=()=>[...panel().querySelectorAll('table tr:nth-child(2) td')].map(e=>e.textContent);
+ const cells=()=>{const table=panel().querySelector('table'),heads=[...table.querySelectorAll('tr:first-child th')].map(e=>e.textContent),values=[...table.querySelectorAll('tr:nth-child(2) td')].map(e=>e.textContent);return Object.fromEntries(heads.map((key,i)=>[key,values[i]]))};
  const labels=()=>[...panel().querySelectorAll('svg text')].map(e=>e.textContent);
  const close=(a,b)=>Math.abs(a-b)<=1e-10*Math.max(1,Math.abs(b));
  let result;
@@ -28,15 +28,21 @@
     choose(control('Product'),entry.product);await compare();
     choose(control('Observable'),v);choose(control('Population'),p);
     const row=cells(),exp=summary.exposure;
-    assert(Number(row[0])===s&&Number(row[2])===h.n_valid,'Rendered population mismatch');
-    assert(Number(row[5])===exp.exposure_seconds&&row[6]===exp.exposure_basis&&row[7]==='false','Rendered exposure mismatch');
-    assert(close(Number(row[8]),h.selected_rate_hz)&&row[9]==='available','Rendered selected rate mismatch');
+    assert(Number(row.station)===s&&Number(row.n)===h.n_valid,'Rendered population mismatch');
+    assert(Number(row.exposure_s)===exp.exposure_seconds&&row.exposure_basis===exp.exposure_basis&&row.measured_live_time==='false','Rendered exposure mismatch');
+    assert(close(Number(row.selected_rate_hz),h.selected_rate_hz)&&row.rate_status==='available','Rendered selected rate mismatch');
     if(h.n_valid)assert(labels().includes((h.kind==='discrete'?'Rate':'Rate density')+' ['+h.ordinate_unit+']'),'Rendered unit mismatch');
-    checks.push('Station '+s+' '+entry.product+': '+v+'/'+p+', n='+row[2]+', exposure='+row[5]+', rate='+row[8]);
+    checks.push('Station '+s+' '+entry.product+': '+v+'/'+p+', n='+row.n+', exposure='+row.exposure_s+', rate='+row.selected_rate_hz);
    }
   }
+  if(snap.index.some(x=>x.station===0&&x.product==='calibrated')){
+   await station(0);choose(control('Product'),'calibrated');
+   await wait(()=>panel()?.querySelectorAll('.matrix-cell').length===16,'Task 2 grid timeout');
+   assert(panel().textContent.includes('Task 2 survival:'),'Task 2 strip survival missing');
+   checks.push('Task 2 4×4 grid exposes PRE to POS strip survival');
+  }
   await station(90);
-  assert(labels().includes('Rate density [Hz/ns]')&&cells()[8]==='3'&&cells()[9]==='available','Density fixture');
+  assert(labels().includes('Rate density [Hz/ns]')&&cells().selected_rate_hz==='3'&&cells().rate_status==='available','Density fixture');
   const path=panel().querySelector('svg g path').getAttribute('d');
   const xy=path.match(/[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi).map(Number),expected=[78,24,362,24,362,284,930,284];
   assert(xy.length===expected.length&&xy.every((x,i)=>close(x,expected[i])),'Incorrect unequal-width SVG geometry');
@@ -44,7 +50,7 @@
   panel().querySelector('.legend input').click();assert(getComputedStyle(panel().querySelector('svg g')).display==='none','Legend toggle');
   checks.push('Density, unequal-width SVG coordinates, logarithmic rendering and legend passed');
   for(const [s,reason] of [[91,'Fixture missing exposure'],[92,'Old summary; rate cache rebuild required']]){
-   await station(s);assert(!panel().querySelector('svg')&&cells()[8]==='—'&&cells()[9]===reason,'Unavailable or legacy rate rendered');checks.push(reason+' correctly rejected');
+   await station(s);assert(!panel().querySelector('svg')&&cells().selected_rate_hz==='—'&&cells().rate_status===reason,'Unavailable or legacy rate rendered');checks.push(reason+' correctly rejected');
   }
   await station(93);assert(labels().includes('Rate [Hz]')&&panel().querySelectorAll('svg g circle').length===2,'Discrete fixture');
   checks.push('Discrete rate and category points passed');

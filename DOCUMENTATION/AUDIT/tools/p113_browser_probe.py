@@ -31,6 +31,15 @@ def fixture(kind='density',station=1,product='fixture'):
     s=dict(normalization='rate_density_v1',param_hashes=[],exposure=dict(exposure_seconds=10,
            exposure_basis='simulated_recorded_timestamp_span' if station==0 else 'task0_parsed_acquisition_span',
            exposure_is_measured_live_time=False,unavailable_reason=None),histograms={'fixture_tot':dict(unit='ns',populations={p:h})})
+    if product=='calibrated':
+        pre=dict(h,n_total=40,n_inactive=0,n_valid=40,counts=[25,15],rate_density=[2.5,.75],selected_rate_hz=4)
+        pos=dict(h,n_total=40,n_inactive=10,n_valid=30,counts=[20,10],rate_density=[2,.5],selected_rate_hz=3)
+        rejected=dict(h,n_total=40,n_inactive=30,n_valid=10,counts=[5,5],rate_density=[.5,.25],selected_rate_hz=1)
+        for plane in range(1,5):
+            for strip in range(1,5):
+                for family in ('qsum','qdif','tsum','tdif'):
+                    s['histograms'][f'p{plane}_s{strip}_{family}_cal']=dict(
+                        unit='ns',populations={'PRE':pre,'POS':pos,'REJECTED':rejected})
     if kind=='missing':
         s['exposure'].update(exposure_seconds=None,unavailable_reason='Fixture missing exposure')
         h.update(rate_density=None,selected_rate_hz=None)
