@@ -248,11 +248,15 @@ def main() -> int:
     os.umask(0o077)
     private_directory(QUEUE)
     failed = False
+    found = False
     for station in ALLOWED_STATIONS:
         result = execute(station)
         if result is not None:
+            found = True
             print(json.dumps({key: result.get(key) for key in ("id", "station", "status", "acquisition", "reason")}))
             failed |= result["status"] == "failed"
+    if not found:
+        print("IDLE no pending Stage 0 requests")
     return 1 if failed else 0
 
 
