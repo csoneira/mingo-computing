@@ -25,6 +25,9 @@ class ConfigEditorTests(unittest.TestCase):
             saved = editor.update("stage0_selection", source["sha256"], fields, commit=True, data=data, backups=backups)
             self.assertTrue(saved["saved"])
             self.assertEqual((backups / saved["backup"]).read_bytes(), original)
+            history = editor.history("stage0_selection", backups=backups)
+            self.assertEqual(history["backups"][0]["backup"], saved["backup"])
+            self.assertEqual(len(history["backups"][0]["saved_at_utc"]), 22)
             self.assertEqual(yaml.safe_load(path.read_text())["stations"], [2, 4])
             with self.assertRaisesRegex(ValueError, "changed"):
                 editor.update("stage0_selection", source["sha256"], fields, commit=True, data=data, backups=backups)

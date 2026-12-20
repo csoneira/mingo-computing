@@ -49,6 +49,25 @@ def load(name: str, *, data: Path = DATA) -> dict:
             "editable": True, "updated_unix": source["updated_unix"]}
 
 
+def history(name: str, *, backups: Path = BACKUPS) -> dict:
+    target(name)  # Reject names outside the fixed editable set.
+    if backups.is_symlink():
+        raise ValueError("Unsafe backup directory")
+    if not backups.is_dir():
+        return {"name": name, "backups": []}
+    if backups.stat().st_uid != os.getuid() or backups.stat().st_mode & 0o077:
+        raise ValueError("Unsafe backup directory")
+    paths = sorted(backups.glob(f"{name}-*.yaml"), reverse=True)[:20]
+    rows = []
+    for path in paths:
+        if not re.fullmatch(rf"{re.escape(name)}-\d{{8}}T\d{{12}}Z-[a-f0-9]{{12}}\.yaml", path.name):
+            continue
+        raw, source = read_regular(path, 65536)
+        rows.append({"backup": path.name, "saved_at_utc": path.name[len(name) + 1:len(name) + 23],
+                     "sha256": source["sha256"], "bytes": len(raw)})
+    return {"name": name, "backups": rows}
+
+
 def iso_day(value):
     if value is None or value == "":
         return None

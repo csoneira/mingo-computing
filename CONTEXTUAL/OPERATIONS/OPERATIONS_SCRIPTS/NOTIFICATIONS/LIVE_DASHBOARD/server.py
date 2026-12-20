@@ -14,14 +14,15 @@ STATIC=Path(__file__).resolve().parent
 if str(STATIC) not in sys.path:
     sys.path.insert(0,str(STATIC))
 from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot
-from control_view import operations as control_operations, inventory as stage0_inventory, filter_settings
+from control_view import operations as control_operations, inventory as stage0_inventory, filter_settings, read_regular
 from queue_intake import authorized as queue_authorized, status as queue_status, submit as queue_submit
-from config_editor import load as config_load, update as config_update
+from config_editor import load as config_load, update as config_update, history as config_history
 from task_config_drafts import list_files as task_config_list, load as task_config_load, change as task_config_change
 PRINCIPAL=Path("/home/mingo/mingo-computing")
 SUMMARY=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/SEARCH_FOR_ERRORS/ERROR_SUMMARIES/operational_summary.txt"
 LOG_ROOT=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS"
 LOGS={
+    "stage0_queue":"ANCILLARY/DASHBOARD_STAGE0_QUEUE/queue.log",
     "database_2":"MAIN_ANALYSIS/STAGE_0/REPROCESSING/database_delivery_2.log",
     "database_4":"MAIN_ANALYSIS/STAGE_0/REPROCESSING/database_delivery_4.log",
     "reconstruction_0":"MAIN_ANALYSIS/STAGE_1/EVENT_DATA/guide_raw_to_corrected_0.log",
@@ -60,7 +61,14 @@ def diagnostic_tail(key):
             continue
         line=re.sub(r"/[^\s'\"<>]+","<PATH>",line)
         result.append(" ".join(line.split())[:300])
-    return {"key":key,"updated_unix":path.stat().st_mtime,"lines":result[-60:]}
+    status_path=LOG_ROOT.parent/"CRON_STATUS"/Path(LOGS[key]).with_suffix(".csv")
+    latest_status=None
+    if status_path.is_file() and not status_path.is_symlink():
+        raw,_=read_regular(status_path,4096)
+        records=list(csv.DictReader(raw.decode("utf-8-sig").splitlines()))
+        if len(records)==1 and {"started_at_utc","finished_at_utc","exit_code","status"} <= set(records[0]):
+            latest_status={name:records[0][name] for name in ("started_at_utc","finished_at_utc","exit_code","status")}
+    return {"key":key,"updated_unix":path.stat().st_mtime,"latest_status":latest_status,"lines":result[-60:]}
 
 
 def handler(cache):
@@ -133,6 +141,10 @@ def handler(cache):
                 elif url.path=="/api/editable-config":
                     name=parse_qs(url.query).get("name",[""])[0]
                     data=json.dumps(config_load(name),separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/config-history":
+                    name=parse_qs(url.query).get("name",[""])[0]
+                    data=json.dumps(config_history(name),separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path=="/api/task-config-list":
                     data=json.dumps(task_config_list(),separators=(",",":")).encode()
