@@ -7,6 +7,7 @@ body{max-width:1250px;margin:24px auto;padding:0 20px}h1{font-size:26px;margin:0
 header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 nav,.controls{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
 button,select,input{font:inherit;padding:7px 10px;border:1px solid #8888;border-radius:5px;background:transparent;color:inherit}
+input[type=date]{min-width:145px}
 button.active{background:var(--accent);color:white}button{cursor:pointer}
 label{display:flex;gap:6px;align-items:center;flex-wrap:wrap}small,.muted{opacity:.72}
 .panel{border:1px solid #8885;border-radius:8px;padding:14px;margin:12px 0}
@@ -28,7 +29,7 @@ svg{width:100%;height:auto;min-height:180px;display:block}svg text{fill:currentC
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const domains={"Simulation":[["Digital Twin","Digital Twin processing times"],["Parameter Space","Parameter space"]],"Reconstruction":[["Overview","Station connectivity"],["Execution","Execution metadata"],["Calibration","Calibration metadata"],["Histograms","Histograms"],["Metadata Plots","Stage 1 metadata plots"],["Operations","Station and task controls"],["Stage 0","Backup inventory"]]};
+const domains={"Simulation":[["Digital Twin","Digital Twin processing times"],["Parameter Space","Parameter space"]],"Reconstruction":[["Overview","Station connectivity"],["Execution","Execution metadata"],["Calibration","Calibration metadata"],["Histograms","Histograms"],["Metadata Plots","Stage 1 metadata plots"],["Operations","Station and task controls"],["Config files","Edit operational settings"],["Stage 0","Backup inventory"]]};
 const stationColors=["#1f77b4","#ff7f0e","#2ca02c","#9467bd","#8c564b"];
 const taskLabels=["Acquisition → Raw","Raw → Clean","Clean → Calibrated","Calibrated → Listed","Listed → Fitted"];
 const colors=["#2584b8","#d57a26","#29976e","#aa59ad","#b5a020","#ca5050","#7799ad","#7660c0"];
@@ -118,10 +119,29 @@ function distribution(values,n=40){const data=values.filter(Number.isFinite);if(
 async function render(){const token=++generation,main=$("main");clear(main);if(!snapshot)return;
  const title=node("h2",domains[domain].find(([key])=>key===tab)?.[1]??tab);main.append(title);const controls=node("div");controls.className="controls";main.append(controls);const out=node("div");out.className="panel";main.append(out);
  if(!await ensureView(dataView(),token,out))return;
+ if(tab==="Config files"){
+  const choice=select(controls,"Configuration",["stage0_selection","station_1","station_2","station_3","station_4"],load),key=node("input");key.type="password";key.autocomplete="off";key.placeholder="Operator key";key.value=sessionStorage.getItem("mingoQueueKey")??"";const keyLabel=node("label","Operator key");keyLabel.append(key);controls.append(keyLabel);
+  const form=node("div"),message=node("p");out.append(node("p","Edit the external Stage 0 selection or station processing profile. Save writes an exact private backup. A changed file must be reloaded before another save. Source-controlled task filters and calibration settings require a qualified source rollout."),form,message);
+  let current=null,serial=0;
+  function field(label,element){const wrap=node("label",label);wrap.append(element);form.append(wrap);return element}
+  function checkbox(label,checked){const input=node("input");input.type="checkbox";input.checked=checked;field(label,input);return input}
+  async function load(){const seq=++serial;current=null;clear(form);message.textContent="Loading configuration…";try{const response=await fetch("/api/editable-config?name="+encodeURIComponent(choice.value));if(!response.ok)throw Error("Configuration unavailable");const item=await response.json();if(token!==generation||seq!==serial)return;current=item;message.textContent=item.file+" · SHA256 "+item.sha256.slice(0,16);const f=item.fields;let collect;
+   if(item.name==="stage0_selection"){
+    const mode=select(form,"Selection mode",["random","recent","newest","date_range"],()=>{});mode.value=f.selection_mode;
+    const start=node("input"),end=node("input");start.type=end.type="date";start.value=f.date_start??"";end.value=f.date_end??"";field("UTC date from",start);field("Through",end);
+    const stations=[1,2,3,4].map(n=>[n,checkbox("Include MINGO0"+n,f.stations.includes(n))]);
+    collect=()=>({selection_mode:mode.value,date_start:start.value||null,date_end:end.value||null,stations:stations.filter(([,input])=>input.checked).map(([n])=>n)});
+   }else{const active=checkbox("Profile active",f.activation_enabled),station=checkbox("Station route enabled",f.station_enabled);collect=()=>({activation_enabled:active.checked,station_enabled:station.checked})}
+   const preview=node("button","Preview change"),save=node("button","Save configuration");form.append(preview,save);
+   async function submit(write){if(!current)return;preview.disabled=save.disabled=true;sessionStorage.setItem("mingoQueueKey",key.value);message.textContent=write?"Saving…":"Validating…";try{const response=await fetch("/api/editable-config",{method:"POST",headers:{"Content-Type":"application/json","X-Operator-Key":key.value},body:JSON.stringify({name:current.name,sha256:current.sha256,fields:collect(),save:write})});if(response.status===403)throw Error("Operator key rejected");const result=await response.json();if(!response.ok)throw Error(result.error??"Validation failed");message.textContent=result.saved?"Saved. Backup: "+result.backup:result.changed?"Valid change. Save to apply it.":"No change.";if(result.saved)load()}catch(e){message.textContent=e.message}finally{preview.disabled=save.disabled=false}}
+   preview.onclick=()=>submit(false);save.onclick=()=>submit(true);
+  }catch(e){if(token===generation&&seq===serial)message.textContent=e.message}}
+  load();return
+ }
  if(tab==="Operations"){
   out.append(node("p","Loading operational configuration…"));
   try{const response=await fetch("/api/operations");if(!response.ok)throw Error("Operational configuration unavailable");const data=await response.json();if(token!==generation)return;clear(out);
-   out.append(node("p","This view separates configured routes from scheduled jobs and legacy run matrices. MINGO00 is a simulation source. Values below are read from the active configuration files; editing is being added in a later milestone."));
+   out.append(node("p","This view separates configured routes from scheduled jobs and legacy run matrices. MINGO00 is a simulation source. Open Config files to change the external Stage 0 selection or station profiles."));
    out.append(node("h3","Station routes"));table(out,data.rows.map(r=>({station:"MINGO0"+r.station,kind:r.kind,backup_inventory:r.in_database_inventory?"included":"excluded",database_route:r.database_route_enabled?"enabled":"disabled",database_cron:r.database_job_scheduled?"scheduled":"not scheduled",step1_profile:r.step1_profile_enabled?"enabled":"disabled",step1_cron:r.automatic_step1_scheduled?"scheduled":"not scheduled",queue_readiness:r.one_click_blockers.length?r.one_click_blockers.join("; "):"configuration and local state clear; snapshot preflight still required",legacy_event_tasks:r.legacy_event_matrix_enabled?r.legacy_event_tasks.join(", "):"matrix disabled",legacy_selftrigger_tasks:r.legacy_selftrigger_matrix_enabled?r.legacy_selftrigger_tasks.join(", "):"matrix disabled"})),["station","kind","backup_inventory","database_route","database_cron","step1_profile","step1_cron","queue_readiness","legacy_event_tasks","legacy_selftrigger_tasks"]);
    out.append(node("h3","Task 2 calibration modes"));table(out,data.rows.map(r=>({station:"MINGO0"+r.station,...r.task2_modes,slewing_correction:r.slewing_correction,filter_overlay:r.task2_filter_overlay})),["station","charge_side","charge_front_back","q_dif_t_dif_correction","time_calibration","time_dif_calibration","slewing_correction","filter_overlay"]);
    out.append(node("p","Stage 0 backup selection: "+data.database_selection_mode+" · configured date range "+(data.database_date_range?.start??"—")+" to "+(data.database_date_range?.end??"—")+". Dates apply only in date_range mode."));
