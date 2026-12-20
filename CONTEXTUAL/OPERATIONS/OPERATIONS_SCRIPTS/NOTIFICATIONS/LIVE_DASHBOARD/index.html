@@ -8,6 +8,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;fl
 nav,.controls{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
 button,select,input{font:inherit;padding:7px 10px;border:1px solid #8888;border-radius:5px;background:transparent;color:inherit}
 input[type=date]{min-width:145px}
+textarea{box-sizing:border-box;width:100%;min-height:360px;font:13px ui-monospace,monospace;padding:10px;background:Canvas;color:CanvasText;border:1px solid #8888;border-radius:5px}
 button.active{background:var(--accent);color:white}button{cursor:pointer}
 label{display:flex;gap:6px;align-items:center;flex-wrap:wrap}small,.muted{opacity:.72}
 .panel{border:1px solid #8885;border-radius:8px;padding:14px;margin:12px 0}
@@ -29,7 +30,7 @@ svg{width:100%;height:auto;min-height:180px;display:block}svg text{fill:currentC
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const domains={"Simulation":[["Digital Twin","Digital Twin processing times"],["Parameter Space","Parameter space"]],"Reconstruction":[["Overview","Station connectivity"],["Execution","Execution metadata"],["Calibration","Calibration metadata"],["Histograms","Histograms"],["Metadata Plots","Stage 1 metadata plots"],["Operations","Station and task controls"],["Config files","Edit operational settings"],["Stage 0","Backup inventory"]]};
+const domains={"Simulation":[["Digital Twin","Digital Twin processing times"],["Parameter Space","Parameter space"]],"Reconstruction":[["Overview","Station connectivity"],["Execution","Execution metadata"],["Calibration","Calibration metadata"],["Histograms","Histograms"],["Metadata Plots","Stage 1 metadata plots"],["Operations","Station and task controls"],["Config files","Edit operational settings"],["Task configs","Task script configuration drafts"],["Stage 0","Backup inventory"]]};
 const stationColors=["#1f77b4","#ff7f0e","#2ca02c","#9467bd","#8c564b"];
 const taskLabels=["Acquisition → Raw","Raw → Clean","Clean → Calibrated","Calibrated → Listed","Listed → Fitted"];
 const colors=["#2584b8","#d57a26","#29976e","#aa59ad","#b5a020","#ca5050","#7799ad","#7660c0"];
@@ -119,6 +120,17 @@ function distribution(values,n=40){const data=values.filter(Number.isFinite);if(
 async function render(){const token=++generation,main=$("main");clear(main);if(!snapshot)return;
  const title=node("h2",domains[domain].find(([key])=>key===tab)?.[1]??tab);main.append(title);const controls=node("div");controls.className="controls";main.append(controls);const out=node("div");out.className="panel";main.append(out);
  if(!await ensureView(dataView(),token,out))return;
+ if(tab==="Task configs"){
+  out.append(node("p","Edit Task 0–4 settings, filter CSVs, plot settings, and the Task 2 calibration subsample config. Saved drafts are private and do not affect running jobs. Live application requires a qualified source rollout because these files are tracked in the pinned operational checkout."));
+  const chooser=node("select"),label=node("label","Task config");label.append(chooser);controls.append(label);
+  const key=node("input");key.type="password";key.autocomplete="off";key.placeholder="Operator key";key.value=sessionStorage.getItem("mingoQueueKey")??"";const keyLabel=node("label","Operator key");keyLabel.append(key);controls.append(keyLabel);
+  const status=node("p","Loading task config list…"),editor=node("textarea"),actions=node("div"),diff=node("pre");diff.className="scroll";out.append(status,editor,actions,diff);editor.disabled=true;let current=null,serial=0;
+  async function load(){const seq=++serial;current=null;editor.disabled=true;diff.textContent="";status.textContent="Loading active config…";try{const response=await fetch("/api/task-config?name="+encodeURIComponent(chooser.value));if(!response.ok)throw Error("Task config unavailable");const item=await response.json();if(token!==generation||seq!==serial)return;current=item;editor.value=item.draft_text??item.source_text;editor.disabled=false;status.textContent=item.file+" · active SHA256 "+item.source_sha256.slice(0,16)+(item.draft_text?item.draft_base_current?" · draft saved":" · draft source changed; reload and review":" · no draft")}catch(e){if(token===generation&&seq===serial)status.textContent=e.message}}
+  try{const response=await fetch("/api/task-config-list");if(!response.ok)throw Error("Task config list unavailable");const files=await response.json();if(token!==generation)return;for(const item of files){const option=node("option",item.file+(item.has_draft?" · draft":""));option.value=item.name;chooser.append(option)}chooser.onchange=load;await load()}catch(e){if(token===generation)status.textContent=e.message}
+  const preview=node("button","Preview diff"),save=node("button","Save draft");actions.append(preview,save);
+  async function submit(write){if(!current)return;preview.disabled=save.disabled=true;sessionStorage.setItem("mingoQueueKey",key.value);status.textContent=write?"Saving draft…":"Validating draft…";try{const response=await fetch("/api/task-config-draft",{method:"POST",headers:{"Content-Type":"application/json","X-Operator-Key":key.value},body:JSON.stringify({name:current.name,base_sha256:current.source_sha256,draft_sha256:current.draft_sha256,text:editor.value,save:write})});if(response.status===403)throw Error("Operator key rejected");const result=await response.json();if(!response.ok)throw Error(result.error??"Draft invalid");diff.textContent=result.diff+(result.diff_truncated?"\n…diff truncated":"");status.textContent=result.saved?"Draft saved privately. It is not active in task scripts.":result.changed?"Valid draft. Review diff, then save.":"No change from active config.";if(result.saved)current.draft_sha256=result.draft_sha256}catch(e){status.textContent=e.message}finally{preview.disabled=save.disabled=false}}
+  preview.onclick=()=>submit(false);save.onclick=()=>submit(true);return
+ }
  if(tab==="Config files"){
   const choice=select(controls,"Configuration",["stage0_selection","station_1","station_2","station_3","station_4"],()=>load()),key=node("input");key.type="password";key.autocomplete="off";key.placeholder="Operator key";key.value=sessionStorage.getItem("mingoQueueKey")??"";const keyLabel=node("label","Operator key");keyLabel.append(key);controls.append(keyLabel);
   const form=node("div"),message=node("p");out.append(node("p","Edit the external Stage 0 selection or station processing profile. Save writes an exact private backup. A changed file must be reloaded before another save. Source-controlled task filters and calibration settings require a qualified source rollout."),form,message);
@@ -173,7 +185,7 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
    try{const response=await fetch("/api/stage0-inventory?"+query);if(!response.ok)throw Error("Inventory unavailable or filters invalid");const data=await response.json();if(token!==generation||seq!==serial)return;total=data.matching_acquisitions;clear(out);
     const snapshotAge=Number.isFinite(data.snapshot_observed_at_unix)?Math.max(0,Math.floor(Date.now()/1000-data.snapshot_observed_at_unix)):null;
     out.append(node("p","Complete remote backup snapshot observed "+data.snapshot_observed_at+(snapshotAge===null?" · age unavailable":" · "+Math.floor(snapshotAge/3600)+" h old"+(snapshotAge>26*3600?" · STALE":""))+" · "+data.snapshot_file_count+" backup files · "+total+" matching acquisitions · page "+stage0Page+" of "+Math.max(1,Math.ceil(total/Number(limit.value)))+". These are cached remote listings, not a fresh remote probe. Acquisition time comes from the filename; backup mtime is a separate filesystem timestamp."));
-    out.append(node("p","One-file random retrieval is being qualified against the existing Stage 0 locks and guards; this page currently only inspects the backup inventory."));
+    out.append(node("p","Use the guarded button above to request one eligible backup file. The scheduled worker rechecks locks, sources and storage before placing a sealed DAT in the Step 1 inbox."));
     table(out,data.rows.map(r=>({...r,backup_mtime:new Date(r.backup_mtime_unix*1000).toISOString()})),["acquisition","acquisition_time","backup_path","variant","bytes","backup_mtime","local_state"]);
    }catch(e){if(token===generation&&seq===serial){clear(out);out.append(node("p",e.message))}}
   }load();readiness();jobStatus();return

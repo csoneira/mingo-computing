@@ -17,6 +17,7 @@ from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot
 from control_view import operations as control_operations, inventory as stage0_inventory, filter_settings
 from queue_intake import authorized as queue_authorized, status as queue_status, submit as queue_submit
 from config_editor import load as config_load, update as config_update
+from task_config_drafts import list_files as task_config_list, load as task_config_load, change as task_config_change
 PRINCIPAL=Path("/home/mingo/mingo-computing")
 SUMMARY=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/SEARCH_FOR_ERRORS/ERROR_SUMMARIES/operational_summary.txt"
 LOG_ROOT=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS"
@@ -133,6 +134,13 @@ def handler(cache):
                     name=parse_qs(url.query).get("name",[""])[0]
                     data=json.dumps(config_load(name),separators=(",",":")).encode()
                     mime="application/json"
+                elif url.path=="/api/task-config-list":
+                    data=json.dumps(task_config_list(),separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/task-config":
+                    name=parse_qs(url.query).get("name",[""])[0]
+                    data=json.dumps(task_config_load(name),separators=(",",":")).encode()
+                    mime="application/json"
                 elif url.path=="/api/filter-config":
                     query=parse_qs(url.query)
                     station=query.get("station",[""])[0]
@@ -222,7 +230,7 @@ def handler(cache):
                 self.send_error(503,"Snapshot unavailable; run refresh")
 
         def do_POST(self):
-            if self.path not in ("/api/queue-one","/api/editable-config") or self.headers.get("Host","").split(":")[0] not in ("localhost","127.0.0.1"):
+            if self.path not in ("/api/queue-one","/api/editable-config","/api/task-config-draft") or self.headers.get("Host","").split(":")[0] not in ("localhost","127.0.0.1"):
                 self.send_error(404); return
             origin=self.headers.get("Origin","")
             if origin not in ("http://localhost:8765","http://127.0.0.1:8765") or self.headers.get("Content-Type")!="application/json":
@@ -230,7 +238,8 @@ def handler(cache):
             if not queue_authorized(self.headers.get("X-Operator-Key","")):
                 self.send_error(403); return
             length=self.headers.get("Content-Length","")
-            if not length.isdecimal() or not 1<=int(length)<=(256 if self.path=="/api/queue-one" else 4096):
+            maximum={"/api/queue-one":256,"/api/editable-config":4096,"/api/task-config-draft":160000}[self.path]
+            if not length.isdecimal() or not 1<=int(length)<=maximum:
                 self.send_error(400); return
             try:
                 body=json.loads(self.rfile.read(int(length)))
@@ -239,11 +248,20 @@ def handler(cache):
                         self.send_error(400); return
                     result=queue_submit(body["station"])
                     code=202 if result["accepted"] else 409
-                else:
+                elif self.path=="/api/editable-config":
                     if not isinstance(body,dict) or set(body)!={"name","sha256","fields","save"}:
                         self.send_error(400); return
                     try:
                         result=config_update(body["name"],body["sha256"],body["fields"],commit=body["save"])
+                        code=200
+                    except ValueError as exc:
+                        result={"error":str(exc)}
+                        code=409
+                else:
+                    if not isinstance(body,dict) or set(body)!={"name","base_sha256","draft_sha256","text","save"}:
+                        self.send_error(400); return
+                    try:
+                        result=task_config_change(body["name"],body["base_sha256"],body["draft_sha256"],body["text"],save=body["save"])
                         code=200
                     except ValueError as exc:
                         result={"error":str(exc)}
