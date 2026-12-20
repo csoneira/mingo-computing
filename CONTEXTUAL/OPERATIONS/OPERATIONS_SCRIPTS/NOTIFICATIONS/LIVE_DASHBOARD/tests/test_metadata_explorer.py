@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD.metadata_explorer import catalog, plot, quality
+from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD.metadata_explorer import catalog, plot, quality, MAX_BYTES
 
 
 class MetadataExplorerTest(unittest.TestCase):
@@ -36,7 +36,7 @@ class MetadataExplorerTest(unittest.TestCase):
             file.symlink_to(root / "outside.csv")
             self.assertEqual(catalog(root), [])
             self.assertEqual(quality(1, root)["tasks"][2]["unreadable_or_invalid"], 1)
-            self.assertEqual(quality(1, root)["unadmitted_files"], [{"task": 2, "file": file.name}])
+            self.assertEqual(quality(1, root)["unadmitted_files"], [{"task": 2, "file": file.name, "reason": "symlink source"}])
             file.unlink()
             with tempfile.TemporaryDirectory() as external:
                 outside = Path(external)
@@ -46,6 +46,20 @@ class MetadataExplorerTest(unittest.TestCase):
                 self.assertEqual(catalog(root), [])
                 with self.assertRaises(FileNotFoundError):
                     plot(1, 2, "filter", "removed_pct", root)
+
+    def test_quality_classifies_limits_without_reading_file_bodies(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / "MINGO02/STAGE_1_PRODUCTS/EVENT_DATA/METADATA/TASK_2"
+            folder.mkdir(parents=True)
+            wide = folder / "task_2_metadata_wide.csv"
+            wide.write_text(",".join(f"c{i}" for i in range(2501)) + "\n")
+            large = folder / "task_2_metadata_large.csv"
+            with large.open("wb") as stream:
+                stream.truncate(MAX_BYTES + 1)
+            reasons = {item["file"]: item["reason"] for item in quality(2, root)["unadmitted_files"]}
+            self.assertEqual(reasons[wide.name], "header exceeds 2500 columns")
+            self.assertEqual(reasons[large.name], "file exceeds 32 MiB catalog cap")
 
 
 if __name__ == "__main__":

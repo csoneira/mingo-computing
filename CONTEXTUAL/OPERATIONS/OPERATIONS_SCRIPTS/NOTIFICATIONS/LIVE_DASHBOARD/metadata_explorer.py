@@ -12,6 +12,7 @@ PRINCIPAL = Path("/home/mingo/mingo-computing")
 STATIONS = PRINCIPAL / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS"
 FILENAME = re.compile(r"task_([0-5])_metadata_([a-z][a-z0-9_]*)\.csv\Z")
 MAX_BYTES = 32 * 1024 * 1024
+MAX_HEADER_BYTES = 256 * 1024
 MAX_COLUMNS = 2500
 MAX_ROWS = 3000
 
@@ -71,6 +72,33 @@ def catalog(root: Path = STATIONS, *, station: int | None = None, task: int | No
     return result
 
 
+def admission_reason(path: Path, root: Path = STATIONS) -> str:
+    """Explain a rejected catalog entry using only bounded header bytes."""
+    if path.is_symlink():
+        return "symlink source"
+    if not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
+        return "unavailable or outside metadata root"
+    if path.stat().st_size > MAX_BYTES:
+        return "file exceeds 32 MiB catalog cap"
+    try:
+        with path.open("rb") as stream:
+            header = stream.readline(MAX_HEADER_BYTES + 1)
+        if len(header) > MAX_HEADER_BYTES or header and not header.endswith((b"\n", b"\r")):
+            if b'"' not in header and header.count(b",") >= MAX_COLUMNS:
+                return "header exceeds 2500 columns"
+            return "CSV header exceeds 256 KiB inspection cap"
+        columns = next(csv.reader([header.decode("utf-8-sig")]), [])
+        if not columns:
+            return "empty CSV header"
+        if len(columns) > MAX_COLUMNS:
+            return "header exceeds 2500 columns"
+        if len(columns) != len(set(columns)):
+            return "duplicate header columns"
+    except (OSError, UnicodeError, csv.Error, ValueError):
+        return "header unavailable or malformed"
+    return "catalog admission failed; inspect source"
+
+
 def quality(station: int, root: Path = STATIONS) -> dict:
     """Summarize bounded legacy metadata headers without reading their rows."""
     if station not in range(5):
@@ -87,7 +115,7 @@ def quality(station: int, root: Path = STATIONS) -> dict:
         candidates = [path for path in base.glob(pattern)
                       if FILENAME.fullmatch(path.name) and path == metadata_path(station, task, FILENAME.fullmatch(path.name)[2], root)]
         accepted = [item for item in rows if item["task"] == task]
-        invalid_files.extend({"task": task, "file": path.name} for path in candidates
+        invalid_files.extend({"task": task, "file": path.name, "reason": admission_reason(path, root)} for path in candidates
                              if (task, FILENAME.fullmatch(path.name)[2]) not in admitted)
         tasks.append({"task": task, "files": len(accepted),
                       "unreadable_or_invalid": max(0, len(candidates) - len(accepted)),
