@@ -15,6 +15,7 @@ if str(STATIC) not in sys.path:
     sys.path.insert(0,str(STATIC))
 from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot
 from control_view import operations as control_operations, inventory as stage0_inventory, filter_settings
+from queue_intake import authorized as queue_authorized, status as queue_status, submit as queue_submit
 PRINCIPAL=Path("/home/mingo/mingo-computing")
 SUMMARY=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/SEARCH_FOR_ERRORS/ERROR_SUMMARIES/operational_summary.txt"
 LOG_ROOT=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS"
@@ -147,6 +148,12 @@ def handler(cache):
                                            search=query.get("search",[""])[0])
                     data=json.dumps(value,separators=(",",":")).encode()
                     mime="application/json"
+                elif url.path=="/api/queue-status":
+                    station=parse_qs(url.query).get("station",[""])[0]
+                    if station not in {str(i) for i in range(1,5)}:
+                        self.send_error(400); return
+                    data=json.dumps(queue_status(int(station)),separators=(",",":")).encode()
+                    mime="application/json"
                 elif url.path=="/api/metadata-plot":
                     query=parse_qs(url.query)
                     station=query.get("station",[""])[0]
@@ -208,6 +215,33 @@ def handler(cache):
                 self.wfile.write(data)
             except (OSError,ValueError,KeyError,UnicodeError,csv.Error):
                 self.send_error(503,"Snapshot unavailable; run refresh")
+
+        def do_POST(self):
+            if self.path!="/api/queue-one" or self.headers.get("Host","").split(":")[0] not in ("localhost","127.0.0.1"):
+                self.send_error(404); return
+            origin=self.headers.get("Origin","")
+            if origin not in ("http://localhost:8765","http://127.0.0.1:8765") or self.headers.get("Content-Type")!="application/json":
+                self.send_error(403); return
+            if not queue_authorized(self.headers.get("X-Operator-Key","")):
+                self.send_error(403); return
+            length=self.headers.get("Content-Length","")
+            if not length.isdecimal() or not 1<=int(length)<=256:
+                self.send_error(400); return
+            try:
+                body=json.loads(self.rfile.read(int(length)))
+                if not isinstance(body,dict) or set(body)!={"station"} or type(body["station"]) is not int:
+                    self.send_error(400); return
+                result=queue_submit(body["station"])
+                data=json.dumps(result,separators=(",",":")).encode()
+                self.send_response(202 if result["accepted"] else 409)
+                self.send_header("Content-Type","application/json")
+                self.send_header("Content-Length",str(len(data)))
+                self.send_header("Cache-Control","no-store")
+                self.send_header("X-Content-Type-Options","nosniff")
+                self.end_headers()
+                self.wfile.write(data)
+            except (OSError,ValueError,KeyError,UnicodeError,json.JSONDecodeError):
+                self.send_error(503,"Queue admission unavailable")
     return Handler
 
 
