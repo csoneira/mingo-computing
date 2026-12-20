@@ -1,5 +1,4 @@
 import tempfile
-import csv
 import json
 import unittest
 from pathlib import Path
@@ -10,26 +9,22 @@ from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD.metad
 class MetadataExplorerTest(unittest.TestCase):
     def test_recorded_task2_filter_snapshot_requires_valid_boundaries(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            folder = root / "MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/METADATA/TASK_2"
+            base = Path(temp)
+            root = base / "MINGO01"
+            folder = root / "metadata"
             folder.mkdir(parents=True)
-            file = folder / "task_2_metadata_execution.csv"
-            snapshot = {"version": 1, "station": 1, "calibrated_filters": {}, "final_strip_gate": {},
-                        "final_strip_gate_enabled": True}
+            (root / ".essential-step1-v3-station-1").write_text("")
+            file = folder / "calibration_mi0126301000000.json"
+            snapshot = {"version": 1, "gate_limits": {}, "post_tsum": [-28, -3]}
             for name in ("qsum", "qdif", "tsum", "tdif"):
-                snapshot["calibrated_filters"][name] = {"min": -2, "max": 2}
-                snapshot["final_strip_gate"][name] = {"min": -10, "max": 10}
-            with file.open("w", newline="") as stream:
-                writer = csv.DictWriter(stream, fieldnames=["filename_base", "execution_timestamp", "param_hash", "task2_filter_snapshot_json"])
-                writer.writeheader()
-                writer.writerow({"filename_base": "mi0126301000000", "execution_timestamp": "2026-10-28_00.00.00",
-                                 "param_hash": "abc", "task2_filter_snapshot_json": json.dumps(snapshot)})
-            result = filter_snapshots(1, ["mi0126301000000"], root)
-            self.assertEqual(result["mi0126301000000"]["snapshot"]["calibrated_filters"]["tdif"]["max"], 2)
-            snapshot["final_strip_gate"]["tdif"]["min"] = 20
-            with file.open("a", newline="") as stream:
-                csv.writer(stream).writerow(["mi0126301000001", "2026-10-28_00.00.01", "abc", json.dumps(snapshot)])
-            self.assertNotIn("mi0126301000001", filter_snapshots(1, ["mi0126301000001"], root))
+                snapshot["gate_limits"][name] = [-10, 10]
+            record = {"station": "1", "acquisitions": ["mi0126301000000"], "filter_boundaries": snapshot}
+            file.write_text(json.dumps(record))
+            result = filter_snapshots(1, ["mi0126301000000"], base)
+            self.assertEqual(result["mi0126301000000"]["snapshot"]["gate_limits"]["tdif"][1], 10)
+            snapshot["gate_limits"]["tdif"] = [20, 10]
+            file.write_text(json.dumps(record))
+            self.assertNotIn("mi0126301000000", filter_snapshots(1, ["mi0126301000000"], base))
 
     def test_allowed_file_and_numeric_history(self):
         with tempfile.TemporaryDirectory() as temp:

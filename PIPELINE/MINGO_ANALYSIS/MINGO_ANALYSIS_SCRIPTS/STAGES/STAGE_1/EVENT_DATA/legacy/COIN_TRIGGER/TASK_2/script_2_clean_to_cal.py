@@ -35,7 +35,6 @@ import builtins
 from collections import defaultdict
 from datetime import datetime
 import fcntl
-import json
 import math
 import os
 from pathlib import Path
@@ -18818,24 +18817,6 @@ execution_metadata_row = {
     "q_dif_t_dif_correction_mode": q_dif_t_dif_correction_mode,
     "time_calibration_mode": time_calibration_mode,
     "time_dif_calibration_mode": time_dif_calibration_mode,
-    "task2_filter_snapshot_json": json.dumps({
-        "version": 1,
-        "station": int(station),
-        "calibrated_filters": {
-            "qsum": {"min": float(Q_sum_left_cal), "max": float(Q_sum_right_cal)},
-            "qdif": {"min": -float(Q_dif_cal_threshold), "max": float(Q_dif_cal_threshold)},
-            "tdif": {"min": -float(T_dif_cal_threshold), "max": float(T_dif_cal_threshold)},
-            "tsum": {"min": float(_task2_tsum_plot_default_left),
-                     "max": float(_task2_tsum_plot_default_right)},
-        },
-        "final_strip_gate": {
-            family: {side: float(final_calibrated_strip_gate_config["limits"][family][side])
-                     for side in ("min", "max")}
-            for family in ("qsum", "qdif", "tsum", "tdif")
-        },
-        "filter_overlay_enabled": bool(use_filter_parameter_config),
-        "final_strip_gate_enabled": final_calibrated_strip_gate_config["enabled"] is True,
-    }, separators=(",", ":"), allow_nan=False),
 }
 apply_qa_reprocessing_context(execution_metadata_row, qa_reprocessing_context)
 
@@ -18856,7 +18837,6 @@ metadata_execution_csv_path = save_metadata(
         "q_dif_t_dif_correction_mode",
         "time_calibration_mode",
         "time_dif_calibration_mode",
-        "task2_filter_snapshot_json",
     ),
 )
 print(f"Metadata (execution) CSV updated at: {metadata_execution_csv_path}")

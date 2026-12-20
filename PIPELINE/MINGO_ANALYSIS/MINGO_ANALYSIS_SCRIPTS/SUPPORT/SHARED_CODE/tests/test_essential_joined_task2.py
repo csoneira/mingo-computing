@@ -73,7 +73,10 @@ def test_joined_products_fit_once_and_preserve_local_ids(tmp_path,monkeypatch):
     def save(frame,output,source,path,record,*,keep_previous=False):
         saved[source]=(frame.copy(),record)
     monkeypatch.setattr(task2,"save_data",save)
-    config={"geometry_constants":{},"calibration_file":None,"outside_domain_mode":"clip"}
+    config={"geometry_constants":{},"calibration_file":None,"outside_domain_mode":"clip",
+            "gate_limits":{"qsum":(-10,10),"qdif":(-4,4),"tsum":(-180,-70),"tdif":(-1.5,1.5)},
+            "relation_limits":{},"post_pedestal":(-25,500),"post_tdif":(-1.5,1.5),
+            "post_qtdif":(-4,4),"post_tsum":(-180,-70)}
     task2.run_acquisitions(sources,outputs,"1",config,run,None,policy)
     assert len(calls)==1 and calls[0].tolist()==[3,1,3]
     assert saved[sources[0]][0].event_id.tolist()==[0,1]
@@ -84,6 +87,7 @@ def test_joined_products_fit_once_and_preserve_local_ids(tmp_path,monkeypatch):
     assert saved[sources[1]][0].pos_strip_activity.tolist()==[3]
     assert saved[sources[0]][1]==saved[sources[1]][1]
     assert saved[sources[0]][1]["acquisitions"]==[A,B]
+    assert saved[sources[0]][1]["filter_boundaries"]["post_tdif"]==(-1.5,1.5)
     for frame,record in saved.values():
         np.testing.assert_array_equal(frame[["p1_zpos","p2_zpos","p3_zpos","p4_zpos"]],np.tile([0.,90.,190.,420.],(len(frame),1)))
         assert all(frame[key].dtype==np.float64 for key in ("p1_zpos","p2_zpos","p3_zpos","p4_zpos"))

@@ -11,6 +11,7 @@ import re
 
 PRINCIPAL = Path("/home/mingo/mingo-computing")
 STATIONS = PRINCIPAL / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS"
+CANONICAL_BASE = Path("/home/data/mingo/ESSENTIAL_STEP1_V3")
 FILENAME = re.compile(r"task_([0-5])_metadata_([a-z][a-z0-9_]*)\.csv\Z")
 MAX_HEADER_BYTES = 256 * 1024
 MAX_ROWS = 3000
@@ -80,40 +81,48 @@ def search_columns(station: int, task: int, kind: str, search: str = "", root: P
     return header_columns(path, root, search=search)
 
 
-def filter_snapshots(station: int, acquisitions: list[str], root: Path = STATIONS) -> dict:
-    """Return recorded Task 2 thresholds for exact acquisition names, if present."""
+def filter_snapshots(station: int, acquisitions: list[str], base: Path = CANONICAL_BASE) -> dict:
+    """Read exact Essential Task 2 calibration records for published acquisitions."""
+    if station not in range(5):
+        raise ValueError("Invalid station")
     if len(acquisitions) > 20 or any(not re.fullmatch(r"[A-Za-z0-9_]{5,80}", name) for name in acquisitions):
         raise ValueError("Invalid acquisition selection")
-    wanted = set(acquisitions)
-    if not wanted:
-        return {}
-    path = metadata_path(station, 2, "execution", root)
-    if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
-        return {}
-    if path.stat().st_size > MAX_TAIL_BYTES:
-        raise ValueError("Task 2 execution metadata exceeds bounded provenance read")
     result = {}
-    with path.open(newline="", encoding="utf-8-sig") as stream:
-        for row in csv.DictReader(stream):
-            name = row.get("filename_base")
-            if name not in wanted or not row.get("task2_filter_snapshot_json"):
+    root = base / f"MINGO0{station}"
+    if root.is_symlink() or not (root / f".essential-step1-v3-station-{station}").is_file():
+        return result
+    metadata = root / "metadata"
+    if metadata.is_symlink() or not metadata.is_dir():
+        return result
+    for name in acquisitions:
+        path = metadata / f"calibration_{name}.json"
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 2 * 1024 * 1024:
+            continue
+        before = (path.stat().st_size, path.stat().st_mtime_ns)
+        try:
+            record = json.loads(path.read_bytes())
+            if (path.stat().st_size, path.stat().st_mtime_ns) != before:
                 continue
-            try:
-                snapshot = json.loads(row["task2_filter_snapshot_json"])
-                if not isinstance(snapshot, dict) or snapshot.get("version") != 1 or snapshot.get("station") != station:
+            if record.get("station") != str(station) or name not in record.get("acquisitions", []):
+                continue
+            snapshot = record.get("filter_boundaries")
+            if not isinstance(snapshot, dict) or snapshot.get("version") != 1:
+                continue
+            limits = snapshot.get("gate_limits")
+            if limits is not None and not isinstance(limits, dict):
+                raise ValueError("Invalid recorded gate")
+            pairs = [limits[family] for family in ("qsum", "qdif", "tsum", "tdif")] if limits else []
+            pairs += [snapshot.get(key) for key in ("post_pedestal", "post_tdif", "post_qtdif", "post_tsum")]
+            for pair in pairs:
+                if pair is None:
                     continue
-                for family in ("qsum", "qdif", "tsum", "tdif"):
-                    for bounds in (snapshot["calibrated_filters"], snapshot["final_strip_gate"]):
-                        pair = bounds[family]
-                        if any(not isinstance(pair[side], (int, float)) or isinstance(pair[side], bool) or
-                               not math.isfinite(pair[side]) for side in ("min", "max")):
-                            raise ValueError("Invalid recorded threshold")
-                        if pair["min"] >= pair["max"]:
-                            raise ValueError("Invalid recorded interval")
-                result[name] = {"snapshot": snapshot, "execution_timestamp": row.get("execution_timestamp"),
-                                "param_hash": row.get("param_hash")}
-            except (TypeError, KeyError, ValueError, json.JSONDecodeError):
-                continue
+                if (not isinstance(pair, list) or len(pair) != 2 or
+                    any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in pair) or
+                    pair[0] >= pair[1]):
+                    raise ValueError("Invalid recorded filter interval")
+            result[name] = {"snapshot": snapshot, "record_file": path.name}
+        except (OSError, TypeError, KeyError, ValueError, AttributeError):
+            continue
     return result
 
 

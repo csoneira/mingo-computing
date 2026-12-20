@@ -282,6 +282,11 @@ def run_acquisitions(sources,outputs,station,config,run_config,simulation_regist
     record={"station":station,"acquisitions":names,"configuration":configuration,
             "mode":"make" if config["calibration_file"] is None else "file",
             "geometry":geometry,"outside_domain_mode":config["outside_domain_mode"],
+            "filter_boundaries":{"version":1,"gate_limits":config["gate_limits"],
+                                 "relation_limits":config["relation_limits"],
+                                 "post_tsum":config["post_tsum"],
+                                 "post_tdif":config["post_tdif"],
+                                 "post_qtdif":config["post_qtdif"]},
             "calibration":calibration}
     products=[]
     offset=0

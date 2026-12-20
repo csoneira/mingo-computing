@@ -16,12 +16,16 @@ class ControlViewTests(unittest.TestCase):
             limits = "\n".join(f"      {name}: {{min: [-10, -9, -8, -7, -6], max: [10, 11, 12, 13, 14]}}"
                                for name in ("qsum", "qdif", "tsum", "tdif"))
             file.write_text("working_sample:\n  final_calibrated_strip_gate:\n    enabled: true\n    limits:\n" + limits +
-                            "\ncalibration_flow:\n  t_sum:\n    post_application_filter:\n      enabled: true\n"
+                            "\ncalibration_flow:\n  charge_pedestal:\n    post_application_filter: {enabled: true, qsum_left: -25, qsum_right: 500}\n"
+                            "  t_dif:\n    post_application_filter: {enabled: true, tdif_abs_max: 1.5}\n"
+                            "  q_tdif:\n    post_application_filter: {enabled: true, qdif_abs_max: 4}\n"
+                            "  t_sum:\n    post_application_filter:\n      enabled: true\n"
                             "      tsum_left: [-30, -29, -28, -27, -26]\n"
                             "      tsum_right: [-1, -2, -3, -4, -5]\n")
             value = task2_gate(2, principal=principal)
             self.assertEqual(value["limits"]["tdif"], {"min": -8, "max": 12})
-            self.assertEqual(value["t_sum_post_filter"], {"min": -28, "max": -3})
+            self.assertEqual(value["stage_filters"]["tsum"], {"min": -28, "max": -3, "stage": "t_sum"})
+            self.assertEqual(value["stage_filters"]["tdif"]["max"], 1.5)
             self.assertEqual(value["historical_provenance"], "not_recorded")
 
     def test_inventory_deduplicates_variants_and_pages_acquisition_dates(self):

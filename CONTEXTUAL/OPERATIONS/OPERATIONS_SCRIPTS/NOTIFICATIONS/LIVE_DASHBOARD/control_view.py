@@ -167,22 +167,31 @@ def task2_gate(station: int, *, principal: Path = PRINCIPAL) -> dict:
         if values[0] >= values[1]:
             raise ValueError("Invalid Task 2 gate interval")
         limits[family] = {"min": values[0], "max": values[1]}
-    t_sum_filter = config["calibration_flow"]["t_sum"]["post_application_filter"]
-    t_sum_window = None
-    if t_sum_filter["enabled"] is True:
-        t_sum_window = {}
-        for side, key in (("min", "tsum_left"), ("max", "tsum_right")):
-            values = t_sum_filter[key]
-            if not isinstance(values, list) or len(values) != 5:
-                raise ValueError("Invalid Task 2 T sum station window")
-            value = values[station]
+    stage_filters = {}
+    specs = {"qsum": ("charge_pedestal", "qsum_left", "qsum_right"),
+             "tdif": ("t_dif", "tdif_abs_max", None),
+             "qdif": ("q_tdif", "qdif_abs_max", None),
+             "tsum": ("t_sum", "tsum_left", "tsum_right")}
+    for family, (stage, left_key, right_key) in specs.items():
+        rule = config["calibration_flow"][stage]["post_application_filter"]
+        if rule["enabled"] is not True:
+            stage_filters[family] = None
+            continue
+        def selected(key):
+            value = rule[key]
+            if isinstance(value, list):
+                if len(value) != 5:
+                    raise ValueError("Invalid Task 2 station filter")
+                value = value[station]
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-                raise ValueError("Invalid Task 2 T sum window")
-            t_sum_window[side] = float(value)
-        if t_sum_window["min"] >= t_sum_window["max"]:
-            raise ValueError("Invalid Task 2 T sum interval")
+                raise ValueError("Invalid Task 2 filter value")
+            return float(value)
+        pair = (selected(left_key), selected(right_key)) if right_key else (-selected(left_key), selected(left_key))
+        if pair[0] >= pair[1]:
+            raise ValueError("Invalid Task 2 filter interval")
+        stage_filters[family] = {"min": pair[0], "max": pair[1], "stage": stage}
     return {"station": station, "enabled": gate["enabled"] is True, "limits": limits,
-            "t_sum_post_filter": t_sum_window, "source": source, "historical_provenance": "not_recorded"}
+            "stage_filters": stage_filters, "source": source, "historical_provenance": "not_recorded"}
 
 
 def acquisition_time(name: str, station: int) -> str | None:
