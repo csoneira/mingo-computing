@@ -402,7 +402,7 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
   draw();return
  }
  if(tab==="Histograms"){
-  const entries=stationRows(snapshot.index),product=select(controls,"Product",[...new Set(entries.map(r=>r.product))],load),order=select(controls,"Sort",["acquisition_time","execution_time"],load),amount=select(controls,"Files",[1,2,3,4,5,10,20],load),layout=select(controls,"Layout",["4×4 grid","Compare observable","Time evolution"],draw),family=select(controls,"Task 2 variable",["qsum","qdif","tsum","tdif"],draw),variable=select(controls,"Observable",[],draw),population=select(controls,"Population",["PRE","POS","REJECTED","accepted","accepted_ndf_positive"],draw),scale=select(controls,"Y scale",["linear","log"],draw),reference=select(controls,"Declared Task 2 reference",["None"],draw);let summaries=[],serial=0,referenceRows=[];
+  const entries=stationRows(snapshot.index),product=select(controls,"Product",[...new Set(entries.map(r=>r.product))],load),order=select(controls,"Sort",["acquisition_time","execution_time"],load),amount=select(controls,"Files",[1,2,3,4,5,10,20],load),layout=select(controls,"Layout",["4×4 grid","Compare observable","Time evolution"],draw),family=select(controls,"Task 2 variable",["qsum","qdif","tsum","tdif"],draw),variable=select(controls,"Observable",[],draw),population=select(controls,"Population",["PRE","POS","REJECTED","accepted","accepted_ndf_positive"],draw),scale=select(controls,"Y scale",["linear","log"],draw),reference=select(controls,"Declared Task 2 reference",["None"],draw);let summaries=[],serial=0,referenceRows=[],loading=false;
   if([...product.options].some(o=>o.value===histogramProduct))product.value=histogramProduct;order.value=histogramOrder;amount.value=histogramAmount;layout.value=histogramLayout;family.value=histogramFamily;population.value=histogramPopulation;scale.value=histogramScale;
   if(product.value==="calibrated")layout.value="4×4 grid";
   reference.options[0].value="";
@@ -416,14 +416,15 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
    const points=[];if(!reason){if(discrete){for(let i=0;i<rates.length;i++)points.push([h.categories[i],rates[i]])}else{for(let i=0;i<rates.length;i++)points.push([h.edges[i],rates[i]],[h.edges[i+1],rates[i]])}}
    return {record,h,exp,reason,points,discrete}
   }
-  async function load(){if(product.value==="calibrated"&&product.value!==histogramProduct)layout.value="4×4 grid";histogramProduct=product.value;histogramOrder=order.value;histogramAmount=amount.value;const seq=++serial;clear(out);out.append(node("p","Loading selected summaries…"));
+  async function load(){if(product.value==="calibrated"&&product.value!==histogramProduct)layout.value="4×4 grid";histogramProduct=product.value;histogramOrder=order.value;histogramAmount=amount.value;const seq=++serial;loading=true;clear(out);out.append(node("p","Loading selected summaries…"));
    const chosen=entries.filter(r=>r.product===product.value&&r[order.value]).sort((a,b)=>b[order.value].localeCompare(a[order.value])).slice(0,Number(amount.value));
    try{const result=await Promise.all(chosen.map(async r=>{const response=await fetch("/api/summary?key="+encodeURIComponent(r.key));if(!response.ok)throw Error("Summary unavailable");return {...r,data:await response.json()}}));if(seq!==serial||token!==generation)return;
-    summaries=result;clear(variable);for(const k of [...new Set(summaries.flatMap(r=>Object.keys(r.data.histograms)))]){const o=node("option",k);variable.append(o)}if([...variable.options].some(o=>o.value===histogramVariable))variable.value=histogramVariable;
+    summaries=result;loading=false;clear(variable);for(const k of [...new Set(summaries.flatMap(r=>Object.keys(r.data.histograms)))]){const o=node("option",k);variable.append(o)}if([...variable.options].some(o=>o.value===histogramVariable))variable.value=histogramVariable;
     const pops=Object.keys(summaries[0]?.data.histograms[variable.value]?.populations??{});if(!pops.includes(population.value)&&pops.length)population.value=pops[0];draw()
-   }catch(e){if(token===generation&&seq===serial){clear(out);out.append(node("p",e.message))}}
+   }catch(e){if(token===generation&&seq===serial){loading=false;clear(out);out.append(node("p",e.message))}}
   }
   function draw(){histogramLayout=layout.value;histogramFamily=family.value;histogramVariable=variable.value;histogramPopulation=population.value;histogramScale=scale.value;clear(out);
+   if(loading){out.append(node("p","Loading selected summaries…"));return}
    reference.parentElement.style.display=selectedStation==="all"||selectedStation==="0"||layout.value==="Time evolution"?"none":"";
    const referenceMarkers=markers();if(referenceMarkers.length&&layout.value!=="Time evolution")out.append(node("p","Dashed line: "+referenceMarkers[0].label+". This is a manually selected current declaration; its unit, applicability and historical acquisition setting are not verified. An out-of-range value is listed here without extending the plot axis."));
    const gridMode=layout.value==="4×4 grid"&&product.value==="calibrated";family.parentElement.style.display=gridMode?"none":"";variable.parentElement.style.display=gridMode?"none":"";
