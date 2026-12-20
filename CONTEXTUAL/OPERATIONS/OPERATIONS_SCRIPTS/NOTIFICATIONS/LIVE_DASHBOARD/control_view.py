@@ -6,6 +6,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -141,6 +142,47 @@ def filter_settings(station: int, task: int, *, principal: Path = PRINCIPAL) -> 
     if len(rows) > 1000 or len({row["parameter"] for row in rows}) != len(rows):
         raise ValueError("Invalid filter parameter inventory")
     return {"station": station, "task": task, "source": source, "rows": rows}
+
+
+def task2_gate(station: int, *, principal: Path = PRINCIPAL) -> dict:
+    """Current declared final Task 2 strip gate; no historical linkage implied."""
+    if station not in range(5):
+        raise ValueError("Invalid station")
+    path = (principal / STEP1.relative_to(PRINCIPAL) / "TASK_2/config_calibration_subsample_task_2.yaml")
+    raw, source = read_regular(path, 1024 * 1024)
+    config = yaml.safe_load(raw)
+    gate = config["working_sample"]["final_calibrated_strip_gate"]
+    limits = {}
+    for family in ("qsum", "qdif", "tsum", "tdif"):
+        pair = gate["limits"][family]
+        values = []
+        for side in ("min", "max"):
+            value = pair[side]
+            if not isinstance(value, list) or len(value) != 5:
+                raise ValueError("Invalid Task 2 gate station limits")
+            selected = value[station]
+            if isinstance(selected, bool) or not isinstance(selected, (int, float)) or not math.isfinite(selected):
+                raise ValueError("Invalid Task 2 gate value")
+            values.append(float(selected))
+        if values[0] >= values[1]:
+            raise ValueError("Invalid Task 2 gate interval")
+        limits[family] = {"min": values[0], "max": values[1]}
+    t_sum_filter = config["calibration_flow"]["t_sum"]["post_application_filter"]
+    t_sum_window = None
+    if t_sum_filter["enabled"] is True:
+        t_sum_window = {}
+        for side, key in (("min", "tsum_left"), ("max", "tsum_right")):
+            values = t_sum_filter[key]
+            if not isinstance(values, list) or len(values) != 5:
+                raise ValueError("Invalid Task 2 T sum station window")
+            value = values[station]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError("Invalid Task 2 T sum window")
+            t_sum_window[side] = float(value)
+        if t_sum_window["min"] >= t_sum_window["max"]:
+            raise ValueError("Invalid Task 2 T sum interval")
+    return {"station": station, "enabled": gate["enabled"] is True, "limits": limits,
+            "t_sum_post_filter": t_sum_window, "source": source, "historical_provenance": "not_recorded"}
 
 
 def acquisition_time(name: str, station: int) -> str | None:

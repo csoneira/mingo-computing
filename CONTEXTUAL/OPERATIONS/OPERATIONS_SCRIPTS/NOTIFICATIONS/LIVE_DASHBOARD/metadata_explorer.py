@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import json
 from collections import deque
 from datetime import datetime
 import math
@@ -11,10 +12,12 @@ import re
 PRINCIPAL = Path("/home/mingo/mingo-computing")
 STATIONS = PRINCIPAL / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_STATIONS"
 FILENAME = re.compile(r"task_([0-5])_metadata_([a-z][a-z0-9_]*)\.csv\Z")
-MAX_BYTES = 32 * 1024 * 1024
 MAX_HEADER_BYTES = 256 * 1024
-MAX_COLUMNS = 2500
 MAX_ROWS = 3000
+MAX_WIDE_HEADER_BYTES = 96 * 1024 * 1024
+MAX_TAIL_BYTES = 32 * 1024 * 1024
+MAX_COLUMN_RESULTS = 100
+IDENTITY = {"filename_base", "execution_timestamp", "param_hash"}
 
 
 def directory(station: int, root: Path = STATIONS) -> Path:
@@ -35,13 +38,83 @@ def metadata_path(station: int, task: int, kind: str, root: Path = STATIONS) -> 
     return base / f"TASK_{task}/task_{task}_metadata_{kind}.csv"
 
 
-def checked(path: Path, root: Path = STATIONS) -> int:
+def header_columns(path: Path, root: Path = STATIONS, *, search: str = "", limit: int = MAX_COLUMN_RESULTS) -> dict:
+    """Scan one bounded header and return only matching column names."""
     if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
         raise FileNotFoundError("Metadata CSV unavailable")
-    size = path.stat().st_size
-    if size > MAX_BYTES:
-        raise ValueError("Metadata CSV exceeds read limit")
-    return size
+    if len(search) > 160 or limit < 1 or limit > MAX_COLUMN_RESULTS:
+        raise ValueError("Invalid column search")
+    with path.open("rb") as stream:
+        header = stream.readline(MAX_WIDE_HEADER_BYTES + 1)
+    if not header.endswith((b"\n", b"\r")) or len(header) > MAX_WIDE_HEADER_BYTES:
+        raise ValueError("Metadata header exceeds 96 MiB inspection limit")
+    if b'"' in header:
+        if len(header) > MAX_HEADER_BYTES:
+            raise ValueError("Wide quoted metadata header unsupported")
+        names = next(csv.reader([header.decode("utf-8-sig")]))
+        matches = [name for name in names if name not in IDENTITY and search.lower() in name.lower()]
+        return {"columns": matches[:limit], "column_count": len(names), "matching_count": len(matches),
+                "columns_truncated": len(matches) > limit}
+    needle = search.lower()
+    names = []
+    count = matches = 0
+    start = 0
+    end = len(header.rstrip(b"\r\n"))
+    while start <= end:
+        stop = header.find(b",", start, end)
+        if stop < 0:
+            stop = end
+        name = header[start:stop].decode("utf-8-sig" if count == 0 else "utf-8")
+        count += 1
+        if name not in IDENTITY and needle in name.lower():
+            matches += 1
+            if len(names) < limit:
+                names.append(name)
+        start = stop + 1
+    return {"columns": names, "column_count": count, "matching_count": matches,
+            "columns_truncated": matches > limit}
+
+
+def search_columns(station: int, task: int, kind: str, search: str = "", root: Path = STATIONS) -> dict:
+    path = metadata_path(station, task, kind, root)
+    return header_columns(path, root, search=search)
+
+
+def filter_snapshots(station: int, acquisitions: list[str], root: Path = STATIONS) -> dict:
+    """Return recorded Task 2 thresholds for exact acquisition names, if present."""
+    if len(acquisitions) > 20 or any(not re.fullmatch(r"[A-Za-z0-9_]{5,80}", name) for name in acquisitions):
+        raise ValueError("Invalid acquisition selection")
+    wanted = set(acquisitions)
+    if not wanted:
+        return {}
+    path = metadata_path(station, 2, "execution", root)
+    if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
+        return {}
+    if path.stat().st_size > MAX_TAIL_BYTES:
+        raise ValueError("Task 2 execution metadata exceeds bounded provenance read")
+    result = {}
+    with path.open(newline="", encoding="utf-8-sig") as stream:
+        for row in csv.DictReader(stream):
+            name = row.get("filename_base")
+            if name not in wanted or not row.get("task2_filter_snapshot_json"):
+                continue
+            try:
+                snapshot = json.loads(row["task2_filter_snapshot_json"])
+                if not isinstance(snapshot, dict) or snapshot.get("version") != 1 or snapshot.get("station") != station:
+                    continue
+                for family in ("qsum", "qdif", "tsum", "tdif"):
+                    for bounds in (snapshot["calibrated_filters"], snapshot["final_strip_gate"]):
+                        pair = bounds[family]
+                        if any(not isinstance(pair[side], (int, float)) or isinstance(pair[side], bool) or
+                               not math.isfinite(pair[side]) for side in ("min", "max")):
+                            raise ValueError("Invalid recorded threshold")
+                        if pair["min"] >= pair["max"]:
+                            raise ValueError("Invalid recorded interval")
+                result[name] = {"snapshot": snapshot, "execution_timestamp": row.get("execution_timestamp"),
+                                "param_hash": row.get("param_hash")}
+            except (TypeError, KeyError, ValueError, json.JSONDecodeError):
+                continue
+    return result
 
 
 def catalog(root: Path = STATIONS, *, station: int | None = None, task: int | None = None) -> list[dict]:
@@ -59,13 +132,12 @@ def catalog(root: Path = STATIONS, *, station: int | None = None, task: int | No
             if not match or path != metadata_path(selected_station, int(match[1]), match[2], root):
                 continue
             try:
-                size = checked(path, root)
-                with path.open(newline="", encoding="utf-8-sig") as stream:
-                    columns = next(csv.reader(stream), [])
-                if not columns or len(columns) > MAX_COLUMNS or len(columns) != len(set(columns)):
+                size = path.stat().st_size
+                header = header_columns(path, root)
+                if not header["column_count"]:
                     continue
                 result.append({"station": selected_station, "task": int(match[1]), "kind": match[2],
-                               "columns": [x for x in columns if x not in ("filename_base", "execution_timestamp", "param_hash")],
+                               **header,
                                "updated_unix": path.stat().st_mtime, "bytes": size})
             except (OSError, UnicodeError, csv.Error, ValueError):
                 continue
@@ -78,20 +150,18 @@ def admission_reason(path: Path, root: Path = STATIONS) -> str:
         return "symlink source"
     if not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
         return "unavailable or outside metadata root"
-    if path.stat().st_size > MAX_BYTES:
-        return "file exceeds 32 MiB catalog cap"
     try:
         with path.open("rb") as stream:
-            header = stream.readline(MAX_HEADER_BYTES + 1)
-        if len(header) > MAX_HEADER_BYTES or header and not header.endswith((b"\n", b"\r")):
-            if b'"' not in header and header.count(b",") >= MAX_COLUMNS:
-                return "header exceeds 2500 columns"
-            return "CSV header exceeds 256 KiB inspection cap"
+            header = stream.readline(MAX_WIDE_HEADER_BYTES + 1)
+        if len(header) > MAX_WIDE_HEADER_BYTES or header and not header.endswith((b"\n", b"\r")):
+            return "CSV header exceeds 96 MiB inspection cap or has no newline"
+        if len(header) > MAX_HEADER_BYTES and b'"' in header:
+            return "wide quoted CSV header unsupported"
+        if b'"' not in header:
+            return "catalog admission failed; inspect source"
         columns = next(csv.reader([header.decode("utf-8-sig")]), [])
         if not columns:
             return "empty CSV header"
-        if len(columns) > MAX_COLUMNS:
-            return "header exceeds 2500 columns"
         if len(columns) != len(set(columns)):
             return "duplicate header columns"
     except (OSError, UnicodeError, csv.Error, ValueError):
@@ -128,38 +198,69 @@ def quality(station: int, root: Path = STATIONS) -> dict:
 
 def plot(station: int, task: int, kind: str, column: str, root: Path = STATIONS) -> dict:
     path = metadata_path(station, task, kind, root)
-    size = checked(path, root)
+    if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
+        raise FileNotFoundError("Metadata CSV unavailable")
+    size = path.stat().st_size
     if not column or len(column) > 160:
         raise ValueError("Invalid metadata column")
+    if column in IDENTITY:
+        raise ValueError("Select a measured column")
+    with path.open("rb") as stream:
+        header = stream.readline(MAX_WIDE_HEADER_BYTES + 1)
+        if not header.endswith((b"\n", b"\r")) or len(header) > MAX_WIDE_HEADER_BYTES:
+            raise ValueError("Metadata header exceeds 96 MiB inspection limit")
+        if b'"' in header:
+            fields = next(csv.reader([header.decode("utf-8-sig")]))
+        else:
+            fields = header.rstrip(b"\r\n").decode("utf-8-sig").split(",")
+        if column not in fields or len(fields) != len(set(fields)):
+            raise ValueError("Metadata column unavailable or header duplicated")
+        indices = [fields.index(name) if name in fields else None for name in (column,"execution_timestamp","filename_base","param_hash")]
+        offset = stream.tell()
+        start = max(offset, size - MAX_TAIL_BYTES)
+        stream.seek(start)
+        if start > offset:
+            stream.readline()
+        tail = stream.read(MAX_TAIL_BYTES)
+    if path.stat().st_size != size:
+        raise ValueError("Metadata CSV changed during bounded read; retry")
+    if tail and not tail.endswith((b"\n", b"\r")):
+        tail = tail.rsplit(b"\n", 1)[0] + b"\n" if b"\n" in tail else b""
     points = deque(maxlen=MAX_ROWS)
     total = valid = 0
-    with path.open(newline="", encoding="utf-8-sig") as stream:
-        reader = csv.DictReader(stream)
-        fields = reader.fieldnames or []
-        if len(fields) > MAX_COLUMNS or len(fields) != len(set(fields)) or column not in fields:
-            raise ValueError("Metadata column unavailable")
-        if column in ("filename_base", "execution_timestamp", "param_hash"):
-            raise ValueError("Select a measured column")
-        for row in reader:
-            total += 1
-            if total > 200000:
-                raise ValueError("Metadata row limit exceeded")
-            try:
-                value = float(row[column])
-            except (TypeError, ValueError):
+    for raw in tail.splitlines():
+        if not raw:
+            continue
+        total += 1
+        if b'"' in raw:
+            if len(raw) > 8 * 1024 * 1024:
                 continue
-            if not math.isfinite(value):
-                continue
-            stamp = row.get("execution_timestamp") or ""
-            try:
-                datetime.strptime(stamp, "%Y-%m-%d_%H.%M.%S")
-            except (TypeError, ValueError):
-                continue
-            valid += 1
-            points.append({"time": stamp, "value": value,
-                           "acquisition": (row.get("filename_base") or "")[:80],
-                           "param_hash": (row.get("param_hash") or "")[:80]})
+            values = next(csv.reader([raw.decode("utf-8-sig")]))
+            selected = [values[i] if i is not None and i < len(values) else "" for i in indices]
+        else:
+            selected = []
+            wanted = {i: pos for pos, i in enumerate(indices) if i is not None}
+            selected = [""] * 4
+            start_field = 0
+            for i in range(max(wanted, default=-1) + 1):
+                stop = raw.find(b",", start_field)
+                if stop < 0:
+                    stop = len(raw)
+                if i in wanted:
+                    selected[wanted[i]] = raw[start_field:stop].decode("utf-8", errors="replace")
+                start_field = stop + 1
+        try:
+            value = float(selected[0])
+            datetime.strptime(selected[1], "%Y-%m-%d_%H.%M.%S")
+        except (ValueError, IndexError):
+            continue
+        if not math.isfinite(value):
+            continue
+        valid += 1
+        points.append({"time": selected[1], "value": value,
+                       "acquisition": selected[2][:80], "param_hash": selected[3][:80]})
     return {"station": station, "task": task, "kind": kind, "column": column,
             "source": f"MINGO{station:02d}/STAGE_1{'/EVENT_DATA/STEP_1' if station == 0 else '_PRODUCTS/EVENT_DATA/METADATA'}/TASK_{task}/{path.name}",
             "updated_unix": path.stat().st_mtime, "bytes": size, "rows": total,
+            "sampled_tail_bytes": len(tail), "partial_source": start > offset,
             "numeric_rows": valid, "shown": len(points), "points": list(points)}

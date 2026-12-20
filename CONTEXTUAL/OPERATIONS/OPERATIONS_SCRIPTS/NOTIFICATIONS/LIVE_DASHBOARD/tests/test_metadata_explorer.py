@@ -1,11 +1,36 @@
 import tempfile
+import csv
+import json
 import unittest
 from pathlib import Path
 
-from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD.metadata_explorer import catalog, plot, quality, MAX_BYTES
+from CONTEXTUAL.OPERATIONS.OPERATIONS_SCRIPTS.NOTIFICATIONS.LIVE_DASHBOARD.metadata_explorer import catalog, plot, quality, search_columns, filter_snapshots, MAX_TAIL_BYTES
 
 
 class MetadataExplorerTest(unittest.TestCase):
+    def test_recorded_task2_filter_snapshot_requires_valid_boundaries(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / "MINGO01/STAGE_1_PRODUCTS/EVENT_DATA/METADATA/TASK_2"
+            folder.mkdir(parents=True)
+            file = folder / "task_2_metadata_execution.csv"
+            snapshot = {"version": 1, "station": 1, "calibrated_filters": {}, "final_strip_gate": {},
+                        "final_strip_gate_enabled": True}
+            for name in ("qsum", "qdif", "tsum", "tdif"):
+                snapshot["calibrated_filters"][name] = {"min": -2, "max": 2}
+                snapshot["final_strip_gate"][name] = {"min": -10, "max": 10}
+            with file.open("w", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["filename_base", "execution_timestamp", "param_hash", "task2_filter_snapshot_json"])
+                writer.writeheader()
+                writer.writerow({"filename_base": "mi0126301000000", "execution_timestamp": "2026-10-28_00.00.00",
+                                 "param_hash": "abc", "task2_filter_snapshot_json": json.dumps(snapshot)})
+            result = filter_snapshots(1, ["mi0126301000000"], root)
+            self.assertEqual(result["mi0126301000000"]["snapshot"]["calibrated_filters"]["tdif"]["max"], 2)
+            snapshot["final_strip_gate"]["tdif"]["min"] = 20
+            with file.open("a", newline="") as stream:
+                csv.writer(stream).writerow(["mi0126301000001", "2026-10-28_00.00.01", "abc", json.dumps(snapshot)])
+            self.assertNotIn("mi0126301000001", filter_snapshots(1, ["mi0126301000001"], root))
+
     def test_allowed_file_and_numeric_history(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -47,19 +72,28 @@ class MetadataExplorerTest(unittest.TestCase):
                 with self.assertRaises(FileNotFoundError):
                     plot(1, 2, "filter", "removed_pct", root)
 
-    def test_quality_classifies_limits_without_reading_file_bodies(self):
+    def test_wide_header_search_and_large_tail_sample(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             folder = root / "MINGO02/STAGE_1_PRODUCTS/EVENT_DATA/METADATA/TASK_2"
             folder.mkdir(parents=True)
             wide = folder / "task_2_metadata_wide.csv"
-            wide.write_text(",".join(f"c{i}" for i in range(2501)) + "\n")
+            wide.write_text("filename_base,execution_timestamp,param_hash," + ",".join(f"c{i}" for i in range(2501)) + "\n"
+                            "a,2026-12-01_10.00.00,h," + ",".join(str(i) for i in range(2501)) + "\n")
             large = folder / "task_2_metadata_large.csv"
             with large.open("wb") as stream:
-                stream.truncate(MAX_BYTES + 1)
+                stream.truncate(MAX_TAIL_BYTES + 1)
             reasons = {item["file"]: item["reason"] for item in quality(2, root)["unadmitted_files"]}
-            self.assertEqual(reasons[wide.name], "header exceeds 2500 columns")
-            self.assertEqual(reasons[large.name], "file exceeds 32 MiB catalog cap")
+            self.assertNotIn(wide.name, reasons)
+            self.assertIn(large.name, reasons)
+            self.assertEqual(search_columns(2, 2, "wide", "c2500", root)["columns"], ["c2500"])
+            self.assertEqual(plot(2, 2, "wide", "c2500", root)["points"][0]["value"], 2500)
+            large.write_text("filename_base,execution_timestamp,param_hash,value\n" +
+                             "x" * (MAX_TAIL_BYTES + 1) + "\n" +
+                             "b,2026-12-01_11.00.00,h,7\n")
+            result = plot(2, 2, "large", "value", root)
+            self.assertEqual(result["shown"], 1)
+            self.assertTrue(result["partial_source"])
 
 
 if __name__ == "__main__":

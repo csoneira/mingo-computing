@@ -13,8 +13,8 @@ from urllib.parse import urlsplit, parse_qs
 STATIC=Path(__file__).resolve().parent
 if str(STATIC) not in sys.path:
     sys.path.insert(0,str(STATIC))
-from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot, quality as metadata_quality
-from control_view import operations as control_operations, inventory as stage0_inventory, filter_settings, read_regular
+from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot, quality as metadata_quality, search_columns as metadata_columns, filter_snapshots
+from control_view import operations as control_operations, inventory as stage0_inventory, filter_settings, task2_gate, read_regular
 from queue_intake import authorized as queue_authorized, status as queue_status, submit as queue_submit
 from config_editor import load as config_load, update as config_update, history as config_history
 from task_config_drafts import list_files as task_config_list, load as task_config_load, change as task_config_change
@@ -135,6 +135,22 @@ def handler(cache):
                         self.send_error(400); return
                     data=json.dumps({"files":metadata_catalog(station=int(station),task=int(task))},separators=(",",":")).encode()
                     mime="application/json"
+                elif url.path=="/api/metadata-columns":
+                    query=parse_qs(url.query,keep_blank_values=True)
+                    station=query.get("station",[""])[0]
+                    task=query.get("task",[""])[0]
+                    if station not in {str(i) for i in range(5)} or task not in {str(i) for i in range(6)}:
+                        self.send_error(400); return
+                    data=json.dumps(metadata_columns(int(station),int(task),query.get("kind",[""])[0],
+                                                     query.get("search",[""])[0]),separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/task2-filter-snapshots":
+                    query=parse_qs(url.query)
+                    station=query.get("station",[""])[0]
+                    if station not in {str(i) for i in range(5)}:
+                        self.send_error(400); return
+                    data=json.dumps(filter_snapshots(int(station),query.get("acquisition",[])),separators=(",",":")).encode()
+                    mime="application/json"
                 elif url.path=="/api/metadata-qa":
                     station=parse_qs(url.query).get("station",[""])[0]
                     if station not in {str(i) for i in range(5)}:
@@ -166,6 +182,12 @@ def handler(cache):
                     if station not in {str(i) for i in range(5)} or task not in {str(i) for i in range(1,5)}:
                         self.send_error(400); return
                     data=json.dumps(filter_settings(int(station),int(task)),separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/task2-gate":
+                    station=parse_qs(url.query).get("station",[""])[0]
+                    if station not in {str(i) for i in range(5)}:
+                        self.send_error(400); return
+                    data=json.dumps(task2_gate(int(station)),separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path=="/api/stage0-inventory":
                     query=parse_qs(url.query,keep_blank_values=True)

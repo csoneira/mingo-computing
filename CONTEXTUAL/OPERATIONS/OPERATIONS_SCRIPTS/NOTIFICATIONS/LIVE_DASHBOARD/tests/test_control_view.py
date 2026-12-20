@@ -3,10 +3,27 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from ..control_view import acquisition_time, inventory, operations, filter_settings
+from ..control_view import acquisition_time, inventory, operations, filter_settings, task2_gate
 
 
 class ControlViewTests(unittest.TestCase):
+    def test_task2_current_gate_selects_station_and_disclaims_history(self):
+        with tempfile.TemporaryDirectory() as temp:
+            principal = Path(temp)
+            file = (principal / "PIPELINE/MINGO_ANALYSIS/MINGO_ANALYSIS_SCRIPTS/SUPPORT/CONFIG_FILES/"
+                    "STAGE_1/EVENT_DATA/STEP_1/TASK_2/config_calibration_subsample_task_2.yaml")
+            file.parent.mkdir(parents=True)
+            limits = "\n".join(f"      {name}: {{min: [-10, -9, -8, -7, -6], max: [10, 11, 12, 13, 14]}}"
+                               for name in ("qsum", "qdif", "tsum", "tdif"))
+            file.write_text("working_sample:\n  final_calibrated_strip_gate:\n    enabled: true\n    limits:\n" + limits +
+                            "\ncalibration_flow:\n  t_sum:\n    post_application_filter:\n      enabled: true\n"
+                            "      tsum_left: [-30, -29, -28, -27, -26]\n"
+                            "      tsum_right: [-1, -2, -3, -4, -5]\n")
+            value = task2_gate(2, principal=principal)
+            self.assertEqual(value["limits"]["tdif"], {"min": -8, "max": 12})
+            self.assertEqual(value["t_sum_post_filter"], {"min": -28, "max": -3})
+            self.assertEqual(value["historical_provenance"], "not_recorded")
+
     def test_inventory_deduplicates_variants_and_pages_acquisition_dates(self):
         with tempfile.TemporaryDirectory() as temp:
             data = Path(temp)
