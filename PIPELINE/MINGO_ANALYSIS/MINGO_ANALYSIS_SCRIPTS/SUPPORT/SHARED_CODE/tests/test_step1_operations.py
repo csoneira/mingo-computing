@@ -36,6 +36,18 @@ def test_explicit_arguments_and_station_exclusion(tmp_path):
         station_arguments(profile,"3")
 
 
+def test_bounded_reference_policy_is_explicit(tmp_path):
+    profile,data=fixture(tmp_path)
+    data["stations"]["1"]["reference_max_age_hours"]=48
+    profile.write_text(yaml.safe_dump(data))
+    argv=station_arguments(profile,"1")
+    assert argv[argv.index("--reference-max-age-hours")+1]=="48"
+    data["stations"]["1"]["reference_max_age_hours"]=169
+    profile.write_text(yaml.safe_dump(data))
+    with pytest.raises(ValueError,match="reference age"):
+        station_arguments(profile,"1")
+
+
 @pytest.mark.parametrize("change",["overlap","wrong_registry","relative_root","boolean_reserve"])
 def test_invalid_profile_fails_closed(tmp_path,change):
     profile,data=fixture(tmp_path)

@@ -457,7 +457,8 @@ def has_events(path):
 
 def process_group(root,station,group,run_config,registry,step1_config,physics_config,
                   task2_config_dir,execute,keep_previous=False,keep_ancillary=False,
-                  defer_insufficient=False,selftrigger_calibration_file=None):
+                  defer_insufficient=False,selftrigger_calibration_file=None,
+                  reference_max_age_hours=None):
     # Prepare the reporting schema before claiming any source.
     for task in range(5):
         ensure_status_schema(root, task)
@@ -499,12 +500,16 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
                 if task==2:
                     argv+=["--step1-config",str(step1_config),"--config-dir",str(task2_config_dir),
                            "--calibration-dir",str(root/"metadata")]
+                    if reference_max_age_hours is not None:
+                        argv+=["--reference-calibration-dir",str(root/"metadata"),
+                               "--reference-max-age-hours",str(reference_max_age_hours)]
                     if population==2:
                         current=root/"metadata"/f"calibration_{batch[0].name}.json"
                         calibration=current if current.is_file() else selftrigger_calibration_file
-                        if calibration is None:
+                        if calibration is None and reference_max_age_hours is None:
                             raise ValueError("Selftrigger calibration requires a same-acquisition or explicit compatible record")
-                        argv+=["--calibration-file",str(calibration)]
+                        if calibration is not None:
+                            argv+=["--calibration-file",str(calibration)]
                 if task>=2 and keep_previous:
                     argv+=["--keep-previous"]
                 if task==4 and keep_ancillary:
@@ -548,7 +553,8 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
 
 def process_ready(root,station,run_config,registry,max_files=None,*,step1_config=STEP1_CONFIG,
                   physics_config=PHYSICS_CONFIG,task2_config_dir=CONFIG/"TASK_2",execute=run_task,
-                  minimum_free_bytes=None,selftrigger_calibration_file=None):
+                  minimum_free_bytes=None,selftrigger_calibration_file=None,
+                  reference_max_age_hours=None):
     count,hours,keep_previous,keep_ancillary=load_step1_settings(step1_config)
     defer_insufficient=load_calibration_deferral(step1_config)
     remaining=count if max_files is None else max_files
@@ -569,7 +575,7 @@ def process_ready(root,station,run_config,registry,max_files=None,*,step1_config
             require_free_space(root,minimum_free_bytes)
         yield from process_group(root,station,group,run_config,registry,step1_config,
                                  physics_config,task2_config_dir,execute,keep_previous,keep_ancillary,
-                                 defer_insufficient,selftrigger_calibration_file)
+                                 defer_insufficient,selftrigger_calibration_file,reference_max_age_hours)
         remaining-=len(group)
 
 
@@ -585,6 +591,8 @@ def main():
     parser.add_argument("--task2-config-dir",type=Path,default=CONFIG/"TASK_2")
     parser.add_argument("--selftrigger-calibration-file",type=Path,
                         help="Compatible calibration record for groups without coincidence calibration")
+    parser.add_argument("--reference-max-age-hours",type=float,
+                        help="Opt in to a nearby original calibration fit, within 168 hours")
     parser.add_argument("--max-files",type=int,help="Total queue limit; defaults to configured group size")
     parser.add_argument("--minimum-free-bytes",type=int,
                         help="Refuse claims below an explicit filesystem reserve")
@@ -593,6 +601,8 @@ def main():
         parser.error("--minimum-free-bytes must be positive")
     if args.max_files is not None and args.max_files<1:
         parser.error("--max-files must be positive")
+    if args.reference_max_age_hours is not None and not 0<args.reference_max_age_hours<=168:
+        parser.error("Reference age must be in (0,168] hours")
     if args.initialize and args.minimum_free_bytes is not None:
         require_free_space(args.root.parent.resolve(strict=True),args.minimum_free_bytes)
     root=prepare_root(args.root,args.station,args.initialize)
@@ -610,7 +620,8 @@ def main():
         for target in process_ready(root,args.station,run,registry,args.max_files,
                 step1_config=args.step1_config,physics_config=args.physics_config,
                 task2_config_dir=args.task2_config_dir,minimum_free_bytes=args.minimum_free_bytes,
-                selftrigger_calibration_file=selftrigger_calibration):
+                selftrigger_calibration_file=selftrigger_calibration,
+                reference_max_age_hours=args.reference_max_age_hours):
             print(target,flush=True)
 
 

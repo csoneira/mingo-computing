@@ -20,6 +20,18 @@ using the file. The selftrigger calibration record includes the source file
 name and SHA256. A missing or incompatible reference stops the group before
 publication; no calibration or fit is fabricated.
 
+An operational profile may instead set `reference_max_age_hours` (at most 168).
+Task 2 then looks only in that station's calibration metadata directory for
+the nearest original `make` fit within the stated time window. Station, run
+configuration, geometry, and application policy must match, and Task 2
+validates the full saved calibration before use. This applies to selftrigger
+files without a same-acquisition fit. A sparse coincidence population may use
+the same bounded reference only after one of three recognized fit-support
+failures: empty main support, disconnected timing, or insufficient charge
+pedestal support. Other numerical errors still stop processing. The output
+record names and hashes the selected source and records the selection reason.
+If no eligible fit exists, the group is left for review without lake links.
+
 Read-only isolated probes at source revision based on `80cc861`:
 
 | Source acquisition | Streams | Task 4 selftrigger rows | Accepted fits | Lake products |
@@ -33,6 +45,7 @@ record `calibration_mi0226304081755.json`. The original DAT and live products
 were read only. Both isolated guides passed their completed-lake validation,
 and the database delivery verifier accepted both product layouts.
 
-Adding the station-specific calibration path to a live operational profile and
-updating the installed producer are separate operational actions. Existing
-historical products are never rewritten to imply selftrigger processing.
+Station 4's preserved `mi0425063060048` group was later recovered using a
+compatible original fit from the next day; 70,632 selftrigger rows reached Task
+4 and two tracks were accepted. Existing historical products are never
+rewritten to imply selftrigger processing.

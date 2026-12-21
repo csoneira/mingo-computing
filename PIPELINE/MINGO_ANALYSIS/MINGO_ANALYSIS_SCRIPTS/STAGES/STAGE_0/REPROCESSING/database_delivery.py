@@ -8,6 +8,7 @@ import fcntl
 import gzip
 import hashlib
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -211,6 +212,10 @@ def support_reason(lines,returncode=None):
                 r"^Insufficient timing support: Tsum calibration (?:has [0-9]+ disconnected strip groups|has no complete measured itinerary); ",
                 line.strip())):
             reasons.add("disconnected_timing_graph")
+        if (returncode==77 and re.fullmatch(
+                r"Insufficient calibration reference: No compatible original Task 2 calibration within (?:[0-9]+(?:\.[0-9]+)?) hours for mi0[0-4][0-9]{11}",
+                line.strip())):
+            reasons.add("missing_calibration_reference")
         if line.strip()=="ValueError: Empty coincidence acquisition has no reconstructible calibration population":
             reasons.add("empty_coincidence")
         if line.strip()=="ValueError: Empty main Task 2 calibration support; no fallback authorized":
@@ -226,17 +231,33 @@ def defer(root,station,name,digest,reason):
     with g.station_lock(root) as acquired:
         require(acquired and set((root/"working").iterdir())=={work},"Unexpected interrupted work")
         require(sha(work/(name+".dat"))==digest,"Failed DAT differs")
-        require(ordinary(work/"task1"/f"cleaned_{name}.parquet"),"Missing Task1 evidence")
+        populations=tuple((prefix,directory,filename,report) for prefix,directory,filename,report in (
+            ("","task1",f"cleaned_{name}.parquet","task_1.csv"),
+            ("selftrigger_","selftrigger_task1",f"selftrigger_cleaned_{name}.parquet","selftrigger_task_1.csv"))
+            if ordinary(work/directory/filename))
+        require(populations,"Missing Task1 evidence")
         require(not any((work/f"{prefix}task{n}").exists() for n in (2,3,4)
                         for prefix in ("","selftrigger_")) and
                 not any((root/"metadata"/f"{prefix}calibration_{name}.json").exists()
                         for prefix in ("","selftrigger_")),"Partial scientific outputs; review")
-        for task in (0,1,2):
-            with (root/"metadata"/f"task_{task}.csv").open(newline="") as f:
+        def latest_fraction(report):
+            with (root/"metadata"/report).open(newline="") as f:
                 rows=[row for row in csv.DictReader(f) if row.get("acquisition")==name]
             require(bool(rows),"Missing Task status")
-            fraction=float(rows[-1]["completion_fraction"])
-            require(fraction==1 if task<2 else 0<=fraction<1,"Unexpected Task status")
+            return float(rows[-1]["completion_fraction"])
+        require(latest_fraction("task_0.csv")==1,"Unexpected Task 0 status")
+        for _,_,_,report in populations:
+            require(latest_fraction(report)==1,"Unexpected Task 1 status")
+        incomplete=[]
+        for prefix,_,_,_ in populations:
+            report=root/"metadata"/f"{prefix}task_2.csv"
+            if report.exists():
+                with report.open(newline="") as f:
+                    rows=[row for row in csv.DictReader(f) if row.get("acquisition")==name]
+                if rows:
+                    incomplete.append(float(rows[-1]["completion_fraction"]))
+        require(bool(incomplete) and all(0<=fraction<1 for fraction in incomplete),
+                "Unexpected Task 2 status")
         for _,product in g.task_lake_products(root,name,(1,2)):
             require(not product.exists() and not product.is_symlink(),"Unexpected published products")
         deferred=root/"deferred";deferred.mkdir(exist_ok=True)
@@ -250,7 +271,8 @@ def defer(root,station,name,digest,reason):
         guard.rmdir();g.sync_directory(guard.parent)
         g.validate_completed_lake(root,station)
 
-def process(station,root,config,step1,reserve,name,dat,attempt,record,selftrigger_calibration=None):
+def process(station,root,config,step1,reserve,name,dat,attempt,record,
+            selftrigger_calibration=None,reference_max_age_hours=None):
     digest=sha(dat)
     private=attempt/"sealed";private.mkdir()
     copy=private/dat.name
@@ -263,10 +285,13 @@ def process(station,root,config,step1,reserve,name,dat,attempt,record,selftrigge
         "--run-config",str(config),"--step1-config",str(step1),"--minimum-free-bytes",str(reserve),"--max-files","1"]
     if selftrigger_calibration is not None:
         command.extend(["--selftrigger-calibration-file",str(selftrigger_calibration)])
+    if reference_max_age_hours is not None:
+        command.extend(["--reference-max-age-hours",str(reference_max_age_hours)])
     rc,lines=run("reconstruct",command,record)
     if rc:
         reason=support_reason(lines,rc)
-        require(reason is not None and any("script_2_clean_to_cal.py" in line for line in lines),
+        require(reason is not None and (rc in (76,77) or
+                any("script_2_clean_to_cal.py" in line for line in lines)),
                 "Unrecognized reconstruction failure; preserve work")
         defer(root,station,name,digest,reason)
         return "deferred",reason
@@ -310,6 +335,11 @@ def cycle(args):
     root=Path(route["root"]);config=Path(route["run_config"]);step1=Path(route["step1_config"])
     selftrigger_calibration=(Path(route["selftrigger_calibration_file"])
                              if "selftrigger_calibration_file" in route else None)
+    reference_max_age_hours=route.get("reference_max_age_hours")
+    if reference_max_age_hours is not None:
+        require(type(reference_max_age_hours) in (int,float) and
+                math.isfinite(reference_max_age_hours) and 0<reference_max_age_hours<=168,
+                "Invalid bounded calibration reference age")
     state=Path(cfg["state_root"])/f"MINGO0{station}"
     reserve=cfg["minimum_free_bytes"]
     SOFTWARE=Path(cfg["decoder_software"]);LOOKUP=Path(cfg["lookup_dir"]);GUIDE=Path(cfg["guide"])
@@ -387,7 +417,7 @@ def cycle(args):
             source_closure="stable historical backup bytes; remote original writer closure not independently attested")
         write_json(attempt/"provenance.json",receipt)
         status,reason=process(station,root,config,step1,reserve,name,dat,attempt,record,
-                              selftrigger_calibration)
+                              selftrigger_calibration,reference_max_age_hours)
         require(sha(config)==config_sha and sha(step1)==step1_sha,"Configuration changed during reconstruction")
         write_json(attempt/"result.json",{"acquisition":name,"status":status,"reason":reason,"dat_sha256":receipt["dat_sha256"]})
         record(status.upper()+" "+name)

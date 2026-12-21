@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import json
 from pathlib import Path
 import sys
@@ -38,6 +39,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
     apply_pedestals, apply_tdif_offset, apply_tsum_offset,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task2_config import load_config
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_calibration_reference import CalibrationReferenceUnavailable,nearest_make_record
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG,Z_COLUMNS,normalized_z
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import load_join_policy,ordered_join_members,configured_run_row,compatible_run_group
@@ -225,8 +227,22 @@ def apply_saved_calibration(raw,pre,config,calibration):
     return values,conditions,pre&conditions
 
 
+def known_support_failure(exc):
+    """Only these fit-support failures permit an explicitly enabled reference."""
+    if isinstance(exc,DisconnectedTimingGraph):
+        return "disconnected_timing_graph"
+    if type(exc) is ValueError and str(exc)=="Empty main Task 2 calibration support; no fallback authorized":
+        return "empty_calibration_support"
+    if (type(exc) is RuntimeError and re.fullmatch(
+            r"No successful three-strip crosstalk centers or configured historical median for \([1-4], [1-4], '[FB]'\); cannot calibrate the charge pedestal coherently\.",
+            str(exc))):
+        return "insufficient_pedestal_support"
+    return None
+
+
 def run_acquisitions(sources,outputs,station,config,run_config,simulation_registry,
-                     policy_path,calibration_dir=None,*,keep_previous=False,progress=no_progress):
+                     policy_path,calibration_dir=None,*,keep_previous=False,progress=no_progress,
+                     reference_dir=None,reference_max_age_hours=None):
     """Select by filenames/config only; one numerical fit, separate products."""
     names=[acquisition_name(source,station,1) for source in sources]
     populations={product_population(source,1) for source in sources}
@@ -278,21 +294,42 @@ def run_acquisitions(sources,outputs,station,config,run_config,simulation_regist
     pooled_pre=pool(pre)
     pooled_raw=pool(raw)
     progress(0.2)
-    if config["calibration_file"] is None:
+    selected_file=config["calibration_file"]
+    selection=None
+    def bounded_reference():
+        if reference_dir is None or reference_max_age_hours is None or len(names)!=1:
+            raise ValueError("A singleton and explicit bounded calibration reference policy are required")
+        return nearest_make_record(reference_dir,names[0],station,configuration,geometry,
+                                   config["outside_domain_mode"],reference_max_age_hours)
+    if population==2 and selected_file is None:
+        selected_file=bounded_reference()
+        selection={"strategy":"nearest_compatible_make","maximum_age_hours":reference_max_age_hours}
+    if selected_file is None:
         ends=pool([endpoints(frame,bits) for frame,bits in zip(data,pre)])
-        values,calibration,conditions,pos=reconstruct_strips(pooled_raw,ends,pooled_pre,config,geometry,progress=progress)
+        try:
+            values,calibration,conditions,pos=reconstruct_strips(pooled_raw,ends,pooled_pre,config,geometry,progress=progress)
+        except (ValueError,RuntimeError) as exc:
+            reason=known_support_failure(exc)
+            if reason is None or reference_dir is None:
+                raise
+            selected_file=bounded_reference()
+            calibration=load_calibration(selected_file,station,geometry,configuration,config)
+            values,conditions,pos=apply_saved_calibration(pooled_raw,pooled_pre,config,calibration)
+            selection={"strategy":"fit_support_fallback","reason":reason,
+                       "maximum_age_hours":reference_max_age_hours}
     else:
-        calibration=load_calibration(config["calibration_file"],station,geometry,configuration,config)
+        calibration=load_calibration(selected_file,station,geometry,configuration,config)
         progress(0.4)
         values,conditions,pos=apply_saved_calibration(pooled_raw,pooled_pre,config,calibration)
 
     progress(0.85)
     record={"station":station,"acquisitions":names,"configuration":configuration,
             "acquisition_type":population,
-            "mode":"make" if config["calibration_file"] is None else "file",
-            "calibration_source":None if config["calibration_file"] is None else {
-                "file":Path(config["calibration_file"]).name,
-                "sha256":hashlib.sha256(Path(config["calibration_file"]).read_bytes()).hexdigest()},
+            "mode":"make" if selected_file is None else "file",
+            "calibration_source":None if selected_file is None else {
+                "file":Path(selected_file).name,
+                "sha256":hashlib.sha256(Path(selected_file).read_bytes()).hexdigest()},
+            "calibration_selection":selection,
             "geometry":geometry,"outside_domain_mode":config["outside_domain_mode"],
             "filter_boundaries":{"version":1,"gate_limits":config["gate_limits"],
                                  "relation_limits":config["relation_limits"],
@@ -328,6 +365,10 @@ def main():
     parser.add_argument("--calibration-dir",type=Path)
     parser.add_argument("--calibration-file",type=Path,
                         help="Apply an explicitly selected, compatible calibration record")
+    parser.add_argument("--reference-calibration-dir",type=Path,
+                        help="Opt-in directory for a nearby original calibration fit")
+    parser.add_argument("--reference-max-age-hours",type=float,
+                        help="Maximum time distance for an opt-in calibration reference (up to 168 hours)")
     parser.add_argument("--keep-previous",action="store_true")
     parser.add_argument("--progress-file",type=Path,help="Guide-owned execution metadata CSV")
     args=parser.parse_args()
@@ -343,8 +384,14 @@ def main():
     config=load_config(args.config_dir,args.station,args.physics_config)
     if args.calibration_file is not None:
         config["calibration_file"]=str(args.calibration_file.resolve(strict=True))
+    if (args.reference_calibration_dir is None)!=(args.reference_max_age_hours is None):
+        parser.error("Require both bounded reference options")
+    if args.reference_max_age_hours is not None and not 0<args.reference_max_age_hours<=168:
+        parser.error("Reference age must be in (0,168] hours")
     run_acquisitions(sources,outputs,args.station,config,args.run_config,args.simulation_registry,
-                     args.step1_config,calibration_dir,keep_previous=args.keep_previous,progress=progress)
+                     args.step1_config,calibration_dir,keep_previous=args.keep_previous,progress=progress,
+                     reference_dir=args.reference_calibration_dir,
+                     reference_max_age_hours=args.reference_max_age_hours)
 
 
 if __name__=="__main__":
@@ -353,3 +400,6 @@ if __name__=="__main__":
     except DisconnectedTimingGraph as exc:
         print(f"Insufficient timing support: {exc}",file=sys.stderr,flush=True)
         sys.exit(INSUFFICIENT_TIMING_EXIT)
+    except CalibrationReferenceUnavailable as exc:
+        print(f"Insufficient calibration reference: {exc}",file=sys.stderr,flush=True)
+        sys.exit(77)

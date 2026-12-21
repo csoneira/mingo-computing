@@ -6,6 +6,7 @@ The operational profile is distinct from the numerical/run-matrix settings.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 from pathlib import Path
 import yaml
@@ -61,7 +62,7 @@ def station_arguments(profile_path, station):
             continue
         config_key = "simulation_registry" if label == "0" else "run_config"
         required = {"enabled", "root", config_key, "step1_config", "minimum_free_bytes"}
-        if not required <= set(item) or set(item) - required - {"max_files","selftrigger_calibration_file"}:
+        if not required <= set(item) or set(item) - required - {"max_files","selftrigger_calibration_file","reference_max_age_hours"}:
             raise ValueError("Invalid station routing keys")
         root = _path(item["root"], directory=True)
         if root == CHECKOUT or root in CHECKOUT.parents or CHECKOUT in root.parents:
@@ -80,6 +81,11 @@ def station_arguments(profile_path, station):
         if "selftrigger_calibration_file" in item:
             args.extend(["--selftrigger-calibration-file",
                          str(_path(item["selftrigger_calibration_file"]))])
+        if "reference_max_age_hours" in item:
+            hours=item["reference_max_age_hours"]
+            if type(hours) not in (int,float) or not math.isfinite(hours) or not 0<hours<=168:
+                raise ValueError("Invalid bounded calibration reference age")
+            args.extend(["--reference-max-age-hours",str(hours)])
         routes[label] = args
     return routes.get(station)
 
