@@ -213,6 +213,8 @@ def support_reason(lines,returncode=None):
             reasons.add("disconnected_timing_graph")
         if line.strip()=="ValueError: Empty coincidence acquisition has no reconstructible calibration population":
             reasons.add("empty_coincidence")
+        if line.strip()=="ValueError: Empty main Task 2 calibration support; no fallback authorized":
+            reasons.add("empty_calibration_support")
         if re.fullmatch(
                 r"RuntimeError: No successful three-strip crosstalk centers or configured historical median for \([1-4], [1-4], '[FB]'\); cannot calibrate the charge pedestal coherently\.",
                 line.strip()):
@@ -225,13 +227,16 @@ def defer(root,station,name,digest,reason):
         require(acquired and set((root/"working").iterdir())=={work},"Unexpected interrupted work")
         require(sha(work/(name+".dat"))==digest,"Failed DAT differs")
         require(ordinary(work/"task1"/f"cleaned_{name}.parquet"),"Missing Task1 evidence")
-        require(not any((work/f"task{n}").exists() for n in (2,3,4)) and
-                not (root/"metadata"/f"calibration_{name}.json").exists(),"Partial scientific outputs; review")
+        require(not any((work/f"{prefix}task{n}").exists() for n in (2,3,4)
+                        for prefix in ("","selftrigger_")) and
+                not any((root/"metadata"/f"{prefix}calibration_{name}.json").exists()
+                        for prefix in ("","selftrigger_")),"Partial scientific outputs; review")
         for task in (0,1,2):
             with (root/"metadata"/f"task_{task}.csv").open(newline="") as f:
                 rows=[row for row in csv.DictReader(f) if row.get("acquisition")==name]
-            require(bool(rows) and float(rows[-1]["completion_fraction"])==(1 if task<2 else -1),
-                    "Unexpected Task status")
+            require(bool(rows),"Missing Task status")
+            fraction=float(rows[-1]["completion_fraction"])
+            require(fraction==1 if task<2 else 0<=fraction<1,"Unexpected Task status")
         for _,product in g.task_lake_products(root,name,(1,2)):
             require(not product.exists() and not product.is_symlink(),"Unexpected published products")
         deferred=root/"deferred";deferred.mkdir(exist_ok=True)
