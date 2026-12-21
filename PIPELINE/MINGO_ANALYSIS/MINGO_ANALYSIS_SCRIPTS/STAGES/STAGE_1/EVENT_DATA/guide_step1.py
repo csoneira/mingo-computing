@@ -20,8 +20,9 @@ CHECKOUT=SCRIPTS.parents[2]
 sys.path.insert(0,str(CHECKOUT))
 
 import pandas as pd
+import pyarrow.parquet as pq
 
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import PREFIXES, read_active_retention
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import PREFIXES, product_prefix, read_active_retention
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import append_observation, FIELDS as STATUS_FIELDS
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import acquisition_timestamp,load_step1_settings,compatible_run_group,load_calibration_deferral
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG
@@ -129,18 +130,30 @@ def station_lock(root):
         os.close(fd)
 
 
-def task_lake_products(root,name):
-    """The eight expected immutable scientific files for one acquisition."""
+def task_lake_products(root,name,populations=(1,)):
+    """Immutable task products for the processed acquisition populations."""
     for task,prefix in enumerate(PREFIXES):
-        if task==4:
-            # Expose fitted primary after its companion and inputs.
-            filename=f"fitted_science_{name}.parquet"
-            yield Path("task4")/filename,root/TASK_LAKE/"TASK_4"/"SCIENCE"/filename
-        prefixes=(prefix,"selftrigger_raw","auxiliary") if task==0 else (prefix,)
-        for product in prefixes:
-            filename=f"{product}_{name}.parquet"
-            yield (Path(f"task{task}")/filename,
-                   root/TASK_LAKE/f"TASK_{task}"/filename)
+        if task==0:
+            for product in (prefix,"selftrigger_raw","auxiliary"):
+                filename=f"{product}_{name}.parquet"
+                yield Path("task0")/filename,root/TASK_LAKE/"TASK_0"/filename
+            continue
+        for population in populations:
+            source_dir=Path(f"selftrigger_task{task}" if population==2 else f"task{task}")
+            if task==4:
+                science_prefix="selftrigger_fitted_science" if population==2 else "fitted_science"
+                filename=f"{science_prefix}_{name}.parquet"
+                yield source_dir/filename,root/TASK_LAKE/"TASK_4"/"SCIENCE"/filename
+            filename=f"{product_prefix(task,population)}_{name}.parquet"
+            yield source_dir/filename,root/TASK_LAKE/f"TASK_{task}"/filename
+
+
+def available_populations(archive,name):
+    populations=tuple(pop for pop in (1,2)
+                      if (archive/("selftrigger_task2" if pop==2 else "task2")/f"{product_prefix(2,pop)}_{name}.parquet").exists())
+    if not populations:
+        raise RuntimeError(f"Completed acquisition has no processed population: {name}")
+    return populations
 
 
 def require_regular_file(path):
@@ -162,9 +175,10 @@ def deferred_names(root,station):
         acquisition_timestamp(work.name,station)
         require_regular_file(work/f"{work.name}.dat")
         require_regular_file(work/"deferral.json")
-        if (root/"metadata"/f"calibration_{work.name}.json").exists():
+        if any((root/"metadata"/f"{prefix}_{work.name}.json").exists()
+               for prefix in ("calibration","selftrigger_calibration")):
             raise RuntimeError("Deferred acquisition has calibration metadata")
-        for _,target in task_lake_products(root,work.name):
+        for _,target in task_lake_products(root,work.name,(1,2)):
             if target.exists() or target.is_symlink():
                 raise RuntimeError("Deferred acquisition has published product")
         names.append(work.name)
@@ -186,12 +200,14 @@ def defer_timing_failure(root,work,station):
     stamp=acquisition_timestamp(work.name,station)
     if any(acquisition_timestamp(name,station)==stamp for name in existing):
         raise FileExistsError("Deferred identity already present")
-    if (work/"task2").exists() or (work/"task2").is_symlink():
+    if any((work/directory).exists() or (work/directory).is_symlink()
+           for directory in ("task2","selftrigger_task2")):
         raise RuntimeError("Unexpected Task 2 output on insufficient support")
     calibration=root/"metadata"/f"calibration_{work.name}.json"
-    if calibration.exists() or calibration.is_symlink():
+    alternate=root/"metadata"/f"selftrigger_calibration_{work.name}.json"
+    if any(path.exists() or path.is_symlink() for path in (calibration,alternate)):
         raise RuntimeError("Unexpected calibration on insufficient support")
-    for _,target in task_lake_products(root,work.name):
+    for _,target in task_lake_products(root,work.name,(1,2)):
         if target.exists() or target.is_symlink():
             raise FileExistsError(target)
     directory=root/"deferred"
@@ -213,7 +229,9 @@ def defer_timing_failure(root,work,station):
             sync_file(current/name)
         sync_directory(current)
     require_regular_file(work/f"{work.name}.dat")
-    require_regular_file(work/"task1"/f"cleaned_{work.name}.parquet")
+    if not any((work/directory/f"{prefix}_{work.name}.parquet").is_file()
+               for directory,prefix in (("task1","cleaned"),("selftrigger_task1","selftrigger_cleaned"))):
+        raise RuntimeError("No cleaned Task 1 population for timing deferral")
     receipt=work/"deferral.json"
     with receipt.open("x",encoding="utf-8") as handle:
         json.dump({"version":1,"station":station,"acquisition":work.name,
@@ -253,7 +271,7 @@ def validate_completed_lake(root,station):
         if acquisition_timestamp(archive.name,station) in deferred_stamps:
             raise RuntimeError("Completed and deferred acquisition identities overlap")
         require_regular_file(archive/f"{archive.name}.dat")
-        for relative,target in task_lake_products(root,archive.name):
+        for relative,target in task_lake_products(root,archive.name,available_populations(archive,archive.name)):
             source=archive/relative
             if source.parent.is_symlink():
                 raise RuntimeError(f"Invalid completed task directory: {source.parent}")
@@ -283,6 +301,7 @@ def publish_completed_group(root,works):
     """
     archives=[]
     links=[]
+    populations_by_name={work.name:available_populations(work,work.name) for work in works}
     for work in works:
         completed=root/"completed"/work.name
         if completed.exists() or completed.is_symlink():
@@ -291,7 +310,7 @@ def publish_completed_group(root,works):
             raise OSError("Working and completed directories must share a filesystem")
         require_regular_file(work/f"{work.name}.dat")
         archives.append((work,completed))
-        for relative,target in task_lake_products(root,work.name):
+        for relative,target in task_lake_products(root,work.name,available_populations(work,work.name)):
             source=work/relative
             if source.parent.is_symlink():
                 raise RuntimeError(f"Invalid working task directory: {source.parent}")
@@ -304,8 +323,13 @@ def publish_completed_group(root,works):
     # The group must include its actual calibration records and status files.
     # Check before publication, and never reconstruct or read their contents here.
     metadata=root/"metadata"
-    records=[metadata/f"calibration_{work.name}.json" for work in works]
-    reports=[metadata/f"task_{task}.csv" for task in range(5)]
+    records=[metadata/f"{prefix}_{work.name}.json" for work in works
+             for population,prefix in ((1,"calibration"),(2,"selftrigger_calibration"))
+             if population in available_populations(work,work.name)]
+    reports=[metadata/"task_0.csv"]
+    for population in {pop for work in works for pop in available_populations(work,work.name)}:
+        reports.extend(metadata/f"{'selftrigger_' if population==2 else ''}task_{task}.csv"
+                       for task in range(1,5))
     for path in (*records,*reports):
         require_regular_file(path)
     guard=root/"working"/PUBLISHING
@@ -318,7 +342,7 @@ def publish_completed_group(root,works):
     for work,_ in archives:
         sync_file(work/f"{work.name}.dat")
         directories=set()
-        for relative,_ in task_lake_products(root,work.name):
+        for relative,_ in task_lake_products(root,work.name,available_populations(work,work.name)):
             path=work/relative
             sync_file(path)
             directories.add(path.parent)
@@ -342,8 +366,9 @@ def publish_completed_group(root,works):
         sync_directory(directory)
     guard.rmdir()
     sync_directory(guard.parent)
-    # Preserve the guide's one returned fitted path per acquisition.
-    return [root/TASK_LAKE/"TASK_4"/f"fitted_{work.name}.parquet" for work in works]
+    # Preserve one returned fitted path per acquisition; use the available stream.
+    return [root/TASK_LAKE/"TASK_4"/f"{product_prefix(4,1 if 1 in populations_by_name[work.name] else 2)}_{work.name}.parquet"
+            for work in works]
 
 
 def ensure_status_schema(root, task):
@@ -414,7 +439,8 @@ def choose_group(root,station,count,hours,limit,run_table=None):
     for source in group:
         name=source.stem
         targets=(root/"completed"/name,root/"metadata"/f"calibration_{name}.json",
-                 *(target for _,target in task_lake_products(root,name)))
+                 root/"metadata"/f"selftrigger_calibration_{name}.json",
+                 *(target for _,target in task_lake_products(root,name,(1,2))))
         if any(path.exists() or path.is_symlink() for path in targets):
             raise FileExistsError(f"Acquisition already published or interrupted: {name}")
     return group
@@ -424,9 +450,14 @@ def run_task(argv):
     subprocess.run(argv,check=True)
 
 
+def has_events(path):
+    """Use only the Parquet footer to decide whether a stream needs fitting."""
+    return pq.read_metadata(path).num_rows>0
+
+
 def process_group(root,station,group,run_config,registry,step1_config,physics_config,
                   task2_config_dir,execute,keep_previous=False,keep_ancillary=False,
-                  defer_insufficient=False):
+                  defer_insufficient=False,selftrigger_calibration_file=None):
     # Prepare the reporting schema before claiming any source.
     for task in range(5):
         ensure_status_schema(root, task)
@@ -443,64 +474,81 @@ def process_group(root,station,group,run_config,registry,step1_config,physics_co
         sync_directory(work)
         sync_directory(source.parent)
         works.append(work)
-    inputs={work.name:work/f"{work.name}.dat" for work in works}
+    inputs={(work.name,0):work/f"{work.name}.dat" for work in works}
+    active={}
     for task in range(5):
-        # Only Task 2 combines acquisitions. Every other task is per-file.
-        batches=[works] if task==2 else [[work] for work in works]
-        for batch in batches:
-            script=Path(__file__).parent/"COIN_TRIGGER"/f"TASK_{task}"/f"{NAMES[task]}.py"
-            argv=[sys.executable,str(script),station]
-            for work in batch:
-                argv+=["--input-file",str(inputs[work.name]),"--output-dir",str(work/f"task{task}")]
-            if task in (0,2):
-                if run_config is not None:
-                    argv+=["--run-config",str(run_config)]
-                if registry is not None:
-                    argv+=["--simulation-registry",str(registry)]
-            if task in (2,3,4):
-                argv+=["--physics-config",str(physics_config)]
-            if task==2:
-                argv+=["--step1-config",str(step1_config),"--config-dir",str(task2_config_dir),
-                       "--calibration-dir",str(root/"metadata")]
-            if task>=2 and keep_previous:
-                argv+=["--keep-previous"]
-            if task==4 and keep_ancillary:
-                argv+=["--keep-ancillary"]
-            progress_file=root/"metadata"/f"task_{task}.csv"
-            argv+=["--progress-file",str(progress_file)]
-            append_observation(progress_file,[work.name for work in batch],0.)
-            try:
-                execute(argv)
-                retention={}
+        # Each population uses the same scripts, with separate immutable products.
+        # Task 2 joins only acquisitions from the same population.
+        for population in ((0,) if task==0 else (1,2)):
+            selected=works if task==0 else [work for work in works if active[work.name,population]]
+            if not selected:
+                continue
+            batches=[selected] if task==2 and population==1 else [[work] for work in selected]
+            for batch in batches:
+                script=Path(__file__).parent/"COIN_TRIGGER"/f"TASK_{task}"/f"{NAMES[task]}.py"
+                argv=[sys.executable,str(script),station]
                 for work in batch:
-                    output=work/f"task{task}"
-                    expected=output/f"{PREFIXES[task]}_{work.name}.parquet"
-                    products=[expected]
-                    if task==0:
-                        products += [output/f"{prefix}_{work.name}.parquet" for prefix in ("selftrigger_raw","auxiliary")]
-                    if task==2:
-                        products.append(root/"metadata"/f"calibration_{work.name}.json")
-                    if task==4:
-                        products.append(output/f"fitted_science_{work.name}.parquet")
-                    if any(not path.is_file() or path.is_symlink() for path in products):
-                        raise RuntimeError(f"Missing Task {task} product: {work.name}")
-                    retention[work.name]=read_active_retention(expected,task)
-                    inputs[work.name]=expected
-            except Exception as exc:
-                if (defer_insufficient and station!="0" and task==2 and len(works)==1
-                        and isinstance(exc,subprocess.CalledProcessError)
-                        and exc.returncode==INSUFFICIENT_TIMING_EXIT):
-                    defer_timing_failure(root,works[0],station)
-                    return []
-                raise
-            for work in batch:
-                append_observation(progress_file,[work.name],1.,retention[work.name])
+                    argv+=["--input-file",str(inputs[work.name,population]),"--output-dir",str(work/f"task{task}" if population!=2 else work/f"selftrigger_task{task}")]
+                if task in (0,2):
+                    if run_config is not None:
+                        argv+=["--run-config",str(run_config)]
+                    if registry is not None:
+                        argv+=["--simulation-registry",str(registry)]
+                if task in (2,3,4):
+                    argv+=["--physics-config",str(physics_config)]
+                if task==2:
+                    argv+=["--step1-config",str(step1_config),"--config-dir",str(task2_config_dir),
+                           "--calibration-dir",str(root/"metadata")]
+                    if population==2:
+                        current=root/"metadata"/f"calibration_{batch[0].name}.json"
+                        calibration=current if current.is_file() else selftrigger_calibration_file
+                        if calibration is None:
+                            raise ValueError("Selftrigger calibration requires a same-acquisition or explicit compatible record")
+                        argv+=["--calibration-file",str(calibration)]
+                if task>=2 and keep_previous:
+                    argv+=["--keep-previous"]
+                if task==4 and keep_ancillary:
+                    argv+=["--keep-ancillary"]
+                progress_file=root/"metadata"/f"{'selftrigger_' if population==2 else ''}task_{task}.csv"
+                argv+=["--progress-file",str(progress_file)]
+                append_observation(progress_file,[work.name for work in batch],0.)
+                try:
+                    execute(argv)
+                    retention={}
+                    for work in batch:
+                        output=work/(f"task{task}" if population!=2 else f"selftrigger_task{task}")
+                        expected=output/f"{product_prefix(task,1 if population==0 else population)}_{work.name}.parquet"
+                        products=[expected]
+                        if task==0:
+                            products += [output/f"{prefix}_{work.name}.parquet" for prefix in ("selftrigger_raw","auxiliary")]
+                        if task==2:
+                            products.append(root/"metadata"/f"{'selftrigger_' if population==2 else ''}calibration_{work.name}.json")
+                        if task==4:
+                            products.append(output/f"{'selftrigger_' if population==2 else ''}fitted_science_{work.name}.parquet")
+                        if any(not path.is_file() or path.is_symlink() for path in products):
+                            raise RuntimeError(f"Missing Task {task} product: {work.name}")
+                        retention[work.name]=read_active_retention(expected,task)
+                        inputs[work.name,population]=expected
+                        if task==0:
+                            for item,prefix in ((1,"raw"),(2,"selftrigger_raw")):
+                                path=output/f"{prefix}_{work.name}.parquet"
+                                active[work.name,item]=has_events(path)
+                                inputs[work.name,item]=path
+                except Exception as exc:
+                    if (defer_insufficient and station!="0" and task==2 and len(works)==1
+                            and isinstance(exc,subprocess.CalledProcessError)
+                            and exc.returncode==INSUFFICIENT_TIMING_EXIT):
+                        defer_timing_failure(root,works[0],station)
+                        return []
+                    raise
+                for work in batch:
+                    append_observation(progress_file,[work.name],1.,retention[work.name])
     return publish_completed_group(root,works)
 
 
 def process_ready(root,station,run_config,registry,max_files=None,*,step1_config=STEP1_CONFIG,
                   physics_config=PHYSICS_CONFIG,task2_config_dir=CONFIG/"TASK_2",execute=run_task,
-                  minimum_free_bytes=None):
+                  minimum_free_bytes=None,selftrigger_calibration_file=None):
     count,hours,keep_previous,keep_ancillary=load_step1_settings(step1_config)
     defer_insufficient=load_calibration_deferral(step1_config)
     remaining=count if max_files is None else max_files
@@ -521,7 +569,7 @@ def process_ready(root,station,run_config,registry,max_files=None,*,step1_config
             require_free_space(root,minimum_free_bytes)
         yield from process_group(root,station,group,run_config,registry,step1_config,
                                  physics_config,task2_config_dir,execute,keep_previous,keep_ancillary,
-                                 defer_insufficient)
+                                 defer_insufficient,selftrigger_calibration_file)
         remaining-=len(group)
 
 
@@ -535,6 +583,8 @@ def main():
     parser.add_argument("--step1-config",type=Path,default=STEP1_CONFIG)
     parser.add_argument("--physics-config",type=Path,default=PHYSICS_CONFIG)
     parser.add_argument("--task2-config-dir",type=Path,default=CONFIG/"TASK_2")
+    parser.add_argument("--selftrigger-calibration-file",type=Path,
+                        help="Compatible calibration record for groups without coincidence calibration")
     parser.add_argument("--max-files",type=int,help="Total queue limit; defaults to configured group size")
     parser.add_argument("--minimum-free-bytes",type=int,
                         help="Refuse claims below an explicit filesystem reserve")
@@ -550,6 +600,8 @@ def main():
         return
     run=args.run_config.resolve(strict=True) if args.run_config else None
     registry=args.simulation_registry.resolve(strict=True) if args.simulation_registry else None
+    selftrigger_calibration=(args.selftrigger_calibration_file.resolve(strict=True)
+                             if args.selftrigger_calibration_file else None)
     if (args.station=="0" and registry is None) or (args.station!="0" and run is None):
         parser.error("Require explicit physical run configuration or simulation registry")
     with station_lock(root) as acquired:
@@ -557,7 +609,8 @@ def main():
             return
         for target in process_ready(root,args.station,run,registry,args.max_files,
                 step1_config=args.step1_config,physics_config=args.physics_config,
-                task2_config_dir=args.task2_config_dir,minimum_free_bytes=args.minimum_free_bytes):
+                task2_config_dir=args.task2_config_dir,minimum_free_bytes=args.minimum_free_bytes,
+                selftrigger_calibration_file=selftrigger_calibration):
             print(target,flush=True)
 
 

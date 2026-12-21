@@ -186,14 +186,18 @@ def decode(station,name,source,attempt,settings,record):
 def verify(root,station,name):
     g.validate_completed_lake(root,station)
     archive=root/"completed"/name
-    links=list(g.task_lake_products(root,name))
-    require(len(links)==8,"Expected eight scientific products")
+    populations=g.available_populations(archive,name)
+    links=list(g.task_lake_products(root,name,populations))
+    require(len(links)==3+5*len(populations),"Unexpected scientific product count")
     for relative,target in links:
         require(ordinary(archive/relative) and ordinary(target) and target.samefile(archive/relative),
                 "Archive/lake product mismatch")
-    require(ordinary(root/"metadata"/f"calibration_{name}.json"),"Missing calibration metadata")
-    for task in range(5):
-        with (root/"metadata"/f"task_{task}.csv").open(newline="") as f:
+    for population in populations:
+        prefix="selftrigger_" if population==2 else ""
+        require(ordinary(root/"metadata"/f"{prefix}calibration_{name}.json"),"Missing calibration metadata")
+    for population,task in [(1,0),*( (pop,task) for pop in populations for task in range(1,5))]:
+        prefix="selftrigger_" if population==2 else ""
+        with (root/"metadata"/f"{prefix}task_{task}.csv").open(newline="") as f:
             rows=[row for row in csv.DictReader(f) if row.get("acquisition")==name]
         require(bool(rows) and float(rows[-1]["completion_fraction"])==1,f"Task {task} completion not recorded")
     require(not any((root/"working").iterdir()) and not any((root/"inbox").iterdir()),"Incomplete station transaction")
@@ -228,7 +232,7 @@ def defer(root,station,name,digest,reason):
                 rows=[row for row in csv.DictReader(f) if row.get("acquisition")==name]
             require(bool(rows) and float(rows[-1]["completion_fraction"])==(1 if task<2 else -1),
                     "Unexpected Task status")
-        for _,product in g.task_lake_products(root,name):
+        for _,product in g.task_lake_products(root,name,(1,2)):
             require(not product.exists() and not product.is_symlink(),"Unexpected published products")
         deferred=root/"deferred";deferred.mkdir(exist_ok=True)
         require(deferred.is_dir() and not deferred.is_symlink() and not (deferred/name).exists(),
@@ -241,7 +245,7 @@ def defer(root,station,name,digest,reason):
         guard.rmdir();g.sync_directory(guard.parent)
         g.validate_completed_lake(root,station)
 
-def process(station,root,config,step1,reserve,name,dat,attempt,record):
+def process(station,root,config,step1,reserve,name,dat,attempt,record,selftrigger_calibration=None):
     digest=sha(dat)
     private=attempt/"sealed";private.mkdir()
     copy=private/dat.name
@@ -250,8 +254,11 @@ def process(station,root,config,step1,reserve,name,dat,attempt,record):
     target=ingest_step1.deliver_sealed_dat(copy,root,station,reserve,run_config=config)
     require(sha(target)==digest,"Delivered DAT differs")
     write_json(attempt/"delivery.json",{"acquisition":name,"station":station,"dat_sha256":digest})
-    rc,lines=run("reconstruct",["/bin/bash",str(GUIDE),"--station",station,"--root",str(root),
-        "--run-config",str(config),"--step1-config",str(step1),"--minimum-free-bytes",str(reserve),"--max-files","1"],record)
+    command=["/bin/bash",str(GUIDE),"--station",station,"--root",str(root),
+        "--run-config",str(config),"--step1-config",str(step1),"--minimum-free-bytes",str(reserve),"--max-files","1"]
+    if selftrigger_calibration is not None:
+        command.extend(["--selftrigger-calibration-file",str(selftrigger_calibration)])
+    rc,lines=run("reconstruct",command,record)
     if rc:
         reason=support_reason(lines,rc)
         require(reason is not None and any("script_2_clean_to_cal.py" in line for line in lines),
@@ -296,13 +303,17 @@ def cycle(args):
     route=cfg["stations"][station]
     require(route["enabled"] is True,"Station database route disabled")
     root=Path(route["root"]);config=Path(route["run_config"]);step1=Path(route["step1_config"])
+    selftrigger_calibration=(Path(route["selftrigger_calibration_file"])
+                             if "selftrigger_calibration_file" in route else None)
     state=Path(cfg["state_root"])/f"MINGO0{station}"
     reserve=cfg["minimum_free_bytes"]
     SOFTWARE=Path(cfg["decoder_software"]);LOOKUP=Path(cfg["lookup_dir"]);GUIDE=Path(cfg["guide"])
-    for path in (root,config,step1,state,SOFTWARE,LOOKUP,GUIDE):
+    for path in (root,config,step1,state,SOFTWARE,LOOKUP,GUIDE,*(() if selftrigger_calibration is None else (selftrigger_calibration,))):
         require(path.is_absolute() and path.resolve()==path,"Invalid configured path")
     require(SOFTWARE.is_relative_to(runtime) and ordinary(config) and ordinary(step1) and ordinary(GUIDE),
             "Missing exact route/configuration")
+    if selftrigger_calibration is not None:
+        require(ordinary(selftrigger_calibration),"Missing selftrigger calibration")
     require(not state.is_relative_to(root) and not root.is_relative_to(state),"State overlaps canonical root")
     require(type(reserve) is int and reserve>=5*1024**3,"Invalid storage reserve")
     revision=validate_runtime(runtime)
@@ -370,7 +381,8 @@ def cycle(args):
             runtime_revision=revision,snapshot_observed_at=snapshot["observed_at_utc"],
             source_closure="stable historical backup bytes; remote original writer closure not independently attested")
         write_json(attempt/"provenance.json",receipt)
-        status,reason=process(station,root,config,step1,reserve,name,dat,attempt,record)
+        status,reason=process(station,root,config,step1,reserve,name,dat,attempt,record,
+                              selftrigger_calibration)
         require(sha(config)==config_sha and sha(step1)==step1_sha,"Configuration changed during reconstruction")
         write_json(attempt/"result.json",{"acquisition":name,"status":status,"reason":reason,"dat_sha256":receipt["dat_sha256"]})
         record(status.upper()+" "+name)

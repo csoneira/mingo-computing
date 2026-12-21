@@ -15,6 +15,20 @@ COLUMN_COUNTS=tuple(len(output_columns(task)) for task in range(5))
 LEVELS=("column","channel","strip","plane","event")
 
 
+def product_prefix(task, population=1):
+    if population not in (1, 2):
+        raise ValueError("Unknown acquisition population")
+    return ("selftrigger_" if population == 2 else "") + PREFIXES[task]
+
+
+def product_population(source, task):
+    stem = Path(source).stem
+    for population in (2, 1):
+        if stem.startswith(product_prefix(task, population) + "_"):
+            return population
+    raise ValueError(f"Require {PREFIXES[task]}_<acquisition>.parquet or selftrigger equivalent")
+
+
 def external_output(path,checkout):
     """Require a fresh scratch directory, separate from the executing checkout."""
     path=Path(path)
@@ -37,7 +51,7 @@ def acquisition_name(source,station,task=None):
             raise ValueError("Require acquisition DAT")
         name=source.stem
     else:
-        prefix=PREFIXES[task]+"_"
+        prefix=product_prefix(task,product_population(source,task))+"_"
         if source.suffix!=".parquet" or not source.stem.startswith(prefix):
             raise ValueError(f"Require {prefix}<acquisition>.parquet")
         name=source.stem.removeprefix(prefix)
@@ -77,8 +91,10 @@ def read_coincidence(source,station,task):
     if set(ACQUISITION_EXPOSURE_COLUMNS)&set(data.columns):
         raise ValueError("Acquisition-level exposure must not be stored in essential event tables")
     require_event_ids(data,source=source)
-    if not data["acquisition_type"].eq(1).all():
-        raise ValueError("Require coincidence population")
+    population=product_population(source,task)
+    if not data["acquisition_type"].eq(population).all():
+        raise ValueError("Require coincidence population" if population==1
+                         else "Require selftrigger population")
     # Rename, never materialize duplicate public/private columns.
     data=data.rename(columns=INTERNAL_ACTIVITY)
     validate_mask(data,task)

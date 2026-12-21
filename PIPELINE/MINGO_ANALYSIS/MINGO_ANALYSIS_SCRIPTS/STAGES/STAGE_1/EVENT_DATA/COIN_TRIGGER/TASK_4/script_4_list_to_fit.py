@@ -19,7 +19,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import validate_activity_patterns
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG,load_physics,geometry_from_rows
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,read_coincidence,write_product,write_science
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,product_population,product_prefix,read_coincidence,write_product,write_science
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import task_progress
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task4_config import load_config
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_event import (
@@ -121,9 +121,11 @@ def reconstruct_events(data,config,geometry,*,compact=True):
 
 
 def save_data(data,output,source,*,keep_previous=False,keep_ancillary=False):
-    name=source.stem.removeprefix("listed_")
-    write_science(data,output/f"fitted_science_{name}.parquet",keep_ancillary=keep_ancillary)
-    write_product(data,output/f"fitted_{name}.parquet",4,keep_previous=keep_previous)
+    population=product_population(source,3)
+    name=source.stem.removeprefix(product_prefix(3,population)+"_")
+    science_prefix="selftrigger_fitted_science" if population==2 else "fitted_science"
+    write_science(data,output/f"{science_prefix}_{name}.parquet",keep_ancillary=keep_ancillary)
+    write_product(data,output/f"{product_prefix(4,population)}_{name}.parquet",4,keep_previous=keep_previous)
 
 
 def main():

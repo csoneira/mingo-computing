@@ -21,7 +21,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
     LIMITS, RELATIONS, channel_magnitudes, channel_filter_mask, validate_relation_limits,
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import capture_event_population,validate_event_population
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,read_coincidence,write_product
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,product_population,product_prefix,read_coincidence,write_product
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import task_progress
 
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.raw_activation import (
@@ -64,7 +64,8 @@ def load_data(source,station):
 
 
 def save_data(data,output,source):
-    write_product(data,output/f"cleaned_{source.stem.removeprefix('raw_')}.parquet",1)
+    name=source.stem.removeprefix(product_prefix(0,product_population(source,0))+"_")
+    write_product(data,output/f"{product_prefix(1,product_population(source,0))}_{name}.parquet",1)
 
 
 def main():

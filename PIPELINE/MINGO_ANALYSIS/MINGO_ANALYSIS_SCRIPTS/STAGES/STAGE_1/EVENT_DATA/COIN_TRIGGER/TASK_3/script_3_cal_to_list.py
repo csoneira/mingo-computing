@@ -25,7 +25,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 )
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_task3_config import load_config
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG,load_physics,geometry_from_rows
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,read_coincidence,write_product
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import external_output,product_population,product_prefix,read_coincidence,write_product
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import task_progress
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import capture_event_population,validate_event_population
 
@@ -39,7 +39,9 @@ DEFAULT_CONFIG=SCRIPTS/"SUPPORT/CONFIG_FILES/STAGE_1/EVENT_DATA/STEP_1/TASK_3"
 
 
 def save_data(data,output,source,*,keep_previous=False):
-    write_product(data,output/f"listed_{source.stem.removeprefix('calibrated_')}.parquet",3,keep_previous=keep_previous)
+    population=product_population(source,2)
+    name=source.stem.removeprefix(product_prefix(2,population)+"_")
+    write_product(data,output/f"{product_prefix(3,population)}_{name}.parquet",3,keep_previous=keep_previous)
 
 
 def reconstruct_planes(data,config,geometry,acquisition):
@@ -90,7 +92,7 @@ def main():
     geometry=geometry_from_rows(data,load_physics(args.physics_config))
     population=capture_event_population(data,source=str(source))
     progress(0.25)
-    acquisition=source.stem.removeprefix("calibrated_")
+    acquisition=source.stem.removeprefix(product_prefix(2,product_population(source,2))+"_")
     result=reconstruct_planes(data,config,geometry,acquisition)
     progress(0.75)
 

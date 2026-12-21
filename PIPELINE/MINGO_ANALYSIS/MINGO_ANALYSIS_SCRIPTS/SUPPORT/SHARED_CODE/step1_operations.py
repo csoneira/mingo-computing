@@ -61,7 +61,7 @@ def station_arguments(profile_path, station):
             continue
         config_key = "simulation_registry" if label == "0" else "run_config"
         required = {"enabled", "root", config_key, "step1_config", "minimum_free_bytes"}
-        if not required <= set(item) or set(item) - required - {"max_files"}:
+        if not required <= set(item) or set(item) - required - {"max_files","selftrigger_calibration_file"}:
             raise ValueError("Invalid station routing keys")
         root = _path(item["root"], directory=True)
         if root == CHECKOUT or root in CHECKOUT.parents or CHECKOUT in root.parents:
@@ -77,6 +77,9 @@ def station_arguments(profile_path, station):
                 "--step1-config", str(step1), "--minimum-free-bytes", str(reserve)]
         if "max_files" in item:
             args.extend(["--max-files", str(_positive(item["max_files"], "max_files"))])
+        if "selftrigger_calibration_file" in item:
+            args.extend(["--selftrigger-calibration-file",
+                         str(_path(item["selftrigger_calibration_file"]))])
         routes[label] = args
     return routes.get(station)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -40,7 +41,7 @@ from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essentia
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_simulation_config import simulation_geometry
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_geometry import PHYSICS_CONFIG,Z_COLUMNS,normalized_z
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_join_policy import load_join_policy,ordered_join_members,configured_run_row,compatible_run_group
-from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import acquisition_name,external_output,read_coincidence,write_product
+from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_io import acquisition_name,external_output,product_population,product_prefix,read_coincidence,write_product
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.essential_progress import task_progress, no_progress
 from PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.reconstruction_artifact import capture_event_population,validate_event_population
 
@@ -82,7 +83,9 @@ def resolve_geometry(name,station,run_table,simulation_registry,constants,data=N
 
 
 def save_data(data,output,source,calibration_path,record,*,keep_previous=False):
-    write_product(data,output/f"calibrated_{source.stem.removeprefix('cleaned_')}.parquet",2,keep_previous=keep_previous)
+    population=product_population(source,1)
+    name=source.stem.removeprefix(product_prefix(1,population)+"_")
+    write_product(data,output/f"{product_prefix(2,population)}_{name}.parquet",2,keep_previous=keep_previous)
     # Fresh destinations only; a write failure leaves the group interrupted.
     with calibration_path.open("x",encoding="utf-8") as stream:
         json.dump(record,stream,indent=2,allow_nan=False)
@@ -226,6 +229,10 @@ def run_acquisitions(sources,outputs,station,config,run_config,simulation_regist
                      policy_path,calibration_dir=None,*,keep_previous=False,progress=no_progress):
     """Select by filenames/config only; one numerical fit, separate products."""
     names=[acquisition_name(source,station,1) for source in sources]
+    populations={product_population(source,1) for source in sources}
+    if len(populations)!=1:
+        raise ValueError("Cannot combine coincidence and selftrigger calibration populations")
+    population=populations.pop()
     if not sources or len(outputs)!=len(sources) or len(set(outputs))!=len(outputs):
         raise ValueError("Require one distinct output per input")
     if any(output in source.parents for output in outputs for source in sources):
@@ -247,7 +254,8 @@ def run_acquisitions(sources,outputs,station,config,run_config,simulation_regist
     run_table=pd.read_csv(run_config,skiprows=1) if station!="0" else None
     if len(names)>1 and not compatible_run_group(run_table,names,station):
         raise ValueError("Incompatible configured run regimes")
-    calibration_paths=[(calibration_dir if calibration_dir is not None else output)/f"calibration_{name}.json"
+    calibration_prefix="selftrigger_calibration" if population==2 else "calibration"
+    calibration_paths=[(calibration_dir if calibration_dir is not None else output)/f"{calibration_prefix}_{name}.json"
                        for name,output in zip(names,outputs)]
     for output,path in zip(outputs,calibration_paths):
         if output.exists() or path.exists() or path.is_symlink():
@@ -280,7 +288,11 @@ def run_acquisitions(sources,outputs,station,config,run_config,simulation_regist
 
     progress(0.85)
     record={"station":station,"acquisitions":names,"configuration":configuration,
+            "acquisition_type":population,
             "mode":"make" if config["calibration_file"] is None else "file",
+            "calibration_source":None if config["calibration_file"] is None else {
+                "file":Path(config["calibration_file"]).name,
+                "sha256":hashlib.sha256(Path(config["calibration_file"]).read_bytes()).hexdigest()},
             "geometry":geometry,"outside_domain_mode":config["outside_domain_mode"],
             "filter_boundaries":{"version":1,"gate_limits":config["gate_limits"],
                                  "relation_limits":config["relation_limits"],
@@ -314,6 +326,8 @@ def main():
     parser.add_argument("--run-config",type=Path)
     parser.add_argument("--simulation-registry",type=Path)
     parser.add_argument("--calibration-dir",type=Path)
+    parser.add_argument("--calibration-file",type=Path,
+                        help="Apply an explicitly selected, compatible calibration record")
     parser.add_argument("--keep-previous",action="store_true")
     parser.add_argument("--progress-file",type=Path,help="Guide-owned execution metadata CSV")
     args=parser.parse_args()
@@ -327,6 +341,8 @@ def main():
                 or CHECKOUT in calibration_dir.parents or calibration_dir in CHECKOUT.parents):
             parser.error("Calibration output directory must be external")
     config=load_config(args.config_dir,args.station,args.physics_config)
+    if args.calibration_file is not None:
+        config["calibration_file"]=str(args.calibration_file.resolve(strict=True))
     run_acquisitions(sources,outputs,args.station,config,args.run_config,args.simulation_registry,
                      args.step1_config,calibration_dir,keep_previous=args.keep_previous,progress=progress)
 

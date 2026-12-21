@@ -7,13 +7,13 @@ while [[ "$repo" != / && ! -d "$repo/.git" ]]; do repo="$(dirname -- "$repo")"; 
 [[ -d "$repo/.git" ]] || { echo 'Repository root unavailable' >&2; exit 2; }
 export PYTHONPATH="$repo${PYTHONPATH:+:$PYTHONPATH}"
 python_bin="${PYTHON_BIN:-python3}"
-station='' root='' run_config='' registry='' sealed_dat='' reserve='' max_files='' step1_config='' operations_config='' confirm=false initialize=false
+station='' root='' run_config='' registry='' sealed_dat='' reserve='' max_files='' step1_config='' selftrigger_calibration_file='' operations_config='' confirm=false initialize=false
 usage() {
   cat <<'EOF'
 Usage: guide_raw_to_corrected.sh --station 0..4 --root EXTERNAL_ROOT
        [--run-config CSV | --simulation-registry JSON] --minimum-free-bytes N
        [--sealed-dat CLOSED_DAT --confirm-exclusive-source] [--max-files N]
-       [--step1-config YAML] [--initialize]
+       [--step1-config YAML] [--selftrigger-calibration-file JSON] [--initialize]
    or: guide_raw_to_corrected.sh -s STATION [--operations-config EXTERNAL_YAML]
 Station-only invocation requires an explicit operational profile (or
 MINGO_STEP1_OPERATIONS_CONFIG); no default root or activation is inferred.
@@ -32,6 +32,7 @@ while (($#)); do
     --minimum-free-bytes) reserve="${2:?}"; shift 2 ;;
     --max-files) max_files="${2:?}"; shift 2 ;;
     --step1-config) step1_config="${2:?}"; shift 2 ;;
+    --selftrigger-calibration-file) selftrigger_calibration_file="${2:?}"; shift 2 ;;
     --sealed-dat) sealed_dat="${2:?}"; shift 2 ;;
     --confirm-exclusive-source) confirm=true; shift ;;
     --initialize) initialize=true; shift ;;
@@ -43,7 +44,7 @@ while (($#)); do
 done
 [[ "$station" =~ ^[0-4]$ ]] || { usage >&2; exit 2; }
 # Restore the original single-station cron invocation without guessing paths.
-if [[ -z "$root$run_config$registry$sealed_dat$reserve$max_files$step1_config" && "$confirm" == false && "$initialize" == false ]]; then
+if [[ -z "$root$run_config$registry$sealed_dat$reserve$max_files$step1_config$selftrigger_calibration_file" && "$confirm" == false && "$initialize" == false ]]; then
   operations_config="${operations_config:-${MINGO_STEP1_OPERATIONS_CONFIG:-}}"
   [[ -n "$operations_config" ]] || { echo 'Station-only invocation requires explicit operational profile' >&2; exit 2; }
   exec "$python_bin" -B -m PIPELINE.MINGO_ANALYSIS.MINGO_ANALYSIS_SCRIPTS.SUPPORT.SHARED_CODE.step1_operations --profile "$operations_config" --station "$station"
@@ -80,5 +81,6 @@ elif [[ "$confirm" == true ]]; then
   echo 'Confirmation requires a sealed DAT' >&2; exit 2
 fi
 args=(--station "$station" --root "$root" --minimum-free-bytes "$reserve" --step1-config "$step1_config" "${config_args[@]}")
+if [[ -n "$selftrigger_calibration_file" ]]; then args+=(--selftrigger-calibration-file "$selftrigger_calibration_file"); fi
 [[ -z "$max_files" ]] || args+=(--max-files "$max_files")
 exec "$python_bin" -B "$here/guide_step1.py" "${args[@]}"

@@ -19,6 +19,13 @@ B="mi0126317172949"
 C="mi0126317191354"
 
 
+@pytest.fixture(autouse=True)
+def legacy_stub_population(monkeypatch):
+    # This suite's executor writes opaque selftrigger placeholders. Exercise
+    # the historical coincidence-only path; dedicated tests use real Parquet.
+    monkeypatch.setattr(guide,"has_events",lambda path: not path.name.startswith("selftrigger_"))
+
+
 def ready(root,*names):
     for name in names:
         (root/"inbox"/f"{name}.dat").write_bytes(name.encode())
