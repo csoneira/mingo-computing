@@ -57,6 +57,49 @@ def run(label,args,record,*,cwd=None,env=None):
             record(" ".join(v.split())[:450])
     return rc,lines
 
+class BlockedNativeDecode(RuntimeError):
+    """Preserved HLD cannot be decoded by the qualified native unpacker."""
+
+def native_decode_block_reason(lines):
+    mismatch=[line for line in lines if re.fullmatch(
+        r"error: =: nonconformant arguments \(op1 is [0-9]+x1, op2 is [0-9]+x1\)",line.strip())]
+    errors=[line.strip() for line in lines if line.strip().startswith("error:")]
+    if (len(mismatch)==1 and errors==[mismatch[0].strip(),"error: called from"] and
+            any(line.strip()=="unpackTRB3 at line 246 column 28" for line in lines)):
+        return "native_trb_index_length_mismatch"
+    return None
+
+def blocked_native_receipt(attempt,station,name,source,digest):
+    """Pin the exact source and diagnostic before excluding a blocked decode."""
+    log=attempt/f"native-hld-s{station}-{name}.log"
+    retained=attempt/"retained"/f"{name}.hld"
+    if not retained.is_file():
+        retained=attempt/f"{name}.retained.hld"
+    require(ordinary(source) and ordinary(log) and ordinary(retained) and
+            sha(source)==digest and native_decode_block_reason(tail(log)) is not None,
+            "Native decode evidence changed")
+    return {"acquisition":name,"status":"blocked_native_decode",
+            "reason":"native_trb_index_length_mismatch",
+            "source_file":source.name,"source_sha256":digest,
+            "retained_hld_sha256":sha(retained),"decoder_log_sha256":sha(log)}
+
+def validate_blocked_native(attempt,receipt,root,station):
+    name=attempt.name
+    require(receipt.get("acquisition")==name and receipt.get("status")=="blocked_native_decode" and
+            receipt.get("reason")=="native_trb_index_length_mismatch" and
+            receipt.get("source_file") in (f"{name}.hld",f"{name}.hld.tar.gz"),
+            "Invalid blocked native receipt")
+    source=attempt/receipt["source_file"]
+    require(blocked_native_receipt(attempt,station,name,source,receipt["source_sha256"])==receipt,
+            "Blocked native evidence changed")
+    require(not any((root/directory/name).exists() or (root/directory/name).is_symlink()
+                    for directory in ("inbox","working","completed","deferred")) and
+            not any((root/"metadata"/f"{prefix}_{name}.json").exists()
+                    for prefix in ("calibration","selftrigger_calibration")) and
+            not any(product.exists() or product.is_symlink()
+                    for _,product in g.task_lake_products(root,name,(1,2))),
+            "Blocked native acquisition has canonical products")
+
 @contextmanager
 def lock(path):
     fd=os.open(path,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
@@ -171,7 +214,9 @@ def decode(station,name,source,attempt,settings,record):
     provenance={"mode":"native_HLD","hld_sha256":sha(retained),"lookup_sha256":hashes,
                 "exporter":exporter,"legacy_common_export":exporter!=exact}
     record(f"MINGO0{station}: HLD decode using {exporter}; legacy common serialization={exporter!=exact}")
-    rc,_=run("native-hld-s"+station+"-"+name,["octave","--quiet","--no-gui","unpackingContinuous.m"],record,cwd=software,env=env)
+    rc,lines=run("native-hld-s"+station+"-"+name,["octave","--quiet","--no-gui","unpackingContinuous.m"],record,cwd=software,env=env)
+    if rc and native_decode_block_reason(lines):
+        raise BlockedNativeDecode("Native TRB indexing length mismatch")
     require(rc==0,"Actual native HLD decoder failed")
     var=workspace/"system/devices/TRB3"/f"mingo0{station}"/"data/daqData"
     mat=hld_export_publish.verify_retained_mat(var,name)
@@ -377,19 +422,24 @@ def cycle(args):
         require(not any((root/"working").iterdir()),"Interrupted station processing; review")
         if any((root/"inbox").iterdir()):
             print("DEFERRED canonical inbox occupied",flush=True);return
+        blocked=set()
         for previous in state.iterdir():
             if previous.name=="database-cycle.lock":continue
             require(previous.is_dir() and not previous.is_symlink(),"Unexpected state entry")
             result=previous/"result.json"
             require(ordinary(result),"Unresolved previous database attempt; preserve evidence")
             receipt=json.loads(result.read_text())
-            require(receipt["acquisition"]==previous.name and receipt["status"] in ("completed","deferred") and
-                    (root/receipt["status"]/previous.name).is_dir(),"Database terminal disposition mismatch")
+            if receipt.get("status")=="blocked_native_decode":
+                validate_blocked_native(previous,receipt,root,station)
+                blocked.add(g.acquisition_timestamp(previous.name,station))
+            else:
+                require(receipt["acquisition"]==previous.name and receipt["status"] in ("completed","deferred") and
+                        (root/receipt["status"]/previous.name).is_dir(),"Database terminal disposition mismatch")
         path=Path(settings["snapshot_root"])/f"MINGO0{station}.json"
         snapshot=inv.read_snapshot(path,station,remote,base/f"MINGO0{station}")
         age=time.time()-snapshot["observed_at_unix"]
         require(0<=age<=(settings["refresh_interval_hours"]+2)*3600,"Complete snapshot stale; refresh before selection")
-        excluded=set()
+        excluded=set(blocked)
         for directory in ("inbox","working","completed","deferred"):
             path=root/directory
             if path.is_dir():
@@ -414,7 +464,15 @@ def cycle(args):
         config_sha=sha(config);step1_sha=sha(step1)
         source=attempt/path.name
         digest=copy_remote(remote,base/f"MINGO0{station}"/path,source,settings)
-        dat,provenance=decode(station,name,source,attempt,settings,record)
+        try:
+            dat,provenance=decode(station,name,source,attempt,settings,record)
+        except BlockedNativeDecode:
+            require(sha(config)==config_sha and sha(step1)==step1_sha,
+                    "Configuration changed during blocked decode")
+            blocked_receipt=blocked_native_receipt(attempt,station,name,source,digest)
+            write_json(attempt/"result.json",blocked_receipt)
+            record("ERROR BLOCKED_NATIVE_DECODE "+name)
+            return
         require(sha(source)==digest and sha(config)==config_sha and sha(step1)==step1_sha,"Source/config changed")
         receipt=dict(provenance,backup_path=str(path),backup_sha256=digest,run_config_sha256=config_sha,
             step1_config_sha256=step1_sha,station=station,acquisition=name,dat_sha256=sha(dat),
