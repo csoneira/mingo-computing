@@ -22,6 +22,9 @@ def test_task2_support_reasons_are_specific():
     unavailable="Insufficient calibration reference: No compatible original Task 2 calibration within 48 hours for mi0425063060048"
     assert support_reason([unavailable],77)=="missing_calibration_reference"
     assert support_reason([unavailable],1) is None
+    nested="subprocess.CalledProcessError: Command '['/usr/bin/python3', 'script_2_clean_to_cal.py']' returned non-zero exit status 77."
+    assert support_reason([unavailable,nested],1)=="missing_calibration_reference"
+    assert support_reason([unavailable,nested.replace("77.","76.")],1) is None
     assert support_reason([timing],76)=="disconnected_timing_graph"
     assert support_reason([no_route],76)=="disconnected_timing_graph"
     assert support_reason([timing],1) is None

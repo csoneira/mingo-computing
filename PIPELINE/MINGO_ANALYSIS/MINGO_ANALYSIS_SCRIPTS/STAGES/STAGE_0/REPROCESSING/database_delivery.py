@@ -205,6 +205,11 @@ def verify(root,station,name):
 
 def support_reason(lines,returncode=None):
     reasons=set()
+    # The guide uses check=True for Task 2. A Task 2 exit 77 therefore
+    # reaches this caller as guide exit 1 plus the exact nested exit marker.
+    nested_reference_exit=(returncode==1 and any(
+        "script_2_clean_to_cal.py" in line and
+        "returned non-zero exit status 77." in line for line in lines))
     for line in lines:
         if re.fullmatch(r"ValueError: Tsum calibration has (?:[2-9]|[1-9][0-9]+) disconnected strip groups",line.strip()):
             reasons.add("disconnected_timing_graph")
@@ -212,7 +217,7 @@ def support_reason(lines,returncode=None):
                 r"^Insufficient timing support: Tsum calibration (?:has [0-9]+ disconnected strip groups|has no complete measured itinerary); ",
                 line.strip())):
             reasons.add("disconnected_timing_graph")
-        if (returncode==77 and re.fullmatch(
+        if ((returncode==77 or nested_reference_exit) and re.fullmatch(
                 r"Insufficient calibration reference: No compatible original Task 2 calibration within (?:[0-9]+(?:\.[0-9]+)?) hours for mi0[0-4][0-9]{11}",
                 line.strip())):
             reasons.add("missing_calibration_reference")
