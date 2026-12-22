@@ -176,8 +176,19 @@ while done
     eventSizeId = intersect(find(A == headerDecoding)+1,find(A == headerId_01 | A == headerId_02)) -2;
     eventSize   = bSl(A(eventSizeId))/4;
     
-    %%Patch to remove empty events
-    %I = find(eventSize < 100);if(length(I) > 0);keyboard;end
+    %% Empty events are excluded from eventSizeId below. A complete,
+    %% non-overlapping empty event must also be masked before the global TRB
+    %% scan, or its TRB header will be counted against a retained event.
+    discarded = find(eventSize <= 32);
+    for bad = discarded(:)'
+        if bad > 1 && bad < length(eventSize) && eventSize(bad) > 0 && ...
+                eventSizeId(bad-1) + eventSize(bad-1) == eventSizeId(bad) && ...
+                eventSizeId(bad) + eventSize(bad) == eventSizeId(bad+1)
+            first = eventSizeId(bad);
+            last = first + eventSize(bad) - 1;
+            A(first:last) = 0;
+        end
+    end
     I = find(eventSize > 32);eventSizeId = eventSizeId(I); eventSize = eventSize(I);
     
     
