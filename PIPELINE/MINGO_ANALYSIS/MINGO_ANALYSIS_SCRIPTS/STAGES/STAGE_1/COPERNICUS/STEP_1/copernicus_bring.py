@@ -516,7 +516,8 @@ def main() -> int:
     else:
         print("No new daily files were produced.")
 
-    # rebuild_big_csv(output_root, copernicus_root / "big_copernicus_data.csv")
+    if days_written:
+        rebuild_big_csv(output_root, copernicus_root / "big_copernicus_data.csv")
 
     print("\n--------------------------- python copernicus ends ---------------------------")
     print(
