@@ -8,6 +8,7 @@ from __future__ import annotations
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 import cdsapi
@@ -74,8 +75,13 @@ def parse_existing_days(output_dir: Path) -> Set[date]:
         if len(parts) != 4:
             continue
         try:
-            existing_days.add(date(int(parts[1]), int(parts[2]), int(parts[3])))
-        except ValueError:
+            day_value = date(int(parts[1]), int(parts[2]), int(parts[3]))
+            times = pd.read_csv(file_path, usecols=["Time"], parse_dates=["Time"])["Time"]
+            actual_hours = pd.DatetimeIndex(times)
+            expected_hours = pd.date_range(day_value, periods=24, freq="h")
+            if actual_hours.equals(expected_hours):
+                existing_days.add(day_value)
+        except (ValueError, KeyError, OSError):
             continue
     return existing_days
 
@@ -131,6 +137,24 @@ def _netcdf_ready(path: Path, label: str, day_value: date, variables: Sequence[s
                 return False
     except Exception as exc:
         print(f"  Warning: unable to validate {label} NetCDF at {path}: {exc}")
+        return False
+    return True
+
+
+def _ensure_netcdf(client, dataset: str, request: Mapping, path: Path,
+                   label: str, day_value: date, variables: Sequence[str]) -> bool:
+    """Retry incomplete caches without exposing a partial replacement."""
+    if path.exists() and _netcdf_ready(path, label, day_value, variables):
+        return True
+    try:
+        with TemporaryDirectory(prefix=".copernicus-", dir=path.parent) as directory:
+            candidate = Path(directory) / path.name
+            client.retrieve(dataset, request, str(candidate))
+            if not _netcdf_ready(candidate, label, day_value, variables):
+                return False
+            candidate.replace(path)
+    except Exception as exc:
+        print(f"  Warning: {label} download failed: {exc}")
         return False
     return True
 
@@ -366,6 +390,12 @@ def main() -> int:
         rebuild_big_csv(output_root, copernicus_root / "big_copernicus_data.csv")
         return 0
 
+    # Keep one scheduled cycle bounded while repairing the historical partial
+    # cache and continue to cover the newest days during the catch-up period.
+    if len(missing_days) > 4:
+        print(f"Incomplete or missing days: {len(missing_days)}; processing four this cycle.")
+        missing_days = sorted(set(missing_days[:2] + missing_days[-2:]))
+
     fetch_start = missing_days[0]
     fetch_end = missing_days[-1]
 
@@ -396,67 +426,28 @@ def main() -> int:
             netcdf_root / f"{location}_100mbar_temperature_geopotential_{day_value:%Y%m%d}.nc"
         )
 
-        if ground_file.exists() and pressure_file.exists():
-            print("  NetCDF files already present; reusing cached downloads.")
-        else:
-            if not ground_file.exists():
-                print("  Downloading ground level temperature")
-                try:
-                    client.retrieve(
-                        "reanalysis-era5-single-levels",
-                        {
-                            "product_type": "reanalysis",
-                            "variable": ["2m_temperature"],
-                            "year": f"{day_value:%Y}",
-                            "month": f"{day_value:%m}",
-                            "day": f"{day_value:%d}",
-                            "time": times,
-                            "area": [
-                                latitude + degree_apotema,
-                                longitude - degree_apotema,
-                                latitude - degree_apotema,
-                                longitude + degree_apotema,
-                            ],
-                            "format": "netcdf",
-                        },
-                        str(ground_file),
-                    )
-                except Exception as exc:
-                    print(f"  Warning: ground level download failed: {exc}")
-            else:
-                print("  Ground level NetCDF already present.")
-
-            if not pressure_file.exists():
-                print("  Downloading 100 mbar temperature & geopotential")
-                try:
-                    client.retrieve(
-                        "reanalysis-era5-pressure-levels",
-                        {
-                            "product_type": "reanalysis",
-                            "variable": ["temperature", "geopotential"],
-                            "pressure_level": ["100"],
-                            "year": f"{day_value:%Y}",
-                            "month": f"{day_value:%m}",
-                            "day": f"{day_value:%d}",
-                            "time": times,
-                            "area": [
-                                latitude + degree_apotema,
-                                longitude - degree_apotema,
-                                latitude - degree_apotema,
-                                longitude + degree_apotema,
-                            ],
-                            "format": "netcdf",
-                        },
-                        str(pressure_file),
-                    )
-                except Exception as exc:
-                    print(f"  Warning: pressure level download failed: {exc}")
-            else:
-                print("  Pressure level NetCDF already present.")
-
-        if not _netcdf_ready(ground_file, "ground level", day_value, ("t2m",)) or not _netcdf_ready(
-            pressure_file, "pressure level", day_value, ("t", "z")
-        ):
+        request = {
+            "product_type": "reanalysis",
+            "year": f"{day_value:%Y}",
+            "month": f"{day_value:%m}",
+            "day": f"{day_value:%d}",
+            "time": times,
+            "area": [latitude + degree_apotema, longitude - degree_apotema,
+                     latitude - degree_apotema, longitude + degree_apotema],
+            "format": "netcdf",
+        }
+        ground_ready = _ensure_netcdf(
+            client, "reanalysis-era5-single-levels",
+            {**request, "variable": ["2m_temperature"]},
+            ground_file, "ground level", day_value, ("t2m",),
+        )
+        pressure_ready = _ensure_netcdf(
+            client, "reanalysis-era5-pressure-levels",
+            {**request, "variable": ["temperature", "geopotential"],
+             "pressure_level": ["100"]},
+            pressure_file, "pressure level", day_value, ("t", "z"),
+        )
+        if not (ground_ready and pressure_ready):
             continue
 
         try:
