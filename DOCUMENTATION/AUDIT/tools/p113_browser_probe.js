@@ -38,8 +38,11 @@
   if(snap.index.some(x=>x.station===0&&x.product==='calibrated')){
    await station(0);choose(control('Product'),'calibrated');
    await wait(()=>panel()?.querySelectorAll('.matrix-cell').length===16,'Task 2 grid timeout');
-   assert(panel().textContent.includes('Task 2 survival:'),'Task 2 strip survival missing');
-   checks.push('Task 2 4×4 grid exposes PRE to POS strip survival');
+   assert(panel().querySelectorAll('.matrix-cell details').length===16&&
+          [...panel().querySelectorAll('.matrix-cell details summary')].every(x=>x.textContent.includes('survive')),
+          'Task 2 strip survival missing');
+   assert(panel().querySelectorAll('.matrix-cell > p').length===0,'4×4 cells contain oversized plot captions');
+   checks.push('Task 2 4×4 grid exposes compact PRE to POS strip survival');
   }
   await station(90);
   assert(labels().includes('Rate density [Hz/ns]')&&cells().selected_rate_hz==='3'&&cells().rate_status==='available','Density fixture');
