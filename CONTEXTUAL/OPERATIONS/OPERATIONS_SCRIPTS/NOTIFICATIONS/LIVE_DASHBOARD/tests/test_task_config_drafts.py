@@ -43,6 +43,49 @@ class TaskConfigDraftTests(unittest.TestCase):
                 draft.change("task_2_settings", source["source_sha256"], None,
                              "create_plots: true\n", principal=principal, drafts=Path(temp) / "drafts")
 
+    def test_discovered_yaml_fields_keep_comments_and_save_only_draft(self):
+        with tempfile.TemporaryDirectory() as temp:
+            principal = Path(temp) / "principal"
+            path = draft.path_for("task_2_settings", principal=principal)
+            path.parent.mkdir(parents=True)
+            original = "# keep this note\ncreate_plots: false # status\nlimits:\n  bounds: [1, 2]\n"
+            path.write_text(original)
+            storage = Path(temp) / "drafts"
+            source = draft.load("task_2_settings", principal=principal, drafts=storage)
+            self.assertEqual([f["path"] for f in source["fields"]],
+                             [["create_plots"], ["limits", "bounds", 0], ["limits", "bounds", 1]])
+            edits = [{"path": ["create_plots"], "value": True},
+                     {"path": ["limits", "bounds", 1], "value": "3"}]
+            saved = draft.change_fields("task_2_settings", source["source_sha256"], None, edits,
+                                        save=True, principal=principal, drafts=storage)
+            self.assertTrue(saved["saved"])
+            self.assertEqual(path.read_text(), original)
+            edited = draft.load("task_2_settings", principal=principal, drafts=storage)["draft_text"]
+            self.assertIn("# keep this note", edited)
+            self.assertIn("create_plots: true # status", edited)
+            self.assertIn("bounds: [1, 3]", edited)
+            with self.assertRaisesRegex(ValueError, "changed; reload"):
+                draft.change_fields("task_2_settings", source["source_sha256"], None, edits,
+                                    principal=principal, drafts=storage)
+
+    def test_discovered_csv_fields_are_bounded(self):
+        text = "parameter,default,station_1\nlimit,10,\n"
+        fields = draft.discover("task_2_filters", text)
+        self.assertEqual([f["path"] for f in fields], [[0, "default"], [0, "station_1"]])
+        self.assertEqual(draft.apply_fields("task_2_filters", text, []), text)
+        self.assertIn("limit,12,", draft.apply_fields("task_2_filters", text,
+                      [{"path": [0, "default"], "value": "12"}]))
+        with self.assertRaisesRegex(ValueError, "Unknown or duplicate"):
+            draft.apply_fields("task_2_filters", text, [{"path": [1, "default"], "value": "12"}])
+
+    def test_existing_csv_rows_with_omitted_trailing_empty_column_can_be_edited(self):
+        text = "parameter,default,station_1,station_0\nlimit,10,12\n"
+        self.assertEqual(draft.discover("task_1_parameters", text)[-1]["value"], "")
+        updated = draft.apply_fields("task_1_parameters", text,
+                                     [{"path": [0, "default"], "value": "11"}])
+        draft.validate("task_1_parameters", text, updated)
+        self.assertIn("limit,11,12,", updated)
+
 
 if __name__ == "__main__":
     unittest.main()

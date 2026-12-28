@@ -17,7 +17,7 @@ from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot
 from control_view import operations as control_operations, inventory as stage0_inventory, filter_settings, task2_gate, read_regular
 from queue_intake import authorized as queue_authorized, status as queue_status, submit as queue_submit
 from config_editor import load as config_load, update as config_update, history as config_history
-from task_config_drafts import list_files as task_config_list, load as task_config_load, change as task_config_change
+from task_config_drafts import list_files as task_config_list, load as task_config_load, change as task_config_change, change_fields as task_config_change_fields
 PRINCIPAL=Path("/home/mingo/mingo-computing")
 SUMMARY=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_SCRIPTS/OBSERVABILITY/SEARCH_FOR_ERRORS/ERROR_SUMMARIES/operational_summary.txt"
 LOG_ROOT=PRINCIPAL/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/CRON_LOGS"
@@ -298,10 +298,13 @@ def handler(cache):
                         result={"error":str(exc)}
                         code=409
                 else:
-                    if not isinstance(body,dict) or set(body)!={"name","base_sha256","draft_sha256","text","save"}:
+                    if not isinstance(body,dict) or set(body) not in ({"name","base_sha256","draft_sha256","text","save"},{"name","base_sha256","draft_sha256","edits","save"}):
                         self.send_error(400); return
                     try:
-                        result=task_config_change(body["name"],body["base_sha256"],body["draft_sha256"],body["text"],save=body["save"])
+                        if "edits" in body:
+                            result=task_config_change_fields(body["name"],body["base_sha256"],body["draft_sha256"],body["edits"],save=body["save"])
+                        else:
+                            result=task_config_change(body["name"],body["base_sha256"],body["draft_sha256"],body["text"],save=body["save"])
                         code=200
                     except ValueError as exc:
                         result={"error":str(exc)}
