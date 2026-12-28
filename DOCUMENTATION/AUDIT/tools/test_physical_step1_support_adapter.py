@@ -8,6 +8,9 @@ class SupportTests(unittest.TestCase):
         self.assertIsNone(m.support_failure(["ValueError: Tsum calibration has 1 disconnected strip groups"]))
         self.assertIsNone(m.support_failure(["FileNotFoundError: calibration missing"]))
         self.assertEqual(m.support_failure(["ValueError: Empty coincidence acquisition has no reconstructible calibration population"]),"empty_coincidence")
+        reference="Insufficient calibration reference: No compatible original Task 2 calibration within 48 hours for mi0126361011701"
+        self.assertEqual(m.support_failure([reference],77),"missing_calibration_reference")
+        self.assertIsNone(m.support_failure([reference],1))
     def test_prior_failure_identity(self):
         log="2026-12-17T08:32:14Z [CRON_RUN] command=guide\n2026-12-17T08:32:17Z [CRON_OUTPUT] ValueError: Tsum calibration has 16 disconnected strip groups\n2026-12-17T08:32:17Z [CRON_OUTPUT] subprocess.CalledProcessError: script_2_clean_to_cal.py mi0126351001747\n2026-12-17T08:32:17Z [CRON_RUN] status=failed\n"
         self.assertEqual(m.prior_failure(log,"mi0126351001747"),"disconnected_timing_graph")

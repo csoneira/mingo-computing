@@ -233,6 +233,10 @@ def known_support_failure(exc):
         return "disconnected_timing_graph"
     if type(exc) is ValueError and str(exc)=="Empty main Task 2 calibration support; no fallback authorized":
         return "empty_calibration_support"
+    if (type(exc) is ValueError and re.fullmatch(
+            r"T_dif calibration \(mode=make\) has unavailable offsets for P[1-4]s[1-4](?:, P[1-4]s[1-4])*; refusing to apply or publish unmeasured zero offsets\.",
+            str(exc))):
+        return "insufficient_tdif_support"
     if (type(exc) is RuntimeError and re.fullmatch(
             r"No successful three-strip crosstalk centers or configured historical median for \([1-4], [1-4], '[FB]'\); cannot calibrate the charge pedestal coherently\.",
             str(exc))):

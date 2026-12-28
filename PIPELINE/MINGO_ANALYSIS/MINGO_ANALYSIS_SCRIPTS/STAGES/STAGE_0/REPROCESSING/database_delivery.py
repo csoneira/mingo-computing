@@ -67,6 +67,10 @@ def native_decode_block_reason(lines):
     if (len(mismatch)==1 and errors==[mismatch[0].strip(),"error: called from"] and
             any(line.strip()=="unpackTRB3 at line 246 column 28" for line in lines)):
         return "native_trb_index_length_mismatch"
+    if (errors==["error: HLD staged unpack failed: No events","error: called from"] and
+            any(line.strip()=="unpackerTRB3LunchContinuous at line 94 column 13" for line in lines) and
+            any(line.strip()=="unpackingContinuous at line 125 column 36" for line in lines)):
+        return "native_no_events"
     return None
 
 def blocked_native_receipt(attempt,station,name,source,digest):
@@ -75,18 +79,19 @@ def blocked_native_receipt(attempt,station,name,source,digest):
     retained=attempt/"retained"/f"{name}.hld"
     if not retained.is_file():
         retained=attempt/f"{name}.retained.hld"
+    reason=native_decode_block_reason(tail(log))
     require(ordinary(source) and ordinary(log) and ordinary(retained) and
-            sha(source)==digest and native_decode_block_reason(tail(log)) is not None,
+            sha(source)==digest and reason is not None,
             "Native decode evidence changed")
     return {"acquisition":name,"status":"blocked_native_decode",
-            "reason":"native_trb_index_length_mismatch",
+            "reason":reason,
             "source_file":source.name,"source_sha256":digest,
             "retained_hld_sha256":sha(retained),"decoder_log_sha256":sha(log)}
 
 def validate_blocked_native(attempt,receipt,root,station):
     name=attempt.name
     require(receipt.get("acquisition")==name and receipt.get("status")=="blocked_native_decode" and
-            receipt.get("reason")=="native_trb_index_length_mismatch" and
+            receipt.get("reason") in ("native_trb_index_length_mismatch","native_no_events") and
             receipt.get("source_file") in (f"{name}.hld",f"{name}.hld.tar.gz"),
             "Invalid blocked native receipt")
     source=attempt/receipt["source_file"]
@@ -215,8 +220,9 @@ def decode(station,name,source,attempt,settings,record):
                 "exporter":exporter,"legacy_common_export":exporter!=exact}
     record(f"MINGO0{station}: HLD decode using {exporter}; legacy common serialization={exporter!=exact}")
     rc,lines=run("native-hld-s"+station+"-"+name,["octave","--quiet","--no-gui","unpackingContinuous.m"],record,cwd=software,env=env)
-    if rc and native_decode_block_reason(lines):
-        raise BlockedNativeDecode("Native TRB indexing length mismatch")
+    reason=native_decode_block_reason(lines) if rc else None
+    if reason:
+        raise BlockedNativeDecode(reason)
     require(rc==0,"Actual native HLD decoder failed")
     var=workspace/"system/devices/TRB3"/f"mingo0{station}"/"data/daqData"
     mat=hld_export_publish.verify_retained_mat(var,name)

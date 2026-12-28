@@ -22,13 +22,19 @@ INSTALLED="4663655fe618ccc4a6bfd42ccaab60e7e9ce538c"
 def require(condition,message):
     if not condition:raise RuntimeError(message)
 
-def support_failure(lines):
+def support_failure(lines,returncode=None):
     reasons=set()
     for line in lines:
         if re.fullmatch(r"ValueError: Tsum calibration has [2-9][0-9]* disconnected strip groups|ValueError: Tsum calibration has 1[0-9]+ disconnected strip groups",line.strip()):
             reasons.add("disconnected_timing_graph")
         if line.strip()=="ValueError: Empty coincidence acquisition has no reconstructible calibration population":
             reasons.add("empty_coincidence")
+        if (returncode==77 and re.fullmatch(
+                r"Insufficient calibration reference: No compatible original Task 2 calibration within (?:[0-9]+(?:\.[0-9]+)?) hours for mi01[0-9]{11}",
+                line.strip())):
+            reasons.add("missing_calibration_reference")
+    if returncode==76 and any(re.match(r"^Insufficient timing support: Tsum calibration (?:has [0-9]+ disconnected strip groups|has no complete measured itinerary); ", line.strip()) for line in lines):
+        reasons.add("disconnected_timing_graph")
     return next(iter(reasons)) if len(reasons)==1 else None
 
 def prior_failure(text,name):
@@ -55,7 +61,7 @@ def latest_status(root,task,name):
 
 def disposition(g,root,state,name,reason):
     """Archive intact, with durable interruption guard, only before Task2 publication."""
-    require(reason in ("disconnected_timing_graph","empty_coincidence"),"Unsupported failure")
+    require(reason in ("disconnected_timing_graph","empty_coincidence","missing_calibration_reference"),"Unsupported failure")
     g.acquisition_timestamp(name,"1")
     work=root/"working"/name
     require(set((root/"working").iterdir())=={work} and work.is_dir() and not work.is_symlink(),"Unexpected working state")
@@ -122,10 +128,12 @@ def setup(repo,profile):
     root=g.prepare_root(Path(options["--root"]),"1")
     settings=Path(options["--step1-config"])
     require(g.load_step1_settings(settings)[0]==1 and int(options.get("--max-files","1"))==1,"Expected single acquisition processing")
-    return g,root,Path(options["--run-config"]),settings,int(options["--minimum-free-bytes"])
+    reference=float(options["--reference-max-age-hours"]) if "--reference-max-age-hours" in options else None
+    require(reference is None or 0<reference<=168,"Invalid station1 reference age")
+    return g,root,Path(options["--run-config"]),settings,int(options["--minimum-free-bytes"]),reference
 
 def cycle(repo,profile,state):
-    g,root,config,settings,reserve=setup(repo,profile)
+    g,root,config,settings,reserve,reference=setup(repo,profile)
     if (repo/"CONTEXTUAL/OPERATIONS/OPERATIONS_RUNTIME/SETUP/cron-reconcile/maintenance-hold").exists():
         print("DEFERRED maintenance hold",flush=True);return
     reason=None
@@ -143,12 +151,13 @@ def cycle(repo,profile,state):
             for line in lines[-35:]:print(line,flush=True)
             if result.returncode:
                 if Path(argv[1]).name=="script_2_clean_to_cal.py":
-                    reason=support_failure(lines)
+                    reason=support_failure(lines,result.returncode)
                 raise subprocess.CalledProcessError(result.returncode,argv)
             log.unlink()
         try:
             for path in g.process_ready(root,"1",config,None,1,step1_config=settings,
-                                         execute=execute,minimum_free_bytes=reserve):
+                                         execute=execute,minimum_free_bytes=reserve,
+                                         reference_max_age_hours=reference):
                 print("COMPLETED "+str(path),flush=True)
         except subprocess.CalledProcessError:
             if reason is None:raise
