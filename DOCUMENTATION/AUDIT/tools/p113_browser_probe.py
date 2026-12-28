@@ -109,7 +109,7 @@ def main():
             html=html.replace('</body>','<script src="/probe.js"></script></body>')
             probe=PROBE.read_bytes(); done=threading.Event(); results=[]
             token=secrets.token_urlsafe(32) if args.external_browser else None
-            expected_checks=21
+            expected_checks=22
             post_lock=threading.Lock()
             def unchanged():
                 return all(hashlib.sha256(path.read_bytes()).hexdigest()==h for path,h in hashes.items())
@@ -150,8 +150,26 @@ def main():
                         if not self.authorized(): self.send_error(403);return
                     if u.path=='/': self.send_probe(html.encode(),'text/html; charset=utf-8');return
                     if u.path=='/probe.js': self.send_probe(probe,'application/javascript');return
+                    if args.synthetic and u.path=='/api/task-config-list':
+                        self.send_probe(json.dumps([{'name':'task_2_settings','file':'TASK_2/config_task_2.yaml','has_draft':False}]).encode(),'application/json');return
+                    if args.synthetic and u.path=='/api/task-config':
+                        value={'name':'task_2_settings','file':'TASK_2/config_task_2.yaml',
+                               'source_sha256':'a'*64,'draft_sha256':None,'draft_text':None,
+                               'fields':[{'path':['create_plots'],'label':'create_plots','kind':'boolean','value':False},
+                                         {'path':['limits','max'],'label':'limits / max','kind':'integer','value':10}]}
+                        self.send_probe(json.dumps(value).encode(),'application/json');return
                     super().do_GET()
                 def do_POST(self):
+                    if args.synthetic and self.path=='/api/task-config-draft' and self.authorized() and self.headers.get('Origin')==f'http://127.0.0.1:{self.server.server_port}':
+                        try:
+                            n=int(self.headers.get('Content-Length','0'))
+                            if not 0<n<=4096: raise ValueError('Invalid draft request length')
+                            body=json.loads(self.rfile.read(n))
+                            if body!={'name':'task_2_settings','base_sha256':'a'*64,'draft_sha256':None,
+                                      'edits':[{'path':['limits','max'],'value':'12'}],'save':False}:
+                                raise ValueError('Unexpected field editor request')
+                        except (OSError,ValueError,TypeError): self.send_error(400);return
+                        self.send_probe(json.dumps({'changed':True,'saved':False,'diff':'Validated field preview','diff_truncated':False}).encode(),'application/json');return
                     if not self.authorized() or self.path!='/result' or self.headers.get('Origin')!=f'http://127.0.0.1:{self.server.server_port}': self.send_error(403);return
                     try:
                         n=int(self.headers.get('Content-Length','0'))

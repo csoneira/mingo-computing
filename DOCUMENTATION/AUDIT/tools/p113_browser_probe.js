@@ -64,6 +64,13 @@
   [...document.querySelectorAll('#station-tabs button')].find(x=>x.textContent==='MINGO02').click();
   await wait(()=>panel()?.querySelectorAll('table tr').length===7,'Metadata QA station timeout');
   checks.push('Metadata QA station subtab rendered');
+  [...document.querySelectorAll('#subtabs button')].find(x=>x.textContent==='Task script configuration drafts').click();
+  await wait(()=>panel()?.querySelector('input[type=number]'),'Task config fields timeout');
+  assert(!panel().querySelector('textarea'),'Task config still uses raw file editor');
+  const field=panel().querySelector('input[type=number]');field.value='12';field.dispatchEvent(new Event('input',{bubbles:true}));
+  [...panel().querySelectorAll('button')].find(x=>x.textContent==='Preview diff').click();
+  await wait(()=>panel()?.textContent.includes('Validated field preview'),'Task config field preview timeout');
+  checks.push('Task config discovers typed fields and previews a bounded field edit');
   assert(errors.length===0,'Page errors: '+errors.join('; '));
   assert(performance.getEntriesByType('resource').every(e=>new URL(e.name).origin===location.origin),'External page resources');
   result={ok:true,checks};
