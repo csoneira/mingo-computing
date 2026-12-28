@@ -86,6 +86,13 @@ class TaskConfigDraftTests(unittest.TestCase):
         draft.validate("task_1_parameters", text, updated)
         self.assertIn("limit,11,12,", updated)
 
+    def test_csv_field_edit_preserves_unrelated_records_and_line_endings(self):
+        text = "parameter,default,station_1\r\nfirst,10,\r\nsecond,20,\nthird,30,\r\n"
+        updated = draft.apply_fields("task_2_filters", text,
+                                     [{"path": [1, "default"], "value": "21"}])
+        self.assertEqual(updated, "parameter,default,station_1\r\nfirst,10,\r\nsecond,21,\nthird,30,\r\n")
+        draft.validate("task_2_filters", text, updated)
+
 
 if __name__ == "__main__":
     unittest.main()

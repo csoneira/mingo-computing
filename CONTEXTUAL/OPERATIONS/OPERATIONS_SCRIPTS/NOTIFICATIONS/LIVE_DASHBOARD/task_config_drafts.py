@@ -161,15 +161,28 @@ def apply_fields(name: str, text: str, edits: list[dict]) -> str:
     if FILES[name].suffix == ".csv":
         if not changes:
             return text
-        reader = csv.DictReader(io.StringIO(text)); columns = reader.fieldnames
-        rows = list(reader)
-        for row in rows:
-            for column in columns:
-                if row[column] is None: row[column] = ""
-        for (row, column), value in changes.items(): rows[row][column] = value
-        output = io.StringIO(newline=""); writer = csv.DictWriter(output, fieldnames=columns, lineterminator="\n")
-        writer.writeheader(); writer.writerows(rows)
-        return output.getvalue()
+        lines = text.splitlines(keepends=True)
+        reader = csv.reader(io.StringIO(text, newline=""))
+        columns = next(reader)
+        start = reader.line_num
+        replacements = []
+        for row_number, row in enumerate(reader):
+            end = reader.line_num
+            selected = {column: value for (index, column), value in changes.items() if index == row_number}
+            if selected:
+                if len(row) > len(columns): raise ValueError("Malformed CSV row")
+                row.extend([""] * (len(columns) - len(row)))
+                for column, value in selected.items(): row[columns.index(column)] = value
+                original = "".join(lines[start:end])
+                ending = "\r\n" if original.endswith("\r\n") else "\n" if original.endswith("\n") else ""
+                output = io.StringIO(newline="")
+                csv.writer(output, lineterminator=ending or "\n").writerow(row)
+                encoded = output.getvalue()
+                replacements.append((start, end, encoded if ending else encoded.rstrip("\n")))
+            start = end
+        for start, end, encoded in reversed(replacements):
+            lines[start:end] = [encoded]
+        return "".join(lines)
     replacements = []
     def walk(node, path):
         if isinstance(node, yaml.MappingNode):
