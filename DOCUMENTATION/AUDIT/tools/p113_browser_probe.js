@@ -43,9 +43,24 @@
           'Task 2 strip survival missing');
    assert(panel().querySelectorAll('.matrix-cell > p').length===0,'4×4 cells contain oversized plot captions');
    checks.push('Task 2 4×4 grid exposes compact PRE to POS strip survival');
+   assert(panel().querySelectorAll('.matrix-cell [data-marker="zero"]').length===16,'Zero lines missing from Task 2 grid');
+   checks.push('Task 2 grid has a dashed x=0 reference in every panel');
+   const link=[...document.querySelectorAll('#main .controls button')].find(x=>x.textContent==='Link 4×4 axes');
+   assert(link&&!link.hidden,'Linked-axis control missing');link.click();
+   assert(link.getAttribute('aria-pressed')==='true','Linked-axis control did not activate');
+   const axes=()=>[...panel().querySelectorAll('.matrix-cell')].map(cell=>[...cell.querySelectorAll('svg text')].map(x=>x.textContent));
+   const before=axes(),svg=panel().querySelector('.matrix-cell svg'),box=svg.getBoundingClientRect();
+   svg.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,clientX:box.left+box.width/2,clientY:box.top+box.height/2,bubbles:true,cancelable:true}));
+   await wait(()=>axes()[0]?.[0]!==before[0]?.[0]||axes()[0]?.[1]!==before[0]?.[1],'Linked zoom did not change limits');
+   const after=axes();assert(after.length===16&&after.every(x=>JSON.stringify(x)===JSON.stringify(after[0])),'Linked X/Y limits differ across panels');
+   panel().querySelector('.matrix-cell .zoomable-plot button').click();
+   await wait(()=>JSON.stringify(axes()[0])===JSON.stringify(before[0]),'Linked reset did not restore limits');
+   assert(axes().every(x=>JSON.stringify(x)===JSON.stringify(axes()[0])),'Linked reset left different limits');
+   checks.push('Task 2 linked X/Y axes follow zoom and reset across all 16 panels');
   }
   await station(90);
   assert(labels().includes('Rate density [Hz/ns]')&&cells().selected_rate_hz==='3'&&cells().rate_status==='available','Density fixture');
+  assert(panel().querySelector('[data-marker="zero"]'),'Zero line missing from observable histogram');
   const path=panel().querySelector('svg g path').getAttribute('d');
   const xy=path.match(/[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi).map(Number),expected=[78,24,362,24,362,284,930,284];
   assert(xy.length===expected.length&&xy.every((x,i)=>close(x,expected[i])),'Incorrect unequal-width SVG geometry');
