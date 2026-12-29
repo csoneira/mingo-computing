@@ -57,6 +57,19 @@
    await wait(()=>JSON.stringify(axes()[0])===JSON.stringify(before[0]),'Linked reset did not restore limits');
    assert(axes().every(x=>JSON.stringify(x)===JSON.stringify(axes()[0])),'Linked reset left different limits');
    checks.push('Task 2 linked X/Y axes follow zoom and reset across all 16 panels');
+   choose(control('Population'),'PRE + POS');
+   await wait(()=>panel()?.querySelectorAll('.matrix-cell svg g path').length===32,'PRE/POS grid overlay timeout');
+   assert([...panel().querySelectorAll('.matrix-cell')].every(cell=>{
+    const paths=[...cell.querySelectorAll('svg g path')];
+    return paths.length===2&&paths[0].getAttribute('stroke-dasharray')==='4 3'&&
+           !paths[1].hasAttribute('stroke-dasharray')&&paths[0].getAttribute('stroke')===paths[1].getAttribute('stroke');
+   }),'PRE/POS grid line styles or acquisition colours differ');
+   choose(control('Layout'),'Compare observable');await ready();
+   choose(control('Observable'),'p1_s1_qsum_cal');
+   await wait(()=>panel()?.querySelectorAll('table tr').length===3,'PRE/POS comparison timeout');
+   const headers=[...panel().querySelectorAll('table tr:first-child th')].map(th=>th.textContent),compared=[...panel().querySelectorAll('table tr:nth-child(n+2)')].map(tr=>Object.fromEntries([...tr.querySelectorAll('td')].map((td,i)=>[headers[i],td.textContent])));
+   assert(compared.some(row=>row.population==='PRE'&&row.selected_rate_hz==='4')&&compared.some(row=>row.population==='POS'&&row.selected_rate_hz==='3'),'PRE/POS rates missing from comparison');
+   checks.push('PRE/POS overlays retain both rate curves and population rows');
   }
   await station(90);
   assert(labels().includes('Rate density [Hz/ns]')&&cells().selected_rate_hz==='3'&&cells().rate_status==='available','Density fixture');
