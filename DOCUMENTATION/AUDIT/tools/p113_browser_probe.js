@@ -107,6 +107,8 @@
   date.value='2026-11-03';date.dispatchEvent(new Event('input',{bubbles:true}));
   await wait(()=>stage.textContent.includes('1 source-eligible acquisitions in the preview'),'Stage 0 date preview did not update');
   assert(stage.querySelector('[data-band="preview"]')&&stage.querySelector('[data-band="saved"]'),'Saved and preview ranges missing');
+  choose(control('Timeline metric'),'Remote files');
+  assert(labels().includes('Remote files per day'),'Full remote file count plot missing');
   checks.push('Complete Stage 0 inventory and live analysis-range preview rendered');
   assert(errors.length===0,'Page errors: '+errors.join('; '));
   assert(performance.getEntriesByType('resource').every(e=>new URL(e.name).origin===location.origin),'External page resources');
