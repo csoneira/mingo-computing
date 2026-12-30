@@ -2,8 +2,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from datetime import datetime, timezone
 
-from ..control_view import acquisition_time, inventory, operations, filter_settings, task2_gate
+from ..control_view import acquisition_time, inventory, inventory_timeline, operations, filter_settings, task2_gate
 
 
 class ControlViewTests(unittest.TestCase):
@@ -49,6 +50,36 @@ class ControlViewTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 inventory(2, start="2026-11-05", end="2026-11-01", data=data)
             self.assertIsNone(acquisition_time("mi0226367011704", 2))
+
+    def test_timeline_uses_complete_listing_and_source_age_size_policy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data = Path(temp)
+            folder = data / ".database-inventory"
+            folder.mkdir()
+            (folder / "config_database_delivery.yaml").write_text(
+                "stations: [2]\nselection_mode: date_range\ndate_range: {start: '2026-11-02', end: '2026-11-03'}\n"
+                "minimum_backup_age_hours: 24\nmax_source_bytes: 100\nlookback_days: 30\n")
+            rows = [
+                {"path": "mi0226306011704.dat", "size": 200, "mtime": 1},
+                {"path": "mi0226306011704.hld.tar.gz", "size": 50, "mtime": 1},
+                {"path": "mi0226307011704.hld", "size": 50, "mtime": 1},
+                {"path": "mi0226307011705.hld", "size": 50,
+                 "mtime": datetime(2026, 11, 4, 12, tzinfo=timezone.utc).timestamp()},
+                {"path": "notes.txt", "size": 50, "mtime": 1},
+            ]
+            (folder / "MINGO02.json").write_text(json.dumps({"version": 1, "complete": True,
+                "station": "2", "file_count": len(rows), "observed_at_utc": "2026-11-04T00:00:00Z",
+                "observed_at_unix": 1793750400, "files": rows}))
+            result = inventory_timeline(2, data=data, now=datetime(2026, 11, 5, tzinfo=timezone.utc))
+            self.assertEqual(result["snapshot_file_count"], 5)
+            self.assertEqual(result["recognized_files"], 4)
+            self.assertEqual(result["acquisitions"], 3)
+            self.assertEqual(result["source_eligible_acquisitions"], 2)
+            self.assertEqual(result["days"], [
+                {"day": "2026-11-02", "listed_files": 2, "acquisitions": 1, "source_eligible": 1},
+                {"day": "2026-11-03", "listed_files": 2, "acquisitions": 2, "source_eligible": 1},
+            ])
+            self.assertEqual(result["selection"]["date_start"], "2026-11-02")
 
     def test_operations_separates_routes_schedules_and_calibration_modes(self):
         with tempfile.TemporaryDirectory() as temp:

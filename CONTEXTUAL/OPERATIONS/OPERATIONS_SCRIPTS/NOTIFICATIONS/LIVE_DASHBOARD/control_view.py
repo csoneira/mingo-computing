@@ -207,6 +207,82 @@ def acquisition_time(name: str, station: int) -> str | None:
     return stamp.isoformat().replace("+00:00", "Z") if day >= 1 and stamp.year == year else None
 
 
+def inventory_timeline(station: int, *, data: Path = DATA, now: datetime | None = None) -> dict:
+    """Aggregate the entire sealed remote listing into UTC days, without paging."""
+    if station not in range(1, 5):
+        raise ValueError("Invalid physical station")
+    settings, selection_source = read_yaml(data / INVENTORY_SETTINGS.relative_to(DATA))
+    path = data / f".database-inventory/MINGO0{station}.json"
+    raw, source = read_regular(path, 128 * 1024 * 1024)
+    snapshot = json.loads(raw)
+    files = snapshot.get("files")
+    if (snapshot.get("version") != 1 or snapshot.get("complete") is not True or
+            snapshot.get("station") != str(station) or not isinstance(files, list) or
+            len(files) != snapshot.get("file_count")):
+        raise ValueError("Incomplete inventory snapshot")
+    minimum_age = settings.get("minimum_backup_age_hours")
+    maximum_size = settings.get("max_source_bytes")
+    selected_stations = settings.get("stations")
+    lookback = settings.get("lookback_days")
+    if (type(minimum_age) is not int or minimum_age < 1 or
+            type(maximum_size) is not int or maximum_size <= 0 or
+            type(lookback) is not int or lookback <= 0 or
+            settings.get("selection_mode") not in ("random", "recent", "newest", "date_range") or
+            type(selected_stations) is not list or not selected_stations or
+            any(type(n) is not int or n not in range(1, 5) for n in selected_stations)):
+        raise ValueError("Invalid source eligibility settings")
+    clock = now or datetime.now(timezone.utc)
+    if clock.tzinfo is None:
+        raise ValueError("Expected UTC-aware clock")
+    epoch = clock.timestamp()
+    current_stamp = clock.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    acquisitions: dict[str, dict] = {}
+    daily: dict[str, dict] = {}
+    recognized_files = 0
+    for row in files:
+        if not isinstance(row, dict) or not isinstance(row.get("path"), str):
+            raise ValueError("Invalid backup row")
+        path_text = row["path"]
+        relative = PurePosixPath(path_text)
+        if not path_text or relative.is_absolute() or ".." in relative.parts:
+            raise ValueError("Invalid backup path")
+        basename = relative.name
+        suffix = next((suffix for suffix in SUFFIXES if basename.endswith(suffix)), None)
+        if suffix is None:
+            continue
+        name = basename[:-len(suffix)]
+        stamp = acquisition_time(name, station)
+        if stamp is None:
+            continue
+        day = stamp[:10]
+        daily.setdefault(day, {"day": day, "listed_files": 0, "acquisitions": 0,
+                               "source_eligible": 0})["listed_files"] += 1
+        recognized_files += 1
+        size, mtime = row.get("size"), row.get("mtime")
+        eligible = (type(size) is int and 0 < size <= maximum_size and
+                    type(mtime) in (int, float) and math.isfinite(mtime) and
+                    epoch - mtime >= minimum_age * 3600 and stamp <= current_stamp)
+        record = acquisitions.setdefault(name, {"day": day, "eligible": False})
+        record["eligible"] |= eligible
+    for record in acquisitions.values():
+        daily[record["day"]]["acquisitions"] += 1
+        daily[record["day"]]["source_eligible"] += int(record["eligible"])
+    configured = settings.get("date_range") or {}
+    return {"station": station, "snapshot_observed_at": snapshot.get("observed_at_utc"),
+            "snapshot_observed_at_unix": snapshot.get("observed_at_unix"),
+            "snapshot_file_count": len(files), "recognized_files": recognized_files,
+            "acquisitions": len(acquisitions),
+            "source_eligible_acquisitions": sum(item["eligible"] for item in acquisitions.values()),
+            "snapshot_source": source, "selection_source": selection_source,
+            "selection": {"selection_mode": settings.get("selection_mode"),
+                          "date_start": str(configured["start"]) if configured.get("start") else None,
+                          "date_end": str(configured["end"]) if configured.get("end") else None,
+                          "stations": selected_stations,
+                          "lookback_days": lookback,
+                          "minimum_backup_age_hours": minimum_age},
+            "days": [daily[day] for day in sorted(daily)]}
+
+
 def inventory(station: int, *, page: int = 1, limit: int = 50, start: str = "", end: str = "",
               search: str = "", data: Path = DATA) -> dict:
     if station not in range(1, 5) or not 1 <= page <= 100000 or not 1 <= limit <= 100 or len(search) > 80:

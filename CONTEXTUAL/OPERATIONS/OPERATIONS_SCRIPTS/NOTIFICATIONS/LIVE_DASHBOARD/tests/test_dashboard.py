@@ -359,6 +359,9 @@ class DashboardTests(unittest.TestCase):
                         self.assertEqual(len(json.load(r)["simulation"]),1)
                     with urlopen(url+"/api/connectivity",timeout=3) as r:
                         self.assertEqual(json.load(r)["stations"],[])
+                    with patch.object(dashboard_server,"stage0_timeline",return_value={"days":[{"day":"2026-11-03","acquisitions":2}]}):
+                        with urlopen(url+"/api/stage0-timeline?station=2",timeout=3) as r:
+                            self.assertEqual(json.load(r)["days"][0]["acquisitions"],2)
                     with urlopen(url+"/api/summary?key=0_raw_mi0000001000000",timeout=3) as r:
                         self.assertEqual(json.load(r),{"histograms":{}})
                     from urllib.error import HTTPError

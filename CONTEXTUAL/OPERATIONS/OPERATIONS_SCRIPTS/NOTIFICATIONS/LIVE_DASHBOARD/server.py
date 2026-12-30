@@ -14,7 +14,7 @@ STATIC=Path(__file__).resolve().parent
 if str(STATIC) not in sys.path:
     sys.path.insert(0,str(STATIC))
 from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot, quality as metadata_quality, search_columns as metadata_columns, filter_snapshots
-from control_view import operations as control_operations, inventory as stage0_inventory, filter_settings, task2_gate, read_regular
+from control_view import operations as control_operations, inventory as stage0_inventory, inventory_timeline as stage0_timeline, filter_settings, task2_gate, read_regular
 from queue_intake import authorized as queue_authorized, status as queue_status, submit as queue_submit
 from config_editor import load as config_load, update as config_update, history as config_history
 from task_config_drafts import list_files as task_config_list, load as task_config_load, change as task_config_change, change_fields as task_config_change_fields
@@ -200,6 +200,12 @@ def handler(cache):
                                            start=query.get("start",[""])[0],end=query.get("end",[""])[0],
                                            search=query.get("search",[""])[0])
                     data=json.dumps(value,separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/stage0-timeline":
+                    station=parse_qs(url.query).get("station",[""])[0]
+                    if station not in {str(i) for i in range(1,5)}:
+                        self.send_error(400); return
+                    data=json.dumps(stage0_timeline(int(station)),separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path=="/api/queue-status":
                     station=parse_qs(url.query).get("station",[""])[0]

@@ -99,6 +99,15 @@
   [...panel().querySelectorAll('button')].find(x=>x.textContent==='Preview diff').click();
   await wait(()=>panel()?.textContent.includes('Validated field preview'),'Task config field preview timeout');
   checks.push('Task config discovers typed fields and previews a bounded field edit');
+  [...document.querySelectorAll('#subtabs button')].find(x=>x.textContent==='Backup inventory').click();
+  await wait(()=>document.querySelector('#main .panel [data-band="preview"]'),'Complete Stage 0 timeline timeout');
+  const stage=document.querySelector('#main .panel'),tablePanel=document.querySelectorAll('#main .panel')[1];
+  assert(stage.textContent.includes('4 distinct acquisitions')&&stage.textContent.includes('2 source-eligible acquisitions in the preview')&&tablePanel.querySelector('table tr:nth-child(2)'),'Complete timeline or paged file table missing');
+  const date=[...stage.querySelectorAll('label')].find(x=>x.textContent.includes('Analysis UTC from')).querySelector('input');
+  date.value='2026-11-03';date.dispatchEvent(new Event('input',{bubbles:true}));
+  await wait(()=>stage.textContent.includes('1 source-eligible acquisitions in the preview'),'Stage 0 date preview did not update');
+  assert(stage.querySelector('[data-band="preview"]')&&stage.querySelector('[data-band="saved"]'),'Saved and preview ranges missing');
+  checks.push('Complete Stage 0 inventory and live analysis-range preview rendered');
   assert(errors.length===0,'Page errors: '+errors.join('; '));
   assert(performance.getEntriesByType('resource').every(e=>new URL(e.name).origin===location.origin),'External page resources');
   result={ok:true,checks};

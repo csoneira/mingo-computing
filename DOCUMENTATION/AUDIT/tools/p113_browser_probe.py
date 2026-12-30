@@ -109,7 +109,7 @@ def main():
             html=html.replace('</body>','<script src="/probe.js"></script></body>')
             probe=PROBE.read_bytes(); done=threading.Event(); results=[]
             token=secrets.token_urlsafe(32) if args.external_browser else None
-            expected_checks=25
+            expected_checks=26
             post_lock=threading.Lock()
             def unchanged():
                 return all(hashlib.sha256(path.read_bytes()).hexdigest()==h for path,h in hashes.items())
@@ -158,6 +158,26 @@ def main():
                                'fields':[{'path':['create_plots'],'label':'create_plots','kind':'boolean','value':False},
                                          {'path':['limits','max'],'label':'limits / max','kind':'integer','value':10}]}
                         self.send_probe(json.dumps(value).encode(),'application/json');return
+                    if args.synthetic and u.path=='/api/stage0-timeline':
+                        value={'station':2,'snapshot_observed_at':STAMP,'snapshot_observed_at_unix':1765976905,
+                               'snapshot_file_count':5,'recognized_files':5,'acquisitions':4,'source_eligible_acquisitions':3,
+                               'selection_source':{'sha256':'b'*64},
+                               'selection':{'selection_mode':'date_range','date_start':'2026-11-02',
+                                            'date_end':'2026-11-03','stations':[2],'lookback_days':30},
+                               'days':[{'day':'2026-11-01','listed_files':2,'acquisitions':2,'source_eligible':1},
+                                       {'day':'2026-11-02','listed_files':1,'acquisitions':1,'source_eligible':1},
+                                       {'day':'2026-11-03','listed_files':2,'acquisitions':1,'source_eligible':1}]}
+                        self.send_probe(json.dumps(value).encode(),'application/json');return
+                    if args.synthetic and u.path=='/api/stage0-inventory':
+                        value={'matching_acquisitions':4,'snapshot_observed_at':STAMP,'snapshot_observed_at_unix':1765976905,
+                               'snapshot_file_count':5,'rows':[{'acquisition':'mi0226307011704',
+                               'acquisition_time':'2026-11-03T01:17:04Z','backup_path':'archive/mi0226307011704.hld',
+                               'variant':'.hld','bytes':50,'backup_mtime_unix':1765976905,'local_state':'unseen in canonical root'}]}
+                        self.send_probe(json.dumps(value).encode(),'application/json');return
+                    if args.synthetic and u.path=='/api/operations':
+                        self.send_probe(json.dumps({'rows':[{'station':2,'one_click_blockers':['fixture no queue']}]}).encode(),'application/json');return
+                    if args.synthetic and u.path=='/api/queue-status':
+                        self.send_probe(json.dumps({'status':'idle'}).encode(),'application/json');return
                     super().do_GET()
                 def do_POST(self):
                     if args.synthetic and self.path=='/api/task-config-draft' and self.authorized() and self.headers.get('Origin')==f'http://127.0.0.1:{self.server.server_port}':
