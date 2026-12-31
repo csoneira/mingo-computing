@@ -101,8 +101,8 @@
   checks.push('Task config discovers typed fields and previews a bounded field edit');
   [...document.querySelectorAll('#subtabs button')].find(x=>x.textContent==='Backup inventory').click();
   await wait(()=>document.querySelector('#main .panel [data-band="preview"]'),'Complete Stage 0 timeline timeout');
-  const stage=document.querySelector('#main .panel'),tablePanel=document.querySelectorAll('#main .panel')[1];
-  assert(stage.textContent.includes('4 distinct acquisitions')&&stage.textContent.includes('2 source-eligible acquisitions in the preview')&&tablePanel.querySelector('table tr:nth-child(2)'),'Complete timeline or paged file table missing');
+  const stage=document.querySelector('#main .panel'),tablePanel=[...document.querySelectorAll('#main h3')].find(x=>x.textContent==='Files for the table filters')?.parentElement;
+  assert(stage.textContent.includes('4 distinct acquisitions')&&stage.textContent.includes('2 source-eligible acquisitions in the preview')&&tablePanel?.querySelector('table tr:nth-child(2)'),'Complete timeline or paged file table missing');
   const date=[...stage.querySelectorAll('label')].find(x=>x.textContent.includes('Analysis UTC from')).querySelector('input');
   date.value='2026-11-03';date.dispatchEvent(new Event('input',{bubbles:true}));
   await wait(()=>stage.textContent.includes('1 source-eligible acquisitions in the preview'),'Stage 0 date preview did not update');
@@ -110,6 +110,11 @@
   choose(control('Timeline metric'),'Remote files');
   assert(labels().includes('Remote files per day'),'Full remote file count plot missing');
   checks.push('Complete Stage 0 inventory and live analysis-range preview rendered');
+  tablePanel.querySelector('table tr:nth-child(2) button').click();
+  const detail=document.querySelectorAll('#main .panel')[1];
+  await wait(()=>detail?.textContent.includes('Remote and local lifecycle')&&detail.textContent.includes('Task runtimes'),'Acquisition provenance timeout');
+  assert(detail.textContent.includes('selftrigger')&&detail.textContent.includes('tdif_offset_ns')&&detail.textContent.includes('completed'),'Acquisition lifecycle or calibration missing');
+  checks.push('Acquisition provenance displays both task lanes, runtimes and calibration offsets');
   assert(errors.length===0,'Page errors: '+errors.join('; '));
   assert(performance.getEntriesByType('resource').every(e=>new URL(e.name).origin===location.origin),'External page resources');
   result={ok:true,checks};

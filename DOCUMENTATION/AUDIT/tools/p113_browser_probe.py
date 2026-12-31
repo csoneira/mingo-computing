@@ -174,6 +174,23 @@ def main():
                                'acquisition_time':'2026-11-03T01:17:04Z','backup_path':'archive/mi0226307011704.hld',
                                'variant':'.hld','bytes':50,'backup_mtime_unix':1765976905,'local_state':'unseen in canonical root'}]}
                         self.send_probe(json.dumps(value).encode(),'application/json');return
+                    if args.synthetic and u.path=='/api/acquisition-detail':
+                        name='mi0226307011704'
+                        value={'station':2,'acquisition':name,'acquisition_time':'2026-11-03T01:17:04Z',
+                               'snapshot_observed_at':STAMP,'source_rules':{'minimum_backup_age_hours':24,'max_source_bytes':1000},
+                               'remote_variants':[{'path':'archive/'+name+'.hld','variant':'.hld','bytes':50,'mtime_unix':1765976905,'source_eligible':True}],
+                               'local_states':[{'state':'completed','status':'present','dat_bytes':40}],
+                               'delivery_receipt':{'status':'completed'},'tasks':[],
+                               'calibrations':{'coincidence':{'status':'present','mode':'make','source':None,'matrices':{'tdif_offset_ns':[[0,1,2,3]]*4}},
+                                               'selftrigger':{'status':'absent'}}}
+                        for task in range(5):
+                            products={'coincidence':{'lake':True,'archive':True},'selftrigger':{'lake':True,'archive':True}}
+                            if task==4:
+                                products['coincidence']['science_lake']=True;products['selftrigger']['science_lake']=True
+                            metadata={'coincidence':{'status':'completed','duration_s':task+1,'retention':.8}}
+                            metadata['selftrigger']={'status':'shared Task 0'} if task==0 else {'status':'completed','duration_s':task+.5,'retention':.7}
+                            value['tasks'].append({'task':task,'metadata':metadata,'products':products})
+                        self.send_probe(json.dumps(value).encode(),'application/json');return
                     if args.synthetic and u.path=='/api/operations':
                         self.send_probe(json.dumps({'rows':[{'station':2,'one_click_blockers':['fixture no queue']}]}).encode(),'application/json');return
                     if args.synthetic and u.path=='/api/queue-status':
