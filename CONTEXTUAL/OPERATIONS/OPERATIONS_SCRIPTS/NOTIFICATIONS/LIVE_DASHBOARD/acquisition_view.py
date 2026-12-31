@@ -13,6 +13,8 @@ if __package__:
 else:
     from control_view import DATA, INVENTORY_SETTINGS, SUFFIXES, acquisition_time, read_regular, read_yaml
 
+CACHE = Path("/home/mingo/.local/share/mingo-dashboard/cache")
+
 
 def _file(path: Path) -> bool:
     return not path.is_symlink() and path.is_file()
@@ -78,7 +80,71 @@ def _calibration(path: Path, name: str) -> dict:
             "gate_limits": (record.get("filter_boundaries") or {}).get("gate_limits")}
 
 
-def detail(station: int, name: str, *, data: Path = DATA) -> dict:
+def _signature(path: Path) -> list[int] | None:
+    if not _file(path):
+        return None
+    item = path.stat()
+    return [item.st_dev, item.st_ino, item.st_size, item.st_mtime_ns, item.st_ctime_ns]
+
+
+def _filter_survival(root: Path, name: str, station: int, cache: Path) -> dict:
+    lake = root / "lake/PARQUET_LAKE/TASK_2" / f"calibrated_{name}.parquet"
+    archive = root / "completed" / name / "task2" / f"calibrated_{name}.parquet"
+    dat = root / "completed" / name / f"{name}.dat"
+    product_signature = _signature(lake)
+    if product_signature is None or product_signature != _signature(archive):
+        return {"status": "no verified calibrated lake product"}
+    dat_signature = _signature(dat)
+    if dat_signature is None or cache.is_symlink() or not cache.is_dir():
+        return {"status": "no matching summary"}
+    candidates = list(cache.glob(f"{station}_calibrated_{name}_*.json"))
+    if len(candidates) > 16:
+        return {"status": "too many cached revisions"}
+    for path in candidates:
+        if not _file(path):
+            continue
+        try:
+            raw, _ = read_regular(path, 8 * 1024 * 1024)
+            summary = json.loads(raw)
+        except (OSError, ValueError, UnicodeError):
+            continue
+        if not isinstance(summary, dict):
+            continue
+        identity = summary.get("identity") or {}
+        if not isinstance(identity, dict) or not isinstance(identity.get("signatures"), dict) or not isinstance(summary.get("histograms"), dict):
+            continue
+        if (identity.get("version") != 2 or summary.get("version") != 2 or
+                identity["signatures"].get("calibrated") != product_signature or
+                identity.get("source_dat") != dat_signature):
+            continue
+        matrices = {}
+        for family in ("qsum", "qdif", "tsum", "tdif"):
+            grid = []
+            for plane in range(1, 5):
+                values = []
+                for strip in range(1, 5):
+                    key = f"p{plane}_s{strip}_{family}_cal"
+                    record = summary["histograms"].get(key)
+                    populations = record.get("populations") if isinstance(record, dict) else None
+                    try:
+                        counts = [populations[population]["n_total"] - populations[population]["n_inactive"]
+                                  for population in ("PRE", "POS", "REJECTED")]
+                        if (not all(type(count) is int and count >= 0 for count in counts) or
+                                counts[0] != counts[1] + counts[2]):
+                            raise ValueError
+                    except (KeyError, TypeError, ValueError):
+                        values.append(None)
+                    else:
+                        values.append({"pre": counts[0], "pos": counts[1],
+                                       "survival_pct": round(100 * counts[1] / counts[0], 2) if counts[0] else None})
+                grid.append(values)
+            matrices[family] = grid
+        return {"status": "available", "summary_key": path.stem, "matrices": matrices,
+                "scope": "combined Task 2 final gate and relation filter"}
+    return {"status": "no matching summary"}
+
+
+def detail(station: int, name: str, *, data: Path = DATA, cache: Path = CACHE) -> dict:
     if station not in range(1, 5) or acquisition_time(name, station) is None:
         raise ValueError("Invalid acquisition")
     station_root = data / f"MINGO0{station}"
@@ -161,4 +227,5 @@ def detail(station: int, name: str, *, data: Path = DATA) -> dict:
             "snapshot_observed_at_unix": snapshot.get("observed_at_unix"),
             "remote_variants": variants, "source_rules": {"minimum_backup_age_hours": age_hours,
             "max_source_bytes": max_bytes}, "local_states": states, "delivery_receipt": receipt,
-            "tasks": tasks, "calibrations": calibrations}
+            "tasks": tasks, "calibrations": calibrations,
+            "filter_survival": _filter_survival(station_root, name, station, cache)}

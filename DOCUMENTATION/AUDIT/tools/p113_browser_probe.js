@@ -116,7 +116,7 @@
   tablePanel.querySelector('table tr:nth-child(2) button').click();
   const detail=document.querySelectorAll('#main .panel')[1];
   await wait(()=>detail?.textContent.includes('Remote and local lifecycle')&&detail.textContent.includes('Task runtimes'),'Acquisition provenance timeout');
-  assert(detail.textContent.includes('selftrigger')&&detail.textContent.includes('tdif_offset_ns')&&detail.textContent.includes('completed'),'Acquisition lifecycle or calibration missing');
+  assert(detail.textContent.includes('selftrigger')&&detail.textContent.includes('tdif_offset_ns')&&detail.textContent.includes('completed')&&detail.textContent.includes('80.0%'),'Acquisition lifecycle, survival or calibration missing');
   assert([...detail.querySelectorAll('button')].find(x=>x.textContent==='Queue this acquisition')?.disabled,'Already-local acquisition should not be queued again');
   checks.push('Acquisition provenance displays both task lanes, runtimes and calibration offsets');
   choose(control('Local state'),'completed');

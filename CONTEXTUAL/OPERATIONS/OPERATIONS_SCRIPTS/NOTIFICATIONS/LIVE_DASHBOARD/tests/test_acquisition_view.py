@@ -1,5 +1,6 @@
 import csv
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -23,6 +24,12 @@ class AcquisitionViewTests(unittest.TestCase):
             archive = root / "completed" / name
             archive.mkdir(parents=True)
             (archive / (name + ".dat")).write_bytes(b"data")
+            calibrated_archive = archive / "task2" / ("calibrated_" + name + ".parquet")
+            calibrated_archive.parent.mkdir()
+            calibrated_archive.write_bytes(b"calibrated")
+            calibrated_lake = root / "lake/PARQUET_LAKE/TASK_2" / calibrated_archive.name
+            calibrated_lake.parent.mkdir(parents=True)
+            os.link(calibrated_archive, calibrated_lake)
             (root / "lake/PARQUET_LAKE/TASK_4/SCIENCE").mkdir(parents=True)
             (root / "lake/PARQUET_LAKE/TASK_4/SCIENCE" / ("fitted_science_" + name + ".parquet")).write_bytes(b"p")
             metadata = root / "metadata"
@@ -39,7 +46,19 @@ class AcquisitionViewTests(unittest.TestCase):
             (metadata / ("calibration_" + name + ".json")).write_text(json.dumps({
                 "acquisitions": [name], "mode": "make", "calibration_source": "current",
                 "calibration": {"tdif_offset_ns": [[0, 1, 2, 3]] * 4}}))
-            result = detail(1, name, data=data)
+            def signature(path):
+                value = path.stat()
+                return [value.st_dev, value.st_ino, value.st_size, value.st_mtime_ns, value.st_ctime_ns]
+            cache = data / "cache"
+            cache.mkdir()
+            (cache / ("1_calibrated_" + name + "_revision.json")).write_text(json.dumps({
+                "version": 2, "identity": {"version": 2, "signatures": {"calibrated": signature(calibrated_lake)},
+                                            "source_dat": signature(archive / (name + ".dat"))},
+                "histograms": {"p1_s1_qsum_cal": {"populations": {
+                    "PRE": {"n_total": 10, "n_inactive": 0},
+                    "POS": {"n_total": 10, "n_inactive": 2},
+                    "REJECTED": {"n_total": 10, "n_inactive": 8}}}}}))
+            result = detail(1, name, data=data, cache=cache)
             self.assertEqual(len(result["remote_variants"]), 1)
             self.assertTrue(result["remote_variants"][0]["source_eligible"])
             self.assertEqual(result["local_states"][0]["dat_bytes"], 4)
@@ -48,6 +67,7 @@ class AcquisitionViewTests(unittest.TestCase):
             self.assertEqual(result["tasks"][2]["metadata"]["selftrigger"]["status"], "absent")
             self.assertTrue(result["tasks"][4]["products"]["coincidence"]["science_lake"])
             self.assertEqual(result["calibrations"]["coincidence"]["matrices"]["tdif_offset_ns"][0], [0, 1, 2, 3])
+            self.assertEqual(result["filter_survival"]["matrices"]["qsum"][0][0]["survival_pct"], 80)
             with self.assertRaises(ValueError):
                 detail(2, name, data=data)
 

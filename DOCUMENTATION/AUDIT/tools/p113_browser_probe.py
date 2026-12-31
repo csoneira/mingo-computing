@@ -186,6 +186,7 @@ def main():
                                'remote_variants':[{'path':'archive/'+name+'.hld','variant':'.hld','bytes':50,'mtime_unix':1765976905,'source_eligible':True}],
                                'local_states':[{'state':'completed','status':'present','dat_bytes':40}],
                                'delivery_receipt':{'status':'completed'},'tasks':[],
+                               'filter_survival':{'status':'available','matrices':{'qsum':[[{'pre':10,'pos':8,'survival_pct':80.0}]*4 for _ in range(4)]}},
                                'calibrations':{'coincidence':{'status':'present','mode':'make','source':None,'matrices':{'tdif_offset_ns':[[0,1,2,3]]*4}},
                                                'selftrigger':{'status':'absent'}}}
                         for task in range(5):
