@@ -54,7 +54,7 @@ let simulationStep="all",simulationWindow="all",parameterX="",parameterY="",para
 let parameterMatrixAxes=["cos_n","flux_cm2_min","eff_p1","eff_p4"];
 let diagnosticsOpen=false,diagnosticLogKey="database_2";
 let metadataStation="1",metadataTask="1",metadataKind="filter",metadataColumn="",metadataSearch="",metadataCatalog=null,metadataCatalogScope="",metadataCatalogAt=0;
-let stage0Station="2",stage0Start="",stage0End="",stage0Search="",stage0Page=1;
+let stage0Station="2",stage0Start="",stage0End="",stage0Search="",stage0State="all",stage0Page=1;
 let stage0AnalysisDraft=null;
 let stage0TimelineMetric="Acquisitions";
 let filterStation="2",filterTask="2";
@@ -256,6 +256,7 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
   station.parentElement.hidden=true;
   const start=node("input"),end=node("input"),search=node("input");start.type=end.type="date";start.value=stage0Start;end.value=stage0End;search.value=stage0Search;search.placeholder="Acquisition or backup path";
   for(const [label,input] of [["Table date from",start],["Table through",end],["Table search",search]]){const wrap=node("label",label);wrap.append(input);controls.append(wrap)}
+  const stateFilter=select(controls,"Local state",["all","unseen","completed","deferred","working","inbox"],()=>{stage0State=stateFilter.value;stage0Page=1;load()});stateFilter.value=stage0State;
   const apply=node("button","Apply filters"),previous=node("button","Previous page"),next=node("button","Next page");controls.append(apply,previous,next);
   const key=node("input"),queueButton=node("button","Queue one random backup"),queueState=node("p","Checking queue readiness…");key.type="password";key.autocomplete="off";key.placeholder="Operator key";key.value=sessionStorage.getItem("mingoQueueKey")??"";const keyLabel=node("label","Operator key");keyLabel.append(key);controls.append(keyLabel,queueButton,queueState);queueButton.disabled=true;
   const inspectPanel=node("section"),inspectControls=node("div"),inspectName=node("input"),inspectButton=node("button","Inspect acquisition"),inspectBody=node("div");inspectPanel.className="panel";inspectControls.className="controls";inspectName.placeholder="mi0… acquisition ID";inspectControls.append(inspectName,inspectButton);inspectPanel.append(node("h3","Acquisition provenance"),inspectControls,inspectBody);main.insertBefore(inspectPanel,out);
@@ -297,7 +298,7 @@ async function render(){const token=++generation,main=$("main");clear(main);if(!
   async function queueOne(acquisition){queueButton.disabled=true;sessionStorage.setItem("mingoQueueKey",key.value);queueState.textContent="Submitting "+(acquisition??"one random backup")+"…";try{const request={station:Number(station.value)};if(acquisition)request.acquisition=acquisition;const response=await fetch("/api/queue-one",{method:"POST",headers:{"Content-Type":"application/json","X-Operator-Key":key.value},body:JSON.stringify(request)});if(response.status===403)throw Error("Operator key rejected");const result=await response.json();queueState.textContent=result.accepted?"Queued job "+result.job.id+(acquisition?" · requested "+acquisition:""):"Queue blocked: "+result.reason;if(result.accepted)jobStatus();else readiness()}catch(e){queueState.textContent=e.message;readiness()}}
   queueButton.onclick=()=>queueOne();
   async function load(){stage0Station=station.value;const seq=++serial;clear(out);out.append(node("p","Loading bounded backup inventory…"));
-   const query=new URLSearchParams({station:station.value,page:String(stage0Page),limit:limit.value,start:stage0Start,end:stage0End,search:stage0Search});
+   const query=new URLSearchParams({station:station.value,page:String(stage0Page),limit:limit.value,start:stage0Start,end:stage0End,search:stage0Search,state:stage0State});
    try{const response=await fetch("/api/stage0-inventory?"+query);if(!response.ok)throw Error("Inventory unavailable or filters invalid");const data=await response.json();if(token!==generation||seq!==serial)return;total=data.matching_acquisitions;clear(out);
     const snapshotAge=Number.isFinite(data.snapshot_observed_at_unix)?Math.max(0,Math.floor(Date.now()/1000-data.snapshot_observed_at_unix)):null;
     out.append(node("p","Complete remote backup snapshot observed "+data.snapshot_observed_at+(snapshotAge===null?" · age unavailable":" · "+Math.floor(snapshotAge/3600)+" h old"+(snapshotAge>26*3600?" · STALE":""))+" · "+data.snapshot_file_count+" backup files · "+total+" matching acquisitions · page "+stage0Page+" of "+Math.max(1,Math.ceil(total/Number(limit.value)))+". These are cached remote listings, not a fresh remote probe. Acquisition time comes from the filename; backup mtime is a separate filesystem timestamp."));

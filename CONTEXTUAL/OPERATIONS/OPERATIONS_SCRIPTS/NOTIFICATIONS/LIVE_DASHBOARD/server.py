@@ -199,7 +199,7 @@ def handler(cache):
                         self.send_error(400); return
                     value=stage0_inventory(int(station),page=int(page),limit=int(limit),
                                            start=query.get("start",[""])[0],end=query.get("end",[""])[0],
-                                           search=query.get("search",[""])[0])
+                                           search=query.get("search",[""])[0],state=query.get("state",["all"])[0])
                     data=json.dumps(value,separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path=="/api/stage0-timeline":

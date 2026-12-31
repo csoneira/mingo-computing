@@ -16,6 +16,8 @@ Stage 0 shows a daily timeline aggregated from the **entire complete cached remo
 
 The Lifecycle timeline metric overlays canonical completed acquisitions and published fitted science products by acquisition day on the complete remote inventory. Counts include only acquisitions recognized in that station's cached remote snapshot. This makes coverage gaps visible across many files; a completed directory or published file alone is not a scientific quality verdict.
 
+The paged file table can filter the entire remote acquisition set by canonical local state: unseen, inbox, working, deferred or completed. The filter is applied before paging, so its matching count covers all listed acquisitions rather than only the current page. An aliased or unusual local entry remains visible in the unfiltered table for review.
+
 ## Task-script configuration drafts
 
 The Task configs tab loads the active Step 1 and Task 0–4 YAML/CSV files individually, including filter tables, plot settings and Task 2 calibration subsampling. An operator can edit text, preview a bounded unified diff and save a validated private draft using the same operator key. The server requires the active file hash to match, preserves top-level YAML keys or CSV columns and parameter rows, and uses a draft hash to prevent overwriting another edit. Draft files under `~/.local/share/mingo-dashboard/task-config-drafts` never replace the active tracked files. A qualified source and operational rollout is required before a draft affects task execution; the dashboard labels this clearly.

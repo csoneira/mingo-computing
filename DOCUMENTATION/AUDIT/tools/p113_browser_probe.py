@@ -109,7 +109,7 @@ def main():
             html=html.replace('</body>','<script src="/probe.js"></script></body>')
             probe=PROBE.read_bytes(); done=threading.Event(); results=[]
             token=secrets.token_urlsafe(32) if args.external_browser else None
-            expected_checks=28
+            expected_checks=29
             post_lock=threading.Lock()
             def unchanged():
                 return all(hashlib.sha256(path.read_bytes()).hexdigest()==h for path,h in hashes.items())
@@ -171,10 +171,13 @@ def main():
                                         'completed':1,'fitted_science':1}]}
                         self.send_probe(json.dumps(value).encode(),'application/json');return
                     if args.synthetic and u.path=='/api/stage0-inventory':
-                        value={'matching_acquisitions':4,'snapshot_observed_at':STAMP,'snapshot_observed_at_unix':1765976905,
+                        state=parse_qs(u.query).get('state',['all'])[0]
+                        value={'matching_acquisitions':1 if state=='completed' else 3 if state=='unseen' else 4,
+                               'snapshot_observed_at':STAMP,'snapshot_observed_at_unix':1765976905,
                                'snapshot_file_count':5,'rows':[{'acquisition':'mi0226307011704',
                                'acquisition_time':'2026-11-03T01:17:04Z','backup_path':'archive/mi0226307011704.hld',
-                               'variant':'.hld','bytes':50,'backup_mtime_unix':1765976905,'local_state':'unseen in canonical root'}]}
+                               'variant':'.hld','bytes':50,'backup_mtime_unix':1765976905,
+                               'local_state':'completed' if state=='completed' else 'unseen in canonical root'}]}
                         self.send_probe(json.dumps(value).encode(),'application/json');return
                     if args.synthetic and u.path=='/api/acquisition-detail':
                         name='mi0226307011704'

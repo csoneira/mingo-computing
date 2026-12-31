@@ -47,6 +47,10 @@ class ControlViewTests(unittest.TestCase):
             self.assertEqual(first["rows"][0]["acquisition"], "mi0226307011704")
             self.assertEqual(second["rows"][0]["variant"], ".hld.tar.gz")
             self.assertEqual(inventory(2, start="2026-11-03", data=data)["matching_acquisitions"], 1)
+            self.assertEqual(inventory(2, state="unseen", data=data)["matching_acquisitions"], 2)
+            (data / "MINGO02/completed/mi0226306011704").mkdir(parents=True)
+            self.assertEqual(inventory(2, state="completed", data=data)["rows"][0]["acquisition"], "mi0226306011704")
+            self.assertEqual(inventory(2, state="unseen", data=data)["matching_acquisitions"], 1)
             with self.assertRaises(ValueError):
                 inventory(2, start="2026-11-05", end="2026-11-01", data=data)
             self.assertIsNone(acquisition_time("mi0226367011704", 2))

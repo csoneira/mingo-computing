@@ -119,6 +119,10 @@
   assert(detail.textContent.includes('selftrigger')&&detail.textContent.includes('tdif_offset_ns')&&detail.textContent.includes('completed'),'Acquisition lifecycle or calibration missing');
   assert([...detail.querySelectorAll('button')].find(x=>x.textContent==='Queue this acquisition')?.disabled,'Already-local acquisition should not be queued again');
   checks.push('Acquisition provenance displays both task lanes, runtimes and calibration offsets');
+  choose(control('Local state'),'completed');
+  await wait(()=>[...document.querySelectorAll('#main h3')].find(x=>x.textContent==='Files for the table filters')?.parentElement.textContent.includes('1 matching acquisitions'),'Local state filter timeout');
+  assert([...document.querySelectorAll('#main h3')].find(x=>x.textContent==='Files for the table filters')?.parentElement.querySelector('table tr:nth-child(2)')?.textContent.includes('completed'),'Completed-file filter missing');
+  checks.push('Paged remote inventory filters by canonical local state');
   assert(errors.length===0,'Page errors: '+errors.join('; '));
   assert(performance.getEntriesByType('resource').every(e=>new URL(e.name).origin===location.origin),'External page resources');
   result={ok:true,checks};

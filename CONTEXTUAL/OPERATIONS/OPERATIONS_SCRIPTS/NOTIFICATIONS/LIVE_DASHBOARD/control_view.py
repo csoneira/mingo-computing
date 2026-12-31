@@ -306,8 +306,9 @@ def inventory_timeline(station: int, *, data: Path = DATA, now: datetime | None 
 
 
 def inventory(station: int, *, page: int = 1, limit: int = 50, start: str = "", end: str = "",
-              search: str = "", data: Path = DATA) -> dict:
-    if station not in range(1, 5) or not 1 <= page <= 100000 or not 1 <= limit <= 100 or len(search) > 80:
+              search: str = "", state: str = "all", data: Path = DATA) -> dict:
+    if (station not in range(1, 5) or not 1 <= page <= 100000 or not 1 <= limit <= 100 or
+            len(search) > 80 or state not in ("all", "unseen", "completed", "working", "deferred", "inbox")):
         raise ValueError("Invalid inventory query")
     for date in (start, end):
         if date:
@@ -343,21 +344,23 @@ def inventory(station: int, *, page: int = 1, limit: int = 50, start: str = "", 
         previous = groups.get(name)
         if previous is None or SUFFIXES.index(suffix) < SUFFIXES.index(previous["variant"]):
             groups[name] = candidate
-    values = sorted(groups.values(), key=lambda row: (row["acquisition_time"], row["acquisition"]), reverse=True)
+    states = {}
+    root = data / f"MINGO0{station}"
+    for folder in ("completed", "working", "deferred", "inbox"):
+        directory = root / folder
+        if directory.is_symlink() or not directory.is_dir():
+            continue
+        for entry in directory.iterdir():
+            name = entry.name.removesuffix(".dat")
+            if name in groups and name not in states:
+                states[name] = "aliased path; review" if entry.is_symlink() else folder if entry.is_dir() or entry.is_file() else "unknown path"
+    for name, row in groups.items():
+        row["local_state"] = states.get(name, "unseen in canonical root")
+    values = sorted((row for row in groups.values() if state == "all" or
+                     row["local_state"] == ("unseen in canonical root" if state == "unseen" else state)),
+                    key=lambda row: (row["acquisition_time"], row["acquisition"]), reverse=True)
     offset = (page - 1) * limit
     selected = values[offset:offset + limit]
-    root = data / f"MINGO0{station}"
-    for row in selected:
-        name = row["acquisition"]
-        row["local_state"] = "unseen in canonical root"
-        for state in ("completed", "working", "deferred", "inbox"):
-            candidates = (root / state / name, root / state / f"{name}.dat")
-            if any(path.is_symlink() for path in candidates):
-                row["local_state"] = "aliased path; review"
-                break
-            if any(path.exists() for path in candidates):
-                row["local_state"] = state
-                break
     return {"station": station, "snapshot_observed_at": snapshot.get("observed_at_utc"),
             "snapshot_observed_at_unix": snapshot.get("observed_at_unix"),
             "snapshot_file_count": len(files), "snapshot_source": source,
