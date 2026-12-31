@@ -80,6 +80,16 @@ class ControlViewTests(unittest.TestCase):
                 {"day": "2026-11-03", "listed_files": 2, "acquisitions": 2, "source_eligible": 1},
             ])
             self.assertEqual(result["selection"]["date_start"], "2026-11-02")
+            name = "mi0226306011704"
+            (data / "MINGO02/completed" / name).mkdir(parents=True)
+            science = data / "MINGO02/lake/PARQUET_LAKE/TASK_4/SCIENCE" / f"fitted_science_{name}.parquet"
+            science.parent.mkdir(parents=True)
+            science.write_bytes(b"published")
+            local = inventory_timeline(2, data=data, now=datetime(2026, 11, 5, tzinfo=timezone.utc))
+            self.assertEqual(local["local_counts"]["completed"], 1)
+            self.assertEqual(local["local_counts"]["fitted_science"], 1)
+            self.assertEqual(local["days"][0]["completed"], 1)
+            self.assertEqual(local["days"][0]["fitted_science"], 1)
 
     def test_operations_separates_routes_schedules_and_calibration_modes(self):
         with tempfile.TemporaryDirectory() as temp:

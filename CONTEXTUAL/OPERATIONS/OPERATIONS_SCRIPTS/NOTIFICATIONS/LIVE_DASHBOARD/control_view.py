@@ -267,12 +267,34 @@ def inventory_timeline(station: int, *, data: Path = DATA, now: datetime | None 
     for record in acquisitions.values():
         daily[record["day"]]["acquisitions"] += 1
         daily[record["day"]]["source_eligible"] += int(record["eligible"])
+    local_counts = {key: 0 for key in ("inbox", "working", "deferred", "completed", "fitted_science")}
+    station_root = data / f"MINGO0{station}"
+    for state in ("inbox", "working", "deferred", "completed"):
+        directory = station_root / state
+        if directory.is_symlink() or not directory.is_dir():
+            continue
+        for entry in directory.iterdir():
+            if entry.is_symlink():
+                continue
+            name = entry.name.removesuffix(".dat")
+            record = acquisitions.get(name)
+            if record is None or not (entry.is_dir() or entry.is_file()):
+                continue
+            bucket = daily[record["day"]]
+            bucket[state] = bucket.get(state, 0) + 1
+            local_counts[state] += 1
+            if state == "completed":
+                science = station_root / "lake/PARQUET_LAKE/TASK_4/SCIENCE" / f"fitted_science_{name}.parquet"
+                if science.is_file() and not science.is_symlink():
+                    bucket["fitted_science"] = bucket.get("fitted_science", 0) + 1
+                    local_counts["fitted_science"] += 1
     configured = settings.get("date_range") or {}
     return {"station": station, "snapshot_observed_at": snapshot.get("observed_at_utc"),
             "snapshot_observed_at_unix": snapshot.get("observed_at_unix"),
             "snapshot_file_count": len(files), "recognized_files": recognized_files,
             "acquisitions": len(acquisitions),
             "source_eligible_acquisitions": sum(item["eligible"] for item in acquisitions.values()),
+            "local_counts": local_counts,
             "snapshot_source": source, "selection_source": selection_source,
             "selection": {"selection_mode": settings.get("selection_mode"),
                           "date_start": str(configured["start"]) if configured.get("start") else None,

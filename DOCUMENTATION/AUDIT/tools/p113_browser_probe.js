@@ -110,6 +110,9 @@
   choose(control('Timeline metric'),'Remote files');
   assert(labels().includes('Remote files per day'),'Full remote file count plot missing');
   checks.push('Complete Stage 0 inventory and live analysis-range preview rendered');
+  choose(control('Timeline metric'),'Lifecycle');
+  assert(panel().textContent.includes('Local completed: 1 · fitted science: 1')&&panel().textContent.includes('Fitted science lake'),'Local lifecycle overlay missing');
+  checks.push('Remote, completed and fitted science coverage share the daily timeline');
   tablePanel.querySelector('table tr:nth-child(2) button').click();
   const detail=document.querySelectorAll('#main .panel')[1];
   await wait(()=>detail?.textContent.includes('Remote and local lifecycle')&&detail.textContent.includes('Task runtimes'),'Acquisition provenance timeout');
