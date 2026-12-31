@@ -24,9 +24,9 @@ import tempfile
 import yaml
 
 try:
-    from .control_view import DATA, DB_OPERATIONS, INVENTORY_SETTINGS, PRINCIPAL, inventory, operations, read_yaml
+    from .control_view import DATA, DB_OPERATIONS, INVENTORY_SETTINGS, PRINCIPAL, SUFFIXES, acquisition_time, inventory, operations, read_yaml
 except ImportError:  # standalone installed dashboard server and cron script
-    from control_view import DATA, DB_OPERATIONS, INVENTORY_SETTINGS, PRINCIPAL, inventory, operations, read_yaml
+    from control_view import DATA, DB_OPERATIONS, INVENTORY_SETTINGS, PRINCIPAL, SUFFIXES, acquisition_time, inventory, operations, read_yaml
 
 APP = Path("/home/mingo/.local/share/mingo-dashboard")
 QUEUE = APP / "stage0-queue"
@@ -70,7 +70,10 @@ def read_job(path: Path) -> dict | None:
     if (not isinstance(value, dict) or not isinstance(value.get("id"), str) or
         not re.fullmatch(r"[a-f0-9]{32}", value["id"])
         or value.get("station") not in ALLOWED_STATIONS or
-        value.get("status") not in {"pending", "running", "queued", "not_admitted", "failed"}):
+        value.get("status") not in {"pending", "running", "queued", "not_admitted", "failed"} or
+        (value.get("requested_acquisition") is not None and
+         (not isinstance(value["requested_acquisition"], str) or
+          acquisition_time(value["requested_acquisition"], value["station"]) is None))):
         raise ValueError("Invalid queue record")
     return value
 
@@ -101,7 +104,7 @@ def status(station: int, *, queue: Path = QUEUE, data: Path = DATA) -> dict:
         return {"station": station, "status": "idle"}
     if job["station"] != station:
         raise ValueError("Wrong station queue record")
-    result = {key: job.get(key) for key in ("id", "station", "status", "created_at", "updated_at", "acquisition", "reason")}
+    result = {key: job.get(key) for key in ("id", "station", "status", "created_at", "updated_at", "acquisition", "requested_acquisition", "reason")}
     name = job.get("acquisition")
     if isinstance(name, str) and name.startswith(f"mi0{station}"):
         root = data / f"MINGO0{station}"
@@ -125,10 +128,13 @@ def authorized(value: str, *, key_path: Path = APP / "stage0-queue.key") -> bool
     return hmac.compare_digest(value, key_path.read_text().strip())
 
 
-def submit(station: int, *, queue: Path = QUEUE, principal: Path = PRINCIPAL,
+def submit(station: int, requested_acquisition: str | None = None, *, queue: Path = QUEUE, principal: Path = PRINCIPAL,
            data: Path = DATA, crontab: bytes | None = None) -> dict:
     if station not in ALLOWED_STATIONS:
         raise ValueError("Invalid physical station")
+    if requested_acquisition is not None and (not isinstance(requested_acquisition, str) or
+                                              acquisition_time(requested_acquisition, station) is None):
+        raise ValueError("Invalid requested acquisition")
     with queue_lock(queue):
         path = current_path(station, queue)
         existing = read_job(path)
@@ -149,6 +155,10 @@ def submit(station: int, *, queue: Path = QUEUE, principal: Path = PRINCIPAL,
             return {"accepted": False, "reason": "complete backup snapshot stale"}
         if listing["matching_acquisitions"] == 0:
             return {"accepted": False, "reason": "no backup acquisitions in snapshot"}
+        if requested_acquisition is not None:
+            match = inventory(station, page=1, limit=1, search=requested_acquisition, data=data)
+            if not match["rows"] or match["rows"][0]["acquisition"] != requested_acquisition:
+                return {"accepted": False, "reason": "requested acquisition absent from complete snapshot"}
         if existing:
             archive = queue / "history"
             private_directory(archive)
@@ -157,6 +167,8 @@ def submit(station: int, *, queue: Path = QUEUE, principal: Path = PRINCIPAL,
                "created_at": now(), "updated_at": now(), "snapshot_sha256": listing["snapshot_source"]["sha256"],
                "operations_sha256": state["sources"]["database_operations"]["sha256"],
                "settings_sha256": state["sources"]["inventory_settings"]["sha256"]}
+        if requested_acquisition is not None:
+            job["requested_acquisition"] = requested_acquisition
         atomic_json(path, job)
         return {"accepted": True, "job": status(station, queue=queue, data=data)}
 
@@ -177,6 +189,15 @@ def queue_only_process(db, station, root, config, step1, reserve, name, dat, att
                                               "dat_sha256": digest, "status": "queued"})
     record("QUEUED " + name)
     return "queued", None
+
+
+def select_exact(original, requested, snapshot, settings, station, parse, compatible,
+                 excluded, *, now=None, rng=None, limit=None):
+    """Narrow a validated snapshot; retain every installed selector gate."""
+    subset = [row for row in snapshot["files"] if any(
+        Path(row["path"]).name == requested + suffix for suffix in SUFFIXES)]
+    return original({**snapshot, "files": subset}, settings, station, parse, compatible,
+                    excluded, now=now, rng=rng, limit=limit)
 
 
 def execute(station: int, *, queue: Path = QUEUE, principal: Path = PRINCIPAL,
@@ -218,18 +239,28 @@ def execute(station: int, *, queue: Path = QUEUE, principal: Path = PRINCIPAL,
         operations_path.write_text(yaml.safe_dump(approved))
         os.chmod(operations_path, 0o600)
         original = db.process
+        original_select = db.inv.select
+        requested = job.get("requested_acquisition")
+        if requested is not None:
+            def select_requested(snapshot, settings, selected_station, parse, compatible, excluded, *, now=None, rng=None, limit=None):
+                return select_exact(original_select, requested, snapshot, settings, selected_station,
+                                    parse, compatible, excluded, now=now, rng=rng, limit=limit)
+            db.inv.select = select_requested
         db.process = lambda *args: queue_only_process(db, *args)
         try:
             db.cycle(SimpleNamespace(repo_root=principal, operations=operations_path,
                                      station=str(station)))
         finally:
             db.process = original
+            db.inv.select = original_select
         state = private_root / "state" / f"MINGO0{station}"
         receipts = list(state.glob("*/result.json"))
         if len(receipts) == 1:
             receipt = json.loads(receipts[0].read_text())
             if receipt.get("status") != "queued":
                 raise RuntimeError("Queue-only receipt missing")
+            if requested is not None and receipt.get("acquisition") != requested:
+                raise RuntimeError("Requested acquisition mismatch")
             job.update(status="queued", acquisition=receipt["acquisition"], updated_at=now())
         elif not receipts:
             job.update(status="not_admitted", reason="No file admitted; inspect queue log", updated_at=now())

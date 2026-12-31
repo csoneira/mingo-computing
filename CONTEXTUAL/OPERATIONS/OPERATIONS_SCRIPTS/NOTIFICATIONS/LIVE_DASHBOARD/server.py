@@ -298,9 +298,9 @@ def handler(cache):
             try:
                 body=json.loads(self.rfile.read(int(length)))
                 if self.path=="/api/queue-one":
-                    if not isinstance(body,dict) or set(body)!={"station"} or type(body["station"]) is not int:
+                    if not isinstance(body,dict) or set(body) not in ({"station"},{"station","acquisition"}) or type(body["station"]) is not int or ("acquisition" in body and not isinstance(body["acquisition"],str)):
                         self.send_error(400); return
-                    result=queue_submit(body["station"])
+                    result=queue_submit(body["station"],body.get("acquisition"))
                     code=202 if result["accepted"] else 409
                 elif self.path=="/api/editable-config":
                     if not isinstance(body,dict) or set(body)!={"name","sha256","fields","save"}:

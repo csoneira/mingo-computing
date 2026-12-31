@@ -66,6 +66,47 @@ class QueueIntakeTests(unittest.TestCase):
             self.assertEqual(recorded, ["QUEUED " + dat.stem])
             self.assertEqual(json.loads((attempt / "delivery.json").read_text())["status"], "queued")
 
+    def test_exact_request_requires_snapshot_identity(self):
+        name = "mi0226306011704"
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            root = base / "queue"
+            root.mkdir(mode=0o700)
+            (root / "history").mkdir(mode=0o700)
+            observed = datetime.now(timezone.utc).timestamp()
+            operational = {"rows": [{"one_click_blockers": []} for _ in range(5)],
+                           "sources": {"database_operations": {"sha256": "a"},
+                                       "inventory_settings": {"sha256": "b"}}}
+            listing = {"snapshot_observed_at_unix": observed, "matching_acquisitions": 2,
+                       "snapshot_source": {"sha256": "c"}}
+            match = {"rows": [{"acquisition": name}]}
+            with patch.object(queue, "operations", return_value=operational), \
+                 patch.object(queue, "inventory", side_effect=[listing, match]), \
+                 patch.object(queue, "read_yaml", return_value=({"refresh_interval_hours": 24}, {})):
+                result = queue.submit(2, name, queue=root, data=base, crontab=b"")
+            self.assertTrue(result["accepted"])
+            self.assertEqual(result["job"]["requested_acquisition"], name)
+            self.assertEqual(queue.read_job(root / "station_2.json")["requested_acquisition"], name)
+            with self.assertRaises(ValueError):
+                queue.submit(2, "../../unsafe", queue=root, data=base, crontab=b"")
+
+    def test_exact_selection_preserves_installed_selector(self):
+        name = "mi0226306011704"
+        other = "mi0226307011704"
+        snapshot = {"complete": True, "station": "2", "files": [
+            {"path": "a/" + other + ".hld"}, {"path": "a/" + name + ".hld"},
+            {"path": "b/" + name + ".hld.tar.gz"}]}
+        def original(value, settings, station, parse, compatible, excluded, *, now, rng, limit):
+            self.assertEqual(value["station"], "2")
+            self.assertEqual(len(value["files"]), 2)
+            self.assertTrue(all(name in row["path"] for row in value["files"]))
+            self.assertEqual((settings, station, excluded, limit), ({"mode": "date_range"}, "2", {1}, 1))
+            self.assertIs(parse, str)
+            self.assertIs(compatible, bool)
+            return [{"acquisition": name}]
+        result = queue.select_exact(original, name, snapshot, {"mode": "date_range"}, "2", str, bool, {1}, limit=1)
+        self.assertEqual(result, [{"acquisition": name}])
+
 
 if __name__ == "__main__":
     unittest.main()

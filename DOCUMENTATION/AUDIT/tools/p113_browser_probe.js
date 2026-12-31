@@ -114,6 +114,7 @@
   const detail=document.querySelectorAll('#main .panel')[1];
   await wait(()=>detail?.textContent.includes('Remote and local lifecycle')&&detail.textContent.includes('Task runtimes'),'Acquisition provenance timeout');
   assert(detail.textContent.includes('selftrigger')&&detail.textContent.includes('tdif_offset_ns')&&detail.textContent.includes('completed'),'Acquisition lifecycle or calibration missing');
+  assert([...detail.querySelectorAll('button')].find(x=>x.textContent==='Queue this acquisition')?.disabled,'Already-local acquisition should not be queued again');
   checks.push('Acquisition provenance displays both task lanes, runtimes and calibration offsets');
   assert(errors.length===0,'Page errors: '+errors.join('; '));
   assert(performance.getEntriesByType('resource').every(e=>new URL(e.name).origin===location.origin),'External page resources');
