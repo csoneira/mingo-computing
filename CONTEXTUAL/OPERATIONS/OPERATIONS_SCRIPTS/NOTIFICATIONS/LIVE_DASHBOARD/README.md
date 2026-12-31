@@ -1,5 +1,11 @@
 # MINGO Live Dashboard — development prototype
 
+## Logs, Copernicus, and station map
+
+The Logs view discovers the installed cron log files on entry, shows their most recent recorded run status, duration, modification time and diagnostic-line count from a bounded tail, and opens a selected log with text filtering or diagnostic lines only. The reader scans at most 64 KiB per log for the catalog and 256 KiB for one detail, returns at most 200 sanitized lines and 120 recent run durations, and does not expose arbitrary paths or raw credentials. The selected run durations are plotted against UTC time. Older log history is still in the source files.
+
+Copernicus results are loaded only for the selected physical station from its local combined CSV. The page plots hourly ground temperature, 100 mbar temperature or 100 mbar height for the chosen date period, plus daily record coverage across the local series. It reports source age, invalid rows, complete 24-hour days and any plotting stride. No external Copernicus request is made by the browser. The Operations view includes a coordinate map for MINGO01–04 using the city reference coordinates already present in the Copernicus retrieval script. Map labels separate configured processing from the latest cached DAQ probe; the coordinates are approximate station locations.
+
 ## Acquisition provenance
 
 In Stage 0, select an acquisition from the paged inventory or enter its exact ID. The on-demand detail joins the complete cached remote listing to canonical local states, DAT presence, the database-delivery receipt when present, Tasks 0–4 execution metadata, archive and lake product presence for both coincidence and selftrigger, and fitted science sidecars. It plots measured task durations and shows recorded active retention plus the acquisition's Task 2 calibration mode, source, final gate and 4×4 pedestal and timing offset matrices. The read is bounded and does not open Parquet bodies. A missing receipt is not a failed delivery; some stations use a different intake route. Product presence and retention are evidence for review, not a scientific quality verdict.

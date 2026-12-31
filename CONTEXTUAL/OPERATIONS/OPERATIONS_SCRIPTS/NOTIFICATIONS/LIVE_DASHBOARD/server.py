@@ -16,6 +16,8 @@ if str(STATIC) not in sys.path:
 from metadata_explorer import catalog as metadata_catalog, plot as metadata_plot, quality as metadata_quality, search_columns as metadata_columns, filter_snapshots
 from control_view import operations as control_operations, inventory as stage0_inventory, inventory_timeline as stage0_timeline, filter_settings, task2_gate, read_regular
 from acquisition_view import detail as acquisition_detail
+from copernicus_view import LOCATIONS as COPERNICUS_LOCATIONS, result as copernicus_result
+from log_view import catalog as log_catalog, detail as log_detail
 from queue_intake import authorized as queue_authorized, status as queue_status, submit as queue_submit
 from config_editor import load as config_load, update as config_update, history as config_history
 from task_config_drafts import list_files as task_config_list, load as task_config_load, change as task_config_change, change_fields as task_config_change_fields
@@ -160,6 +162,26 @@ def handler(cache):
                     mime="application/json"
                 elif url.path=="/api/operations":
                     data=json.dumps(control_operations(),separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/station-locations":
+                    data=json.dumps(COPERNICUS_LOCATIONS,separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/copernicus":
+                    query=parse_qs(url.query,keep_blank_values=True)
+                    station=query.get("station",[""])[0]
+                    if station not in {str(i) for i in range(1,5)}:
+                        self.send_error(400); return
+                    data=json.dumps(copernicus_result(int(station),start=query.get("start",[""])[0],
+                                                      end=query.get("end",[""])[0]),separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/log-catalog":
+                    data=json.dumps(log_catalog(),separators=(",",":")).encode()
+                    mime="application/json"
+                elif url.path=="/api/log-detail":
+                    query=parse_qs(url.query,keep_blank_values=True)
+                    data=json.dumps(log_detail(query.get("key",[""])[0],
+                                               search=query.get("search",[""])[0],
+                                               errors_only=query.get("errors",["0"])[0]=="1"),separators=(",",":")).encode()
                     mime="application/json"
                 elif url.path=="/api/editable-config":
                     name=parse_qs(url.query).get("name",[""])[0]

@@ -109,7 +109,7 @@ def main():
             html=html.replace('</body>','<script src="/probe.js"></script></body>')
             probe=PROBE.read_bytes(); done=threading.Event(); results=[]
             token=secrets.token_urlsafe(32) if args.external_browser else None
-            expected_checks=29
+            expected_checks=32
             post_lock=threading.Lock()
             def unchanged():
                 return all(hashlib.sha256(path.read_bytes()).hexdigest()==h for path,h in hashes.items())
@@ -197,8 +197,38 @@ def main():
                             metadata['selftrigger']={'status':'shared Task 0'} if task==0 else {'status':'completed','duration_s':task+.5,'retention':.7}
                             value['tasks'].append({'task':task,'metadata':metadata,'products':products})
                         self.send_probe(json.dumps(value).encode(),'application/json');return
+                    if args.synthetic and u.path=='/api/station-locations':
+                        self.send_probe(json.dumps({1:{'name':'Madrid','latitude':40.4168,'longitude':-3.7038},
+                                                    2:{'name':'Warsaw','latitude':52.2297,'longitude':21.0122},
+                                                    3:{'name':'Puebla','latitude':19.0413,'longitude':-98.2062},
+                                                    4:{'name':'Monterrey','latitude':25.6866,'longitude':-100.3161}}).encode(),'application/json');return
+                    if args.synthetic and u.path=='/api/connectivity':
+                        self.send_probe(json.dumps({'observed_at_unix':1765976905,'stations':[{'station':2,'ssh':True,'running':True}]}).encode(),'application/json');return
+                    if args.synthetic and u.path=='/api/log-catalog':
+                        self.send_probe(json.dumps({'observed_at':STAMP,'logs':[{'key':'MAIN_ANALYSIS/STAGE_1/COPERNICUS/copernicus_bring_2.log',
+                            'station':2,'bytes':100,'updated_unix':1765976905,'latest_run':{'time':STAMP,'status':'ok','duration_s':3},'diagnostic_lines_in_tail':1}]}).encode(),'application/json');return
+                    if args.synthetic and u.path=='/api/log-detail':
+                        self.send_probe(json.dumps({'key':'MAIN_ANALYSIS/STAGE_1/COPERNICUS/copernicus_bring_2.log',
+                            'updated_unix':1765976905,'bytes':100,'tail_scope_bytes':100,'matched_lines':1,
+                            'lines':['2026-12-31T12:00:00Z [CRON_OUTPUT] ERROR <PATH>'],
+                            'runs':[{'time':STAMP,'status':'ok','exit_code':'0','duration_s':3}]}).encode(),'application/json');return
+                    if args.synthetic and u.path=='/api/copernicus':
+                        station=int(parse_qs(u.query).get('station',['1'])[0])
+                        self.send_probe(json.dumps({'station':station,'location':{'name':'Madrid' if station==1 else 'Warsaw'},
+                            'status':'available','source':{'updated_unix':1765976905},'rows':2,'invalid_rows':0,
+                            'first_time':'2026-12-01T00:00:00','last_time':'2026-12-01T01:00:00','complete_days':0,
+                            'days':[{'day':'2026-12-01','hours':2}],'selected_rows':2,'sample_step':1,
+                            'points':[{'time':'2026-12-01T00:00:00','temp_ground':1,'temp_100mbar':-60,'height_100mbar':16000},
+                                      {'time':'2026-12-01T01:00:00','temp_ground':2,'temp_100mbar':-59,'height_100mbar':16010}]}).encode(),'application/json');return
                     if args.synthetic and u.path=='/api/operations':
-                        self.send_probe(json.dumps({'rows':[{'station':2,'one_click_blockers':['fixture no queue']}]}).encode(),'application/json');return
+                        rows=[{'station':station,'one_click_blockers':['fixture no queue'] if station==2 else [],
+                               'database_route_enabled':station in (1,2),'step1_profile_enabled':station==2,
+                               'automatic_step1_scheduled':station==2,'task2_modes':{},
+                               'kind':'physical','in_database_inventory':True,'database_job_scheduled':station==2,
+                               'legacy_event_matrix_enabled':False,'legacy_event_tasks':[],
+                               'legacy_selftrigger_matrix_enabled':False,'legacy_selftrigger_tasks':[]}
+                              for station in range(5)]
+                        self.send_probe(json.dumps({'rows':rows,'sources':{},'database_selection_mode':'random','database_date_range':{}}).encode(),'application/json');return
                     if args.synthetic and u.path=='/api/queue-status':
                         self.send_probe(json.dumps({'status':'idle'}).encode(),'application/json');return
                     super().do_GET()

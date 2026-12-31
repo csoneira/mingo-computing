@@ -99,6 +99,18 @@
   [...panel().querySelectorAll('button')].find(x=>x.textContent==='Preview diff').click();
   await wait(()=>panel()?.textContent.includes('Validated field preview'),'Task config field preview timeout');
   checks.push('Task config discovers typed fields and previews a bounded field edit');
+  [...document.querySelectorAll('#subtabs button')].find(x=>x.textContent==='Station and task controls').click();
+  await wait(()=>panel()?.querySelectorAll('svg circle').length===4,'Station activation map timeout');
+  assert(panel().textContent.includes('MINGO02 Warsaw')&&panel().textContent.includes('processing configured')&&panel().textContent.includes('City reference coordinates'),'Station map labels or status missing');
+  checks.push('Station activation map shows four locations and processing/probe labels');
+  [...document.querySelectorAll('#subtabs button')].find(x=>x.textContent==='Cron logs').click();
+  await wait(()=>panel()?.querySelector('pre')?.textContent.includes('ERROR <PATH>'),'Cron log view timeout');
+  assert(panel().textContent.includes('Recent scheduled runtimes')&&panel().textContent.includes('copernicus_bring_2.log'),'Log catalog, runtime plot or sanitized tail missing');
+  checks.push('Cron log explorer loads bounded catalog, runtime plot and sanitized tail');
+  [...document.querySelectorAll('#subtabs button')].find(x=>x.textContent==='Copernicus results').click();
+  await wait(()=>panel()?.textContent.includes('Copernicus results')&&panel().querySelectorAll('svg').length>=2,'Copernicus plot timeout');
+  assert(panel().textContent.includes('Daily coverage')&&panel().textContent.includes('temp_ground over time'),'Copernicus series or coverage missing');
+  checks.push('Copernicus hourly results and daily coverage render on demand');
   [...document.querySelectorAll('#subtabs button')].find(x=>x.textContent==='Backup inventory').click();
   await wait(()=>document.querySelector('#main .panel [data-band="preview"]'),'Complete Stage 0 timeline timeout');
   const stage=document.querySelector('#main .panel'),tablePanel=[...document.querySelectorAll('#main h3')].find(x=>x.textContent==='Files for the table filters')?.parentElement;
