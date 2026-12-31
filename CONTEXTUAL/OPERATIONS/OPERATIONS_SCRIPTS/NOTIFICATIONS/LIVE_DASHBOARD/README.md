@@ -1,5 +1,11 @@
 # MINGO Live Dashboard — development prototype
 
+## Acquisition provenance
+
+In Stage 0, select an acquisition from the paged inventory or enter its exact ID. The on-demand detail joins the complete cached remote listing to canonical local states, DAT presence, the database-delivery receipt when present, Tasks 0–4 execution metadata, archive and lake product presence for both coincidence and selftrigger, and fitted science sidecars. It plots measured task durations and shows recorded active retention plus the acquisition's Task 2 calibration mode, source, final gate and 4×4 pedestal and timing offset matrices. The read is bounded and does not open Parquet bodies. A missing receipt is not a failed delivery; some stations use a different intake route. Product presence and retention are evidence for review, not a scientific quality verdict.
+
+The file-centered workflow is still incomplete: the queue button requests a random eligible acquisition, while the analysis date range controls the scheduled selection. Exact-file and batch queue admission, full historical filter survival and fit-quality scores need their own validated provenance and admission paths. The current detail deliberately leaves those unmeasured rather than inventing a quality grade.
+
 ## Editable external configuration
 
 The Config files tab reads the active external Stage 0 selection and station operation profiles only when opened. An operator key is required to preview or save. Selection edits cover mode, UTC date bounds and included physical stations; station-profile edits cover the profile and that station's enabled switches. The server validates field types and date bounds, rejects an enable action while that station's inbox or working directory is occupied, checks the original file SHA before writing, and saves an exact private backup. A changed file must be reloaded before the next save. No config value is changed by deployment. Source-controlled Task 1–4 filter tables, calibration modes and cron schedules are displayed elsewhere but require a qualified source or schedule rollout; this editor does not write them into the pinned operational checkout.
